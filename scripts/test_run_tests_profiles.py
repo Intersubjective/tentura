@@ -283,6 +283,52 @@ class FastProfileTest(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertNotIn("nothing changed since the last green", again.stderr)
 
+    def stub_selector(self, fail_when):
+        """Replace the test-file selector with one exiting 42 when
+        `fail_when(argv)` holds (and listing the fixture's files otherwise)."""
+        real = self.repo / "scripts/ci_select_tests_real.py"
+        selector = self.repo / "scripts/ci_select_tests.py"
+        selector.rename(real)
+        selector.write_text(
+            "import runpy, sys\n"
+            f"if {fail_when}:\n"
+            "    print('test/architecture/a_test.dart')\n"
+            "    sys.exit(42)\n"
+            f"sys.argv[0] = {str(real)!r}\n"
+            f"runpy.run_path({str(real)!r}, run_name='__main__')\n",
+            encoding="utf-8",
+        )
+
+    def test_fast_file_discovery_failure_fails_both_split_profiles(self):
+        self.seed_and_touch_every_server_test()
+        for name, fail_when in (
+            ("file discovery", "'--tag' not in sys.argv"),
+            ("tag discovery", "'--tag' in sys.argv"),
+        ):
+            with self.subTest(failing=name):
+                self.stub_selector(fail_when)
+                try:
+                    for profile in ("server-fast", "server-affected-db"):
+                        for dry_run in (True, False):
+                            self.calls_path.write_text("", encoding="utf-8")
+                            result = self.invoke(profile, dry_run=dry_run)
+                            self.assertNotEqual(result.returncode, 0, (profile, dry_run, result.stderr))
+                            self.assertEqual(self.wrapper_calls(), [], (profile, result.stderr))
+                            self.assertNotRegex(result.stderr, r"(?m)^\[run-tests\] dart test ")
+                finally:
+                    (self.repo / "scripts/ci_select_tests_real.py").replace(
+                        self.repo / "scripts/ci_select_tests.py")
+
+    def test_a_chunk_that_did_not_finish_makes_the_fast_run_exit_124(self):
+        for stub_rc, expected in ((124, 124), (137, 124), (1, 1)):
+            with self.subTest(stub_rc=stub_rc):
+                result = self.invoke("server-fast", stub_rc=stub_rc)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected == 124:
+                    self.assertIn("INCOMPLETE: chunk", result.stderr)
+                else:
+                    self.assertNotIn("INCOMPLETE", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

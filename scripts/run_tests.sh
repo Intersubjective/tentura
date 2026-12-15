@@ -197,14 +197,23 @@ run_chunked() {
   while [[ $# -gt 0 && "$1" != "--" ]]; do args+=("$1"); shift; done
   [[ "${1:-}" == "--" ]] && shift
   files=("$@")
-  local size="${TENTURA_TEST_CHUNK:-80}" total="${#files[@]}" i=0 n=0 rc=0 failed=()
+  local size="${TENTURA_TEST_CHUNK:-80}" total="${#files[@]}" i=0 n=0 rc=0 chunk_rc failed=()
   local chunks=$(( (total + size - 1) / size ))
   while (( i < total )); do
     n=$((n + 1))
     log "chunk $n/$chunks (${#files[@]} files total)"
-    if ! run "$timeout" "${args[@]}" "${files[@]:i:size}"; then
-      rc=1
+    chunk_rc=0
+    run "$timeout" "${args[@]}" "${files[@]:i:size}" || chunk_rc=$?
+    if (( chunk_rc != 0 )); then
       failed+=("$n")
+      (( rc == 124 )) || rc=1
+      # Timed out or killed: some tests never ran, so the failures it printed
+      # are not the whole story. Exit 124 says so (never 1, which reads as
+      # "these tests failed").
+      if (( chunk_rc >= 124 )); then
+        log "INCOMPLETE: chunk $n stopped with exit $chunk_rc before all its tests ran"
+        rc=124
+      fi
     fi
     i=$((i + size))
   done
@@ -212,20 +221,33 @@ run_chunked() {
   return "$rc"
 }
 
+# Sets array $1 to the non-empty output lines of the command after it and
+# returns the command's status. A `< <(command)` process substitution would
+# hide a failing producer and leave an empty (or partial) list instead.
+lines_into() {
+  local -n lines_out="$1"; shift
+  local text line
+  text="$("$@")" || return "$?"
+  lines_out=()
+  while IFS= read -r line; do
+    [[ -z "$line" ]] || lines_out+=("$line")
+  done <<< "$text"
+}
+
 # Test files under packages/server/test that carry none of the given tags.
+# Fails when any file discovery fails.
 server_files_without_tags() {
   local -A skip=()
   local tag f
+  local -a listed=()
   for tag in "$@"; do
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
-      skip["$f"]=1
-    done < <(server_test_files --tag "$tag")
+    lines_into listed server_test_files --tag "$tag" || return 1
+    for f in "${listed[@]}"; do skip["$f"]=1; done
   done
-  while IFS= read -r f; do
-    [[ -n "$f" ]] || continue
+  lines_into listed server_test_files || return 1
+  for f in "${listed[@]}"; do
     [[ -n "${skip[$f]:-}" ]] || echo "$f"
-  done < <(server_test_files)
+  done
 }
 
 # 0 when the library-level @Tags (before `library;`) of a server test file
@@ -430,29 +452,36 @@ server_unit() {
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
   local -a files=("$@")
-  if (( $# == 0 )); then mapfile -t files < <(server_files_without_tags pg toolchain); fi
+  if (( $# == 0 )); then lines_into files server_files_without_tags pg toolchain || return 1; fi
   (cd "$ROOT/packages/server" && \
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
 }
 
 # The server-fast files: non-pg architecture and release configuration tests.
+# Fails when discovery fails or finds none: server-affected-db leaves these
+# files to server-fast, so an empty list must never pass as "nothing to run".
 server_fast_files() {
-  local f
-  while IFS= read -r f; do
+  local f n=0
+  local -a all=()
+  lines_into all server_files_without_tags pg || { log "server-fast: test discovery failed"; return 1; }
+  for f in "${all[@]}"; do
     case "$f" in
       test/architecture/*|test/client_release_configuration_test.dart)
-        echo "$f" ;;
+        echo "$f"; n=$((n + 1)) ;;
     esac
-  done < <(server_files_without_tags pg)
+  done
+  (( n > 0 )) || { log "server-fast: discovery found no architecture tests"; return 1; }
 }
 
 server_fast() {
   local test_lane=cpu j
   j="$(concurrency server-unit)"
   local -a files=()
-  mapfile -t files < <(server_fast_files)
+  lines_into files server_fast_files || return 1
+  # 143 s when idle; 8 min leaves room for a cold compile under load, since a
+  # timed-out run is an INCOMPLETE (124) red the landing gate never excuses.
   (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
-    run_chunked 3m dart test -j "$j" -- "${files[@]}")
+    run_chunked 8m dart test -j "$j" -- "${files[@]}")
 }
 
 gates() {
@@ -482,7 +511,7 @@ server_pg() {
   # A file whose library-level @Tags has mr is excluded whole by -x mr
   # (server_mr runs it); passing it anyway makes a chunk made only of such
   # files fail with "No tests ran".
-  local -a files=() isolated=() all f; mapfile -t all < <(server_test_files --tag pg)
+  local -a files=() isolated=() all=() f; lines_into all server_test_files --tag pg || return 1
   for f in "${all[@]}"; do
     if server_manual_suite "$f"; then continue; fi
     if ! server_header_has_tag mr "$f"; then
@@ -508,7 +537,7 @@ server_pg() {
 server_mr() {
   local test_lane=shared-instance j
   j="$(concurrency server-mr)"
-  local -a files=() all f; mapfile -t all < <(server_test_files --tag mr)
+  local -a files=() all=() f; lines_into all server_test_files --tag mr || return 1
   for f in "${all[@]}"; do
     server_manual_suite "$f" || files+=("$f")
   done
@@ -645,8 +674,9 @@ run_profile() (
       affected_tests t packages/server || exit "$?"
       local -A fast=()
       local f
-      local -a rest=()
-      while IFS= read -r f; do fast["$f"]=1; done < <(server_fast_files)
+      local -a rest=() fast_files=()
+      lines_into fast_files server_fast_files || exit 1
+      for f in "${fast_files[@]}"; do fast["$f"]=1; done
       for f in "${t[@]}"; do [[ -n "${fast[$f]:-}" ]] || rest+=("$f"); done
       log "server-affected-db: $(( ${#t[@]} - ${#rest[@]} )) server-fast files left to server-fast"
       run_gate server_files "${rest[@]}" && affected_green

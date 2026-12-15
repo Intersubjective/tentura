@@ -52,7 +52,9 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    first and fails a broken architecture rule before the Postgres suites, then
    `server-affected-db` runs the `server-affected` selection without exactly
    those files (its own green stamp). Together they run every file
-   `server-affected` selects.
+   `server-affected` selects. Both fail when test discovery fails (never
+   "nothing to run"), and a chunk that times out or is killed makes the run
+   exit 124 with an `INCOMPLETE:` line, not 1: some of its tests never ran.
    `server-affected`, `server-unit` and `client-affected` retry only the
    failing test files once, after all initial batches finish. If they all
    pass on retry, the gate passes. The original Dart or Flutter failure lines
