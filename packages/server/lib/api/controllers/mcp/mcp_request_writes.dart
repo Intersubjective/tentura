@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
@@ -415,8 +417,14 @@ final class McpRequestWrites {
     );
     // Publication holds the row lock until the outward transaction commits.
     // Roll it back if another writer changed the text after the privacy scan.
+    final scannedFacts = args['copied_fact_texts'] ?? const <String>[];
     if (published.title != args['title'] ||
-        published.description != args['description']) {
+        published.description != args['description'] ||
+        scannedFacts is! List<String> ||
+        !const ListEquality<String>().equals(
+          scannedFacts,
+          await _copiedFactTextsForPublication(id),
+        )) {
       throw const McpPrivateWriteRefusal({'code': 'draft_changed'});
     }
     return {'request_id': id};
