@@ -69,12 +69,14 @@ WITH page AS (
 )
 SELECT t.id::text, t.grant_id::text, t.tool, t.operation_id, t.created_at::text,
        t.undone_at IS NOT NULL AS undone, t.undo_handle::text, t.result::text,
-       b.client_op_id, t.target,
+       b.client_op_id, t.target, v.object AS connected_person,
        CASE WHEN t.entity_kind IS NULL OR t.entity_kind IN ('phantom','user','contact')
             THEN coalesce(p.display_name, c.contact_name, u.display_name, 'a removed person') END AS name
 FROM targets t
 LEFT JOIN public.beacon b ON b.id = t.result->>'request_id' AND b.user_id = \$1
   AND b.status = ${BeaconStatus.draft.smallintValue}
+LEFT JOIN public.vote_user v ON v.subject = \$1 AND v.object = t.result->>'person_id'
+  AND v.amount = 1 AND v.connection_id = t.undo_handle
 LEFT JOIN public.phantom p ON p.id = t.target AND p.owner_id = \$1
 LEFT JOIN public."user" u ON u.id = t.target AND NOT public.block_hides(\$1, u.id)
 LEFT JOIN public.user_contact c ON c.subject_id = u.id AND c.viewer_id = \$1
@@ -122,6 +124,7 @@ ORDER BY t.created_at DESC, t.id DESC, t.chunk_index, t.effect_index
               result: result,
               handle: row.readNullable<String>('undo_handle'),
               draftCreationKey: row.readNullable<String>('client_op_id'),
+              connectedPerson: row.readNullable<String>('connected_person'),
             ),
       effects: [],
     );
@@ -144,11 +147,11 @@ ORDER BY t.created_at DESC, t.id DESC, t.chunk_index, t.effect_index
 WITH op AS (
   SELECT o.* FROM public.agent_operation o JOIN public.agent_grant g ON g.id = o.grant_id
   WHERE g.user_id = $1 AND o.id = $2::text::uuid AND o.tool = 'tentura_request_share'
-), pending AS (
-  SELECT f.id,
+), saved AS (
+  SELECT f.id, f.state, f.forward_edge_id, f.resolved_at,
          o.result->'pending_forward_ids' @> jsonb_build_array(f.id) AS created
   FROM public.phantom_pending_forward f JOIN op o ON f.beacon_id = o.result->>'request_id'
-  WHERE f.sender_id = $1 AND f.state = 'pending' AND (o.result->'pending_forward_ids' @> jsonb_build_array(f.id)
+  WHERE f.sender_id = $1 AND (o.result->'pending_forward_ids' @> jsonb_build_array(f.id)
     OR (f.preapproved_by_grant = o.grant_id AND f.preapproved_by_operation = o.operation_id))
 ), withdrawn AS (
   UPDATE public.phantom_pending_forward f
@@ -156,15 +159,21 @@ WITH op AS (
       resolved_at = CASE WHEN p.created THEN now() ELSE f.resolved_at END,
       lapse_reason = CASE WHEN p.created THEN $3 ELSE f.lapse_reason END,
       preapproval_revoked_at = CASE WHEN f.preapproved_at IS NOT NULL THEN now() END
-  FROM pending p WHERE f.id = p.id AND f.state = 'pending' AND f.preapproval_consumed_at IS NULL
+  FROM saved p WHERE f.id = p.id AND f.state = 'pending' AND f.preapproval_consumed_at IS NULL
   RETURNING f.id
+), edges AS (
+  SELECT e.id, (e.batch_id = o.result->>'batch_id' OR f.id IS NOT NULL) IS TRUE AS created,
+         e.preapproved_by_grant = o.grant_id AND e.preapproved_by_operation = o.operation_id AS upgraded
+  FROM public.beacon_forward_edge e JOIN op o ON e.beacon_id = o.result->>'request_id'
+  -- Delivery uses a new batch. Only a new edge shares the resolution's
+  -- transaction timestamp; delivery may also reuse an existing forward.
+  LEFT JOIN saved f ON f.created AND f.state = 'delivered'
+    AND f.forward_edge_id = e.id AND f.resolved_at = e.created_at
+  WHERE e.sender_id = $1 AND e.cancelled_at IS NULL
 )
 SELECT NULL::text AS edge_id, false AS created FROM withdrawn
 UNION ALL
-SELECT e.id, coalesce(e.batch_id = o.result->>'batch_id', false)
-FROM public.beacon_forward_edge e JOIN op o ON e.beacon_id = o.result->>'request_id'
-WHERE e.sender_id = $1 AND e.cancelled_at IS NULL AND (e.batch_id = o.result->>'batch_id'
-  OR (e.preapproved_by_grant = o.grant_id AND e.preapproved_by_operation = o.operation_id))
+SELECT id, created FROM edges WHERE created OR upgraded
 ''',
       variables: [
         Variable.withString(owner),
