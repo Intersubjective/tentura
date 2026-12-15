@@ -798,6 +798,27 @@ class SinceSnapshotTest(unittest.TestCase):
         # The real index is untouched: the new files stay untracked.
         self.assertIn("?? packages/client/test/c_test.dart", self.git("status", "--short"))
 
+    def test_snapshot_sees_a_same_size_edit_made_as_the_index_was_written(self):
+        # Only size and mtime count (no ctime / inode), so the edit below keeps
+        # every stat field the index recorded for the file.
+        self.git("config", "core.checkStat", "minimal")
+        self.git("config", "core.trustctime", "false")
+        source = self.repo / CLIENT / "lib/a.dart"
+        source.write_text("library; // 1\n")
+        # Older than the index write, so Git records the entry as is (an entry
+        # as new as the index would be smudged to force a re-read).
+        recorded = (source.stat().st_mtime_ns // 10**9 - 60) * 10**9
+        os.utime(source, ns=(recorded, recorded))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        # Same size and mtime, as if written in the second the index was: only
+        # Git's racily-clean check (file mtime >= index mtime) re-reads it.
+        source.write_text("library; // 2\n")
+        os.utime(source, ns=(recorded, recorded))
+        os.utime(self.repo / ".git/index", ns=(recorded, recorded))
+        [snapshot] = self.cli("--snapshot")
+        self.assertEqual(self.git("show", f"{snapshot}:{CLIENT}/lib/a.dart"), "library; // 2")
+
     def test_since_lists_both_paths_of_a_move(self):
         snapshot = self.cli("--snapshot")[0]
         # A test still importing the old path must be selected.
