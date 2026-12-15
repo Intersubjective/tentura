@@ -7238,6 +7238,21 @@
   "@postExpiringPushTitle": {
     "description": "Headline of a For You Post row for the author: the Post expires soon."
   },
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} reply on your post} other{{count} replies on your post}}",
+  "@postRowRepliesOnYourPost": {
+    "description": "Activity headline for a group of replies on the viewer's own Post.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "activityActorPair": "{first} and {second}",
+  "@activityActorPair": {
+    "description": "Two named actors in Activity, newest first, with no remaining actors to summarize.",
+    "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}
+  },
+  "activityActorsAndMore": "{more, plural, =0{{names}} other{{names} and {more} more}}",
+  "@activityActorsAndMore": {
+    "description": "Named actors and number of remaining events. Names are already joined for the locale.",
+    "placeholders": {"names": {"type": "String"}, "more": {"type": "int"}}
+  },
   "postRowMoreMessages": "and {count, plural, one{1 more message} other{{count} more messages}}",
   "@postRowMoreMessages": {
     "description": "Third line of a For You Post row: further unread messages.",

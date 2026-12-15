@@ -1245,6 +1245,9 @@ class _ActivityStreamCell extends StatelessWidget {
             () => onOpenReceipt(latestEvent),
           );
         }
+        final viewerUserId = GetIt.I.isRegistered<ProfileCubit>()
+            ? GetIt.I<ProfileCubit>().state.profile.id
+            : null;
         // A Post is a lighter row, not a Request card (M1).
         if (receipt.beaconKind == kBeaconKindPost && beaconId.isNotEmpty) {
           return KeyedSubtree(
@@ -1252,6 +1255,8 @@ class _ActivityStreamCell extends StatelessWidget {
             child: PostAttentionRow(
               key: ValueKey(receipt.id),
               receipt: receipt,
+              viewerUserId: viewerUserId,
+              actors: streamCubit.state.actors,
               onOpen: () => unawaited(onOpenParent()),
               onDismiss: () => unawaited(
                 GetIt.I<AttentionCase>().clearBeacon(beaconId: beaconId),
@@ -1264,9 +1269,6 @@ class _ActivityStreamCell extends StatelessWidget {
           relation: entry?.relation ?? ForYouStreamRelation.none,
         );
         if (model == null) return _feedTile(context, receipt, onOpenParent);
-        final viewerUserId = GetIt.I.isRegistered<ProfileCubit>()
-            ? GetIt.I<ProfileCubit>().state.profile.id
-            : null;
         final card = Padding(
           padding: EdgeInsets.symmetric(
             horizontal: context.tt.listRowPadding.left,
