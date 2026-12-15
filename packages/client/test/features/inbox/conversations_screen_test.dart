@@ -1,5 +1,5 @@
 // Conversations is a Home destination of its own: the viewer's Posts, with
-// the chosen Post's chat beside the list on a wide window. Activity keeps
+// each Post opening above the feed at every width. Activity keeps
 // only «Для вас», with no tabs. These tests run the real screens.
 
 import 'dart:async';
@@ -35,6 +35,7 @@ import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/inbox_screen.dart';
 import 'package:tentura/features/inbox/ui/widget/activity_stream_view.dart';
+import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/domain/use_case/invite_accepted_setup_case.dart';
@@ -54,7 +55,7 @@ import 'inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
 import 'posts_tab_wire_test_support.dart';
 
-class _HarnessRouter extends Mock implements StackRouter {}
+late RecordingPostsTabRouter _router;
 
 class _TestInboxCubit extends Cubit<InboxState> implements InboxCubit {
   _TestInboxCubit(super.initial);
@@ -282,10 +283,11 @@ Future<void> _pumpInbox(
     Logger('inbox-conversations-tab-test'),
   );
   _reselect = HomeTabReselectCubit();
+  _router = RecordingPostsTabRouter();
 
   await tester.pumpWidget(
     StackRouterScope(
-      controller: _HarnessRouter(),
+      controller: _router,
       stateHash: 0,
       child: MultiBlocProvider(
         providers: [
@@ -307,10 +309,7 @@ Future<void> _pumpInbox(
             ).copyWith(size: logicalSize),
             child: TenturaResponsiveScope(
               child: conversations
-                  ? ConversationsScreen(
-                      postPaneBuilder: (id, onClose) =>
-                          _FakePostPane(id: id, onClose: onClose),
-                    )
+                  ? const ConversationsScreen()
                   : const InboxScreen(),
             ),
           ),
@@ -319,18 +318,6 @@ Future<void> _pumpInbox(
     ),
   );
   await _settle(tester);
-}
-
-class _FakePostPane extends StatelessWidget {
-  const _FakePostPane({required this.id, required this.onClose});
-
-  final String id;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    child: TextButton(onPressed: onClose, child: Text('chat:$id')),
-  );
 }
 
 Future<void> _settle(WidgetTester tester) async {
@@ -350,6 +337,93 @@ void _emitPostsChange() => _syncPort.emitChange(
 );
 
 void main() {
+  group('Single-column Posts layout', () {
+    const phone = Size(390, 844);
+    const desktop = Size(1440, 900);
+    for (final (size, brightness, locale, scale) in [
+      for (final theme in [Brightness.light, Brightness.dark])
+        for (final viewport in [phone, desktop])
+          (viewport, theme, const Locale('en'), 1.0),
+      (const Size(1024, 768), Brightness.light, const Locale('en'), 1.0),
+      (const Size(375, 667), Brightness.light, const Locale('ru'), 1.3),
+    ]) {
+      testWidgets(
+        'the feed fits and centres beside any rail at $size, '
+        '${brightness.name}, $locale, ${scale}x text',
+        (tester) async {
+          await tester.runAsync(loadBundledBodyFont);
+          final now = DateTime.now().toUtc();
+          final excerpt = locale.languageCode == 'ru'
+              ? 'Кто сможет помочь с переездом в субботу утром?'
+              : 'Can anyone help with the move on Saturday morning?';
+          await withPostsTab(
+            tester,
+            size: size,
+            brightness: brightness,
+            locale: locale,
+            textScale: scale,
+            withHomeRail: true,
+            wire: PostsTabWire([
+              myPostsWireRow(
+                id: 'Bfeed00000001',
+                excerpt: excerpt,
+                isAuthor: true,
+                lastActivityAt: now,
+                expiresAt: now.add(const Duration(hours: 18)),
+              ),
+            ]),
+            body: (h) async {
+              await tester.pumpAndSettle();
+              expect(tester.takeException(), isNull);
+              if (locale.languageCode == 'ru') {
+                await pickPostsFilter(tester, current: 'Активные', next: 'Мои');
+                await tester.pumpAndSettle();
+                expect(h.cubit.state.filter, PostsFilter.authored);
+                expect(tester.takeException(), isNull);
+              }
+              final card = find.byType(PostFeedCard);
+              expect(card, findsOneWidget);
+              expect(find.text(excerpt), findsOneWidget);
+              final context = tester.element(card);
+              expect(Theme.of(context).brightness, brightness);
+              expect(Localizations.localeOf(context), locale);
+              expect(MediaQuery.textScalerOf(context).scale(10), 10 * scale);
+              final feed = tester.getRect(find.byType(PostsTabView));
+              expect(feed.width, inInclusiveRange(1, 720));
+              expect(tester.getRect(card).overlaps(feed), isTrue);
+              expect(
+                find.byKey(TenturaListDetailLayout.listPaneKey),
+                findsNothing,
+              );
+              expect(find.text('Choose a post to open it here'), findsNothing);
+              final rail = find.byType(NavigationRail);
+              if (size.width >= 1024) {
+                expect(rail, findsOneWidget);
+                final startGap = feed.left - tester.getRect(rail).right;
+                final endGap = size.width - feed.right;
+                expect(startGap, isNonNegative);
+                expect(endGap, isNonNegative);
+                expect(startGap, closeTo(endGap, 1));
+              } else {
+                expect(rail, findsNothing);
+              }
+              expect(find.byType(TenturaListDetailSelection), findsNothing);
+              if (size.width == 1024) {
+                await tester.tap(card);
+                await tester.pumpAndSettle();
+                expect(h.router.pushed, [isA<PostViewRoute>()]);
+                final route = h.router.pushed.single as PostViewRoute;
+                expect(route.args!.id, 'Bfeed00000001');
+                expect(route.args!.messageId, isNull);
+              }
+              expect(tester.takeException(), isNull);
+            },
+          );
+        },
+      );
+    }
+  });
+
   for (final (locale, title, scale) in [
     (const Locale('en'), 'Posts', 1.0),
     (const Locale('ru'), 'Посты', 1.3),
@@ -578,26 +652,23 @@ void main() {
     });
   });
 
-  group('wide window: list-detail', () {
-    const wide = Size(1400, 900);
-    final listPane = find.byKey(TenturaListDetailLayout.listPaneKey);
+  group('Single-column Posts on a wide window', () {
+    const wide = Size(1440, 900);
 
-    bool rowSelected(String id) => postFeedEntryIsSelected(postFeedEntry(id));
-
-    testWidgets('the list sits beside an empty chat pane', (tester) async {
+    testWidgets('the feed replaces the empty chat pane in Russian', (
+      tester,
+    ) async {
       await _pumpInbox(tester, posts: [_unreadPost('Pa')], logicalSize: wide);
-
-      expect(listPane, findsOneWidget);
-      expect(tester.getSize(listPane).width, TenturaSpacing.listPaneWidth);
+      expect(postFeedEntry('Pa').hitTestable(), findsOneWidget);
+      expect(find.text('Выберите пост, чтобы открыть его здесь'), findsNothing);
+      expect(find.byKey(TenturaListDetailLayout.listPaneKey), findsNothing);
       expect(
-        find.text(
-          L10n.of(tester.element(listPane))!.postsTabSelectConversation,
-        ),
-        findsOneWidget,
+        tester.getSize(find.byType(PostsTabView)).width,
+        lessThanOrEqualTo(720),
       );
     });
 
-    testWidgets('a conversation opens in the pane, marked selected', (
+    testWidgets('the tapped Post is pushed without selecting either card', (
       tester,
     ) async {
       await _pumpInbox(
@@ -605,34 +676,41 @@ void main() {
         posts: [_unreadPost('Pa'), _unreadPost('Pb')],
         logicalSize: wide,
       );
-
-      await tester.tap(find.byKey(const ValueKey('Pb')));
+      await tester.tap(postFeedEntry('Pb'));
+      expect(_router.pushed, [isA<PostViewRoute>()]);
+      expect((_router.pushed.single as PostViewRoute).args!.id, 'Pb');
       await _settle(tester);
-
-      expect(find.text('chat:Pb'), findsOneWidget);
-      expect(rowSelected('Pb'), isTrue);
-      expect(rowSelected('Pa'), isFalse);
+      expect(postFeedEntryIsSelected(postFeedEntry('Pb')), isFalse);
+      expect(postFeedEntryIsSelected(postFeedEntry('Pa')), isFalse);
+      expect(find.byType(TenturaListDetailSelection), findsNothing);
     });
 
-    testWidgets('closing or losing the Post clears the pane', (tester) async {
-      await _pumpInbox(
-        tester,
-        posts: [_unreadPost('Pa'), _unreadPost('Pb')],
-        logicalSize: wide,
-      );
-      await tester.tap(find.byKey(const ValueKey('Pa')));
-      await _settle(tester);
-
-      await tester.tap(find.text('chat:Pa'));
-      await _settle(tester);
-      expect(find.text('chat:Pa'), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('Pb')));
-      await _settle(tester);
-      _postsRepository.posts = [_unreadPost('Pa')];
-      _emitPostsChange();
-      await _settle(tester);
-      expect(find.text('chat:Pb'), findsNothing);
-    });
+    testWidgets(
+      'returning to a refreshed feed leaves no stale Post or selection',
+      (tester) async {
+        await _pumpInbox(
+          tester,
+          posts: [_unreadPost('Pa'), _unreadPost('Pb')],
+          logicalSize: wide,
+        );
+        // The recording router completes each push immediately, like Back.
+        await tester.tap(postFeedEntry('Pa'));
+        expect(_router.pushed, [isA<PostViewRoute>()]);
+        await _settle(tester);
+        expect(postFeedEntryIsSelected(postFeedEntry('Pa')), isFalse);
+        await tester.tap(postFeedEntry('Pb'));
+        expect(
+          _router.pushed.whereType<PostViewRoute>().map((r) => r.args!.id),
+          ['Pa', 'Pb'],
+        );
+        await _settle(tester);
+        _postsRepository.posts = [_unreadPost('Pa')];
+        _emitPostsChange();
+        await _settle(tester);
+        expect(postFeedEntry('Pb'), findsNothing);
+        expect(postFeedEntryIsSelected(postFeedEntry('Pa')), isFalse);
+        expect(find.byType(TenturaListDetailSelection), findsNothing);
+      },
+    );
   });
 }

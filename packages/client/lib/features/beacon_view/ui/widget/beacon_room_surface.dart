@@ -50,7 +50,7 @@ class BeaconRoomSurface extends StatefulWidget {
 
   final String? messageId;
 
-  /// Identifies each in-pane link open, including repeats of the same message.
+  /// Identifies each message link open, including repeats of the same message.
   final Object? messageLinkToken;
   final String? coordinationItemId;
   final VoidCallback? onCoordinationSaved;

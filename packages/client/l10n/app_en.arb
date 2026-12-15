@@ -7315,10 +7315,6 @@
     }
   },
   "postCardView": "View",
-  "postsTabSelectConversation": "Choose a post to open it here",
-  "@postsTabSelectConversation": {
-    "description": "Placeholder of the chat pane beside the conversations list on a wide window, before one is chosen."
-  },
   "postsTabNewPost": "New post",
   "@postsTabNewPost": {
     "description": "Empty-state action that starts a new Post."

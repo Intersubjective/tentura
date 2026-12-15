@@ -424,7 +424,11 @@ void _matrix({
         await _settle(tester);
         expect(tester.takeException(), isNull);
 
-        final l10n = lookupL10n(locale);
+        // Keep checking the old placeholder in both locales after its
+        // translation is retired from the app.
+        final placeholder = locale.languageCode == 'ru'
+            ? 'Выберите пост, чтобы открыть его здесь'
+            : 'Choose a post to open it here';
         expect(
           find.byType(PostViewScreen).hitTestable(),
           findsOneWidget,
@@ -435,7 +439,7 @@ void _matrix({
           _postId,
         );
         expect(
-          find.text(l10n.postsTabSelectConversation),
+          find.text(placeholder),
           findsNothing,
           reason: 'never the empty «Choose a post» pane',
         );

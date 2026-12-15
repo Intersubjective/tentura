@@ -36,6 +36,7 @@ if missing:
 PY
 check 'flutter gen-l10n leaves tracked files unchanged' timeout 90s bash scripts/check-client-l10n.sh
 check 'shared filter row lives in the design system' test -f "$component"
+check 'Posts no longer expose a chat pane or its placeholder' bash scripts/test_posts_pane_removal.sh
 
 no_private_requests_row() {
   local result=0

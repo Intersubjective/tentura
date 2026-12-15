@@ -64,7 +64,6 @@ enum _ShortenChoice {
 class PostViewScreen extends StatefulWidget {
   const PostViewScreen({
     required this.id,
-    this.inPane = false,
     this.postBuddingEnabled = kPostBuddingEnabled,
     this.retargetOwnerHomeTabOnLeave = false,
     this.messageId,
@@ -78,9 +77,6 @@ class PostViewScreen extends StatefulWidget {
 
   /// Offers «Оформить запрос» in ⋮; defaults to [kPostBuddingEnabled].
   final bool postBuddingEnabled;
-
-  /// Shown beside Inbox's conversation list: nothing to go back to.
-  final bool inPane;
 
   /// Cold deep link: Back retargets Home to Posts (#1105).
   final bool retargetOwnerHomeTabOnLeave;
@@ -141,7 +137,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
             body: BeaconUnavailableBody.post(
               authorName: state.authorName,
               onRetry: () => unawaited(cubit.fetch()),
-              onGoBack: cubit.onClose ?? _leave,
+              onGoBack: _leave,
             ),
           );
         }
@@ -156,11 +152,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
             context,
             title: title,
             minimumToolbarHeight: title.heightFor(context),
-            leading: widget.inPane
-                ? null
-                : BackButton(
-                    onPressed: _leave,
-                  ),
+            leading: BackButton(onPressed: _leave),
             actions: [
               if (state.beacon.viewerCanForwardAt(now))
                 IconButton(

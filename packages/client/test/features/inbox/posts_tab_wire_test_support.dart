@@ -35,6 +35,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
@@ -118,6 +119,27 @@ class PostsTabWire {
     for (final call in calls('BeaconDeleteById'))
       call.variables['id'] as String,
   ];
+
+  /// Use the same HTTP transport with a real router instead of the recording
+  /// router in [withPostsTab]. The repository lives until the test ends.
+  Future<PostsRepository> openRepository() async {
+    final remote = await _connect();
+    addTearDown(remote.close);
+    return PostsRepository(remote);
+  }
+
+  Future<_FerryRemote> _connect() async => _FerryRemote(
+    await buildClient(
+      params: (
+        apiEndpointUrl: 'https://posts.test/api/v1/graphql',
+        apiEndpointUrlV2: 'https://posts.test/api/v2/graphql',
+        userAgent: 'posts-tab-test',
+        requestTimeout: const Duration(seconds: 3),
+      ),
+      getToken: () async => 'test-token',
+      httpClient: MockClient(respond),
+    ),
+  );
 
   Future<http.Response> respond(http.Request request) async {
     final payload =
@@ -394,6 +416,7 @@ Future<void> withPostsTab(
   Locale locale = const Locale('ru'),
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  bool withHomeRail = false,
   DateTime Function()? clock,
 }) async {
   tester.view.physicalSize = size;
@@ -413,18 +436,7 @@ Future<void> withPostsTab(
         source: RealtimeChangeSource.serverInvalidation,
       ),
     );
-    final remote = _FerryRemote(
-      await buildClient(
-        params: (
-          apiEndpointUrl: 'https://posts.test/api/v1/graphql',
-          apiEndpointUrlV2: 'https://posts.test/api/v2/graphql',
-          userAgent: 'posts-tab-test',
-          requestTimeout: const Duration(seconds: 3),
-        ),
-        getToken: () async => 'test-token',
-        httpClient: MockClient(wire.respond),
-      ),
-    );
+    final remote = await wire._connect();
     final logger = Logger('posts-tab-wire-test');
     final beacons = BeaconRepository(remote, sync.port);
     final postsCase = PostsCase(
@@ -503,6 +515,7 @@ Future<void> withPostsTab(
       beacons: beacons,
       cubit: cubit,
     );
+    const screen = ConversationsScreen(canCreatePost: true);
     try {
       await tester.pumpWidget(
         StackRouterScope(
@@ -530,11 +543,12 @@ Future<void> withPostsTab(
               localizationsDelegates: L10n.localizationsDelegates,
               supportedLocales: L10n.supportedLocales,
               home: TenturaResponsiveScope(
-                child: ConversationsScreen(
-                  canCreatePost: true,
-                  postPaneBuilder: (id, onClose) =>
-                      Material(child: Text('chat:$id')),
-                ),
+                child: withHomeRail
+                    ? HomeRailFrame(
+                        selectedTab: HomeTab.conversations,
+                        child: screen,
+                      )
+                    : screen,
               ),
             ),
           ),

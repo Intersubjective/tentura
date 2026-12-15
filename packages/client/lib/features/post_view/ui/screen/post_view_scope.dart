@@ -14,15 +14,10 @@ import 'post_view_screen.dart';
 import '../widget/post_participants_sheet_opener.dart';
 
 /// A Post's cubits around its [PostViewScreen].
-///
-/// Built by the Post's own route and by Inbox's list-detail pane, which
-/// passes [onClose] so delete / leave clear its selection instead of popping
-/// Home.
 class PostViewScope extends StatelessWidget {
   const PostViewScope({
     required this.id,
     required this.myProfile,
-    this.onClose,
     this.openParticipantsWhenReady = false,
     this.retargetOwnerHomeTabOnLeave = false,
     this.focusFactId,
@@ -34,9 +29,6 @@ class PostViewScope extends StatelessWidget {
   final String id;
 
   final Profile myProfile;
-
-  /// Non-null in a list-detail pane: the screen drops its back button.
-  final VoidCallback? onClose;
 
   /// Scroll «О посте» to participants once the Post has loaded (#899).
   final bool openParticipantsWhenReady;
@@ -56,7 +48,6 @@ class PostViewScope extends StatelessWidget {
       final cubit = PostViewCubit(
         id: id,
         myProfile: myProfile,
-        onClose: onClose,
       );
       unawaited(cubit.fetch());
       return cubit;
@@ -85,7 +76,6 @@ class PostViewScope extends StatelessWidget {
             openWhenReady: openParticipantsWhenReady,
             child: PostViewScreen(
               id: id,
-              inPane: onClose != null,
               retargetOwnerHomeTabOnLeave: retargetOwnerHomeTabOnLeave,
               messageId: messageId,
               messageLinkToken: messageLinkToken,

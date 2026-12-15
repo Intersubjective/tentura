@@ -39,8 +39,7 @@ class PostsTabView extends StatefulWidget {
 
   final VoidCallback? onCreatePost;
 
-  /// Opens a Post; null pushes its route. Inbox's list-detail passes one that
-  /// shows the Post beside this list.
+  /// Opens a Post; defaults to the app navigator.
   final ValueChanged<String>? onOpenPost;
 
   final ScrollController? scrollController;
@@ -135,13 +134,11 @@ class _PostsTabViewState extends State<PostsTabView> {
         };
         final cubit = context.read<PostsCubit>();
         final now = state.now ?? DateTime.now();
-        final selectedId = TenturaListDetailSelection.of(context);
         final onOpenPost = widget.onOpenPost;
         Widget row(PostSummary post) => PostFeedCard(
           key: ValueKey(post.id),
           post: post,
           now: now,
-          selected: post.id == selectedId,
           onOpen: () => post.isDraft
               ? GetIt.I<AppNavigator>().createPost(draftId: post.id)
               : onOpenPost == null

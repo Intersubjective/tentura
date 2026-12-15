@@ -24,7 +24,6 @@ class PostFeedCard extends StatelessWidget {
     required this.now,
     required this.onOpen,
     this.onDeleteDraft,
-    this.selected = false,
     super.key,
   });
 
@@ -32,7 +31,6 @@ class PostFeedCard extends StatelessWidget {
   final DateTime now;
   final VoidCallback onOpen;
   final VoidCallback? onDeleteDraft;
-  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -100,9 +98,6 @@ class PostFeedCard extends StatelessWidget {
       child: TenturaTechCard(
         onTap: onOpen,
         excludeTapSemantics: true,
-        surfaceOverride: selected
-            ? Theme.of(context).colorScheme.secondaryContainer
-            : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -110,7 +105,6 @@ class PostFeedCard extends StatelessWidget {
             // technology can focus each action independently.
             Semantics(
               container: true,
-              selected: selected,
               onTap: onOpen,
               excludeSemantics: true,
               label: [
