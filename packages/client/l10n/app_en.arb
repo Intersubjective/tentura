@@ -29,7 +29,7 @@
       }
     }
   },
-  "requestYouBatonAsks": "{count, plural, one{1 ask in the chat} other{{count} asks in the chat}}",
+  "requestYouBatonAsks": "{count, plural, one{1 ask in the discussion} other{{count} asks in the discussion}}",
   "@requestYouBatonAsks": {
     "placeholders": {
       "count": {
@@ -4360,9 +4360,9 @@
   "@requestDiscussionOnlyYou": {
     "description": "Discussion subtitle for the author when no helper has joined yet."
   },
-  "requestQuestionsAudience": "People who can see this Request can read the questions and answers",
+  "requestQuestionsAudience": "Request access does not always include access to Questions",
   "requestQuestionsEmptyTitle": "No questions yet",
-  "requestQuestionsEmptyBody": "Questions and answers are visible to everyone who can see this Request.",
+  "requestQuestionsEmptyBody": "Only people with access to Questions can read the questions and answers here.",
   "requestChildRequestsNone": "none yet",
   "requestChildRequestsCreate": "Create",
   "beaconChildRequestsTitle": "Child requests",

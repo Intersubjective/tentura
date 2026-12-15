@@ -4,16 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/request_card_localized_copy.dart';
 
 void main() {
-  for (final (language, audience, none, create) in [
+  for (final (language, audience, emptyBody, none, create) in [
     (
       'en',
-      'People who can see this Request can read the questions and answers',
+      'Request access does not always include access to Questions',
+      'Only people with access to Questions can read the questions and answers here.',
       'none yet',
       'Create',
     ),
     (
       'ru',
-      'Вопросы и ответы видят все, кому виден запрос',
+      'Доступ к запросу не всегда даёт доступ к вопросам',
+      'Вопросы и ответы здесь видны только тем, у кого есть доступ к вопросам.',
       'пока нет',
       'Создать',
     ),
@@ -34,10 +36,7 @@ void main() {
             isA<String>(),
             isNot(isEmpty),
           ),
-          RequestCardCopy.requestQuestionsEmptyBody.name: allOf(
-            isA<String>(),
-            isNot(isEmpty),
-          ),
+          RequestCardCopy.requestQuestionsEmptyBody.name: emptyBody,
         });
         for (final key in RequestCardCopy.values) {
           expect(

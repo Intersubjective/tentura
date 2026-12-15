@@ -117,7 +117,10 @@ void main() {
             expect(
               inside(
                 youLine(lookupL10n(const Locale('en'))),
-                find.textContaining('1 ask in the chat', findRichText: true),
+                find.textContaining(
+                  '1 ask in the discussion',
+                  findRichText: true,
+                ),
               ),
               findsOneWidget,
             );
