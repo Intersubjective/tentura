@@ -2619,7 +2619,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Tap Follow on a Request to keep up with its updates here without offering help.",
+  "inboxWatchingEmptyHint": "Choose Follow on a Request to keep up with its updates here without offering help.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -6759,6 +6759,10 @@
   "forYouEmptyNothingNew": "You’re caught up",
   "@forYouEmptyNothingNew": {
     "description": "§4 empty state 2 of 3 — cleared. Distinct from 'nothing here' on purpose: the decision zone may still be on the surface, so it must not read as an empty screen."
+  },
+  "forYouEmptyNoNewUpdates": "No new updates",
+  "@forYouEmptyNoNewUpdates": {
+    "description": "Cleared Activity stream when the For you section still has pending entries."
   },
   "forYouEmptyNothingNewHint": "You’ve cleared everything that could be cleared. Anything still waiting for your decision stays above.",
   "@forYouEmptyNothingNewHint": {

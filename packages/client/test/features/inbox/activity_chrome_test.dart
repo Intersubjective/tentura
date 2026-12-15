@@ -1079,7 +1079,15 @@ void _activityChromeTests() {
         );
         expect(subtitle, englishCopy);
         if (forYou != 0) expect(find.text('Garden'), findsOneWidget);
-        if (updates == 0) expect(find.textContaining('updates'), findsNothing);
+        if (updates == 0) {
+          expect(
+            find.descendant(
+              of: find.byType(TenturaPageTitle),
+              matching: find.textContaining('updates'),
+            ),
+            findsNothing,
+          );
+        }
         // Even an empty stream exposes its disabled action only in the menu.
         expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
       },

@@ -428,40 +428,25 @@ class _ActivityNewItemsPill extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
 
-    return Positioned(
+    return PositionedDirectional(
       top: tt.tightGap,
-      left: tt.listRowPadding.left,
-      right: tt.listRowPadding.right,
+      start: tt.listRowPadding.left,
+      end: tt.listRowPadding.right,
       child: Center(
-        child: Material(
-          color: tt.neutralCounter,
-          elevation: 2,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(tt.cardRadius),
-            child: Semantics(
-              identifier: TestIds.activityNewItemsPill,
-              button: true,
-              label: l10n.activityNewItemsPill(count),
-              child: ConstrainedBox(
-                constraints: TenturaSpacing.interactiveMinConstraints,
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: tt.rowGap,
-                      vertical: tt.tightGap,
-                    ),
-                    child: Text(
-                      l10n.activityNewItemsPill(count),
-                      style: TenturaText.labelLarge(tt.onNeutralCounter),
-                    ),
-                  ),
-                ),
-              ),
+        child: Semantics(
+          identifier: TestIds.activityNewItemsPill,
+          child: FilledButton.tonal(
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              backgroundColor: tt.selection,
+              foregroundColor: tt.onSelection,
+              minimumSize: Size(0, tt.filterChipHeight),
+              padding: EdgeInsets.symmetric(horizontal: tt.rowGap),
+              shape: const StadiumBorder(),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              visualDensity: VisualDensity.standard,
             ),
+            child: Text(l10n.activityNewItemsPill(count)),
           ),
         ),
       ),
@@ -680,7 +665,7 @@ class _ActivityStreamScrollBody extends StatelessWidget {
       ],
       if (streamState.hasRefreshError)
         SliverToBoxAdapter(
-          child: UpdatesRefreshErrorBanner(
+          child: UpdatesRefreshErrorRow(
             onRetry: () => unawaited(streamCubit.refresh()),
           ),
         ),
@@ -712,11 +697,10 @@ class _ActivityStreamScrollBody extends StatelessWidget {
                 // because §4 names three, and it is wired here rather than
                 // inlined so a filter gains its copy by passing `true`.
                 hasActiveFilter: false,
-                hasPinnedZone:
-                    placement.pinnedReceipts.isNotEmpty ||
-                    offersState.items.isNotEmpty,
+                hasPinnedZone: pinnedZoneHasRows,
                 wasClearedHere: forYouSweptHere(snapshot.data),
               ),
+              hasPinnedZone: pinnedZoneHasRows,
               lastSweep: snapshot.data,
             ),
           ),

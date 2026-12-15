@@ -307,6 +307,8 @@ Future<void> _pumpMotionView(
   _TestInboxCubit? inbox,
   Locale locale = const Locale('en'),
   bool disableAnimations = false,
+  bool dark = false,
+  double textScale = 1,
   Size logicalSize = const Size(360, 640),
 }) async {
   tester.view.physicalSize = logicalSize;
@@ -347,12 +349,13 @@ Future<void> _pumpMotionView(
         ],
         child: MaterialApp(
           locale: locale,
-          theme: TenturaTheme.light(),
+          theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
             data: MediaQueryData(
               size: logicalSize,
+              textScaler: TextScaler.linear(textScale),
               disableAnimations: disableAnimations,
             ),
             child: const TenturaResponsiveScope(
@@ -381,58 +384,82 @@ Future<void> _pumpDeskDebounce(WidgetTester tester, {int frames = 8}) async {
 }
 
 void main() {
-  group('Component styling', () {
-    testWidgets('the Activity new-items counter has a 48 px reveal target', (
-      tester,
-    ) async {
-      final forwardRepo = _ControllableForwardRepo();
-      final inboxRepo = FakeInboxRepository();
-      final feedRepo = _MotionFeedRepo();
-      wireActivityOffersV2(
-        inbox: inboxRepo,
-        attention: feedRepo,
-        items: [for (var index = 0; index < 12; index++) _offerItem('B$index')],
-        totalCount: 12,
-      );
-      final boot = await _boot(
-        inboxRepo: inboxRepo,
-        feedRepo: feedRepo,
-        forwardRepo: forwardRepo,
-      );
-      addTearDown(boot.dispose);
-      await _pumpMotionView(
+  for (final size in [
+    const Size(390, 844),
+    const Size(1440, 900),
+    const Size(375, 667),
+  ]) {
+    for (final dark in [false, true]) {
+      testWidgets('the Activity new-items pill at $size, dark=$dark', (
         tester,
-        boot: boot,
-        locale: const Locale('ru'),
-        logicalSize: const Size(375, 667),
-      );
+      ) async {
+        final forwardRepo = _ControllableForwardRepo();
+        final inboxRepo = FakeInboxRepository();
+        final feedRepo = _MotionFeedRepo();
+        wireActivityOffersV2(
+          inbox: inboxRepo,
+          attention: feedRepo,
+          items: [
+            for (var index = 0; index < 12; index++) _offerItem('B$index'),
+          ],
+          totalCount: 12,
+        );
+        final boot = await _boot(
+          inboxRepo: inboxRepo,
+          feedRepo: feedRepo,
+          forwardRepo: forwardRepo,
+        );
+        addTearDown(boot.dispose);
+        await _pumpMotionView(
+          tester,
+          boot: boot,
+          locale: Locale(size.width == 375 ? 'ru' : 'en'),
+          logicalSize: size,
+          dark: dark,
+          textScale: size.width == 375 ? 1.3 : 1,
+        );
 
-      await tester.drag(
-        find.byType(CustomScrollView),
-        const Offset(0, -ActivityStreamView.scrolledAwayThreshold - 40),
-      );
-      await _pumpDeskDebounce(tester);
-      final arrival = _offerItem('B-held');
-      feedRepo.offerRows = [
-        ...feedRepo.offerRows,
-        activityOfferSortRow(arrival),
-      ];
-      inboxRepo.inboxItemsByBeacon[arrival.beaconId] = arrival;
-      forwardRepo.emitDeskChange(arrival.beaconId);
-      await _pumpDeskDebounce(tester);
-      expect(boot.offers.state.heldBackIds, {arrival.beaconId});
+        await tester.drag(
+          find.byType(CustomScrollView),
+          const Offset(0, -ActivityStreamView.scrolledAwayThreshold - 40),
+        );
+        await _pumpDeskDebounce(tester);
+        final arrival = _offerItem('B-held');
+        feedRepo.offerRows = [
+          ...feedRepo.offerRows,
+          activityOfferSortRow(arrival),
+        ];
+        inboxRepo.inboxItemsByBeacon[arrival.beaconId] = arrival;
+        forwardRepo.emitDeskChange(arrival.beaconId);
+        await _pumpDeskDebounce(tester);
+        expect(boot.offers.state.heldBackIds, {arrival.beaconId});
 
-      final counter = find.bySemanticsIdentifier(TestIds.activityNewItemsPill);
-      final target = find.ancestor(of: counter, matching: find.byType(InkWell));
-      expect(target, findsOneWidget);
-      final region = tester.getRect(target);
-      await tester.tapAt(region.topCenter + const Offset(0, 1));
-      await _pumpDeskDebounce(tester);
-      expect(boot.offers.state.heldBackIds, isEmpty);
-      expect(counter, findsNothing);
-      expect(region.size.shortestSide, greaterThanOrEqualTo(48));
-    });
-  });
+        final counter = find.bySemanticsIdentifier(
+          TestIds.activityNewItemsPill,
+        );
+        final target = find.descendant(
+          of: counter,
+          matching: find.byType(FilledButton),
+        );
+        final surface = find.descendant(
+          of: target,
+          matching: find.byType(Material),
+        );
+        expect(tester.getSize(surface).height, 32);
+        expect(
+          tester.widget<Material>(surface).color,
+          tester.element(target).tt.selection,
+        );
+        final region = tester.getRect(target);
+        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        await _pumpDeskDebounce(tester);
+        expect(boot.offers.state.heldBackIds, isEmpty);
+        expect(counter, findsNothing);
+        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   testWidgets('arrival at scroll offset 0 inserts offer with no pill', (
     tester,

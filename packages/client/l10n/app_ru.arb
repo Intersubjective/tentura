@@ -2321,7 +2321,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Нажмите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
+  "inboxWatchingEmptyHint": "Выберите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -5725,6 +5725,7 @@
   "forYouEmptyNothingHere": "Здесь пока ничего нет",
   "forYouEmptyNothingHereHint": "Здесь появятся запросы, пересланные вам",
   "forYouEmptyNothingNew": "Вы всё разобрали",
+  "forYouEmptyNoNewUpdates": "Нет новых обновлений",
   "forYouEmptyNothingNewHint": "Вы убрали всё, что можно убрать. То, что ждёт вашего решения, остаётся выше.",
   "forYouEmptyNoMatch": "Ничего не подходит под этот фильтр",
   "forYouEmptyNoMatchHint": "Попробуйте другой фильтр, чтобы увидеть остальное.",

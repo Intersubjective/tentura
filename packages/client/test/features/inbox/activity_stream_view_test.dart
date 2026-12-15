@@ -1667,8 +1667,9 @@ void main() {
 
     // And the surface speaks in the cleared voice, not the empty one.
     expect(find.byType(ForYouEmptyState), findsOneWidget);
-    expect(find.byKey(CaughtUpPanel.titleKey), findsOneWidget);
-    expect(find.text(l10n.forYouEmptyNothingNew), findsOneWidget);
+    expect(find.text('No new updates'), findsOneWidget);
+    expect(find.text(l10n.forYouEmptyNothingNew), findsNothing);
+    expect(find.byType(CaughtUpPanel), findsNothing);
     expect(
       find.text(l10n.forYouEmptyNothingHere),
       findsNothing,

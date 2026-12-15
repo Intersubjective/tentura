@@ -13,7 +13,7 @@ void main() {
     testWidgets(
       fullWidth
           ? 'feed refresh failure shows an edge-to-edge danger shared notice and retries once per tap'
-          : 'inline refresh failure shows a plain warning shared notice and retries once',
+          : 'inline refresh failure shows a warning notice on a card and retries once',
       (tester) async {
         await usePhoneSurface(tester);
         const locale = Locale('ru');
@@ -51,7 +51,7 @@ void main() {
         final notice = expectWrappedNotice(
           tester,
           message: message,
-          wrapper: null,
+          wrapper: fullWidth ? null : TenturaTechCard,
           tone: fullWidth ? TenturaTone.danger : TenturaTone.warn,
           icon: fullWidth ? null : Icons.cloud_off_outlined,
         );

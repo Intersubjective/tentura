@@ -23,22 +23,25 @@ Future<void> _pump(
   ForYouEmptyKind kind, {
   double textScale = 1,
   double width = 800,
+  double height = 800,
+  bool dark = false,
+  Locale locale = const Locale('en'),
   AttentionDismissAllResult? lastSweep,
 }) async {
-  tester.view.physicalSize = Size(width, 800);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
-      theme: TenturaTheme.light(),
+      locale: locale,
+      theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
         data: MediaQueryData(
-          size: Size(width, 800),
+          size: Size(width, height),
           textScaler: TextScaler.linear(textScale),
         ),
         child: TenturaResponsiveScope(
@@ -60,6 +63,68 @@ Future<void> _pump(
 
 void main() {
   final l10n = L10nEn();
+
+  for (final (width, height) in [
+    (390.0, 844.0),
+    (1440.0, 900.0),
+    (375.0, 667.0),
+  ]) {
+    for (final dark in [false, true]) {
+      testWidgets('empty surfaces at $width x $height, dark=$dark', (
+        tester,
+      ) async {
+        final ru = width == 375;
+        for (final kind in ForYouEmptyKind.values) {
+          await _pump(
+            tester,
+            kind,
+            width: width,
+            height: height,
+            textScale: ru ? 1.3 : 1,
+            locale: Locale(ru ? 'ru' : 'en'),
+            dark: dark,
+          );
+          final empty = find.byType(TenturaEmptyState);
+          expect(empty, findsOneWidget);
+          final context = tester.element(empty);
+          final tt = context.tt;
+          final localized = L10n.of(context)!;
+          final title = find.text(kind.title(localized));
+          final hint = find.text(kind.hint(localized));
+          final icon = find.descendant(of: empty, matching: find.byType(Icon));
+          final badge = find.ancestor(
+            of: icon,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration ==
+                      BoxDecoration(color: tt.inset, shape: BoxShape.circle),
+            ),
+          );
+          expect(tester.getSize(badge), const Size.square(48));
+          expect(tester.getSize(icon), const Size.square(24));
+          expect(
+            tester.widget<Text>(title).style,
+            TenturaText.cardTitle(tt.text),
+          );
+          expect(
+            tester.widget<Text>(hint).style,
+            TenturaText.bodyMedium(tt.textMuted),
+          );
+          expect(tester.widget<Text>(hint).maxLines, isNull);
+          expect(tester.getCenter(title).dx, closeTo(width / 2, 0.1));
+          expect(
+            find.descendant(
+              of: empty,
+              matching: find.byType(ButtonStyleButton),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
 
   group('the decision rule', () {
     test('a filtered surface reports the filter, whatever else is true', () {
@@ -377,22 +442,24 @@ void main() {
       expect(find.text(l10n.inboxDismissAllCleared(7)), findsOneWidget);
     });
 
-    testWidgets('after a partial sweep nothing celebrates, but it still reads',
-        (tester) async {
-      await _pump(
-        tester,
-        ForYouEmptyKind.nothingNew,
-        lastSweep: sweep(appliedCount: 2, pendingCount: 3),
-      );
+    testWidgets(
+      'after a partial sweep nothing celebrates, but it still reads',
+      (tester) async {
+        await _pump(
+          tester,
+          ForYouEmptyKind.nothingNew,
+          lastSweep: sweep(appliedCount: 2, pendingCount: 3),
+        );
 
-      // The positive first: a screen that rendered nothing would satisfy the
-      // absences below on its own.
-      expect(find.byKey(ForYouEmptyState.titleKey), findsOneWidget);
-      expect(find.text(l10n.forYouEmptyNothingNew), findsOneWidget);
-      expect(find.text(l10n.forYouEmptyNothingNewHint), findsOneWidget);
-      expect(find.byKey(CaughtUpPanel.illustrationKey), findsNothing);
-      expect(find.byKey(CaughtUpPanel.clearedKey), findsNothing);
-      expect(find.text(l10n.inboxDismissAllCleared(2)), findsNothing);
-    });
+        // The positive first: a screen that rendered nothing would satisfy the
+        // absences below on its own.
+        expect(find.byKey(ForYouEmptyState.titleKey), findsOneWidget);
+        expect(find.text(l10n.forYouEmptyNothingNew), findsOneWidget);
+        expect(find.text(l10n.forYouEmptyNothingNewHint), findsOneWidget);
+        expect(find.byKey(CaughtUpPanel.illustrationKey), findsNothing);
+        expect(find.byKey(CaughtUpPanel.clearedKey), findsNothing);
+        expect(find.text(l10n.inboxDismissAllCleared(2)), findsNothing);
+      },
+    );
   });
 }
