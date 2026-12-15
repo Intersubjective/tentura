@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:ferry/ferry.dart'
@@ -185,8 +186,7 @@ Future<void> _withComposer(
   bool loadAfterMount = false,
 }) async {
   await usePhoneSurface(tester);
-  // Real async keeps the Ferry HTTP streams and the 1.5 s debounce in the
-  // same clock. Every wait below is bounded, including the debounce checks.
+  // Keep Ferry setup, response delivery and disposal in real async.
   await tester.runAsync(
     () => http.runWithClient(
       () async {
@@ -397,7 +397,6 @@ void _expectUpdate(
   required String body,
   int policy = 1,
   int hours = 72,
-  Duration? since,
 }) {
   final updates = wire.calls('PostUpdateDraft');
   expect(
@@ -405,13 +404,6 @@ void _expectUpdate(
     hasLength(1),
     reason: 'the composer must save the server Post draft',
   );
-  if (since != null) {
-    expect(
-      (wire.receivedAt[updates.single]! - since).inMilliseconds,
-      greaterThanOrEqualTo(1500),
-      reason: 'the debounce cannot save early',
-    );
-  }
   final vars = updates.single.variables;
   // GraphQL variables may call the Post id `id` or `beaconId`; the API
   // argument is `id`, unlike the draft upload's `beaconId` argument.
@@ -511,29 +503,53 @@ void main() {
       tester,
     ) async {
       await withServerPostComposer(tester, (cubit, forward, wire) async {
-        final field = find.byKey(PostCreateScreen.textFieldKey);
-        for (final text in ['h', 'he']) {
-          await tester.enterText(field, text);
-          await Future<void>.delayed(const Duration(milliseconds: 70));
-        }
-        await tester.enterText(field, 'hello world');
-        // Start at completion of the final text input, never before it or
-        // before an artificial inter-keystroke delay.
-        final lastInputAt = wire.clock.elapsed;
-        await (() async {
-          while (wire.clock.elapsed - lastInputAt <
-              const Duration(milliseconds: 1500)) {
-            expect(
-              wire.calls('PostUpdateDraft'),
-              isEmpty,
-              reason:
-                  'no save during the first 1.5 seconds after the final input',
-            );
-            await Future<void>.delayed(const Duration(milliseconds: 5));
+        final clock = FakeAsync();
+        final realZone = Zone.current;
+        // Virtualize timers created by text input, but run their callbacks
+        // in the real-async harness so Ferry can deliver the save response.
+        final editZone = realZone.fork(
+          specification: ZoneSpecification(
+            createTimer: (_, _, _, delay, callback) => clock.run(
+              (_) => Timer(delay, () => realZone.run(callback)),
+            ),
+          ),
+        );
+        await tester.showKeyboard(find.byKey(PostCreateScreen.textFieldKey));
+        for (final text in ['h', 'he', 'hello world']) {
+          editZone.run(() => tester.testTextInput.enterText(text));
+          expect(cubit.state.description, text);
+          if (text != 'hello world') {
+            clock.elapse(const Duration(milliseconds: 70));
           }
-          await Future<void>.delayed(const Duration(milliseconds: 120));
-          _expectUpdate(wire, body: 'hello world', since: lastInputAt);
-        })().timeout(const Duration(milliseconds: 1800));
+        }
+        clock.elapse(const Duration(milliseconds: 1499));
+        await tester.idle();
+        expect(
+          cubit.state.isAutosaving,
+          isFalse,
+          reason: 'the save must not start before the full debounce',
+        );
+        expect(
+          wire.calls('PostUpdateDraft'),
+          isEmpty,
+          reason: 'each edit must restart the full 1.5 second debounce',
+        );
+        clock.elapse(const Duration(milliseconds: 1));
+        await tester.idle();
+        expect(
+          cubit.state.isAutosaving || !cubit.hasUnpersistedEdits,
+          isTrue,
+          reason: 'the save must start at the debounce boundary',
+        );
+        if (cubit.hasUnpersistedEdits) {
+          await cubit.stream
+              .firstWhere((_) => !cubit.hasUnpersistedEdits)
+              .timeout(const Duration(seconds: 3));
+        }
+        _expectUpdate(wire, body: 'hello world');
+        clock.elapse(const Duration(milliseconds: 120));
+        await tester.idle();
+        expect(wire.calls('PostUpdateDraft'), hasLength(1));
         expect(wire.calls('BeaconCreate'), isEmpty);
       });
     });
