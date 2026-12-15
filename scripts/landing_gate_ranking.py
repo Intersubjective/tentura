@@ -34,7 +34,9 @@ log whose command and purpose are a recipe landing-gate check.
   * constraints (real dependencies, Alloy keeps them in order): the analyzer
     gates bootstrap code generation when it is missing (scripts/
     check-analysis.sh), so client-gates runs before client-affected and
-    server-gates before server-unit / server-affected. The pg suite needs no
+    server-gates before server-unit / server-affected / server-fast /
+    server-affected-db; server-fast (the cheap half of the server-affected
+    split) always runs before server-affected-db. The pg suite needs no
     constraint: run_with_test_cleanup.sh queues every suite machine-wide,
     and the gate runs its checks one at a time.
 """
@@ -70,6 +72,12 @@ CONSTRAINTS = [
      "server-gates bootstraps server codegen when it is missing"),
     ("./scripts/run_tests.sh server-gates", "./scripts/run_tests.sh server-affected",
      "server-gates bootstraps server codegen when it is missing"),
+    ("./scripts/run_tests.sh server-gates", "./scripts/run_tests.sh server-fast",
+     "server-gates bootstraps server codegen when it is missing"),
+    ("./scripts/run_tests.sh server-gates", "./scripts/run_tests.sh server-affected-db",
+     "server-gates bootstraps server codegen when it is missing"),
+    ("./scripts/run_tests.sh server-fast", "./scripts/run_tests.sh server-affected-db",
+     "server-fast is the fail-fast half of the server-affected split"),
 ]
 CHECK_LOG = re.compile(r"^check-(\d+)-(\w+)-(\d+)\.log$")
 

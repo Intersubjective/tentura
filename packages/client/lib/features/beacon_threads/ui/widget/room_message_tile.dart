@@ -1351,22 +1351,22 @@ class RoomMessageTile extends StatelessWidget {
     ];
     final mentionAnnotations = annotationsFor(null);
 
-    final editedSuffix = message.editedAt != null
-        ? l10n.beaconRoomMessageEdited
-        : null;
-    final dateLine = [
-      _formatMessageTime(message.createdAt),
-      ?editedSuffix,
-    ].join(' · ');
+    final time = _formatMessageTime(message.createdAt);
     final editedAt = message.editedAt;
-    final dateLineWidget = editedAt == null
+    final editedSuffix = editedAt != null ? l10n.beaconRoomMessageEdited : null;
+    final viaAssistantLabel = message.viaAgent
+        ? l10n.beaconRoomMessageViaAssistant
+        : null;
+    final dateLine = [time, ?editedSuffix, ?viaAssistantLabel].join(' · ');
+    final dateLineWidget = editedAt == null || editedSuffix == null
         ? null
         : RoomMessageEditedDateLine(
-            time: _formatMessageTime(message.createdAt),
-            suffix: l10n.beaconRoomMessageEdited,
+            time: time,
+            suffix: editedSuffix,
             tooltip: l10n.beaconRoomMessageEditedAt(
               _formatMessageTime(editedAt),
             ),
+            viaAssistantLabel: viaAssistantLabel,
             style: theme.textTheme.labelSmall,
           );
     // Name, priority label and answer per row (and a pair's two avatars) need
@@ -1449,9 +1449,8 @@ class RoomMessageTile extends StatelessWidget {
       onOpenItem: linkedCoord == null
           ? null
           : _coordinationItemTap(context, linkedCoord),
-      editedSuffix: editedSuffix,
+      dateLine: useInlineMeta ? null : dateLine,
       dateLineWidget: dateLineWidget,
-      hideTimestamp: useInlineMeta,
       receipt: ownReceipt,
     );
 
@@ -2363,9 +2362,8 @@ class _MessageLifecycleFooter extends StatelessWidget {
     required this.showMarkDone,
     required this.onToggleReaction,
     required this.onOpenItem,
-    required this.editedSuffix,
+    required this.dateLine,
     required this.dateLineWidget,
-    this.hideTimestamp = false,
     this.receipt,
   });
 
@@ -2382,9 +2380,8 @@ class _MessageLifecycleFooter extends StatelessWidget {
   final bool showMarkDone;
   final Future<void> Function(String messageId, String emoji)? onToggleReaction;
   final VoidCallback? onOpenItem;
-  final String? editedSuffix;
+  final String? dateLine;
   final Widget? dateLineWidget;
-  final bool hideTimestamp;
   final RoomMessageReceipt? receipt;
 
   static const double _avatarSize = 16;
@@ -2400,7 +2397,8 @@ class _MessageLifecycleFooter extends StatelessWidget {
   Widget build(BuildContext context) {
     final viewerProfile = context.read<ProfileCubit>().state.profile;
     final reactionEntries = RoomMessageTile._sortedReactionEntries(message);
-    final showReactionTimeRow = reactionEntries.isNotEmpty || !hideTimestamp;
+    final dateLine = this.dateLine;
+    final showReactionTimeRow = reactionEntries.isNotEmpty || dateLine != null;
 
     final promotionDate =
         message.linkedItemUpdatedAt ?? message.linkedItemCreatedAt;
@@ -2594,13 +2592,6 @@ class _MessageLifecycleFooter extends StatelessWidget {
         ),
       );
     }
-
-    final dateLine = hideTimestamp
-        ? null
-        : [
-            RoomMessageTile._formatMessageTime(message.createdAt),
-            if (editedSuffix != null) editedSuffix,
-          ].join(' · ');
 
     if (!showReactionTimeRow &&
         promotionRow == null &&

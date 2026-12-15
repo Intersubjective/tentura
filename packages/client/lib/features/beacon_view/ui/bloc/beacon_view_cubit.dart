@@ -30,6 +30,7 @@ import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/util/burst_coalescer.dart';
 import 'package:tentura/features/forward/domain/entity/help_offer_event.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
+import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
 import 'package:tentura/features/forward/domain/forward_trail.dart';
 import 'package:tentura/ui/bloc/reload_when_online.dart';
@@ -273,6 +274,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   int _membershipGeneration = 0;
   int _offersGeneration = 0;
   int _forwardsGeneration = 0;
+  int _preapprovalGeneration = 0;
   int _closureGeneration = 0;
 
   late final StreamSubscription<RealtimeEntityChange> _peopleChangesSub;
@@ -2330,6 +2332,56 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
             onError: (_) {},
           ),
     );
+  }
+
+  /// Read People markers without delaying the Request shell or forward trail.
+  Future<void> loadForwardPreapprovals({bool silent = true}) async {
+    if (isClosed || !state.canReadForwardPreapprovals) return;
+    final generation = ++_preapprovalGeneration;
+    final blockGeneration = _blockGeneration;
+    final trail = state.viewerForwardEdges;
+    final result = await _ContextResult.capture(
+      _case.fetchForwardPreapprovalGraph(state.beacon.id),
+    );
+    if (isClosed ||
+        generation != _preapprovalGeneration ||
+        blockGeneration != _blockGeneration ||
+        trail != state.viewerForwardEdges) {
+      return;
+    }
+    switch (result) {
+      case _ContextValue<ForwardGraph>(:final value):
+        emit(
+          state.copyWith(
+            forwardPreapprovals: {
+              for (final edge in value.edges)
+                if (edge.senderId == value.authorId) edge.id: edge,
+            },
+          ),
+        );
+      case _ContextError<ForwardGraph>(:final error):
+        if (!silent) _showSnackError(error);
+    }
+  }
+
+  Future<void> revokeForwardPreapproval(String edgeId) async {
+    if (!state.isBeaconMine ||
+        !state.peopleForwardTrail.any(
+          (edge) =>
+              edge.id == edgeId &&
+              edge.sender.id == state.myProfile.id &&
+              edge.canRevokePreapproval,
+        )) {
+      return;
+    }
+    try {
+      await _case.revokeForwardPreapproval(edgeId);
+      // A false result can also mean the approval was already consumed or
+      // revoked. Read the current state either way.
+      await loadForwardPreapprovals(silent: false);
+    } catch (error) {
+      if (!isClosed) _showSnackError(error);
+    }
   }
 
   /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.

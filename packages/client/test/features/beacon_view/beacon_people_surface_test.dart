@@ -13,6 +13,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/people_tags_widget_harness.dart';
+import 'people_preapproval_test_support.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
@@ -121,6 +122,87 @@ Widget _wrap(
 }
 
 void main() {
+  group('People pre-approval', () {
+    const en = Locale('en');
+
+    for (final approval in [ShareApproval.live, ShareApproval.consumed]) {
+      testWidgets(
+        approval == ShareApproval.live
+            ? 'a member with a live pre-approval shows the same mark as their share'
+            : 'a member with a consumed pre-approval keeps the same mark as their share',
+        (tester) async {
+          await withApprovalPeople(
+            tester,
+            includeMembers: true,
+            approval: approval,
+            (_) async {
+              final share = shareRow(approvedEdgeId);
+              final admitted = memberRow(approvedMember);
+              final plain = memberRow(plainMember);
+              expect(share, findsOneWidget);
+              expect(admitted, findsOneWidget);
+              expect(plain, findsOneWidget);
+              final shareMarker = approvalMarker(share, en);
+              final memberMarker = approvalMarker(admitted, en);
+              expect(shareMarker, findsWidgets);
+              expect(memberMarker, findsWidgets);
+              expect(approvalMarker(plain, en), findsNothing);
+            },
+          );
+        },
+      );
+    }
+
+    testWidgets('People marks a live share but not plain or revoked shares', (
+      tester,
+    ) async {
+      await withApprovalPeople(tester, includeRevokedShare: true, (_) async {
+        final live = shareRow(approvedEdgeId);
+        final plain = shareRow(plainEdgeId);
+        final revoked = shareRow(revokedEdgeId);
+        expect(live, findsOneWidget);
+        expect(plain, findsOneWidget);
+        expect(revoked, findsOneWidget);
+        expect(approvalMarker(plain, en), findsNothing);
+        expect(approvalMarker(revoked, en), findsNothing);
+        expect(approvalMarker(live, en), findsWidgets);
+      });
+    });
+
+    testWidgets('a recipient sees the approval marker but cannot revoke it', (
+      tester,
+    ) async {
+      await withApprovalPeople(tester, viewer: approvedMember, (
+        revokedIds,
+      ) async {
+        final inbound = shareRow(approvedEdgeId, inbound: true);
+        expect(inbound, findsOneWidget);
+        await openShareActionsIfPresent(tester, inbound);
+        expect(revokeApproval(en), findsNothing);
+        expect(approvalMarker(inbound, en), findsWidgets);
+        expect(revokedIds, isEmpty);
+      });
+    });
+
+    testWidgets('even the author cannot revoke a consumed pre-approval', (
+      tester,
+    ) async {
+      await withApprovalPeople(
+        tester,
+        includeMembers: true,
+        approval: ShareApproval.consumed,
+        (revokedIds) async {
+          final row = shareRow(approvedEdgeId);
+          expect(row, findsOneWidget);
+          await openShareActionsIfPresent(tester, row);
+          expect(revokeApproval(en), findsNothing);
+          expect(approvalMarker(row, en), findsWidgets);
+          expect(revokedIds, isEmpty);
+        },
+      );
+    });
+  });
+
   late _MockBeaconViewCubit cubit;
 
   setUp(() => cubit = _MockBeaconViewCubit());

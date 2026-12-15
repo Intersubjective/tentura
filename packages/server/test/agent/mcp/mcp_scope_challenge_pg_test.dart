@@ -4,6 +4,7 @@ library;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
@@ -14,6 +15,47 @@ Future<void> main() {
   return McpPgFixture.register(
     'scope',
     (fixture) {
+      group('Trust tool scope challenges', () {
+        for (final tool in trustTools) {
+          test(
+            '$tool requires trust.write without changing trust state',
+            () async {
+              final harness = fixture();
+              final accounts = PeopleReadPgFixture(harness);
+              final owner = await accounts.createUser('Garden owner');
+              final people = TrustPeoplePgFixture(harness, owner);
+              final target = await people.createPerson();
+              await people.prepareTargets(tool, [target]);
+              final before = await people.snapshot();
+              final token = await accounts.token(
+                owner,
+                scopes: ['tentura.read', 'people.write'],
+              );
+
+              final denied = await harness.probe.post(
+                'tools/call',
+                token: token,
+                revision: '2025-11-25',
+                params: {
+                  'name': tool,
+                  'arguments': {
+                    'person_id': target,
+                    'operation_id': 'trust-write',
+                  },
+                },
+              );
+              expect(denied.statusCode, 403, reason: denied.body);
+              final challenge = denied.headers['www-authenticate'];
+              expect(challenge, startsWith('Bearer '));
+              expect(challenge, contains('error="insufficient_scope"'));
+              expect(challenge, contains('scope="trust.write"'));
+              requireNoRpcResult(denied);
+              expect(await people.snapshot(), before);
+            },
+          );
+        }
+      });
+
       group('People and Field tool scope challenges', () {
         for (final tool in peopleReadTools) {
           test('$tool challenges a grant without tentura.read', () async {

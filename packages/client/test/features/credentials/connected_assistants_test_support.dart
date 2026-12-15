@@ -248,6 +248,7 @@ Map<String, Object?> assistantGrant({
   String name = 'Claude',
   bool verified = true,
   bool revoked = false,
+  int preapprovalCount = 0,
   DateTime? lastUsed,
   List<String> scopes = const [retainedScope, removableScope],
 }) => {
@@ -261,6 +262,7 @@ Map<String, Object?> assistantGrant({
   'createdAt': '2026-01-01T12:00:00Z',
   'lastUsedAt': lastUsed?.toUtc().toIso8601String(),
   'revoked': revoked,
+  'preapprovalCount': preapprovalCount,
   'revokedAt': revoked ? '2026-01-02T12:00:00Z' : null,
 };
 

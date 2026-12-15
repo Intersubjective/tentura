@@ -5,7 +5,7 @@ import 'beacons.dart';
 import 'users.dart';
 
 /// Per-user involvement in a beacon (room access, role, status, next move).
-class BeaconParticipants extends Table with TimestampsFields {
+class BeaconParticipants extends Table with TransactionTimestampsFields {
   late final id = text()();
 
   late final beaconId = text().references(Beacons, #id,

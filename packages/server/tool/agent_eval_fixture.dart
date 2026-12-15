@@ -4,14 +4,21 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:postgres/postgres.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/database/postgres_advisory_lock_sql.dart';
+import 'package:tentura_server/domain/commitment/commitment_state.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/constellation_layout_snapshot.dart';
+import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/util/contact_match_key_ring.dart';
 import 'package:tentura_server/env.dart';
 
 import 'agent_eval_grading.dart';
 
 part 'agent_eval_arrange_fixture.dart';
+part 'agent_eval_discussion_fixture.dart';
+part 'agent_eval_request_fixture.dart';
 
 const _owner = 'Ue7a100000001';
 const addFriendsOwner = 'Ue7a100000003';

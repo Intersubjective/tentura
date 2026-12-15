@@ -21,6 +21,7 @@ import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
+import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/features/forward/domain/entity/placeholder_forward.dart';
 import 'package:tentura/features/forward/domain/forward_trail.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
@@ -399,6 +400,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
 
     /// Forward edges involving the viewer (sender or recipient), newest first  -  Forwards screen feed.
     @Default([]) List<ForwardEdge> viewerForwardEdges,
+
+    /// V2 metadata, loaded independently of the base trail in People.
+    @Default({}) Map<String, ForwardGraphEdge> forwardPreapprovals,
     @Default([]) List<PlaceholderForward> pendingPlaceholderForwards,
 
     /// Capability tags per forward edge, keyed by `'${senderId}__${recipientId}'`.
@@ -600,6 +604,25 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       _viewerTrailMemo[this] ??= List.unmodifiable(
         viewerForwardTrail(viewerForwardEdges, viewerUserId: myProfile.id),
       );
+
+  bool get canReadForwardPreapprovals =>
+      beacon.isRequest &&
+      viewerTrail.any(
+        (edge) => !edge.isCancelled && edge.sender.id == beacon.author.id,
+      );
+
+  List<ForwardEdge> get peopleForwardTrail => [
+    for (final edge in viewerTrail)
+      if (forwardPreapprovals[edge.id] case final approval?)
+        edge.copyWith(
+          preapprovedAt: approval.preapprovedAt,
+          preapprovalConsumedAt: approval.preapprovalConsumedAt,
+          preapprovalRevokedAt: approval.preapprovalRevokedAt,
+          recipientPreapproved: approval.recipientPreapproved,
+        )
+      else
+        edge,
+  ];
 
   int get forwardRowCount =>
       viewerTrail.length + pendingPlaceholderForwards.length;

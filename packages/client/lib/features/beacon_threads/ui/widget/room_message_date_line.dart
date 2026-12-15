@@ -9,6 +9,7 @@ class RoomMessageEditedDateLine extends StatelessWidget {
     required this.suffix,
     required this.tooltip,
     required this.style,
+    this.viaAssistantLabel,
     super.key,
   });
 
@@ -16,6 +17,7 @@ class RoomMessageEditedDateLine extends StatelessWidget {
   final String suffix;
   final String tooltip;
   final TextStyle? style;
+  final String? viaAssistantLabel;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -27,6 +29,7 @@ class RoomMessageEditedDateLine extends StatelessWidget {
         message: tooltip,
         child: Text(suffix, style: style),
       ),
+      if (viaAssistantLabel case final label?) Text(' · $label', style: style),
     ],
   );
 }

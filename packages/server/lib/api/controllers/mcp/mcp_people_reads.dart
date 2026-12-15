@@ -11,6 +11,7 @@ import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
@@ -80,6 +81,7 @@ final class McpPeopleReads {
     'cursor': {'type': 'string'},
     'limit': {'type': 'integer', 'minimum': 1, 'maximum': _maxLimit},
   };
+  static final _historyScopes = RoomHistoryScope.values.asNameMap();
   static const _statuses = ['none', 'live', 'merged'];
 
   Map<String, McpPrincipalTool> get tools => {
@@ -144,6 +146,18 @@ final class McpPeopleReads {
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'title', 'description'],
     ),
+    'tentura_discussion_read': _readTool(
+      'Read discussion or Questions history without marking it read',
+      _discussion,
+      requiredScopes: const [mcpDiscussionReadScope],
+      properties: {
+        'request_id': const {'type': 'string'},
+        'scope': {'enum': _historyScopes.keys.toList()},
+        ..._pageProperties,
+      },
+      requiredFields: const ['request_id', 'scope'],
+      outputFields: const ['items', 'nextCursor'],
+    ),
     'tentura_candidate_assess': _readTool(
       'Assess a candidate for my Request',
       (agent, arguments) => _assessCandidate(agent.user.id, arguments),
@@ -183,11 +197,59 @@ final class McpPeopleReads {
     };
   }
 
+  Future<_Json> _discussion(AuthenticatedAgent agent, _Json arguments) async {
+    final beaconId = _requestId(arguments);
+    final scope = _historyScopes[arguments['scope']];
+    if (scope == null) throw const FormatException('Invalid scope');
+    final page = _pageRequest(
+      agent,
+      arguments,
+      'mcp-discussion-read:${scope.name}:$beaconId',
+    );
+    final before = switch (page.after) {
+      null => null,
+      final String payload => switch (jsonDecode(payload)) {
+        [final String at, final String id] => (
+          createdAt: DateTime.parse(at),
+          id: id,
+        ),
+        _ => throw const FormatException('Invalid cursor'),
+      },
+    };
+    final rows = await _room.readDiscussion(
+      beaconId: beaconId,
+      userId: agent.user.id,
+      scope: scope,
+      before: before,
+      limit: page.limit + 1,
+    );
+    if (rows == null) throw const FormatException('Discussion unavailable');
+    final items = rows.take(page.limit).toList();
+    return {
+      'items': [
+        for (final row in items)
+          {
+            ..._requestMessage(row),
+            'createdAt': row['createdAt'],
+            'authorTitle': row['authorTitle'],
+            if (row['pollDataJson'] case final String poll)
+              'poll': jsonDecode(poll),
+            if (row['batonDataJson'] case final String baton)
+              'baton': jsonDecode(baton),
+          },
+      ],
+      'nextCursor': rows.length > page.limit
+          ? _cursor(
+              page.cursorDomain,
+              page.grantId,
+              jsonEncode([items.last['createdAt'], items.last['id']]),
+            )
+          : null,
+    };
+  }
+
   Future<_Json> _request(AuthenticatedAgent agent, _Json arguments) async {
-    final beaconId = _stringArgument(arguments, 'request_id')?.trim();
-    if (beaconId == null || beaconId.isEmpty) {
-      throw const FormatException('Expected request_id');
-    }
+    final beaconId = _requestId(arguments);
     final viewerId = agent.user.id;
     final beacon = await _beacons.readRequest(
       beaconId: beaconId,
@@ -690,6 +752,14 @@ Iterable<ConstellationPeerRecord> _mapUsers(
   (peer) => peer.id != ownerId && peer.displayName != null,
 );
 
+String _requestId(_Json arguments) {
+  final id = _stringArgument(arguments, 'request_id')?.trim();
+  if (id == null || id.isEmpty) {
+    throw const FormatException('Expected request_id');
+  }
+  return id;
+}
+
 String? _stringArgument(_Json arguments, String name) =>
     switch (arguments[name]) {
       null => null,
@@ -745,11 +815,12 @@ McpPrincipalTool _readTool(
   String title,
   FutureOr<_Json> Function(AuthenticatedAgent, _Json) invoke, {
   required List<String> outputFields,
+  List<String> requiredScopes = const ['tentura.read'],
   _Json properties = const {},
   List<String> requiredFields = const [],
 }) => (
   title: title,
-  requiredScopes: const ['tentura.read'],
+  requiredScopes: requiredScopes,
   readOnlyHint: true,
   openWorldHint: false,
   destructiveHint: false,

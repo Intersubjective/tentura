@@ -148,6 +148,7 @@ Map<String, dynamic> roomHintWireMessageRow({
   String? pollDataJson,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': kRoomCubitFakeBeaconId,
   'authorId': authorId,

@@ -24,3 +24,7 @@ typedef ReadCandidateEvidence =
       required String beaconId,
       required String candidateId,
     });
+
+/// Neither a prior share nor pre-approval is evidence of familiarity.
+bool isKnownCandidate({required bool merged, required bool mutual}) =>
+    merged || mutual;

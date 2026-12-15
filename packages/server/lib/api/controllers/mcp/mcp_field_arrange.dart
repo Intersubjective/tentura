@@ -205,15 +205,15 @@ Future<Map<String, Object?>> _write(
     tool: tool,
     operationId: operation,
   );
-  final result = await runMcpPrivateWrite(operations, key, args, (claim) async {
+  Future<AgentOperationResult> write(AgentOperationAcquired claim) async {
     try {
       return await commit(input, (snapshot) async {
         final result = AgentOperationResult({'snapshot_id': snapshot});
         await operations.complete(key, claim.fence, result);
         return result;
       });
-    } on AgentOperationStaleFence catch (e) {
-      throw McpPrivateWriteRefusal({'code': e.code});
+    } on AgentOperationStaleFence {
+      rethrow;
     } on Exception catch (error, stack) {
       // The write and its fenced completion roll back together.
       await operations.releaseForRetry(key, claim.fence);
@@ -232,6 +232,18 @@ Future<Map<String, Object?>> _write(
           throw const McpPrivateWriteRefusal({'code': 'layout_write_failed'});
       }
     }
-  }, completesInTransaction: true);
-  return result.fields;
+  }
+
+  try {
+    final result = await runMcpPrivateWrite(
+      operations,
+      key,
+      args,
+      write,
+      completesInTransaction: true,
+    );
+    return result.fields;
+  } on AgentOperationStaleFence catch (error) {
+    throw McpPrivateWriteRefusal({'code': error.code});
+  }
 }

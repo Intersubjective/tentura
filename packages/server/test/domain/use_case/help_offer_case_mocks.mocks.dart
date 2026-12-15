@@ -1342,6 +1342,7 @@ class MockCoordinationRepositoryPort extends _i1.Mock
     required String? offerUserId,
     required String? confirmingAuthorId,
     required String? actorUserId,
+    bool? preapprovedShare = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#acceptHelpOffer, [], {
@@ -1349,6 +1350,7 @@ class MockCoordinationRepositoryPort extends _i1.Mock
               #offerUserId: offerUserId,
               #confirmingAuthorId: confirmingAuthorId,
               #actorUserId: actorUserId,
+              #preapprovedShare: preapprovedShare,
             }),
             returnValue:
                 _i3.Future<
@@ -2856,6 +2858,28 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
                 ),
           )
           as _i3.Future<List<_i26.AdmittedRoomMentionParticipant>>);
+
+  @override
+  _i3.Future<List<Map<String, Object?>>> listMessageHistory({
+    required String? beaconId,
+    required String? viewerUserId,
+    String? threadItemId,
+    ({DateTime createdAt, String? id})? before,
+    int? limit = 50,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#listMessageHistory, [], {
+              #beaconId: beaconId,
+              #viewerUserId: viewerUserId,
+              #threadItemId: threadItemId,
+              #before: before,
+              #limit: limit,
+            }),
+            returnValue: _i3.Future<List<Map<String, Object?>>>.value(
+              <Map<String, Object?>>[],
+            ),
+          )
+          as _i3.Future<List<Map<String, Object?>>>);
 
   @override
   _i3.Future<List<Map<String, Object?>>> listMessagesEnriched({

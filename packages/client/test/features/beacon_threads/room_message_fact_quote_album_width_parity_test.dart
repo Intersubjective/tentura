@@ -131,6 +131,7 @@ Map<String, dynamic> _roomMessageRow({
   Map<String, dynamic>? quotedFact,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': 'Bbeacon0000001',
   'authorId': 'Uauthor000001',

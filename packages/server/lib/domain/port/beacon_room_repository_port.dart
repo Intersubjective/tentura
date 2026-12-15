@@ -133,6 +133,14 @@ abstract class BeaconRoomRepositoryPort {
     required String viewerUserId,
   });
 
+  /// Attribute only the insert with this send key, not other room activity
+  /// performed by the same caller.
+  Future<T> withAgentSend<T>({
+    required String grantId,
+    required String clientMessageId,
+    required Future<T> Function() send,
+  });
+
   // DORMANT(item-threads): threadItemId on room-message port methods; always null in production (General is thread_item_id IS NULL).
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
   Future<BeaconRoomMessageRecord> insertRoomMessage({
@@ -224,6 +232,14 @@ abstract class BeaconRoomRepositoryPort {
   Future<List<AdmittedRoomMentionParticipant>> listAdmittedMentionParticipants(
     String beaconId,
   );
+
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
+    int limit = 50,
+  });
 
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,

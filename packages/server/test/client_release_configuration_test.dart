@@ -17,7 +17,7 @@ void main() {
   group('Package release versions', () {
     const releases = {
       'client': '7.87.8',
-      'server': '3.0.5',
+      'server': '3.0.7',
     };
 
     for (final MapEntry(key: package, value: version) in releases.entries) {

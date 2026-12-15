@@ -2064,6 +2064,10 @@
   "assistantGrantUnnamed": "Ассистент без названия",
   "assistantGrantVerified": "Проверен",
   "assistantGrantUnverified": "Не проверен",
+  "forwardPreapproveOption": "Принять, когда предложат помощь",
+  "forwardPreapproved": "Предварительно одобрено",
+  "forwardPreapprovalRevoke": "Отозвать предварительное одобрение",
+  "assistantGrantPreapprovalCount": "{count, plural, one{{count} действующее предварительное одобрение} few{{count} действующих предварительных одобрения} other{{count} действующих предварительных одобрений}}",
   "assistantGrantRevoked": "Отозванные",
   "assistantGrantPermissions": "Разрешения",
   "assistantGrantConfirmation": "Подтверждение",
@@ -4693,6 +4697,7 @@
   "beaconRoomDeleteMessageConfirmTitle": "Удалить сообщение?",
   "beaconRoomDeleteMessageConfirmBody": "Это сообщение будет удалено без возможности восстановления.",
   "beaconRoomDeleteMessageConfirmAction": "Удалить",
+  "beaconRoomMessageViaAssistant": "через ассистента",
   "beaconRoomMessageEdited": "Изменено",
   "beaconRoomMessageEditedAt": "Изменено в {time}",
   "beaconPeopleParticipantUpdated": "Обновлено {when}",
@@ -4842,6 +4847,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Теги навыков",
+  "phantomCapabilityTagsDisclosure": "Пока человека нет в Тентуре, эти теги видны только вам.",
   "profileEditLabels": "Изменить",
   "capabilitySearchLabel": "Поиск",
   "@capabilitySearchLabel": {

@@ -73,7 +73,10 @@ class ForwardBeaconPage extends StatelessWidget {
                   _ => null,
                 },
                 builder: (context, denied) => denied == null
-                    ? ForwardRecipientPicker(beaconId: beaconId)
+                    ? ForwardRecipientPicker(
+                        beaconId: beaconId,
+                        showPreapproval: true,
+                      )
                     : _ForwardDeniedPane(denied),
               ),
         ),

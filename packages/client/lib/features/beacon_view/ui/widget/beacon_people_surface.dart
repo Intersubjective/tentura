@@ -76,6 +76,7 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
     super.initState();
     _report();
     _prefetchForwards();
+    _loadPreapprovals();
   }
 
   @override
@@ -91,6 +92,17 @@ class _BeaconPeopleSurfaceState extends State<BeaconPeopleSurface> {
         oldWidget.beaconViewCubit != widget.beaconViewCubit) {
       _prefetchForwards();
     }
+    if (old.viewerForwardEdges != state.viewerForwardEdges ||
+        oldWidget.beaconViewCubit != widget.beaconViewCubit) {
+      _loadPreapprovals();
+    }
+  }
+
+  void _loadPreapprovals() {
+    if (!widget.beaconState.canReadForwardPreapprovals) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.beaconViewCubit.loadForwardPreapprovals());
+    });
   }
 
   void _report() =>

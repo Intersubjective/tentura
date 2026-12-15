@@ -240,6 +240,7 @@ Map<String, dynamic> _transportRow({
   required String payload,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': 'Mbrought00001',
   'beaconId': kRoomCubitFakeBeaconId,
   'authorId': 'Ubob000000001',

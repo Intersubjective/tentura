@@ -119,7 +119,7 @@ Future<ArrangeOutcome> readArrangeByCirclesOutcome(
     final parameters = {'owner': ownerId};
     final memberships = await tx.execute(
       Sql.named('''
-SELECT p.id, t.name
+SELECT p.id, t.name, t.id
 FROM public.phantom_tag_member m
 JOIN public.phantom p ON p.id = m.phantom_id AND p.owner_id = m.owner_id
 JOIN public.person_tag t ON t.id = m.tag_id AND t.owner_id = m.owner_id
@@ -147,8 +147,12 @@ WHERE viewer_id = @owner AND reason = @rebuild
     return (
       memberships: [
         for (final row in memberships)
-          if (row.toList() case [final String id, final String tag])
-            (personId: id, tagName: tag),
+          if (row.toList() case [
+            final String id,
+            final String tag,
+            final String tagId,
+          ])
+            (personId: id, tagName: tag, tagId: tagId),
       ],
       anchors: {
         for (final row in anchors)

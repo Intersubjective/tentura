@@ -36,7 +36,7 @@ class BeaconActivityEvents extends Table {
 
   late final createdAt = customType(
     PgTypes.timestampWithTimezone,
-  ).clientDefault(() => PgDateTime(DateTime.timestamp()))();
+  ).withDefault(const CustomExpression('now()'))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

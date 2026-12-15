@@ -141,6 +141,10 @@ final class PhantomForwardDeliveryCase {
       actorUserId: senderId,
       action: (transaction) async {
         final claim = await readClaim();
+        final preapproved = await _pendingForwards.lockPreapprovedRequest(
+          scope,
+          claim,
+        );
         await _postLock.lockForPostDelivery(
           claim.beaconId,
           senderId: senderId,
@@ -170,6 +174,7 @@ final class PhantomForwardDeliveryCase {
             transaction: transaction,
             claim: claim,
             delivery: target,
+            preapproved: preapproved,
             source: source,
             lockStepHook: _lockStepHook,
           ),

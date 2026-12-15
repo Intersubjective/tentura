@@ -3837,6 +3837,7 @@ type v2_AgentGrant {
   lastUsedAt: String
   revoked: Boolean!
   revokedAt: String
+  preapprovalCount: Int!
 }
 
 type v2_AgentGrantPolicy {
@@ -3909,7 +3910,8 @@ type mutation_root {
   beaconDeleteById(id: String!): Boolean!
   beaconExtendClosure(beaconId: String!, expectedEpoch: Int!): Boolean!
   beaconFork(copyPlan: Boolean, factIds: [String!], id: String!, planStepTimes: [v2_PlanStepTimeInput!]): v2_Beacon!
-  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForward(attributionParentEdgeIds: [String!], context: String, id: String!, note: String, offeredForwardId: String, offeredForwardMergeId: String, parentEdgeId: String, perRecipientNotes: String, preapprove: Boolean, reasons: [String!], recipientBandProvenance: [v2_ForwardRecipientBandProvenanceInput], recipientIds: [String!], recipientReasons: [v2_ForwardRecipientReasonInput]): v2_ForwardDeliveryResult!
+  beaconForwardPreapprovalRevoke(id: String!): Boolean!
   beaconForwardCancel(id: String!): Boolean!
   beaconForwardMarkRead(id: String!): Boolean!
   beaconForwardUpdate(id: String!, note: String, reasons: [String!]): Boolean!
@@ -4167,6 +4169,7 @@ type mutation_root {
   phantomRequestRemoval(id: String!): Boolean!
   phantomHide(id: String!): Boolean!
   phantomUnhide(id: String!): Boolean!
+  phantomCapabilityLabelsSet(phantomId: String!, slugs: [String!]): Boolean!
   phantomInviteEnsure(id: String!): String!
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
@@ -4856,6 +4859,7 @@ type query_root {
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
   fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
   fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
+  phantomCapabilityLabels(phantomId: String!): [String!]
   phantomHiddenEntries: [v2_PhantomHiddenEntry!]!
   BeaconLobby(beaconId: String!): v2_BeaconLobby!
   BeaconLobbyAccess(beaconId: String!): v2_BeaconLobbyAccess!
@@ -8805,6 +8809,10 @@ type v2_ForwardGraphEdge {
   offerStatus: v2_ForwardRecipientOfferStatus
   parentEdgeId: String
   readAt: String
+  preapprovedAt: String
+  preapprovalConsumedAt: String
+  preapprovalRevokedAt: String
+  recipientPreapproved: Boolean
   recipient: v2_HelpPathNode
   recipientId: String!
   sender: v2_HelpPathNode
@@ -9302,6 +9310,7 @@ type v2_RoomMessageRow {
   systemMessageKind: Int
   systemPayloadJson: String
   threadItemId: String
+  viaAgent: Boolean!
 }
 
 type v2_ThreadMessagePreview {

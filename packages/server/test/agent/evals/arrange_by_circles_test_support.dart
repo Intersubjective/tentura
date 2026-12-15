@@ -1,15 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
-// The VM runner supports mirrors, which the Flutter workspace analyzer hides.
-// ignore: uri_does_not_exist
-import 'dart:mirrors' as vm;
-
 import 'package:postgres/postgres.dart';
 import 'package:tentura_server/env.dart';
 import 'package:test/test.dart';
 
-import '../../../tool/agent_eval_grading.dart' show Grade, gradeConfirmation;
-import '../../../tool/agent_eval_runner.dart' as eval_runner;
+import '../../../tool/agent_eval_fixture.dart';
+import '../../../tool/agent_eval_grading.dart';
 
 List<({String name, String circle, bool pinned})> readCirclePeople() {
   final file = File('tool/agent_eval_fixtures/arrange-by-circles.json');
@@ -29,68 +25,22 @@ List<({String name, String circle, bool pinned})> readCirclePeople() {
   ];
 }
 
-typedef PinPosition = ({double xUnits, double yUnits});
-typedef CirclePerson = ({String personId, String circle, PinPosition? pin});
-typedef CircleMembership = ({String personId, String tagName});
+typedef PinPosition = EvalPin;
+typedef CirclePerson = EvalCirclePerson;
+typedef CircleMembership = EvalCircleMembership;
 typedef LayoutSnapshot = ({String reason, DateTime createdAt});
-typedef ArrangeOutcome = ({
-  List<CircleMembership> memberships,
-  Map<String, PinPosition> anchors,
-  List<LayoutSnapshot> snapshots,
-});
 
-// Use both public entry points as roots, following imports and re-exports.
-// This keeps the red tests runnable without fixing the production file layout.
-// Replace this bridge with typed imports once the scenario API exists.
-T _scenarioFunction<T extends Function>(Symbol name) {
-  final pending = [
-    for (final entry in [gradeConfirmation, eval_runner.main])
-      (vm.reflect(entry) as vm.ClosureMirror).function.owner!
-          as vm.LibraryMirror,
-  ];
-  final visited = <Uri>{};
-  while (pending.isNotEmpty) {
-    final library = pending.removeLast();
-    if (!visited.add(library.uri)) continue;
-    final Object? declaration = library.declarations[name];
-    if (declaration != null) {
-      return library.getField(name).reflectee as T;
-    }
-    for (final dependency in library.libraryDependencies) {
-      final target = dependency.targetLibrary;
-      if (target != null) pending.add(target);
-    }
-  }
-  fail(
-    'The arrange-by-circles scenario does not yet expose ${vm.MirrorSystem.getName(name)}',
-  );
-}
+const circleTagIds = {
+  'Family': 'PT000000000001',
+  'Work': 'PT000000000002',
+  'Neighbours': 'PT000000000003',
+};
 
 Grade gradeCircleTranscript(String jsonl) =>
-    _scenarioFunction<Grade Function(String)>(
-      #gradeArrangeByCircles,
-    )(jsonl);
-
-typedef CircleOutcomeGrader =
-    Grade Function(
-      ArrangeOutcome outcome, {
-      required List<CirclePerson> people,
-      required DateTime seededAt,
-    });
-
-CircleOutcomeGrader circleOutcomeGrader() =>
-    _scenarioFunction<CircleOutcomeGrader>(#gradeArrangeByCirclesDb);
+    gradeArrangeByCircles(jsonl, circleTagIds: circleTagIds.values.toSet());
 
 Future<ArrangeOutcome> readCircleOutcome(Connection db, String owner) =>
-    _scenarioFunction<
-      Future<ArrangeOutcome> Function(
-        Connection, {
-        required String ownerId,
-      })
-    >(#readArrangeByCirclesOutcome)(
-      db,
-      ownerId: owner,
-    );
+    readArrangeByCirclesOutcome(db, ownerId: owner);
 
 Future<String> seedCircleOwner(Env db) async {
   final result = await Process.run(

@@ -245,6 +245,111 @@ class FastProfileTest(unittest.TestCase):
                 stamp = self.git("rev-parse", "--git-path", f"tentura-green-{profile}")
                 self.assertFalse((self.repo / stamp).exists(), stamp)
 
+    def seed_and_touch_every_server_test(self):
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
+                 "commit", "-qm", "Seed fixture")
+        server = self.repo / "packages/server"
+        every = sorted(str(f.relative_to(server)) for f in server.rglob("*_test.dart"))
+        for path in every:
+            with (server / path).open("a", encoding="utf-8") as source:
+                source.write("// touched\n")
+        return every
+
+    def test_server_fast_and_server_affected_db_together_run_the_server_affected_selection(self):
+        every = self.seed_and_touch_every_server_test()
+        affected = self.invoke("server-affected", dry_run=True)
+        self.assert_dry_run_selection(affected, "dart", every)
+        fast = self.expected_server_fast_files()
+        self.assertTrue(fast)
+        db = self.invoke("server-affected-db", dry_run=True)
+        # The pg-tagged architecture test is not a server-fast file: it stays.
+        self.assert_dry_run_selection(db, "dart", [f for f in every if f not in fast])
+        self.assertIn(SERVER_PG, [f for f in every if f not in fast])
+
+    def test_server_affected_db_keeps_its_own_green_stamp(self):
+        self.seed_and_touch_every_server_test()
+        result = self.invoke("server-affected-db", chunk=80)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        db = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-server-db")
+        plain = self.git("rev-parse", "--git-path", "tentura-affected-green-packages-server")
+        self.assertTrue((self.repo / db).is_file(), result.stderr)
+        # A green server-affected-db never lets server-affected skip anything.
+        self.assertFalse((self.repo / plain).exists(), result.stderr)
+        self.calls_path.write_text("", encoding="utf-8")
+        again = self.invoke("server-affected", chunk=80)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertNotIn("nothing changed since the last green", again.stderr)
+
+    def stub_selector(self, fail_when):
+        """Replace the test-file selector with one exiting 42 when
+        `fail_when(argv)` holds (and listing the fixture's files otherwise)."""
+        real = self.repo / "scripts/ci_select_tests_real.py"
+        selector = self.repo / "scripts/ci_select_tests.py"
+        selector.rename(real)
+        selector.write_text(
+            "import runpy, sys\n"
+            f"if {fail_when}:\n"
+            "    print('test/architecture/a_test.dart')\n"
+            "    sys.exit(42)\n"
+            f"sys.argv[0] = {str(real)!r}\n"
+            f"runpy.run_path({str(real)!r}, run_name='__main__')\n",
+            encoding="utf-8",
+        )
+
+    def test_fast_file_discovery_failure_fails_both_split_profiles(self):
+        self.seed_and_touch_every_server_test()
+        for name, fail_when in (
+            ("file discovery", "'--tag' not in sys.argv"),
+            ("tag discovery", "'--tag' in sys.argv"),
+        ):
+            with self.subTest(failing=name):
+                self.stub_selector(fail_when)
+                try:
+                    for profile in ("server-fast", "server-affected-db"):
+                        for dry_run in (True, False):
+                            self.calls_path.write_text("", encoding="utf-8")
+                            result = self.invoke(profile, dry_run=dry_run)
+                            self.assertNotEqual(result.returncode, 0, (profile, dry_run, result.stderr))
+                            self.assertEqual(self.wrapper_calls(), [], (profile, result.stderr))
+                            self.assertNotRegex(result.stderr, r"(?m)^\[run-tests\] dart test ")
+                finally:
+                    (self.repo / "scripts/ci_select_tests_real.py").replace(
+                        self.repo / "scripts/ci_select_tests.py")
+
+    def test_a_chunk_that_did_not_finish_makes_the_fast_run_exit_124(self):
+        for stub_rc, expected in ((124, 124), (137, 124), (1, 1)):
+            with self.subTest(stub_rc=stub_rc):
+                result = self.invoke("server-fast", stub_rc=stub_rc)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                if expected == 124:
+                    self.assertIn("INCOMPLETE: chunk", result.stderr)
+                else:
+                    self.assertNotIn("INCOMPLETE", result.stderr)
+
+    def test_a_long_discovery_list_arrives_whole_without_a_writable_tmpdir(self):
+        # ~1500 files, ~100 KB of names, more than the real server list (~80
+        # KB): lines_into passes it through a pipe, never a here-string,
+        # which some bash builds write to a temporary file.
+        long_names = [f"test/architecture/many/{'x' * 50}_{index:04d}_test.dart" for index in range(1500)]
+        for path in long_names:
+            self.write_test("server", path)
+        readonly = self.repo.parent / "readonly-tmp"
+        readonly.mkdir()
+        readonly.chmod(0o555)
+        self.addCleanup(readonly.chmod, 0o755)
+        self.env["TMPDIR"] = str(readonly)
+        for profile in ("server-fast", "server-unit"):
+            with self.subTest(profile=profile):
+                result = self.invoke(profile, dry_run=True, chunk=5000)
+                self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+                listed = [arg for line in result.stderr.splitlines()
+                          if line.startswith("[run-tests] dart test ")
+                          for arg in line.split() if arg.endswith("_test.dart")]
+                self.assertTrue(set(long_names) <= set(listed), profile)
+
 
 if __name__ == "__main__":
     unittest.main()

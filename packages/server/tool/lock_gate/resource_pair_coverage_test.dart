@@ -157,12 +157,16 @@ const _sequences = <String, List<_Lock>>{
   ],
   'delivery': [
     _sender,
+    ('Post', 'hierarchy', 'pre-approved delivery'),
+    ('Request', 'Request closure lock', 'pre-approved delivery'),
     ('Post', 'delivery advisory lock for forwarded Request', null),
     ('Request', 'forwarded Request row', null),
     ('user', 'pending forward recipient', 'recipient still exists'),
     _chain,
     ('Request', 'pending forward row', null),
+    ('Request', 'forward edge', 'pre-approved delivery'),
     _forwardTrust,
+    ('Request', 'help offer rows', 'pre-approved delivery'),
   ],
   'tie creation': [
     _tieOwners,
@@ -384,6 +388,88 @@ void main() {
   );
 
   group('Write paths and their ordered locks', () {
+    test(
+      'Phantom share pre-approval: delivery locks hierarchy and closure before the advisory lock, then the Request, edge and offers',
+      () async {
+        final paths = await _readPaths();
+        final delivery = _locks(
+          paths.singleWhere((p) => p['name'] == 'delivery'),
+        );
+        final offer = _locks(
+          paths.singleWhere((p) => p['name'] == 'offer help'),
+        );
+        expect(
+          [
+            for (final lock in delivery)
+              (lock['kind'], lock['target'], lock['when']),
+          ],
+          orderedEquals(_sequences['delivery']!),
+        );
+        final targets = offer.map((lock) => lock['target']).toList();
+        expect(
+          delivery.map((lock) => lock['target']).where(targets.contains),
+          orderedEquals(targets),
+          reason: 'Delivery must not invert a shared lock against offer help',
+        );
+      },
+    );
+
+    test(
+      'Request offer pre-approval: offer help always locks the hierarchy, Request, edge and offers in order',
+      () async {
+        final paths = (await _readPaths()).where(
+          (path) => path['name'] == 'offer help',
+        );
+        expect(paths, hasLength(1), reason: 'Missing Request offer path');
+        final locks = _locks(paths.single);
+        expect(
+          [
+            for (final lock in locks)
+              if (lock['kind'] == 'Post' || lock['kind'] == 'Request')
+                (lock['kind'], lock['target'], lock['when']),
+          ],
+          orderedEquals([
+            ('Post', 'hierarchy', null),
+            ('Request', 'Request closure lock', null),
+            ('Request', 'forwarded Request row', null),
+            ('Request', 'forward edge', null),
+            ('Request', 'help offer rows', null),
+          ]),
+          reason:
+              'These locks must not depend on a budded invite or an earlier approval read',
+        );
+      },
+    );
+
+    for (final action in ['set', 'revoke']) {
+      test(
+        'pre-approval $action locks the hierarchy, Request, edge and offers in order',
+        () async {
+          final paths = await _readPaths();
+          final name = 'pre-approval $action';
+          final writers = paths.where((entry) => entry['name'] == name);
+          expect(writers, hasLength(1), reason: 'Missing writer: $name');
+          final locks = _locks(writers.single);
+          final order = [
+            for (final lock in locks)
+              if (lock['kind'] == 'Post' || lock['kind'] == 'Request')
+                (lock['kind'], lock['target']),
+          ];
+          expect(
+            order,
+            orderedEquals([
+              ('Post', 'hierarchy'),
+              ('Request', 'Request closure lock'),
+              ('Request', 'forwarded Request row'),
+              ('Request', 'forward edge'),
+              ('Request', 'help offer rows'),
+            ]),
+            reason: name,
+          );
+        },
+      );
+    }
+
     test('list each documented graph and trust writer once', () async {
       final names = (await _readPaths()).map((entry) => entry['name']).toList();
       expect(names, containsAll(_sequences.keys));

@@ -1396,6 +1396,29 @@ WHERE user_id = $1 AND created_at >= $2
         .get();
   }
 
+  /// Current text of the copied facts that publication announces.
+  Future<List<String>> copiedFactTextsForPublication(String beaconId) async => [
+    for (final row in await _copiedFactsForPublication(beaconId))
+      row.read<String>('fact_text'),
+  ];
+
+  Future<List<QueryRow>> _copiedFactsForPublication(String beaconId) =>
+      _database
+          .customSelect(
+            '''
+SELECT f.id, f.fact_text
+FROM public.beacon_fact_card f
+JOIN public.beacon_fact_card_revision r
+  ON r.fact_card_id = f.id AND r.seq = 1
+WHERE f.beacon_id = \$1::text
+  AND f.origin_fact_card_id IS NOT NULL
+  AND f.status <> ${BeaconFactCardStatusBits.removed}
+ORDER BY r.created_at, f.id
+''',
+            variables: [Variable<String>(beaconId)],
+          )
+          .get();
+
   /// One «facts brought» line (marker 20) by [actorId] for the beacon's live
   /// copied facts, and one `factPinned` event per fact pointing at it — the
   /// announcement a copy into a published beacon writes at once. Facts
@@ -1405,21 +1428,7 @@ WHERE user_id = $1 AND created_at >= $2
     required String beaconId,
     required String actorId,
   }) async {
-    final facts = await _database
-        .customSelect(
-          '''
-SELECT f.id
-FROM public.beacon_fact_card f
-JOIN public.beacon_fact_card_revision r
-  ON r.fact_card_id = f.id AND r.seq = 1
-WHERE f.beacon_id = \$1::text
-  AND f.origin_fact_card_id IS NOT NULL
-  AND f.status <> ${BeaconFactCardStatusBits.removed}
-ORDER BY r.created_at, f.id
-''',
-          variables: [Variable<String>(beaconId)],
-        )
-        .get();
+    final facts = await _copiedFactsForPublication(beaconId);
     if (facts.isEmpty) return;
     final factIds = [for (final r in facts) r.read<String>('id')];
     await _database.customUpdate(

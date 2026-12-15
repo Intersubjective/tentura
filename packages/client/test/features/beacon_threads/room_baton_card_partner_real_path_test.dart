@@ -43,6 +43,7 @@ Map<String, dynamic> _partnerMessageRow({
   required String batonDataJson,
 }) => {
   '__typename': 'v2_RoomMessageRow',
+  'viaAgent': false,
   'id': id,
   'beaconId': 'Bbeacon0000001',
   'authorId': 'Uauthor000001',

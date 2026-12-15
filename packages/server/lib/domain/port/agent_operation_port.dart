@@ -154,8 +154,8 @@ final class AgentOperationEffect {
   final AgentEffectOutcome outcome;
 }
 
-/// The durable result is an audit summary. Its fields contain only IDs and
-/// counts. Write callers can return additional data outside the audit result.
+/// The durable result is an audit summary, not arbitrary tool output.
+/// Keep only IDs, counts, and the canonical read receipt timestamp.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -177,6 +177,12 @@ final class AgentOperationResult {
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
+    if (field == 'seen_at' && value is String && value.length <= 27) {
+      final timestamp = DateTime.tryParse(value);
+      if (timestamp != null && timestamp.toUtc().toIso8601String() == value) {
+        return value;
+      }
+    }
     final fieldKind = _resultField.stringMatch(field)?.split('_').last;
     return switch ((fieldKind, value)) {
       ('id', final String id) when _isEntityId(id) => id,
@@ -195,6 +201,9 @@ typedef AgentChunkTransaction =
     );
 
 abstract interface class AgentOperationPort {
+  /// Reads a finished result without claiming or changing the operation.
+  Future<AgentOperationResult?> completedResult(AgentOperationKey key);
+
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
     Map<String, Object?> arguments, {

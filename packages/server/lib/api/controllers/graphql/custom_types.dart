@@ -638,6 +638,7 @@ final gqlTypeRoomMessageRow = GraphQLObjectType('RoomMessageRow', null)
     field('body', graphQLString.nonNullable()),
     field('createdAt', graphQLString.nonNullable()),
     field('editedAt', graphQLString),
+    field('viaAgent', graphQLBoolean.nonNullable()),
     field('semanticMarker', graphQLInt),
     field('systemMessageKind', graphQLInt),
     field('linkedBlockerId', graphQLString),
@@ -1106,6 +1107,10 @@ final gqlTypeForwardGraphEdge = GraphQLObjectType('ForwardGraphEdge', null)
     field('offerStatus', gqlEnumForwardRecipientOfferStatus),
     field('readAt', graphQLString),
     field('declinedInvite', graphQLBoolean),
+    field('preapprovedAt', graphQLString),
+    field('preapprovalConsumedAt', graphQLString),
+    field('preapprovalRevokedAt', graphQLString),
+    field('recipientPreapproved', graphQLBoolean),
   ]);
 
 final gqlEnumForwardRecipientOfferStatus = enumTypeFromStrings(

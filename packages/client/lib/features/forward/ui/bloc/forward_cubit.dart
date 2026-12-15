@@ -735,6 +735,13 @@ class ForwardCubit extends Cubit<ForwardState> {
     emit(state.copyWith(recipientReasons: next));
   }
 
+  bool get canPreapprove =>
+      !embedded && state.viewerIsAuthor && state.beacon?.isRequest == true;
+
+  void setPreapprove(bool value) {
+    if (canPreapprove) emit(state.copyWith(preapprove: value));
+  }
+
   void setNote(String note) {
     emit(state.copyWith(note: note));
   }
@@ -962,6 +969,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       final result = await forwardCase.forwardBeacon(
         beaconId: state.beaconId,
         recipientIds: recipientIdsToSend,
+        preapprove: canPreapprove && state.preapprove,
         note: composedNote.isEmpty ? null : composedNote,
         perRecipientNotes: perNotes.isEmpty ? null : perNotes,
         context: state.context.isEmpty ? null : state.context,
@@ -990,6 +998,7 @@ class ForwardCubit extends Cubit<ForwardState> {
       if (!isClosed) {
         emit(
           state.copyWith(
+            preapprove: false,
             lastDeliveryOutcome: outcome,
             status: const StateIsSuccess(),
           ),

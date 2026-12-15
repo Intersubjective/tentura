@@ -11,6 +11,8 @@
 #   LANDING_DIR     - static landing directory (default: ./landing)
 #   LANDING_ARCHIVE - explicit path to landing tarball (CI sets this; avoids
 #                     picking a stale /tmp/landing-*.tar.gz from manual uploads)
+#   STORAGE_CUTOVER_BUCKET_URL, STORAGE_CUTOVER_CDN_URL
+#                   - unsigned URLs for the same private object (env or .env)
 #   HASURA_APPLY_IMAGE - image with bash+curl+jq for metadata apply
 #                        (default: badouralix/curl-jq:ubuntu)
 #
@@ -73,6 +75,55 @@ read_hasura_admin_secret() {
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\"}"
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET#\'}"
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\'}"
+}
+
+probe_storage_cutover() {
+  local endpoint="$1" setting="STORAGE_CUTOVER_${1^^}_URL" url code expected='403'
+  if [[ -v "$setting" ]]; then
+    url="${!setting}"
+  else
+    # Read just this setting; do not execute the host's Compose .env file.
+    url="$(grep -m1 "^$setting=" .env 2>/dev/null || true)"
+    url="${url#*=}"
+    case "$url" in
+      \"*\"|\'*\') url="${url:1:-1}" ;;
+    esac
+  fi
+  local warning="Warning: withholding privacy.html: storage cutover not verified ($endpoint check)"
+  if [[ -z "$url" ]]; then
+    echo "$warning: $setting is unset" >&2
+    return 1
+  fi
+  if ! python3 - "$url" <<'PYURL'
+import sys
+from urllib.parse import parse_qsl, urlsplit
+
+try:
+    url = urlsplit(sys.argv[1])
+    keys = {key.lower() for key, _ in parse_qsl(url.query, keep_blank_values=True)}
+    valid = (url.scheme in ('http', 'https') and url.hostname and url.username is None
+             and not keys.intersection({'x-amz-credential', 'x-amz-signature'}))
+except ValueError:
+    valid = False
+sys.exit(not valid)
+PYURL
+  then
+    echo "$warning: $setting must be an unsigned HTTP(S) URL without credentials" >&2
+    return 1
+  fi
+  # Ignore curlrc and do not follow redirects: only the configured URL's
+  # own response can verify the cutover. Discard any object bytes.
+  if ! code="$(curl --disable --globoff --disallow-username-in-url --proto '=http,https' \
+    --silent --connect-timeout 4 --max-time 10 --output /dev/null --write-out '%{http_code}' "$url")"; then
+    echo "$warning: anonymous GET could not be completed" >&2
+    return 1
+  fi
+  if [[ "$code" == 403 || ( "$endpoint" == cdn && "$code" == 404 ) ]]; then
+    return 0
+  fi
+  [[ "$endpoint" != cdn ]] || expected='403 or 404'
+  echo "$warning: anonymous URL did not return $expected (HTTP $code)" >&2
+  return 1
 }
 
 apply_hasura_metadata() {
@@ -510,6 +561,17 @@ if ! response="$(http_check "http://$PREVIEW:8081/index.html" -)" ||
   exit 1
 fi
 docker rm -f "$PREVIEW" >/dev/null
+
+# Only gate the staged policy. The existing landing copy remains untouched
+# if either probe fails, and the rest of the archive can still go live.
+if [[ -e "$LANDING_STAGE/privacy.html" || -L "$LANDING_STAGE/privacy.html" ]]; then
+  privacy_verified=true
+  probe_storage_cutover bucket || privacy_verified=false
+  probe_storage_cutover cdn || privacy_verified=false
+  if [[ "$privacy_verified" == false ]]; then
+    rm -f -- "$LANDING_STAGE/privacy.html"
+  fi
+fi
 
 # Prepare recovery and the audit record before making any public changes.
 mkdir -p "$WEB_DIR" "$LANDING_DIR" "$TX/web-before" "$TX/landing-before"

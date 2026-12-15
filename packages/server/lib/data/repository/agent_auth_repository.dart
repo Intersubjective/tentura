@@ -204,6 +204,44 @@ ON CONFLICT (uri) DO NOTHING
   }
 
   @override
+  Future<Map<String, int>> livePreapprovalCounts(String userId) async {
+    // An operation id alone is attributable only when unique for this owner.
+    // New writes persist the grant as well, so callers may reuse operation ids.
+    final rows = await _db
+        .customSelect(
+          r'''
+WITH live AS (
+  SELECT preapproved_by_grant, preapproved_by_operation
+  FROM public.beacon_forward_edge
+  WHERE sender_id = $1 AND cancelled_at IS NULL AND preapproved_by_operation IS NOT NULL
+    AND preapproval_consumed_at IS NULL AND preapproval_revoked_at IS NULL
+  UNION ALL
+  SELECT preapproved_by_grant, preapproved_by_operation
+  FROM public.phantom_pending_forward
+  WHERE sender_id = $1 AND state IN ('pending', 'claimed') AND preapproved_by_operation IS NOT NULL
+    AND preapproval_consumed_at IS NULL AND preapproval_revoked_at IS NULL
+), attributed AS (
+  SELECT coalesce(preapproved_by_grant, (
+    SELECT min(g.id::text)::uuid FROM public.agent_operation op
+    JOIN public.agent_grant g ON g.id = op.grant_id
+    WHERE g.user_id = $1 AND op.tool = 'tentura_request_share'
+      AND op.operation_id = live.preapproved_by_operation
+    HAVING count(*) = 1
+  )) AS grant_id FROM live
+)
+SELECT grant_id::text AS grant_id, count(*) AS approvals FROM attributed
+WHERE grant_id IS NOT NULL GROUP BY grant_id
+''',
+          variables: [Variable.withString(userId)],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('grant_id'): row.read<int>('approvals'),
+    };
+  }
+
+  @override
   Future<List<AgentGrant>> listGrants(
     String userId, {
     bool includeRevoked = false,

@@ -22,6 +22,8 @@ class UnifiedForwardRow extends StatelessWidget {
     this.inboundSender,
     this.inboundNote,
     this.outboundEdge,
+    this.inboundPreapproved = false,
+    this.onRevokePreapproval,
     this.showSender = true,
     this.involvementHelpOfferedIds,
     this.involvementWatchingIds,
@@ -47,6 +49,7 @@ class UnifiedForwardRow extends StatelessWidget {
     required Profile sender,
     required String note,
     required String viewerUserId,
+    bool preapproved = false,
     List<String> reasonSlugs = const [],
     Key? key,
   }) => UnifiedForwardRow._(
@@ -54,6 +57,7 @@ class UnifiedForwardRow extends StatelessWidget {
     reasonSlugs: reasonSlugs,
     inboundSender: sender,
     inboundNote: note,
+    inboundPreapproved: preapproved,
     key: key,
   );
 
@@ -67,12 +71,14 @@ class UnifiedForwardRow extends StatelessWidget {
     Set<String> participationEnded = const {},
     Set<String> declined = const {},
     bool showSender = true,
+    VoidCallback? onRevokePreapproval,
     List<String> reasonSlugs = const [],
     Key? key,
   }) => UnifiedForwardRow._(
     viewerUserId: viewerUserId,
     reasonSlugs: reasonSlugs,
     outboundEdge: edge,
+    onRevokePreapproval: onRevokePreapproval,
     showSender: showSender,
     involvementHelpOfferedIds: helpOffered,
     involvementWatchingIds: watching,
@@ -90,6 +96,8 @@ class UnifiedForwardRow extends StatelessWidget {
   final String? inboundNote;
 
   final ForwardEdge? outboundEdge;
+  final bool inboundPreapproved;
+  final VoidCallback? onRevokePreapproval;
 
   /// People lists show only the recipient; the viewer is the implicit sender.
   final bool showSender;
@@ -160,7 +168,10 @@ class UnifiedForwardRow extends StatelessWidget {
       header: header,
       note: note,
       reasonSlugs: reasonSlugs,
-      reactionRows: const [],
+      reactionRows: [
+        if (inboundPreapproved)
+          TenturaStatusText(l10n.forwardPreapproved, maxLines: null),
+      ],
     );
   }
 
@@ -240,6 +251,7 @@ class UnifiedForwardRow extends StatelessWidget {
       ],
     );
 
+    final onRevoke = onRevokePreapproval;
     final reactionRows = _outgoingReactionRows(
       context,
       l10n,
@@ -258,7 +270,18 @@ class UnifiedForwardRow extends StatelessWidget {
       header: header,
       note: edge.note.trim(),
       reasonSlugs: reasonSlugs,
-      reactionRows: reactionRows,
+      reactionRows: [
+        ...reactionRows,
+        if (edge.hasPreapproval)
+          TenturaStatusText(l10n.forwardPreapproved, maxLines: null),
+        if (onRevoke != null)
+          TenturaTextAction(
+            label: l10n.forwardPreapprovalRevoke,
+            onPressed: onRevoke,
+            flushStart: true,
+            minInteractive: true,
+          ),
+      ],
       barTrailing: false,
     );
   }

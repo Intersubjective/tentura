@@ -305,6 +305,8 @@ final class CoordinationCase extends UseCaseBase {
     return out;
   }
 
+  static const maxReasonLength = 500;
+
   String _validateReason(String reason) {
     final trimmed = reason.trim();
     if (trimmed.isEmpty) {
@@ -312,7 +314,7 @@ final class CoordinationCase extends UseCaseBase {
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonRequired,
       );
     }
-    if (trimmed.length > 500) {
+    if (trimmed.length > maxReasonLength) {
       throw HelpOfferCoordinationException(
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonTooLong,
       );
@@ -490,13 +492,6 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
-        if (prepared.offer.isBackup &&
-            beacon.status == BeaconStatus.enoughHelp) {
-          throw HelpOfferCoordinationException(
-            coordinationCode:
-                HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
-          );
-        }
         // Both admission outcomes must still hold. An acknowledged helper
         // who lost Discussion access can need readmission, not a retry no-op.
         if (!prepared.removed &&
