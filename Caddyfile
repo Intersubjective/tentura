@@ -152,7 +152,17 @@
 		reverse_proxy {$TENTURA_UPSTREAM:tentura:2080}
 	}
 
-	handle_path /api/* {
+	# Hasura catch-all for the remaining /api/* paths. Caddy sorts handle blocks by
+	# path specificity (not file order), and since 2.11 a bare `handle_path /api/*`
+	# ran before the Tentura-owned /api/v2/* and /api/auth/* routes above and sent
+	# them to Hasura (404). Excluding those prefixes keeps the routes disjoint, so
+	# the result no longer depends on the sort order.
+	@hasura_api {
+		path /api/*
+		not path /api/v2/* /api/auth/*
+	}
+	handle @hasura_api {
+		uri strip_prefix /api
 		reverse_proxy {$HASURA_UPSTREAM:hasura:8080}
 	}
 }
