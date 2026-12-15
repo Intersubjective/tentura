@@ -14,8 +14,7 @@ import 'tentura_text_action.dart';
 /// widget carries the three parts an empty state owes the reader — a glyph,
 /// a title and one explanatory line — plus an optional way out.
 ///
-/// For You's cleared/reward states stay with `ForYouEmptyState` /
-/// `CaughtUpPanel`: they follow their own rules about what may be claimed.
+/// Use [inline] for a state embedded in an existing scroll view.
 class TenturaEmptyState extends StatelessWidget {
   const TenturaEmptyState({
     required this.icon,
@@ -28,6 +27,8 @@ class TenturaEmptyState extends StatelessWidget {
     this.secondaryActionLabel,
     this.onSecondaryAction,
     this.iconTone = TenturaTone.neutral,
+    this.inline = false,
+    this.illustrationBuilder,
     super.key,
   });
 
@@ -50,6 +51,10 @@ class TenturaEmptyState extends StatelessWidget {
   final String? secondaryActionLabel;
   final VoidCallback? onSecondaryAction;
   final TenturaTone iconTone;
+  final bool inline;
+
+  /// Optionally wraps the decorative glyph, for example to animate it.
+  final Widget Function(Widget glyph)? illustrationBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -59,72 +64,89 @@ class TenturaEmptyState extends StatelessWidget {
     final primaryIcon = actionIcon;
     final secondaryLabel = secondaryActionLabel;
     final secondaryCallback = onSecondaryAction;
-    return Center(
-      child: SingleChildScrollView(
-        padding: tt.cardPadding,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: TenturaSpacing.emptyStateMaxWidth,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExcludeSemantics(
-                child: Icon(
-                  icon,
-                  size: tt.iconSize * 2,
-                  color: iconTone == TenturaTone.neutral
-                      ? tt.textFaint
-                      : tenturaToneColor(tt, iconTone),
-                ),
-              ),
-              SizedBox(height: tt.rowGap),
-              Text(
-                title,
-                key: titleKey,
-                textAlign: TextAlign.center,
-                style: TenturaText.titleSmall(tt.text),
-              ),
-              if (body != null) ...[
-                SizedBox(height: tt.tightGap * 2),
-                Text(
-                  body!,
-                  key: bodyKey,
-                  textAlign: TextAlign.center,
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-              ],
-              if (extraContent case final Widget content) ...[
-                SizedBox(height: tt.rowGap),
-                content,
-              ],
-              if (primaryLabel != null && primaryCallback != null) ...[
-                SizedBox(height: tt.sectionGap),
-                if (primaryIcon == null)
-                  FilledButton.tonal(
-                    key: actionKey,
-                    onPressed: primaryCallback,
-                    child: Text(primaryLabel),
-                  )
-                else
-                  FilledButton.tonalIcon(
-                    key: actionKey,
-                    onPressed: primaryCallback,
-                    icon: Icon(primaryIcon),
-                    label: Text(primaryLabel),
-                  ),
-              ],
-              if (secondaryLabel != null && secondaryCallback != null) ...[
-                SizedBox(height: tt.rowGap),
-                TenturaTextAction(
-                  label: secondaryLabel,
-                  onPressed: secondaryCallback,
-                ),
-              ],
-            ],
-          ),
-        ),
+    final glyph = Icon(
+      icon,
+      size: inline ? tt.iconSize : tt.iconSize * 2,
+      color: iconTone == TenturaTone.neutral
+          ? tt.textFaint
+          : tenturaToneColor(tt, iconTone),
+    );
+    final illustration = illustrationBuilder?.call(glyph) ?? glyph;
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(
+        maxWidth: TenturaSpacing.emptyStateMaxWidth,
       ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExcludeSemantics(
+            child: inline
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: tt.inset,
+                      shape: BoxShape.circle,
+                    ),
+                    child: SizedBox.square(
+                      dimension: tt.iconSize * 2,
+                      child: Center(child: illustration),
+                    ),
+                  )
+                : illustration,
+          ),
+          SizedBox(height: tt.rowGap),
+          Text(
+            title,
+            key: titleKey,
+            textAlign: TextAlign.center,
+            style: inline
+                ? TenturaText.cardTitle(tt.text)
+                : TenturaText.titleSmall(tt.text),
+          ),
+          if (body != null) ...[
+            SizedBox(height: tt.tightGap * 2),
+            Text(
+              body!,
+              key: bodyKey,
+              textAlign: TextAlign.center,
+              style: inline
+                  ? TenturaText.bodyMedium(tt.textMuted)
+                  : TenturaText.bodySmall(tt.textMuted),
+            ),
+          ],
+          if (extraContent case final Widget content) ...[
+            SizedBox(height: tt.rowGap),
+            content,
+          ],
+          if (primaryLabel != null && primaryCallback != null) ...[
+            SizedBox(height: tt.sectionGap),
+            if (primaryIcon == null)
+              FilledButton.tonal(
+                key: actionKey,
+                onPressed: primaryCallback,
+                child: Text(primaryLabel),
+              )
+            else
+              FilledButton.tonalIcon(
+                key: actionKey,
+                onPressed: primaryCallback,
+                icon: Icon(primaryIcon),
+                label: Text(primaryLabel),
+              ),
+          ],
+          if (secondaryLabel != null && secondaryCallback != null) ...[
+            SizedBox(height: tt.rowGap),
+            TenturaTextAction(
+              label: secondaryLabel,
+              onPressed: secondaryCallback,
+            ),
+          ],
+        ],
+      ),
+    );
+    return Center(
+      child: inline
+          ? Padding(padding: tt.cardPadding, child: content)
+          : SingleChildScrollView(padding: tt.cardPadding, child: content),
     );
   }
 }

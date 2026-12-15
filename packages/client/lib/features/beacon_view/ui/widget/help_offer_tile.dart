@@ -129,7 +129,8 @@ class HelpOfferTile extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
-    final attention = presentation == HelpOfferTilePresentation.attentionPanel;
+    final attentionPanel =
+        presentation == HelpOfferTilePresentation.attentionPanel;
     final isWithdrawn = helpOffer.isWithdrawn;
     // A declined or ended offer is stored as withdrawn too (status 1). The
     // badge follows the end reason, which a non-author can still read from
@@ -143,6 +144,17 @@ class HelpOfferTile extends StatelessWidget {
     final dateShown = isWithdrawn ? helpOffer.updatedAt : helpOffer.createdAt;
     final roomAccess = helpOffer.roomAccess ?? participant?.roomAccess;
     final isAdmitted = roomAccess == RoomAccessBits.admitted;
+    final isPendingReview =
+        hasHelpOffer && !isAdmitted && !isWithdrawn && isAuthorView && !isMine;
+    final attention =
+        attentionPanel ||
+        (isPendingReview &&
+            (onAccept != null || onDecline != null || showStandby));
+    final roleLabel = helpOffer.roleLabel?.trim() ?? '';
+    final showRole =
+        !showAuthorStar &&
+        helpOffer.roleLabel != null &&
+        (!isPendingReview || roleLabel.isNotEmpty);
     final authorSeenAt =
         helpOffer.authorSeenAt != null &&
             !helpOffer.authorSeenAt!.isBefore(helpOffer.createdAt)
@@ -220,7 +232,7 @@ class HelpOfferTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (attention && reviewCount > 0) ...[
+          if (attentionPanel && reviewCount > 0) ...[
             Text(
               l10n.requestOfferToReviewEyebrow(reviewCount),
               style: TenturaText.eyebrow(tt.onAttentionContainer),
@@ -325,6 +337,13 @@ class HelpOfferTile extends StatelessWidget {
                           ),
                           SizedBox(height: tt.tightGap / 2),
                         ],
+                        if (isAuthorView &&
+                            viewerIsAuthor &&
+                            helpOffer.isDirectAuthorForward)
+                          TenturaMetaText(
+                            l10n.helpOfferDirectForwardChip,
+                            maxLines: 2,
+                          ),
                         // Relative like the My Work card that opens this
                         // tile; the exact stamp stays one hover away.
                         Tooltip(
@@ -384,7 +403,7 @@ class HelpOfferTile extends StatelessWidget {
             const SizedBox(height: _rowGap),
             ForwardCapabilityChips(slugs: helpTypeSlugs),
           ],
-          if (!showAuthorStar && helpOffer.roleLabel != null) ...[
+          if (showRole) ...[
             const SizedBox(height: _rowGap),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,9 +420,9 @@ class HelpOfferTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        helpOffer.roleLabel!.trim().isEmpty
+                        roleLabel.isEmpty
                             ? l10n.helpOfferRoleLabelPlaceholder
-                            : helpOffer.roleLabel!.trim(),
+                            : roleLabel,
                         style: TenturaText.bodySmall(
                           theme.colorScheme.onSurface,
                         ),
@@ -421,12 +440,6 @@ class HelpOfferTile extends StatelessWidget {
                   ),
               ],
             ),
-          ],
-          if (isAuthorView &&
-              viewerIsAuthor &&
-              helpOffer.isDirectAuthorForward) ...[
-            const SizedBox(height: _rowGap),
-            _DirectForwardChip(label: l10n.helpOfferDirectForwardChip),
           ],
           if (preapproved) ...[
             SizedBox(height: tt.tightGap),
@@ -511,13 +524,13 @@ class HelpOfferTile extends StatelessWidget {
               offerUserId: helpOffer.user.id,
               authorSeenAt: authorSeenAt,
               attention: attention,
-              offererName: helpOffer.user.shownName,
+              offererName: attentionPanel ? helpOffer.user.shownName : null,
               showDisabledDecisions: showDisabledDecisions,
               showStandby: showStandby,
               onKeepStandby: onKeepStandby,
             ),
           ],
-          if (attention) ...[
+          if (attentionPanel) ...[
             if (decisionNotice case final notice?)
               Text(
                 notice,
@@ -600,41 +613,6 @@ String _backupHintText({
         : l10n.helpOfferBackupHintAdmitted;
   }
   return isMine ? l10n.helpOfferBackupHintMine : l10n.helpOfferBackupHint;
-}
-
-class _DirectForwardChip extends StatelessWidget {
-  const _DirectForwardChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tt = context.tt;
-    // Hug the label: in the stretched card column a bare DecoratedBox
-    // became a full-width highlight band.
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(tt.buttonRadius),
-        ),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tt.tightGap,
-            vertical: tt.tightGap / 2,
-          ),
-          child: Text(
-            label,
-            style: TenturaText.labelSmall(
-              theme.colorScheme.onSecondaryContainer,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _AuthorSeenRow extends StatelessWidget {
@@ -722,7 +700,7 @@ class _AdmissionFooter extends StatelessWidget {
   final VoidCallback? onDecline;
   final VoidCallback? onReleaseCommitment;
   final String offerUserId;
-  final String offererName;
+  final String? offererName;
   final bool attention;
   final bool showDisabledDecisions;
   final bool showStandby;
@@ -813,7 +791,7 @@ class _AuthorAdmissionFooter extends StatelessWidget {
   final VoidCallback? onDecline;
   final VoidCallback? onReleaseCommitment;
   final String offerUserId;
-  final String offererName;
+  final String? offererName;
   final bool attention;
   final bool showDisabledDecisions;
   final bool showStandby;
@@ -829,7 +807,7 @@ class _AuthorAdmissionFooter extends StatelessWidget {
     button: true,
     enabled: onPressed != null,
     focusable: onPressed != null,
-    label: attention ? '$label: $offererName' : label,
+    label: offererName == null ? label : '$label: $offererName',
     onTap: onPressed,
     excludeSemantics: true,
     child: child,

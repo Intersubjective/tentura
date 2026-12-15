@@ -70,6 +70,7 @@ FakeHelpOfferCoordinationRow _acceptedHelperRow() {
     offerKind: r.offerKind,
     isDirectAuthorForward: r.isDirectAuthorForward,
     authorSeenAt: r.authorSeenAt,
+    backupDecisionPending: r.backupDecisionPending,
   );
 }
 

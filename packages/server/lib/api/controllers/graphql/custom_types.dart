@@ -1930,6 +1930,7 @@ final gqlTypeHelpOfferWithCoordinationRow =
         field('lastDeclineReason', graphQLString),
         field('lastRemoveReason', graphQLString),
         field('authorSeenAt', graphQLString),
+        field('backupDecisionPending', graphQLBoolean),
         // Helper's own last edit (#361); null when never edited.
         field('editedAt', graphQLString),
         field('stakeState', graphQLInt.nonNullable()),

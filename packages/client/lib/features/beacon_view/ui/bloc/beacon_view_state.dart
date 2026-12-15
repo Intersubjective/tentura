@@ -59,6 +59,7 @@ class TimelineHelpOffer {
     this.offerKind = 0,
     this.isDirectAuthorForward = false,
     this.authorSeenAt,
+    this.backupDecisionPending,
     this.editedAt,
   });
   final Profile user;
@@ -88,6 +89,7 @@ class TimelineHelpOffer {
   final int offerKind;
   final bool isDirectAuthorForward;
   final DateTime? authorSeenAt;
+  final bool? backupDecisionPending;
 
   /// When the helper last edited the offer's text or help types; null when
   /// never. Unlike [updatedAt], accepting or admitting the offer leaves it.
@@ -156,6 +158,7 @@ class TimelineHelpOffer {
     offerKind: offerKind ?? this.offerKind,
     isDirectAuthorForward: isDirectAuthorForward ?? this.isDirectAuthorForward,
     authorSeenAt: authorSeenAt ?? this.authorSeenAt,
+    backupDecisionPending: backupDecisionPending,
     editedAt: editedAt ?? this.editedAt,
   );
 }
@@ -514,6 +517,13 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
       contextLoad == BeaconContextLoad.loaded &&
       !isBeaconMine &&
       !isHelpOffered &&
+      // A Post addressee keeps Discussion access without becoming a helper.
+      !roomParticipants.any(
+        (p) =>
+            p.userId == myProfile.id &&
+            p.roomAccess == RoomAccessBits.admitted &&
+            p.role != BeaconParticipantRoleBits.addressee,
+      ) &&
       beacon.allowsNewHelpOfferAsNonAuthor;
 
   /// Keep the failed Discussion offscreen until its retry has a verdict.
@@ -584,6 +594,11 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
   /// Admitted members can have placeholder sends without a help-offer cue.
   bool get canPrefetchForwards =>
       beaconContextLoaded && canReadMemberForwards(beacon);
+
+  bool get canPrefetchPeopleForwards =>
+      beaconContextLoaded &&
+      forwardsLoad == ForwardsLoad.idle &&
+      (beacon.accessLevel?.isMember ?? true);
 
   static bool canReadMemberForwards(Beacon beacon) =>
       kPhantomsEnabled &&
@@ -820,7 +835,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
         // Receipts are private to the author; a steward uses the roster alone.
         pendingBackup: isBeaconMine
             ? pendingBackupOfferers?.contains(offer.user.id) ?? false
-            : isSteward,
+            : isSteward &&
+                  (beacon.status != BeaconStatus.enoughHelp ||
+                      offer.backupDecisionPending == true),
       );
 
   /// A potentially eligible backup can still be displayed on Overview, but

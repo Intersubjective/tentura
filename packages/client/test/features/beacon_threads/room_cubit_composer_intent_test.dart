@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura/features/beacon_plan/domain/exception/beacon_plan_exceptions.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/room_composer_intent.dart';
@@ -169,6 +170,70 @@ void main() {
       );
     });
   });
+
+  test(
+    'only a successful retry of the armed plan reply records the response once',
+    () async {
+      registerRoomCubitProfileCubit(kRoomCubitFakeMyUserId);
+      final server = FakeBeaconThreadsRepository(
+        userId: kRoomCubitFakeMyUserId,
+      );
+      final plan = _planRepo();
+      final room = roomCubitForTest(server, planCase: planCaseFor(plan));
+      addTearDown(room.close);
+      addTearDown(plan.dispose);
+      addTearDown(server.dispose);
+      await awaitRoomCubitLoad(room);
+
+      Future<String> failSend(String body) async {
+        server.createMessageError = const ConnectionUplinkException();
+        expect(await room.enqueueMessage(body, [], []), isFalse);
+        final failure = room.state.outbox!.failures.single;
+        expect(failure.send.submittedBody, body);
+        expect(plan.cantMakeCalls, isEmpty);
+        return failure.send.key;
+      }
+
+      Future<void> retry(String key, {required bool delivered}) async {
+        if (delivered) server.createMessageError = null;
+        final writesBefore = server.createMessageCalls;
+        room.retrySend(key);
+        await Future<void>.delayed(Duration.zero);
+        expect(server.createMessageCalls, writesBefore + 1);
+        expect(server.clientMessageIds.last, key);
+        expect(
+          room.state.outbox!.failures.map((entry) => entry.send.key),
+          delivered ? isEmpty : [key],
+        );
+      }
+
+      // Even matching text is just a message when no intent is armed.
+      await retry(await failSend('${_prefill}ordinary chat'), delivered: true);
+      expect(plan.cantMakeCalls, isEmpty);
+
+      room.armComposerIntent(
+        const RoomComposerIntent(prefill: _prefill, planCantMake: _cantMake),
+      );
+      await retry(await failSend('A different topic'), delivered: true);
+      expect(plan.cantMakeCalls, isEmpty);
+
+      const excerpt = 'stuck in traffic';
+      final key = await failSend('$_prefill$excerpt');
+      await retry(key, delivered: false);
+      expect(plan.cantMakeCalls, isEmpty);
+      await retry(key, delivered: true);
+
+      final writesAfterDelivery = server.createMessageCalls;
+      room.retrySend(key);
+      await Future<void>.delayed(Duration.zero);
+      expect(server.createMessageCalls, writesAfterDelivery);
+      expect(plan.cantMakeCalls, [
+        (_cantMake.stepId, PlanCantMakeOption.chat, null),
+      ]);
+      expect(plan.cantMakeBaseRevisions, [_cantMake.baseRevisionSeq]);
+      expect(plan.cantMakeExcerpts, [excerpt]);
+    },
+  );
 
   group('ThreadHostCubit.armComposerIntent', () {
     test('holds the intent until the General room exists', () async {

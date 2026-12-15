@@ -24,4 +24,5 @@ typedef HelpOfferRowRecord = ({
   int offerKind,
   bool isDirectAuthorForward,
   String? authorSeenAt,
+  bool? backupDecisionPending,
 });

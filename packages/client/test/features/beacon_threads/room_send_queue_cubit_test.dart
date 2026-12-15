@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/room_pending_upload.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
+import 'package:tentura/features/beacon_threads/domain/use_case/room_send_outbox.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../support/phone_surface.dart';
@@ -27,6 +29,110 @@ class _TrailingUploadGate extends RecordingRoomSendRepository {
 }
 
 void main() {
+  group('Room outbox failure recovery', () {
+    test(
+      'an applied read-only restore leaves the offline send first for Retry',
+      () async {
+        final server = RecordingRoomSendRepository()
+          ..createMessageError = readOnlyRoomSendError;
+        final session = RoomSendHarness(server);
+        await session.register();
+        final room = session.newRoom();
+        addTearDown(room.close);
+        await awaitRoomCubitLoad(room);
+
+        expect(await room.enqueueMessage('Read-only draft', [], []), isFalse);
+        final first = server.requests.single;
+        final restore = room.state.outbox!.restore;
+        expect(restore?.key, first.key);
+        expect(restore?.submittedBody, first.body);
+        room.acknowledgeSendRestore(first.key!);
+        expect(room.state.outbox!.restore, isNull);
+
+        server.createMessageError = const ConnectionUplinkException();
+        expect(await room.enqueueMessage('Offline draft', [], []), isFalse);
+        final second = server.requests.last;
+        expect(second.key, isNot(first.key));
+        final failures = room.state.outbox!.failures;
+        expect(failures.first.send.key, second.key);
+        expect(failures.first.reason, RoomSendFailure.offline);
+      },
+    );
+
+    test(
+      're-sending a cancelled draft reuses the upload key only if the content is unchanged',
+      () async {
+        final server = RecordingRoomSendRepository();
+        late RecordingRoomSendCase sends;
+        final session = RoomSendHarness(
+          server,
+          buildCase: (realtime) =>
+              sends = RecordingRoomSendCase(server, realtime),
+        );
+        await session.register();
+        final room = session.newRoom();
+        addTearDown(room.close);
+        await awaitRoomCubitLoad(room);
+
+        // Exercise the edited case first so it is checked even when reuse is broken.
+        for (final (originalBody, editedBody) in [
+          ('First map', 'Updated map'),
+          ('Second map', null),
+        ]) {
+          final upload = roomCubitFakeUpload('map.png');
+          final response = Completer<void>();
+          server.afterMessageCommit = response;
+          final result = room.enqueueMessage(originalBody, [upload], [])!;
+          final original = sends.attempts.last;
+          final key = original.key!;
+          try {
+            expect(server.committed.last.body, originalBody);
+            expect(original.isRetry, isFalse);
+            expect(
+              room.state.messages
+                  .where((message) => message.id.startsWith('local:'))
+                  .map((message) => message.id),
+              ['local:$key'],
+            );
+            expect(room.state.outbox!.cancelKey, key);
+            room.cancelUpload(key);
+          } finally {
+            server.afterMessageCommit = null;
+            // The server received and committed the upload, but Cancel closed
+            // the transport before the client could confirm the response.
+            response.completeError(const ConnectionUplinkException());
+            await result;
+          }
+          expect(await result, isFalse);
+          final restored = room.state.outbox!.restore!;
+          expect(restored.key, key);
+          expect(restored.submittedBody, originalBody);
+          expect(restored.uploads, [upload]);
+          room.acknowledgeSendRestore(restored.key);
+
+          final resubmissionBody = editedBody ?? restored.submittedBody;
+          final attemptsBefore = sends.attempts.length;
+          final resubmission = room.enqueueMessage(
+            resubmissionBody,
+            restored.uploads,
+            [],
+          )!;
+          final next = sends.attempts.last;
+          final localIds = room.state.messages
+              .where((message) => message.id.startsWith('local:'))
+              .map((message) => message.id)
+              .toList();
+          expect(await resubmission, isTrue);
+          expect(sends.attempts, hasLength(attemptsBefore + 1));
+          expect(next.body, resubmissionBody);
+          expect(next.isRetry, editedBody == null);
+          expect(next.key, editedBody == null ? key : isNot(key));
+          expect(localIds, ['local:${editedBody == null ? key : next.key}']);
+        }
+      },
+    );
+  });
+
   testWidgets(
     'rapid Enter submissions deliver forty distinct messages serially in order',
     (tester) async {

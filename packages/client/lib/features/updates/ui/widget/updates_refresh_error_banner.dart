@@ -28,8 +28,7 @@ class UpdatesRefreshErrorBanner extends StatelessWidget {
   }
 }
 
-/// The "couldn't refresh" line with a Retry action, unboxed: used inline in
-/// the inbox activity stream.
+/// Inline Activity refresh failure, using the stream’s card surface.
 class UpdatesRefreshErrorRow extends StatelessWidget {
   const UpdatesRefreshErrorRow({
     required this.onRetry,
@@ -43,11 +42,11 @@ class UpdatesRefreshErrorRow extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     return Padding(
-      padding: EdgeInsets.symmetric(
+      padding: EdgeInsetsDirectional.symmetric(
         horizontal: tt.listRowPadding.left,
         vertical: tt.tightGap,
       ),
-      child: TenturaNotice(
+      child: TenturaNotice.card(
         tone: TenturaTone.warn,
         icon: Icons.cloud_off_outlined,
         message: l10n.updatesRefreshFailedBanner,

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:tentura_root/utils/attachment_mime.dart';
 import 'package:tentura_root/utils/infer_image_mime_from_bytes.dart';
+import 'package:tentura_root/utils/jpeg_frame_size.dart';
 
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
@@ -113,7 +114,8 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
       if (bytes.length > kMaxRoomMessageAttachmentBytes) {
         return AttachmentPickOutcome.oversize;
       }
-      if (upload.mimeType.startsWith('image/') && !_isDecodableImage(bytes)) {
+      if (upload.mimeType.startsWith('image/') &&
+          !_hasSupportedImageDimensions(bytes)) {
         return AttachmentPickOutcome.invalidImage;
       }
     }
@@ -121,17 +123,24 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     return AttachmentPickOutcome.added;
   }
 
-  bool _isDecodableImage(Uint8List bytes) {
+  bool _hasSupportedImageDimensions(Uint8List bytes) {
     try {
-      final decoder = img.findDecoderForData(bytes);
-      final info = decoder?.startDecode(bytes);
-      // Do not inflate a decompression bomb just to validate the selection.
+      // Even JPEG startDecode can allocate frame buffers. For JPEG, read
+      // the frame header directly; for other formats stop at decoder metadata.
+      final size = inferImageMimeFromLeadingBytes(bytes) == 'image/jpeg'
+          ? readJpegFrameSize(bytes)
+          : switch (img.findDecoderForData(bytes)?.startDecode(bytes)) {
+              img.DecodeInfo(:final width, :final height) => (
+                width: width,
+                height: height,
+              ),
+              null => null,
+            };
       const maxPixels = 64 * 1024 * 1024;
-      return info != null &&
-          info.height > 0 &&
-          info.width > 0 &&
-          info.width <= maxPixels ~/ info.height &&
-          decoder?.decodeFrame(0) != null;
+      return size != null &&
+          size.height > 0 &&
+          size.width > 0 &&
+          size.width <= maxPixels ~/ size.height;
     } on Object catch (error) {
       if (error
           case img.ImageException() || FormatException() || RangeError()) {

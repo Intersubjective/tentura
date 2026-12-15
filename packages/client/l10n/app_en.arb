@@ -29,7 +29,7 @@
       }
     }
   },
-  "requestYouBatonAsks": "{count, plural, one{1 ask in the chat} other{{count} asks in the chat}}",
+  "requestYouBatonAsks": "{count, plural, one{1 ask in the discussion} other{{count} asks in the discussion}}",
   "@requestYouBatonAsks": {
     "placeholders": {
       "count": {
@@ -58,6 +58,12 @@
   "requestOfferDecisionClosed": "This Request no longer takes offers",
   "requestOfferNext": "Next offer",
   "requestOffersReadFailed": "Could not load offers",
+  "requestOffersToReviewSection": "Offers to review",
+  "requestHelpersSection": "Helpers",
+  "requestShowAll": "Show all",
+  "requestShowInField": "Show in Field",
+  "requestHelpersReadFailed": "Could not refresh helpers",
+  "requestForwardsReadFailed": "Could not load forwards",
   "requestBackupOfferAttentionFailed": "Could not check which backup offers need a response",
   "appTitle": "Tentura",
   "@appTitle": {
@@ -2623,7 +2629,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Tap Follow on a Request to keep up with its updates here without offering help.",
+  "inboxWatchingEmptyHint": "Choose Follow on a Request to keep up with its updates here without offering help.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -2642,15 +2648,32 @@
     },
     "description": "Accessibility label for the My Work nav icon obligation count badge"
   },
-  "activityPromptCollapsedBatch": "{count, plural, one{1 person joined via your invite — set up access} other{{count} people joined via your invites — set up access}}",
-  "@activityPromptCollapsedBatch": {
-    "context": "UpdatesFeedPane",
+  "activityPromptCollapsedTitle": "{count, plural, one{Set up access for {count} person} other{Set up access for {count} people}}",
+  "@activityPromptCollapsedTitle": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "activityPromptCollapsedMeta": "Joined via your invites",
+  "activityPromptSingleTitle": "{name} joined via your invite",
+  "@activityPromptSingleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSingleMeta": "Set what {name} can see",
+  "@activityPromptSingleMeta": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSetupAccess": "Set up access",
   "inboxTabRejectedEmpty": "No dismissed requests or posts",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
@@ -3679,6 +3702,15 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Dismiss: {headline}",
+  "@activityDismissRowLabel": {
+    "description": "Accessible name and tooltip for dismissing a single Activity update.",
+    "placeholders": {
+      "headline": {"type": "String"}
+    }
+  },
+  "activityWaitingForYourAnswer": "waiting for your answer",
+  "activityInviteAcceptedMeta": "You're now connected",
   "activityForwardOutcomeHelping": "You offered help",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
@@ -3757,6 +3789,24 @@
   "activityForYouTitle": "For you",
   "@activityForYouTitle": {
     "context": "InboxScreen"
+  },
+  "activitySubtitleForYou": "{count} for you",
+  "@activitySubtitleForYou": {
+    "description": "Activity page subtitle: number of entries in the For you section.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "activitySubtitleUpdates": "{count, plural, one{{count} update} other{{count} updates}}",
+  "@activitySubtitleUpdates": {
+    "description": "Activity page subtitle: number of loaded day-stream rows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "activityNewItemsPill": "{count, plural, one{1 new} other{{count} new}} ↑",
   "@activityNewItemsPill": {
@@ -4346,9 +4396,9 @@
   "@requestDiscussionOnlyYou": {
     "description": "Discussion subtitle for the author when no helper has joined yet."
   },
-  "requestQuestionsAudience": "People who can see this Request can read the questions and answers",
+  "requestQuestionsAudience": "Request access does not always include access to Questions",
   "requestQuestionsEmptyTitle": "No questions yet",
-  "requestQuestionsEmptyBody": "Questions and answers are visible to everyone who can see this Request.",
+  "requestQuestionsEmptyBody": "Only people with access to Questions can read the questions and answers here.",
   "requestChildRequestsNone": "none yet",
   "requestChildRequestsCreate": "Create",
   "beaconChildRequestsTitle": "Child requests",
@@ -4596,7 +4646,6 @@
     "description": "My Work section header for finished requests without live obligations"
   },
   "myWorkFinishedHint": "Finished requests stay here until you archive them.",
-  "beaconPeopleLensActiveHelpersHeading": "Active helpers",
   "beaconPeopleLensWillingToHelpHeading": "Willing to help",
   "beaconPeopleLensNotFittingHeading": "Declined offers",
   "beaconHudActMarkEnoughHelp": "We have enough help",
@@ -4718,7 +4767,7 @@
   },
   "helpOfferDirectForwardChip": "Forwarded by you",
   "@helpOfferDirectForwardChip": {
-    "description": "Chip on People tab when the author directly forwarded this request to the helper"
+    "description": "Metadata on a help offer when the author directly forwarded this request to the helper"
   },
   "helpOffersBackupGroupTitle": "Backup offers",
   "@helpOffersBackupGroupTitle": {
@@ -6661,9 +6710,9 @@
       }
     }
   },
-  "inboxDismissAll": "Dismiss all",
-  "@inboxDismissAll": {
-    "description": "For You header control (U16c-1). The clear axis: it clears every row that carries its own × and never an unanswered forward, a pending prompt or an obligation."
+  "inboxDismissAllMenuItem": "Dismiss all updates",
+  "@inboxDismissAllMenuItem": {
+    "description": "Activity overflow action that dismisses eligible updates without marking them read."
   },
   "inboxDismissAllCleared": "Cleared {count}",
   "@inboxDismissAllCleared": {
@@ -6723,6 +6772,10 @@
   "forYouEmptyNothingNew": "You’re caught up",
   "@forYouEmptyNothingNew": {
     "description": "§4 empty state 2 of 3 — cleared. Distinct from 'nothing here' on purpose: the decision zone may still be on the surface, so it must not read as an empty screen."
+  },
+  "forYouEmptyNoNewUpdates": "No new updates",
+  "@forYouEmptyNoNewUpdates": {
+    "description": "Cleared Activity stream when the For you section still has pending entries."
   },
   "forYouEmptyNothingNewHint": "You’ve cleared everything that could be cleared. Anything still waiting for your decision stays above.",
   "@forYouEmptyNothingNewHint": {
@@ -7201,6 +7254,21 @@
   "postExpiringPushTitle": "Post is about to close",
   "@postExpiringPushTitle": {
     "description": "Headline of a For You Post row for the author: the Post expires soon."
+  },
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} reply on your post} other{{count} replies on your post}}",
+  "@postRowRepliesOnYourPost": {
+    "description": "Activity headline for a group of replies on the viewer's own Post.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "activityActorPair": "{first} and {second}",
+  "@activityActorPair": {
+    "description": "Two named actors in Activity, newest first, with no remaining actors to summarize.",
+    "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}
+  },
+  "activityActorsAndMore": "{more, plural, =0{{names}} other{{names} and {more} more}}",
+  "@activityActorsAndMore": {
+    "description": "Named actors and number of remaining events. Names are already joined for the locale.",
+    "placeholders": {"names": {"type": "String"}, "more": {"type": "int"}}
   },
   "postRowMoreMessages": "and {count, plural, one{1 more message} other{{count} more messages}}",
   "@postRowMoreMessages": {
@@ -7823,8 +7891,8 @@
   },
   "beaconShowcaseReadMore": "Read more",
   "beaconShowcaseShowLess": "Show less",
-  "beaconShowcaseTeamLabel": "HELPING",
-  "beaconShowcaseTeamEmpty": "Nobody yet. Be the first",
+  "beaconShowcaseTeamLabel": "Helpers",
+  "requestHelpersBeFirst": "Nobody yet — you'd be the first",
   "beaconShowcaseTeamNoAcquaintances": "{count, plural, =1{1 person is helping} other{{count} people are helping}}",
   "@beaconShowcaseTeamNoAcquaintances": {
     "placeholders": {
@@ -10401,6 +10469,10 @@
   "declineRemainingOffersConfirm": "Decline all",
   "@declineRemainingOffersConfirm": {
     "description": "#268: confirm button of «Decline remaining offers»."
+  },
+  "helpOfferSheetClose": "Close",
+  "@helpOfferSheetClose": {
+    "description": "Dismisses the Respond sheet for one offer; not the My Work action that closes a Request card"
   },
   "helpOfferAcceptSharedChatHint": "Helpers you accept join this Request's shared discussion. There are no private chats.",
   "@helpOfferAcceptSharedChatHint": {

@@ -21,6 +21,7 @@ class FakeBeaconPlanRepository implements BeaconPlanRepository {
   final ackCalls = <int>[];
   final saveCalls = <(int, PlanSnapshot, String)>[];
   final cantMakeCalls = <(String, PlanCantMakeOption, String?)>[];
+  final cantMakeBaseRevisions = <int>[];
   final cantMakeExcerpts = <String?>[];
   final restoreCalls = <(int, int)>[];
   int fetchCount = 0;
@@ -116,6 +117,7 @@ class FakeBeaconPlanRepository implements BeaconPlanRepository {
   }) async {
     cantMakeCalls.add((stepId, option, toUserId));
     cantMakeExcerpts.add(excerpt);
+    cantMakeBaseRevisions.add(baseRevisionSeq);
     final error = cantMakeError;
     if (error != null) throw error;
     return PlanSaveOutcome(

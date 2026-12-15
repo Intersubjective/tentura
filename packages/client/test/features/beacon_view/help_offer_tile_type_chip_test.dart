@@ -408,11 +408,17 @@ void main() {
     expect(edited, isTrue);
   });
 
-  testWidgets('role editor shown for author view', (tester) async {
+  testWidgets('an author can set a role for an admitted helper', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _wrap(
         HelpOfferTile(
-          helpOffer: _helpOffer(userId: 'c1', roleLabel: ''),
+          helpOffer: _helpOffer(
+            userId: 'c1',
+            roleLabel: '',
+            roomAccess: RoomAccessBits.admitted,
+          ),
           beaconId: 'B1',
           beaconAuthor: const Profile(id: 'auth', displayName: 'Author'),
           beaconAuthorId: 'auth',

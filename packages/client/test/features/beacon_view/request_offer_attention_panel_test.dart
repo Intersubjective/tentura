@@ -132,6 +132,7 @@ class _DecisionRepository extends FakeBeaconViewCoordinationRepository {
              offerKind: backup ? TimelineHelpOffer.offerKindBackup : 0,
              isDirectAuthorForward: false,
              authorSeenAt: null,
+             backupDecisionPending: null,
            ),
          ],
        );

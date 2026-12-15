@@ -37,6 +37,7 @@ import '../../support/test_forward_case.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'request_open_round_trips_support.dart';
+import 'people_section_finders.dart';
 
 const _requestId = 'B000000000042';
 const _title = 'Fix the bike';
@@ -306,7 +307,6 @@ void main() {
             (page) async {
               await page.settle();
               await page.pumpPeople();
-              await page.expandForwards();
               expect(
                 page.cubit.state.forwardsLoaded,
                 isTrue,
@@ -428,9 +428,6 @@ void main() {
           () => _openRequest(tester, locale, (page) async {
             await page.settle();
             await page.pumpPeople();
-            await page.expandForwards();
-            // GraphQL can be idle while the Forwards fold is still opening.
-            await tester.pump(kThemeAnimationDuration);
             expect(
               page.cubit.state.forwardsLoaded,
               isTrue,
@@ -547,17 +544,15 @@ void main() {
               final hintAfterLoad = showsNoRecipients();
 
               await page.pumpPeople();
-              final beforeExpansion = page.forwardsHeading;
+              final initialCount = page.forwardsCount;
               final placeholder = find.text(
                 l10n.placeholderForwardName(_avery.displayName),
               );
-              expect(placeholder, findsNothing);
-              await page.expandForwards();
               expect(placeholder, findsOneWidget);
               expect(find.text(l10n.placeholderForwardPending), findsOneWidget);
               expect(find.text(l10n.beaconForwardsEmpty), findsNothing);
               expect(find.byType(UnifiedForwardRow), findsNothing);
-              expect(page.forwardsHeading, '${l10n.labelForwards} (1)');
+              expect(page.forwardsCount, 1);
               expect(tester.takeException(), isNull);
 
               expect(
@@ -565,12 +560,12 @@ void main() {
                   'no-recipient claim visible during first load': flashed,
                   'no-recipient claim visible after pending send loads':
                       hintAfterLoad,
-                  'collapsed heading': beforeExpansion,
+                  'initial forwards badge': initialCount,
                 },
                 {
                   'no-recipient claim visible during first load': false,
                   'no-recipient claim visible after pending send loads': false,
-                  'collapsed heading': '${l10n.labelForwards} (1)',
+                  'initial forwards badge': 1,
                 },
               );
             },
@@ -584,7 +579,7 @@ void main() {
   }
 
   testWidgets(
-    'The collapsed forward count matches the rows before and after the invitee joins',
+    'The forward badge matches the initially visible rows before and after the invitee joins',
     (
       tester,
     ) async {
@@ -594,7 +589,7 @@ void main() {
         l10n.placeholderForwardName(_avery.displayName),
       );
       final normalRows = find.byType(UnifiedForwardRow);
-      final collapsedHeadings = <String>[];
+      final initialBadges = <int?>[];
 
       Finder recipient(Profile profile) => find.descendant(
         of: normalRows,
@@ -609,16 +604,12 @@ void main() {
             await page.pumpNow();
             await page.settle();
             await page.pumpPeople();
-            collapsedHeadings.add(page.forwardsHeading);
-            expect(placeholder, findsNothing);
-            expect(normalRows, findsNothing);
-
-            await page.expandForwards();
+            initialBadges.add(page.forwardsCount);
             expect(placeholder, findsOneWidget);
             expect(find.text(l10n.placeholderForwardPending), findsOneWidget);
             expect(normalRows, findsOneWidget);
             expect(recipient(_bob), findsOneWidget);
-            expect(page.forwardsHeading, 'Forwards (2)');
+            expect(page.forwardsCount, 2);
           },
           pending: true,
           recipients: [_bob],
@@ -640,20 +631,17 @@ void main() {
             findsNothing,
           );
           await page.pumpPeople();
-          collapsedHeadings.add(page.forwardsHeading);
-          expect(normalRows, findsNothing);
-
-          await page.expandForwards();
+          initialBadges.add(page.forwardsCount);
           expect(normalRows, findsNWidgets(2));
           expect(recipient(_bob), findsOneWidget);
           expect(recipient(_avery), findsOneWidget);
           expect(placeholder, findsNothing);
           expect(find.text(l10n.placeholderForwardPending), findsNothing);
-          expect(page.forwardsHeading, 'Forwards (2)');
+          expect(page.forwardsCount, 2);
           expect(tester.takeException(), isNull);
         }, recipients: [_bob, _avery]);
 
-        expect(collapsedHeadings, ['Forwards (2)', 'Forwards (2)']);
+        expect(initialBadges, [2, 2]);
       });
     },
     timeout: const Timeout(Duration(seconds: 45)),
@@ -1066,20 +1054,10 @@ class _RequestPage {
     ),
   );
 
-  Finder get _heading => find.textContaining(
-    RegExp(
-      '^${RegExp.escape(lookupL10n(locale).labelForwards)}(?: \\(\\d+\\))?\$',
-    ),
+  int? get forwardsCount => peopleSectionCount(
+    tester,
+    peopleSectionHeader(lookupL10n(locale).labelForwards),
   );
-
-  String get forwardsHeading => tester.widget<Text>(_heading).data!;
-
-  Future<void> expandForwards() async {
-    expect(_heading, findsOneWidget);
-    await tester.ensureVisible(_heading);
-    await tester.tap(_heading);
-    await settle();
-  }
 }
 
 class _ProfileCubit extends Cubit<ProfileState> implements ProfileCubit {

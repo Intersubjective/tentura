@@ -8,7 +8,7 @@
   "requestPinnedFacts": "Закреплено · {count}",
   "requestHelpersNoneYet": "Пока нет — примите отклик",
   "requestYouBackupOffers": "{count, plural, one{{count} резервный отклик} few{{count} резервных отклика} many{{count} резервных откликов} other{{count} резервного отклика}}",
-  "requestYouBatonAsks": "{count, plural, one{{count} просьба в чате} few{{count} просьбы в чате} many{{count} просьб в чате} other{{count} просьбы в чате}}",
+  "requestYouBatonAsks": "{count, plural, one{{count} просьба в обсуждении} few{{count} просьбы в обсуждении} many{{count} просьб в обсуждении} other{{count} просьбы в обсуждении}}",
   "requestCloseAction": "Закрыть запрос…",
   "requestFinalCheckLoadFailed": "Не удалось загрузить итоги",
   "@@locale": "ru",
@@ -20,6 +20,12 @@
   "requestOfferDecisionClosed": "Запрос больше не принимает отклики",
   "requestOfferNext": "Следующий отклик",
   "requestOffersReadFailed": "Не удалось загрузить отклики",
+  "requestOffersToReviewSection": "Отклики",
+  "requestHelpersSection": "Помощники",
+  "requestShowAll": "Показать все",
+  "requestShowInField": "Показать в Поле",
+  "requestHelpersReadFailed": "Не удалось обновить список помощников",
+  "requestForwardsReadFailed": "Не удалось загрузить пересылки",
   "requestBackupOfferAttentionFailed": "Не удалось проверить, какие резервные отклики ждут ответа",
   "appTitle": "Тентура",
   "@appTitle": {
@@ -2319,7 +2325,7 @@
   "@inboxWatchingEmptyCalm": {
     "context": "InboxScreen"
   },
-  "inboxWatchingEmptyHint": "Нажмите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
+  "inboxWatchingEmptyHint": "Выберите «Следить» на запросе, чтобы видеть здесь его обновления, не предлагая помощь.",
   "@inboxWatchingEmptyHint": {
     "context": "InboxScreen"
   },
@@ -2338,15 +2344,32 @@
     },
     "description": "Accessibility label for the My Work nav icon obligation count badge"
   },
-  "activityPromptCollapsedBatch": "{count, plural, one{1 человек присоединился по вашим приглашениям — настройте доступ} few{{count} человека присоединились по вашим приглашениям — настройте доступ} many{{count} человек присоединились по вашим приглашениям — настройте доступ} other{{count} человек присоединились по вашим приглашениям — настройте доступ}}",
-  "@activityPromptCollapsedBatch": {
-    "context": "UpdatesFeedPane",
+  "activityPromptCollapsedTitle": "{count, plural, one{Настройте доступ для {count} человека} few{Настройте доступ для {count} человек} many{Настройте доступ для {count} человек} other{Настройте доступ для {count} человека}}",
+  "@activityPromptCollapsedTitle": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
+  "activityPromptCollapsedMeta": "По вашим приглашениям",
+  "activityPromptSingleTitle": "{name} теперь с нами по вашему приглашению",
+  "@activityPromptSingleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSingleMeta": "Настройте, что увидит {name}",
+  "@activityPromptSingleMeta": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "activityPromptSetupAccess": "Настроить доступ",
   "inboxTabRejectedEmpty": "Нет убранных запросов и постов",
   "@inboxTabRejectedEmpty": {
     "context": "InboxScreen"
@@ -3369,6 +3392,9 @@
   "@myWorkObligationOfferMissing": {
     "context": "MyWorkScreen"
   },
+  "activityDismissRowLabel": "Скрыть: {headline}",
+  "activityWaitingForYourAnswer": "ожидает ваш ответ",
+  "activityInviteAcceptedMeta": "Теперь вы на связи",
   "activityForwardOutcomeHelping": "Вы предложили помощь",
   "@activityForwardOutcomeHelping": {
     "context": "InboxScreen"
@@ -3425,6 +3451,8 @@
   "@activityForYouTitle": {
     "context": "InboxScreen"
   },
+  "activitySubtitleForYou": "{count, plural, one{{count} запись для вас} few{{count} записи для вас} many{{count} записей для вас} other{{count} записи для вас}}",
+  "activitySubtitleUpdates": "{count, plural, one{{count} обновление} few{{count} обновления} many{{count} обновлений} other{{count} обновления}}",
   "activityNewItemsPill": "{count, plural, one{{count} новое} few{{count} новых} many{{count} новых} other{{count} новых}} ↑",
   "@activityNewItemsPill": {
     "context": "InboxScreen",
@@ -3933,9 +3961,9 @@
   "labelBeaconTabChat": "Обсуждение",
   "requestDiscussionPaneTitle": "Обсуждение",
   "requestDiscussionOnlyYou": "Пока только вы",
-  "requestQuestionsAudience": "Вопросы и ответы видят все, кому виден запрос",
+  "requestQuestionsAudience": "Доступ к запросу не всегда даёт доступ к вопросам",
   "requestQuestionsEmptyTitle": "Вопросов пока нет",
-  "requestQuestionsEmptyBody": "Все, кому виден запрос, могут читать здесь вопросы и ответы.",
+  "requestQuestionsEmptyBody": "Вопросы и ответы здесь видны только тем, у кого есть доступ к вопросам.",
   "requestChildRequestsNone": "пока нет",
   "requestChildRequestsCreate": "Создать",
   "beaconChildRequestsTitle": "Дочерние запросы",
@@ -4105,7 +4133,6 @@
   "@myWorkUnarchive": {
     "context": "MyWorkScreen"
   },
-  "beaconPeopleLensActiveHelpersHeading": "Активные помощники",
   "beaconPeopleLensWillingToHelpHeading": "Готовы помочь",
   "beaconPeopleLensNotFittingHeading": "Отклонённые предложения",
   "beaconHudActMarkEnoughHelp": "Помощи хватает",
@@ -4214,7 +4241,7 @@
   },
   "helpOfferDirectForwardChip": "Вы переслали лично",
   "@helpOfferDirectForwardChip": {
-    "description": "Чип на вкладке Люди, когда автор переслал запрос этому помощнику лично"
+    "description": "Подпись к предложению помощи, когда автор переслал запрос этому помощнику лично"
   },
   "helpOffersBackupGroupTitle": "На подхвате",
   "@helpOffersBackupGroupTitle": {
@@ -5693,7 +5720,7 @@
   "attentionCardA11yRequest": "Запрос «{title}», от {author}",
   "attentionCardA11yEvents": "{count, plural, one{{count} новое событие} few{{count} новых события} many{{count} новых событий} other{{count} новых событий}}",
   "attentionCardMoreForwarded": "{count, plural, one{Переслали ещё {count}} few{Переслали ещё {count}} many{Переслали ещё {count}} other{Переслали ещё {count}}}",
-  "inboxDismissAll": "Убрать всё",
+  "inboxDismissAllMenuItem": "Скрыть все обновления",
   "inboxDismissAllCleared": "Убрано: {count}",
   "inboxDismissAllNothing": "Убирать нечего",
   "inboxDismissAllPartial": "Убрано: {count}. Осталось ещё.",
@@ -5705,6 +5732,7 @@
   "forYouEmptyNothingHere": "Здесь пока ничего нет",
   "forYouEmptyNothingHereHint": "Здесь появятся запросы, пересланные вам",
   "forYouEmptyNothingNew": "Вы всё разобрали",
+  "forYouEmptyNoNewUpdates": "Нет новых обновлений",
   "forYouEmptyNothingNewHint": "Вы убрали всё, что можно убрать. То, что ждёт вашего решения, остаётся выше.",
   "forYouEmptyNoMatch": "Ничего не подходит под этот фильтр",
   "forYouEmptyNoMatchHint": "Попробуйте другой фильтр, чтобы увидеть остальное.",
@@ -5813,6 +5841,9 @@
   "postRowMentioned": "Пост · вас упомянули",
   "postRowFirstResponses": "На ваш пост откликнулись",
   "postExpiringPushTitle": "Пост скоро закроется",
+  "postRowRepliesOnYourPost": "{count, plural, one{{count} ответ на ваш пост} few{{count} ответа на ваш пост} many{{count} ответов на ваш пост} other{{count} ответа на ваш пост}}",
+  "activityActorPair": "{first} и {second}",
+  "activityActorsAndMore": "{more, plural, =0{{names}} one{{names} и ещё {more} ответ} few{{names} и ещё {more} ответа} many{{names} и ещё {more} ответов} other{{names} и ещё {more} ответа}}",
   "postRowMoreMessages": "и ещё {count, plural, one{1 сообщение} few{{count} сообщения} many{{count} сообщений} other{{count} сообщения}}",
   "activityTabConversations": "Посты",
   "postsTabArchive": "Архив",
@@ -6069,8 +6100,8 @@
   "beaconShowcaseViaMore": "Переслал(а) {name} и ещё {count}",
   "beaconShowcaseReadMore": "Читать дальше",
   "beaconShowcaseShowLess": "Свернуть",
-  "beaconShowcaseTeamLabel": "ПОМОГАЮТ",
-  "beaconShowcaseTeamEmpty": "Пока никого. Будьте первым",
+  "beaconShowcaseTeamLabel": "Помощники",
+  "requestHelpersBeFirst": "Пока никого — вы можете стать первым",
   "beaconShowcaseTeamNoAcquaintances": "{count, plural, =1{Помогает 1 человек} few{Помогают {count} человека} other{Помогают {count} человек}}",
   "beaconShowcaseAcquaintances": "Ваши знакомые: {names}",
   "beaconShowcaseAcquaintancesMore": "Ваши знакомые: {names} и ещё {count}",
@@ -6696,6 +6727,7 @@
   "declineRemainingOffersNote": "Отклоняются только предложения, которые ещё ждут вашего ответа. Принятые помощники остаются, запасные предложения сохраняются. Причину каждый увидит только сам.",
   "declineRemainingOffersDefaultReason": "Спасибо! Помощи уже достаточно.",
   "declineRemainingOffersConfirm": "Отклонить все",
+  "helpOfferSheetClose": "Закрыть",
   "helpOfferAcceptSharedChatHint": "Принятые помощники попадают в общее обсуждение запроса. Личных чатов нет.",
   "constellationViewModeList": "Список",
   "constellationSearchPeople": "Найти человека на поле",

@@ -51,6 +51,11 @@ Orientation and feature specs live under [`docs/`](docs/) — start at [`docs/RE
 
 ## Verify
 
+For localization verification, run `scripts/check-client-l10n.sh` from the repo
+root. Generated Dart localizations are ignored; the check runs `flutter gen-l10n`
+and fails if it changes the tracked diff. Use it instead of checking for a clean
+worktree, since Alloy verifies the task patch before recording it.
+
 Before pushing, run `scripts/prepush_ci_check.sh` on the push branch (base
 `origin/main` by default). It checks the client version, legal pages, CI-shaped
 client test bundles for touched shards, and server architecture tests. Fix

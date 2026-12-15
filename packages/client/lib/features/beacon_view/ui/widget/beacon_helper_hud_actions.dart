@@ -51,7 +51,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
     return const BeaconHelperHudActions();
   }
 
-  if (state.isBeaconMine) {
+  if (!state.beaconContextLoaded || state.isBeaconMine) {
     return const BeaconHelperHudActions();
   }
 
@@ -150,8 +150,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
   // once that offer exists (#751). The header passes these callbacks only
   // while [BeaconViewState.isHelpOffered] is false; the showcase always
   // passes them, so the gate lives here too.
-  if (state.beaconContextLoaded &&
-      !state.isHelpOffered &&
+  if (!state.isHelpOffered &&
       state.inboxStatus == InboxItemStatus.needsMe &&
       onWatch != null) {
     out.add(
@@ -162,8 +161,7 @@ BeaconHelperHudActions buildBeaconHelperHudActions({
         filled: false,
       ),
     );
-  } else if (state.beaconContextLoaded &&
-      !state.isHelpOffered &&
+  } else if (!state.isHelpOffered &&
       state.inboxStatus == InboxItemStatus.watching &&
       onStopWatching != null) {
     out.add(

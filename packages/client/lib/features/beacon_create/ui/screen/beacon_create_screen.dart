@@ -200,6 +200,8 @@ class BeaconCreateScreen extends StatefulWidget implements AutoRouteWrapper {
   );
 }
 
+enum _LeaveMode { askAboutDraft, keepDraft, browserBack }
+
 class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     with WidgetsBindingObserver {
   static const _formStep = 0;
@@ -292,10 +294,7 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
       draftGuard.setDraftRouteSave(
         this,
         _beaconCreateCubit.hasUnpersistedEdits
-            ? () async {
-                await _beaconCreateCubit.flushAutosave();
-                return !_beaconCreateCubit.hasUnpersistedEdits;
-              }
+            ? () => _attemptLeave(_LeaveMode.browserBack)
             : null,
       );
     }
@@ -450,62 +449,65 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
     }
   }
 
-  /// Leaves the create flow. The recipients-step «✕» keeps the draft without
-  /// asking (#265); the info step's single exit («←» or system back) passes
-  /// [askAboutDraft] so the user picks «Keep draft» or «Discard» (#428).
-  /// Dismissing the question keeps the editor open.
   Future<void> _leaveForm({bool askAboutDraft = false}) async {
     if (_leaveInProgress) return;
+    _formKey.currentState?.save();
+    final mode = askAboutDraft && _beaconCreateCubit.hasUnpersistedEdits
+        ? _LeaveMode.askAboutDraft
+        : _LeaveMode.keepDraft;
+    await _attemptLeave(mode);
+  }
+
+  /// In-app exits choose their own destination. Browser Back already has one
+  /// and only needs permission to remove the editor.
+  Future<bool> _attemptLeave(_LeaveMode mode) async {
+    if (_leaveInProgress) return false;
     _leaveInProgress = true;
     try {
-      _formKey.currentState?.save();
-      final dirty = _beaconCreateCubit.hasUnpersistedEdits;
-      if (askAboutDraft && dirty && !_beaconCreateCubit.keepsDraftOnLeave) {
-        // Too little for a draft (#607): «Keep draft» would keep nothing.
-        final l10n = L10n.of(context)!;
-        final discard = await TenturaConfirmDialog.show(
-          context: context,
-          title: l10n.beaconCreateLeaveUnsavedTitle,
-          content: l10n.beaconCreateLeaveUnsavedBody,
-          confirmLabel: l10n.beaconCreateLeaveUnsavedDiscard,
-          cancelLabel: l10n.beaconCreateLeaveKeepEditing,
-          emphasizeCancel: true,
-        );
-        if (discard != true || !mounted) return;
-        await _beaconCreateCubit.discardDraft();
-        if (!mounted) return;
-        await _exitFlow();
-        return;
-      }
-      if (askAboutDraft && dirty) {
-        final l10n = L10n.of(context)!;
-        final discard = await TenturaConfirmDialog.show(
-          context: context,
-          title: l10n.beaconCreateLeaveTitle,
-          content: l10n.beaconCreateLeaveBody,
-          confirmLabel: l10n.beaconCreateLeaveDiscard,
-          cancelLabel: l10n.beaconCreateLeaveKeepDraft,
-          emphasizeCancel: true,
-        );
-        if (discard == null || !mounted) return;
-        if (discard) {
-          // Not deleteDraft(): its NavigateBack would maybePop into this
-          // method again.
-          await _beaconCreateCubit.discardDraft();
-          if (!mounted) return;
-          await _exitFlow();
-          return;
-        }
-      }
-      await _beaconCreateCubit.flushAutosave();
-      if (!mounted ||
-          (dirty && askAboutDraft && _beaconCreateCubit.hasUnpersistedEdits)) {
-        return;
-      }
-      await _exitFlow();
+      if (!await _prepareToLeave(mode) || !mounted) return false;
+      if (mode != _LeaveMode.browserBack) await _exitFlow();
+      return true;
     } finally {
-      if (mounted) _leaveInProgress = false;
+      _leaveInProgress = false;
     }
+  }
+
+  /// Browser Back asks only about edits that cannot be saved as a draft.
+  /// Dismissing either prompt keeps the editor open.
+  Future<bool> _prepareToLeave(_LeaveMode mode) async {
+    final canKeepDraft = _beaconCreateCubit.keepsDraftOnLeave;
+    if (mode == _LeaveMode.askAboutDraft ||
+        (mode == _LeaveMode.browserBack &&
+            !canKeepDraft &&
+            _beaconCreateCubit.hasUnpersistedEdits)) {
+      final l10n = L10n.of(context)!;
+      final discard = await TenturaConfirmDialog.show(
+        context: context,
+        title: canKeepDraft
+            ? l10n.beaconCreateLeaveTitle
+            : l10n.beaconCreateLeaveUnsavedTitle,
+        content: canKeepDraft
+            ? l10n.beaconCreateLeaveBody
+            : l10n.beaconCreateLeaveUnsavedBody,
+        confirmLabel: canKeepDraft
+            ? l10n.beaconCreateLeaveDiscard
+            : l10n.beaconCreateLeaveUnsavedDiscard,
+        cancelLabel: canKeepDraft
+            ? l10n.beaconCreateLeaveKeepDraft
+            : l10n.beaconCreateLeaveKeepEditing,
+        emphasizeCancel: true,
+      );
+      if (discard == null || !mounted) return false;
+      if (discard) {
+        // Not deleteDraft(): its NavigateBack would re-enter the leave flow.
+        await _beaconCreateCubit.discardDraft();
+        return mounted;
+      }
+      if (!canKeepDraft) return false;
+    }
+    await _beaconCreateCubit.flushAutosave();
+    return mode == _LeaveMode.keepDraft ||
+        !_beaconCreateCubit.hasUnpersistedEdits;
   }
 
   Future<void> _exitFlow() async {

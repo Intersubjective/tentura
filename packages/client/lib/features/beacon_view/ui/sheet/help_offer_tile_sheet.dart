@@ -69,14 +69,14 @@ class _HelpOfferTileSheetBody extends StatelessWidget {
 
   /// Always there, whatever the offer's state: the one way out of the card.
   Widget _closeCard(BuildContext context, L10n l10n) => Align(
-    alignment: Alignment.centerRight,
+    alignment: AlignmentDirectional.centerEnd,
     child: TextButton(
       key: TestIds.key(TestIds.helpOfferCloseCard(offerUserId)),
       onPressed: () async {
         final closed = await onCloseCard?.call() ?? true;
         if (closed && context.mounted) Navigator.of(context).pop();
       },
-      child: Text(l10n.myWorkObligationCloseCard),
+      child: Text(l10n.helpOfferSheetClose),
     ),
   );
 

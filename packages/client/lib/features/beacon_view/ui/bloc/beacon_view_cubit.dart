@@ -1057,7 +1057,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       await submit(beaconId);
       if (isClosed) return;
       if (confirmed != null) _effects.emit(ShowMessage(confirmed(offerer)));
-      if (fromOverview) {
+      if (action == HelpOfferReviewAction.keepStandby) {
+        // Standby only changes offer review. Publish the roster without
+        // waiting for unrelated context slices or their refresh generations.
+        await _refreshHelpOffers(beaconId);
+      } else if (fromOverview) {
         await _fetchBeaconByIdWithTimeline(background: true);
       } else {
         unawaited(_fetchBeaconByIdWithTimeline());
@@ -1379,6 +1383,11 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     final events = await _case.fetchRoomActivityEvents(beaconId);
     if (!isClosed) emit(state.copyWith(roomActivityEvents: events));
   }
+
+  /// Retry only the People slice that failed, leaving the other rows in place.
+  Future<void> retryPeopleMembership() => _refreshRoomParticipants(beaconId);
+
+  Future<void> retryPeopleOffers() => _refreshHelpOffers(beaconId);
 
   Future<void> _refreshRoomParticipants(String beaconId) async {
     final generation = ++_membershipGeneration;
@@ -1871,6 +1880,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
       offerKind: offerKind,
       isDirectAuthorForward: false,
       authorSeenAt: null,
+      backupDecisionPending: null,
     );
   }
 
@@ -2384,7 +2394,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     }
   }
 
-  /// Lazy-load forwards subsection (People tab). Cached for cubit lifetime.
+  /// Retry the People tab forward trail. Successful reads are cached.
   Future<void> loadForwards() => _loadForwards(silent: false);
 
   /// Load the count on entry to Overview or People for an admitted member.
@@ -2393,10 +2403,21 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
     await _loadForwards(silent: true);
   }
 
+  /// Forwards opens with the People tab, not on the first expansion gesture.
+  Future<void> prefetchPeopleForwards() async {
+    if (isClosed || !state.canPrefetchPeopleForwards) return;
+    await _loadForwards(silent: true);
+  }
+
   /// [silent] background loads report no error to the user.
   Future<void> _loadForwards({required bool silent}) async {
     final isMember = state.beacon.accessLevel?.isMember ?? true;
-    if (!isMember || state.forwardsLoaded || state.forwardsLoading) return;
+    if (!isMember ||
+        state.forwardsLoad == ForwardsLoad.loaded ||
+        state.forwardsLoading) {
+      return;
+    }
+    final keepLastGood = state.forwardsLoaded;
     final generation = ++_forwardsGeneration;
     final blockGeneration = _blockGeneration;
     emit(
@@ -2417,7 +2438,7 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         blockGeneration != _blockGeneration) {
       return;
     }
-    emit(_withForwards(state, result));
+    emit(_withForwards(state, result, keepLastGood: keepLastGood));
     if (!silent) {
       if (result case _ContextError<_ForwardsRead>(:final error)) {
         _showSnackError(error);
@@ -2427,11 +2448,12 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
 
   BeaconViewState _withForwards(
     BeaconViewState current,
-    _ContextResult<_ForwardsRead>? result,
-  ) {
+    _ContextResult<_ForwardsRead>? result, {
+    bool keepLastGood = false,
+  }) {
     if (result case _ContextError<_ForwardsRead>(:final error)) {
       return current.copyWith(
-        forwardsLoad: current.forwardsLoaded
+        forwardsLoad: keepLastGood || current.forwardsLoaded
             ? ForwardsLoad.lastGood
             : ForwardsLoad.failed,
         forwardsLoadError: error,
@@ -2549,31 +2571,7 @@ final class _OwnOfferOverlay {
 /// One help offer row → ordered timeline events (offer / author response / edit / withdraw).
 List<TimelineEntry> helpOfferRowsToTimelineEntries({
   required Beacon beacon,
-  required ({
-    String beaconId,
-    String userId,
-    Profile user,
-    String message,
-    String? helpType,
-    String? roleLabel,
-    int status,
-    String? withdrawReason,
-    DateTime createdAt,
-    DateTime updatedAt,
-    DateTime? editedAt,
-    int? responseType,
-    DateTime? responseUpdatedAt,
-    String? responseAuthorUserId,
-    int? roomAccess,
-    int? admissionAction,
-    String? lastDeclineReason,
-    String? lastRemoveReason,
-    int stakeState,
-    int offerKind,
-    bool isDirectAuthorForward,
-    String? authorSeenAt,
-  })
-  row,
+  required HelpOfferRowRecord row,
 }) {
   final author = beacon.author;
   final response = CoordinationResponseType.tryFromInt(row.responseType);

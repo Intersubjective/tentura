@@ -71,6 +71,7 @@ FakeHelpOfferCoordinationRow _row({int offerKind = 1}) {
     offerKind: offerKind,
     isDirectAuthorForward: false,
     authorSeenAt: null,
+    backupDecisionPending: null,
   );
 }
 

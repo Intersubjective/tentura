@@ -48,7 +48,7 @@ class ActivityOfferBoundedShell extends StatelessWidget {
       color: scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(tt.cardRadius),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
+        padding: EdgeInsetsDirectional.fromSTEB(
           tt.rowGap,
           tt.tightGap,
           tt.tightGap,
@@ -77,9 +77,9 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                     onTap: onBodyTap,
                     borderRadius: BorderRadius.circular(tt.cardRadius),
                     child: Padding(
-                      padding: EdgeInsets.only(
+                      padding: EdgeInsetsDirectional.only(
                         top: tt.tightGap,
-                        right: tt.tightGap,
+                        end: tt.tightGap,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,7 +153,7 @@ class ActivityOfferBoundedShell extends StatelessWidget {
                             SizedBox(height: tt.tightGap),
                             Text(
                               whyLine,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TenturaText.bodySmall(tt.textMuted),
                             ),

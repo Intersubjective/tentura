@@ -142,6 +142,9 @@ abstract final class BeaconRoomMessageAttachmentKind {
   static const file = 2;
 }
 
+/// Mirrors the server's maximum grapheme count for a trimmed room message.
+const kMaxRoomMessageBodyLength = 4000;
+
 /// Mirrors server [kMaxRoomMessageAttachments].
 const kMaxRoomMessageAttachments = 10;
 

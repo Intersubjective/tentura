@@ -18,14 +18,16 @@ bool activityForYouPinnedZoneHasRows({
   return false;
 }
 
-/// Count beside «FOR YOU» in Activity: pinned decisions waiting on the viewer.
+/// Count beside «For you» in Activity: visible pinned entries.
 ///
 /// While another page of offers is still off-screen, the header keeps the
 /// server aggregate. Once everything loaded is on screen, the count tracks
-/// visible pinned cards (including exit motion).
+/// visible offers (including exit motion) and setup rows.
 int? activityForYouHeaderCount({
   required ActivityOffersState offersState,
   required int visiblePinnedCount,
+  int pinnedPromptCount = 0,
+  bool collapsedInvitePrompt = false,
 }) {
   if (offersState.countLoadFailed) return null;
   if (offersState.hasMore) {
@@ -33,6 +35,7 @@ int? activityForYouHeaderCount({
     if (aggregate == null || aggregate <= 0) return null;
     return aggregate;
   }
-  if (visiblePinnedCount <= 0) return null;
-  return visiblePinnedCount;
+  final count =
+      visiblePinnedCount + pinnedPromptCount + (collapsedInvitePrompt ? 1 : 0);
+  return count > 0 ? count : null;
 }

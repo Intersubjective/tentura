@@ -7,6 +7,7 @@ import 'package:mockito/mockito.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -22,6 +23,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../../support/phone_surface.dart';
 import '../../support/request_schedule_cases.dart';
 import '../../support/semantic_color_test_theme.dart';
+import '../../support/typography_expectations.dart';
 
 // The key belongs on the outer painted sheet surface, not on its route,
 // barrier, header, or any of the scrollable content inside it.
@@ -41,6 +43,9 @@ Future<void> _pumpRow(
   WidgetTester tester, {
   required InboxItem item,
   required Size logicalSize,
+  Brightness brightness = Brightness.light,
+  Locale locale = const Locale('en'),
+  TextScaler textScaler = TextScaler.noScaling,
   bool isSelected = false,
   VoidCallback? onOpenBeacon,
 }) async {
@@ -49,12 +54,18 @@ Future<void> _pumpRow(
       value: _FakeProfileCubit(),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        locale: const Locale('en'),
-        theme: TenturaTheme.light(),
+        locale: locale,
+        theme: brightness == Brightness.dark
+            ? TenturaTheme.dark()
+            : TenturaTheme.light(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child ?? const SizedBox.shrink(),
+        ),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: MediaQueryData(size: logicalSize),
+          data: MediaQueryData(size: logicalSize, textScaler: textScaler),
           child: TenturaResponsiveScope(
             child: Scaffold(
               body: Align(
@@ -335,83 +346,105 @@ void main() {
   });
 
   group('Request Details sheet from Watching', () {
-    for (final (size, compact) in [
-      (const Size(390, 844), true),
-      (const Size(1440, 900), false),
+    setUpAll(loadBundledBodyFont);
+    for (final (size, compact, locale, scale) in [
+      (const Size(390, 844), true, const Locale('en'), 1.0),
+      (const Size(1440, 900), false, const Locale('en'), 1.0),
+      (kPhoneSurface, true, const Locale('ru'), 1.3),
     ]) {
-      testWidgets(
-        'opens a dismissible ${compact ? 'bottom' : 'end-edge'} sheet with the description',
-        (tester) async {
-          await tester.binding.setSurfaceSize(size);
-          addTearDown(() => tester.binding.setSurfaceSize(null));
-          const description = 'Bring a folding ladder to the north entrance.';
-          final beacon = Beacon(
-            id: 'watching-details',
-            title: 'Help set up the hall',
-            author: const Profile(id: 'author', displayName: 'Alex River'),
-            description: description,
-            createdAt: at,
-            updatedAt: at,
-          );
-          await _pumpRow(
-            tester,
-            item: InboxItem(
-              beaconId: beacon.id,
-              latestForwardAt: at,
-              status: InboxItemStatus.watching,
-              beacon: beacon,
-            ),
-            logicalSize: size,
-          );
-          final entry = find.byKey(TestIds.key(TestIds.beaconDetailsOpen));
-          final content = find.text(description);
-          expect(entry, findsOneWidget);
-          expect(content, findsNothing);
-          await tester.tap(entry);
-          await tester.pumpAndSettle();
-          expect(content, findsOneWidget);
-
-          final header = find.byType(TenturaSheetHeader);
-          final close = find.descendant(
-            of: header,
-            matching: find.byType(TenturaDismissButton),
-          );
-          expect(close, findsOneWidget);
-          final surface = find.byKey(_detailsSheetSurfaceKey);
-          expect(surface, findsOneWidget);
-          expect(
-            find.descendant(of: surface, matching: header),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: surface, matching: content),
-            findsOneWidget,
-          );
-          final rect = tester.getRect(surface);
-          if (compact) {
-            expect(rect.bottom, closeTo(size.height, 0.1));
-            expect(rect.top, greaterThan(0));
-          } else {
-            expect(rect.right, closeTo(size.width, 0.1));
-            expect(rect.left, greaterThan(0));
-          }
-          expect(
-            find.descendant(
-              of: header,
-              matching: find.text(
-                lookupL10n(const Locale('en')).beaconDetailsSection,
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          '${size.width.toInt()}px ${locale.languageCode} ${brightness.name}: '
+          'opens a dismissible ${compact ? 'bottom' : 'end-edge'} Details sheet',
+          (tester) async {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = size;
+            addTearDown(tester.view.reset);
+            final description = locale.languageCode == 'ru'
+                ? 'Принесите складную лестницу к северному входу.'
+                : 'Bring a folding ladder to the north entrance.';
+            final beacon = Beacon(
+              id: 'watching-details',
+              title: 'Help set up the hall',
+              author: const Profile(id: 'author', displayName: 'Alex River'),
+              description: description,
+              createdAt: at,
+              updatedAt: at,
+            );
+            await _pumpRow(
+              tester,
+              item: InboxItem(
+                beaconId: beacon.id,
+                latestForwardAt: at,
+                status: InboxItemStatus.watching,
+                beacon: beacon,
               ),
-            ),
-            findsOneWidget,
-          );
-          await tester.tap(close);
-          await tester.pumpAndSettle();
-          expect(content, findsNothing);
-          expect(header, findsNothing);
-          expect(surface, findsNothing);
-          expect(entry, findsOneWidget);
-        },
-      );
+              logicalSize: size,
+              brightness: brightness,
+              locale: locale,
+              textScaler: TextScaler.linear(scale),
+            );
+            final entry = find.byKey(TestIds.key(TestIds.beaconDetailsOpen));
+            final content = find.text(description);
+            expect(entry, findsOneWidget);
+            expect(content, findsNothing);
+            await tester.tap(entry);
+            await tester.pumpAndSettle();
+            expect(content, findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            final header = find.byType(TenturaSheetHeader);
+            final close = find.descendant(
+              of: header,
+              matching: find.byType(TenturaDismissButton),
+            );
+            expect(close, findsOneWidget);
+            final surface = find.byKey(_detailsSheetSurfaceKey);
+            expect(surface, findsOneWidget);
+            expect(find.byType(BeaconSurfaceTabs), findsNothing);
+            expect(
+              find.descendant(
+                of: surface,
+                matching: find.bySubtype<FilledButton>(),
+              ),
+              findsNothing,
+            );
+            expect(
+              find.descendant(of: surface, matching: header),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(of: surface, matching: content),
+              findsOneWidget,
+            );
+            final rect = tester.getRect(surface);
+            if (compact) {
+              expect(rect.bottom, closeTo(size.height, 0.1));
+              expect(rect.top, greaterThan(0));
+            } else {
+              expect(rect.right, closeTo(size.width, 0.1));
+              expect(rect.left, greaterThan(0));
+            }
+            expect(
+              find.descendant(
+                of: header,
+                matching: find.text(
+                  lookupL10n(locale).beaconDetailsSection,
+                ),
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(close);
+            await tester.pumpAndSettle();
+            expect(content, findsNothing);
+            expect(header, findsNothing);
+            expect(surface, findsNothing);
+            expect(tester.takeException(), isNull);
+            expect(entry, findsOneWidget);
+          },
+        );
+      }
     }
   });
 

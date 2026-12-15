@@ -131,11 +131,10 @@ class RoomCubit extends Cubit<RoomState> {
           .listen(applyCoordinationItemSnapshot);
     }
     final profile = GetIt.I<ProfileCubit>();
-    _sendAccountId = state.myUserId;
     final sends = _case.roomSends
       ..watchAccount(
         profile,
-        _sendAccountId,
+        state.myUserId,
         () => profile.stream.map((state) => state.profile.id).distinct(),
         clearDrafts: clearAllBeaconRoomComposerDrafts,
       );
@@ -351,14 +350,13 @@ class RoomCubit extends Cubit<RoomState> {
 
   final Set<String> _pendingLocalMessageIds = {};
 
-  late final String _sendAccountId;
   late final RoomOutbox _outbox;
   late final StreamSubscription<RoomOutboxUpdate> _outboxSub;
   late final StreamSubscription<bool>? _reachabilitySub;
   DateTime? _lastSubmittedAt;
 
   bool get _hasSendAccount =>
-      GetIt.I<ProfileCubit>().state.profile.id == _sendAccountId;
+      _outbox.acceptsSendsFrom(GetIt.I<ProfileCubit>().state.profile.id);
 
   final Map<String, RoomMessage> _deferredOwnPaintByServerId = {};
 
@@ -1732,10 +1730,11 @@ class RoomCubit extends Cubit<RoomState> {
     _lastSubmittedAt = createdAt;
     final send = RoomSend(
       key: key,
+      submittedBody: body,
       uploads: uploads,
       mentions: mentions,
-      quotedFactId: quotedFact?.factCardId,
-      quotedFactRevisionSeq: quotedFact?.seq,
+      replyTarget: target,
+      quotedFact: quotedFact,
       message: RoomMessage(
         id: 'local:$key',
         beaconId: state.beaconId,
@@ -1782,9 +1781,8 @@ class RoomCubit extends Cubit<RoomState> {
     // sendMessage retains its draft, including reply and quote, until delivery.
     if (detachDraft) consumeSubmittedDraft();
     return _outbox.submit(send).then((sent) {
-      if (sent && !isClosed && _hasSendAccount) {
-        if (!detachDraft) consumeSubmittedDraft();
-        _fireArmedComposerIntent(trimmed);
+      if (sent && !detachDraft && !isClosed && _hasSendAccount) {
+        consumeSubmittedDraft();
       }
       return sent;
     });
@@ -1797,7 +1795,16 @@ class RoomCubit extends Cubit<RoomState> {
 
   void cancelUpload(String key) => _outbox.cancel(key);
 
-  void acknowledgeSendRestore(String key) => _outbox.acknowledgeRestore(key);
+  void acknowledgeSendRestore(String key) {
+    if (_outbox.acknowledgeRestore(key) case final restore?) {
+      emit(
+        state.copyWith(
+          replyTarget: restore.replyTarget,
+          pendingQuotedFact: restore.quotedFact,
+        ),
+      );
+    }
+  }
 
   void _onOutboxUpdate(RoomOutboxUpdate update) {
     final optimistic = _outbox.optimistic.toList();
@@ -1806,7 +1813,7 @@ class RoomCubit extends Cubit<RoomState> {
         .where(
           (m) =>
               !_pendingLocalMessageIds.contains(m.id) &&
-              (current || m.authorId != _sendAccountId),
+              (current || m.authorId != _outbox.accountId),
         )
         .toList();
     _pendingLocalMessageIds
@@ -1828,6 +1835,7 @@ class RoomCubit extends Cubit<RoomState> {
     final failure = sendView.failures.lastOrNull?.reason;
     emit(
       state.copyWith(
+        myUserId: current ? _outbox.accountId : state.myUserId,
         outbox: sendView,
         messages: _sortMessages(_dedupeMessages([...messages, ...optimistic])),
         sendFailedOffline: failure == RoomSendFailure.offline,
@@ -1841,6 +1849,9 @@ class RoomCubit extends Cubit<RoomState> {
     );
     if (_pendingLocalMessageIds.isEmpty) _flushDeferredOwnPaints();
     if (delivered != null) {
+      if (current && update.failed == null) {
+        _fireArmedComposerIntent(delivered.send.message.body);
+      }
       unawaited(markSeenNowIfNeeded());
       if (delivered.send.uploads.isNotEmpty) {
         unawaited(_requestRefresh(scope: _RoomRefreshScope.messages));

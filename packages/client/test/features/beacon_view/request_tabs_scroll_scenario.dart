@@ -72,6 +72,9 @@ class _AuthorWithOffers extends Mock implements BeaconViewCubit {
   Future<void> reportPeopleSurfaceViewed() async {}
   @override
   Future<void> prefetchForwards() async {}
+
+  @override
+  Future<void> prefetchPeopleForwards() async {}
 }
 
 Future<void> _dragContent(

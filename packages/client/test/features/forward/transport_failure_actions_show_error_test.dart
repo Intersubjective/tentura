@@ -295,6 +295,7 @@ FakeHelpOfferCoordinationRow _myActiveOffer() => (
   offerKind: 0,
   isDirectAuthorForward: false,
   authorSeenAt: null,
+  backupDecisionPending: null,
 );
 
 void _expectNoConnectionError(FakeUiEffectPort effects) => expect(

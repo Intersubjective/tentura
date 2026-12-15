@@ -137,7 +137,7 @@ void main() {
     test('invites to be first when nobody is in', () {
       expect(
         beaconShowcaseTeamCaption(_l10n, team(const [], 0)),
-        _l10n.beaconShowcaseTeamEmpty,
+        _l10n.requestHelpersBeFirst,
       );
     });
 
@@ -267,7 +267,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('HELPING'), findsOneWidget);
+      expect(find.text(_l10n.beaconShowcaseTeamLabel), findsOneWidget);
       expect(find.text('+2'), findsOneWidget);
       expect(find.text('People you know: Olga'), findsOneWidget);
       expect(find.byType(TenturaAvatar), findsNWidgets(2));

@@ -109,6 +109,16 @@ void main() {
     expect(ruArb['myWorkEmptyBrowsePosts'], copy.ru);
   });
 
+  test('Overview baton asks are in the discussion, not in the chat', () {
+    final en = L10nEn();
+    final ru = L10nRu();
+    expect(en.requestYouBatonAsks(1), '1 ask in the discussion');
+    expect(en.requestYouBatonAsks(2), '2 asks in the discussion');
+    expect(ru.requestYouBatonAsks(1), '1 просьба в обсуждении');
+    expect(ru.requestYouBatonAsks(2), '2 просьбы в обсуждении');
+    expect(ru.requestYouBatonAsks(5), '5 просьб в обсуждении');
+  });
+
   // #720 (option A, replacing D8/Q1 of #248): a new Post is a «New post»;
   // the tab already says «Posts».
   test('a new Post is started as a post', () {

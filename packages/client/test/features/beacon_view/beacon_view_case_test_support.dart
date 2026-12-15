@@ -14,6 +14,7 @@ import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/beacon_view/domain/help_offer_row_record.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_activity_event_repository.dart';
@@ -43,30 +44,7 @@ import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 
 import '../../support/test_realtime_sync.dart';
 
-typedef FakeHelpOfferCoordinationRow = ({
-  String beaconId,
-  String userId,
-  Profile user,
-  String message,
-  String? helpType,
-  String? roleLabel,
-  int status,
-  String? withdrawReason,
-  DateTime createdAt,
-  DateTime updatedAt,
-  DateTime? editedAt,
-  int? responseType,
-  DateTime? responseUpdatedAt,
-  String? responseAuthorUserId,
-  int? roomAccess,
-  int? admissionAction,
-  String? lastDeclineReason,
-  String? lastRemoveReason,
-  int stakeState,
-  int offerKind,
-  bool isDirectAuthorForward,
-  String? authorSeenAt,
-});
+typedef FakeHelpOfferCoordinationRow = HelpOfferRowRecord;
 
 Never _throwTestError(Object error) {
   if (error is Exception) {

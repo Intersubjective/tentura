@@ -18,6 +18,7 @@ import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
+import '../../support/phone_surface.dart';
 import '../../support/request_card_localized_copy.dart';
 import 'support/room_body_harness.dart';
 
@@ -101,6 +102,8 @@ void main() {
             await pumpBeaconRoomBody(
               tester,
               locale: locale,
+              width: kPhoneSurface.width,
+              height: kPhoneSurface.height,
               capabilities: const RoomCapabilities.questions(),
               viewer: viewer,
               beaconAuthorId: author.id,
@@ -133,6 +136,7 @@ void main() {
               findsOneWidget,
             );
             expect(find.text(l10n.postRoomEmptyReplies), findsNothing);
+            expect(tester.takeException(), isNull);
           },
         );
       }

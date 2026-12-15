@@ -225,8 +225,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Declined offers (1)'), findsOneWidget);
-    await tester.tap(find.text('Forwards (2)'));
-    await tester.pumpAndSettle();
+    expect(find.text(en.labelForwards), findsOneWidget);
 
     final dave = find.ancestor(
       of: find.text('Dave'),

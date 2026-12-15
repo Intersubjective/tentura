@@ -16,7 +16,14 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 /// at (#664), with the inviter's profile once it has loaded.
 @immutable
 final class BeaconMyInviteState {
-  const BeaconMyInviteState({this.invite, this.inviter, this.busy = false});
+  const BeaconMyInviteState({this.invite, this.inviter, this.busy = false})
+    : loading = false;
+
+  const BeaconMyInviteState.loading()
+    : invite = null,
+      inviter = null,
+      busy = false,
+      loading = true;
 
   /// Null when the viewer has no pending invite on this Request.
   final PendingAuthorInvite? invite;
@@ -24,6 +31,8 @@ final class BeaconMyInviteState {
 
   /// An accept or decline is on its way.
   final bool busy;
+
+  final bool loading;
 }
 
 /// The invitation banner on the Request page (#664): the same «Принять» /
@@ -51,7 +60,7 @@ final class BeaconMyInviteCubit extends Cubit<BeaconMyInviteState> {
            (GetIt.I.isRegistered<UiEffectPort>()
                ? GetIt.I<UiEffectPort>()
                : null),
-       super(const BeaconMyInviteState());
+       super(const BeaconMyInviteState.loading());
 
   final String beaconId;
 
@@ -85,7 +94,8 @@ final class BeaconMyInviteCubit extends Cubit<BeaconMyInviteState> {
         ),
       );
     } on Object {
-      // The banner is an extra on the page: a failed read shows nothing.
+      // An unavailable invite lookup does not block the rest of the Request.
+      if (!isClosed && state.loading) emit(const BeaconMyInviteState());
     }
   }
 
@@ -143,8 +153,9 @@ final class BeaconMyInviteCubit extends Cubit<BeaconMyInviteState> {
       return;
     }
     if (isClosed) return;
-    emit(BeaconMyInviteState(inviter: state.inviter));
     await _inbox.recordInviteDeclineNote(beaconId: beaconId, message: note);
+    // Keep the decision visible until the Request reflects the answer.
     await onAnswered?.call(accepted: accepted);
+    if (!isClosed) emit(BeaconMyInviteState(inviter: state.inviter));
   }
 }
