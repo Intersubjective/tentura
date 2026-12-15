@@ -1799,8 +1799,8 @@ class RoomCubit extends Cubit<RoomState> {
     if (_outbox.acknowledgeRestore(key) case final restore?) {
       emit(
         state.copyWith(
-          replyTarget: restore.replyTarget,
-          pendingQuotedFact: restore.quotedFact,
+          replyTarget: state.replyTarget ?? restore.replyTarget,
+          pendingQuotedFact: state.pendingQuotedFact ?? restore.quotedFact,
         ),
       );
     }
