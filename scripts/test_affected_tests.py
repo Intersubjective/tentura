@@ -798,6 +798,27 @@ class SinceSnapshotTest(unittest.TestCase):
         # The real index is untouched: the new files stay untracked.
         self.assertIn("?? packages/client/test/c_test.dart", self.git("status", "--short"))
 
+    def test_snapshot_sees_a_same_size_edit_made_as_the_index_was_written(self):
+        # Only size and mtime count (no ctime / inode), so the edit below keeps
+        # every stat field the index recorded for the file.
+        self.git("config", "core.checkStat", "minimal")
+        self.git("config", "core.trustctime", "false")
+        source = self.repo / CLIENT / "lib/a.dart"
+        source.write_text("library; // 1\n")
+        # Older than the index write, so Git records the entry as is (an entry
+        # as new as the index would be smudged to force a re-read).
+        recorded = (source.stat().st_mtime_ns // 10**9 - 60) * 10**9
+        os.utime(source, ns=(recorded, recorded))
+        self.git("add", "-A")
+        self.git("commit", "-qm", "one")
+        # Same size and mtime, as if written in the second the index was: only
+        # Git's racily-clean check (file mtime >= index mtime) re-reads it.
+        source.write_text("library; // 2\n")
+        os.utime(source, ns=(recorded, recorded))
+        os.utime(self.repo / ".git/index", ns=(recorded, recorded))
+        [snapshot] = self.cli("--snapshot")
+        self.assertEqual(self.git("show", f"{snapshot}:{CLIENT}/lib/a.dart"), "library; // 2")
+
     def test_since_lists_both_paths_of_a_move(self):
         snapshot = self.cli("--snapshot")[0]
         # A test still importing the old path must be selected.
@@ -1048,7 +1069,7 @@ class DeclaredInputsTest(unittest.TestCase):
         # ignores; they voided the release suite's list on every landing gate.
         # A change can never be behind them unless they point elsewhere in the
         # repository.
-        def tree(extra_link):
+        def tree(extra_link, *, absolute_lib64=False):
             for path, text in DECLARED_FILES.items():
                 (self.root / path).parent.mkdir(parents=True, exist_ok=True)
                 (self.root / path).write_text(text)
@@ -1056,7 +1077,8 @@ class DeclaredInputsTest(unittest.TestCase):
             (self.root / ".gitignore").write_text(".venv/\nnode_modules/\n")
             venv = self.root / "scripts/tool/.venv"
             (venv / "lib").mkdir(parents=True)
-            (venv / "lib64").symlink_to("lib")
+            lib64_target = (venv / "lib").absolute() if absolute_lib64 else "lib"
+            (venv / "lib64").symlink_to(lib64_target)
             (venv / "bin").mkdir()
             (venv / "bin/python3").symlink_to(sys.executable)
             bin_dir = self.root / "scripts/e2e/node_modules/.bin"
@@ -1067,14 +1089,16 @@ class DeclaredInputsTest(unittest.TestCase):
                 extra_link(self.root)
             return Graph(self.root)
 
-        with tempfile.TemporaryDirectory() as tmp:
-            self.root = Path(tmp)
-            graph = tree(None)
-            self.assertEqual(graph.invalid_declarations, {})
-            self.assertIn("scripts/", graph.declared_inputs[DECLARED])
-            self.assertNotIn(
-                "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
-            )
+        for absolute in (False, True):
+            with self.subTest(absolute_lib64=absolute), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                graph = tree(None, absolute_lib64=absolute)
+                self.assertEqual(graph.invalid_declarations, {})
+                self.assertIn("scripts/", graph.declared_inputs[DECLARED])
+                self.assertNotIn(
+                    "release_checks_test.dart", self.names(graph, f"{SERVER}/test/other_test.dart")
+                )
+
         def through_tracked(r):
             # An ignored venv link whose first hop is a tracked link elsewhere
             # in the repository; only the final target is outside it.

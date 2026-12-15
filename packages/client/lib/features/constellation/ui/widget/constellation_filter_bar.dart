@@ -23,8 +23,6 @@ Future<void> showConstellationFilterSheet(
   }
   return showTenturaAdaptiveSheet<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
     builder: (_) => BlocProvider.value(
       value: cubit,
       child: const _ConstellationFilterSheet(),

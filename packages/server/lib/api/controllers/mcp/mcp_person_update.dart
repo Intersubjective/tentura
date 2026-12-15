@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:tentura_server/data/service/guarded_fetcher.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
+import 'package:tentura_server/utils/private_photo_pipeline.dart';
 
 import '../phantom_import_input.dart';
 import 'mcp_registry.dart';
@@ -13,6 +19,19 @@ const _shared = {
   'operation_id': _string,
   'person_id': _string,
   'note': _string,
+  'photo': {
+    'type': 'object',
+    'properties': {'base64': _string, 'url': _string},
+    'additionalProperties': false,
+    'oneOf': [
+      {
+        'required': ['base64'],
+      },
+      {
+        'required': ['url'],
+      },
+    ],
+  },
 };
 const _phantom = {
   'name': _string,
@@ -26,6 +45,7 @@ final _personId = RegExp(r'^(PH|U)[0-9a-f]{12}$');
 McpPrincipalTool mcpPersonUpdate(
   AgentPersonUpdate updates,
   AgentOperationPort operations,
+  GuardedFetcher fetcher,
 ) => (
   title: 'Update a person in my Field',
   requiredScopes: const ['people.write'],
@@ -56,13 +76,24 @@ McpPrincipalTool mcpPersonUpdate(
     );
     try {
       final edit = _readEdit(id, arguments);
+      final photo = _readPhoto(arguments['photo']);
       final result = await runMcpPrivateWrite(
         operations,
         key,
         arguments,
-        (claim) => updates.commit(agent.user.id, edit, operations, key, claim),
+        (claim) => updates.commit(
+          agent.user.id,
+          edit,
+          operations,
+          key,
+          claim,
+          preparePhoto: photo == null ? null : () => photo.prepare(fetcher),
+        ),
+        completesInTransaction: photo != null,
       );
       return result.fields;
+    } on AgentOperationStaleFence catch (error) {
+      throw McpPrivateWriteRefusal({'code': error.code});
     } on ExceptionBase catch (error) {
       throw McpPrivateWriteRefusal({'code': '${error.code.codeNumber}'});
     }
@@ -101,4 +132,59 @@ PersonEdit _readEdit(String id, Map<String, Object?> fields) {
         : null,
     note: note,
   );
+}
+
+const _photoByteLimit = 2 * 1024 * 1024;
+const _invalidPhoto = IdWrongException(
+  description: 'Invalid private photo input',
+);
+
+_PhotoSource? _readPhoto(Object? input) => switch (input) {
+  null => null,
+  final Map<String, Object?> source when source.length == 1 => switch (source) {
+    {'base64': final String encoded}
+        when encoded.isNotEmpty &&
+            encoded.length <= ((_photoByteLimit + 2) ~/ 3) * 4 =>
+      _InlinePhoto(encoded),
+    {'url': final String text} => _RemotePhoto(
+      Uri.tryParse(text) ?? (throw _invalidPhoto),
+    ),
+    _ => throw _invalidPhoto,
+  },
+  _ => throw _invalidPhoto,
+};
+
+sealed class _PhotoSource {
+  const _PhotoSource();
+
+  Future<Uint8List> prepare(GuardedFetcher fetcher) async {
+    final Uint8List bytes;
+    try {
+      bytes = switch (this) {
+        _InlinePhoto(:final encoded) => base64Decode(encoded),
+        _RemotePhoto(:final url) => await fetcher.fetch(
+          url,
+          byteCap: _photoByteLimit,
+        ),
+      };
+    } on FormatException {
+      throw _invalidPhoto;
+    } on FetchRefusal {
+      throw _invalidPhoto;
+    } on IOException {
+      throw _invalidPhoto;
+    }
+    if (bytes.length > _photoByteLimit) throw _invalidPhoto;
+    return preparePrivatePhoto(bytes);
+  }
+}
+
+final class _InlinePhoto extends _PhotoSource {
+  const _InlinePhoto(this.encoded);
+  final String encoded;
+}
+
+final class _RemotePhoto extends _PhotoSource {
+  const _RemotePhoto(this.url);
+  final Uri url;
 }

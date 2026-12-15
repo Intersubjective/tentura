@@ -1,4 +1,4 @@
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Post-layout offsets left by «Tidy up»: every layout pass is shifted by
 /// them, so a data refresh keeps the tidied positions.

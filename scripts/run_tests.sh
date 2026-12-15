@@ -11,6 +11,9 @@
 #                                 (scripts/affected_tests.py; a rerun on the
 #                                 same HEAD runs only what changed since the
 #                                 last green one, AFFECTED_FULL=1 for all)
+#   server-affected-db            server-affected without the server-fast files;
+#                                 the landing gate runs server-fast first and
+#                                 this after it (own green stamp)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
 #   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
 #                                 Dropped for speed (nested builds and timed reads):
@@ -39,6 +42,8 @@
 # the computed concurrency. Never run perf or load suites here: they are
 # manual measurements on an idle machine.
 # The -files profiles expand directories recursively to sorted *_test.dart paths.
+# server-files also expands package-relative test globs. Repeat --plain-name
+# to run each named test independently.
 #
 # ALLOY_GATE_BASE sets the base commit SHA or ref for both affected profiles.
 # They select changes in base..HEAD plus working-tree changes (including
@@ -194,14 +199,23 @@ run_chunked() {
   while [[ $# -gt 0 && "$1" != "--" ]]; do args+=("$1"); shift; done
   [[ "${1:-}" == "--" ]] && shift
   files=("$@")
-  local size="${TENTURA_TEST_CHUNK:-80}" total="${#files[@]}" i=0 n=0 rc=0 failed=()
+  local size="${TENTURA_TEST_CHUNK:-80}" total="${#files[@]}" i=0 n=0 rc=0 chunk_rc failed=()
   local chunks=$(( (total + size - 1) / size ))
   while (( i < total )); do
     n=$((n + 1))
     log "chunk $n/$chunks (${#files[@]} files total)"
-    if ! run "$timeout" "${args[@]}" "${files[@]:i:size}"; then
-      rc=1
+    chunk_rc=0
+    run "$timeout" "${args[@]}" "${files[@]:i:size}" || chunk_rc=$?
+    if (( chunk_rc != 0 )); then
       failed+=("$n")
+      (( rc == 124 )) || rc=1
+      # Timed out or killed: some tests never ran, so the failures it printed
+      # are not the whole story. Exit 124 says so (never 1, which reads as
+      # "these tests failed").
+      if (( chunk_rc >= 124 )); then
+        log "INCOMPLETE: chunk $n stopped with exit $chunk_rc before all its tests ran"
+        rc=124
+      fi
     fi
     i=$((i + size))
   done
@@ -209,20 +223,39 @@ run_chunked() {
   return "$rc"
 }
 
+# Sets array $1 to the non-empty output lines of the command after it and
+# returns the command's status. A `< <(command)` process substitution would
+# hide a failing producer and leave an empty (or partial) list instead, so the
+# command runs in a capture first; only printf feeds the pipe to mapfile (a
+# here-string of a long list, ~80 KB for the server, needs a writable TMPDIR).
+lines_into() {
+  # Locals carry a lines_ prefix: the nameref must not resolve to one of
+  # them when a caller names its array `all`, `text` or `line`.
+  local -n lines_out="$1"; shift
+  local lines_text lines_line
+  local -a lines_read=()
+  lines_text="$("$@")" || return "$?"
+  mapfile -t lines_read < <(printf '%s\n' "$lines_text")
+  lines_out=()
+  for lines_line in "${lines_read[@]}"; do
+    [[ -z "$lines_line" ]] || lines_out+=("$lines_line")
+  done
+}
+
 # Test files under packages/server/test that carry none of the given tags.
+# Fails when any file discovery fails.
 server_files_without_tags() {
   local -A skip=()
   local tag f
+  local -a listed=()
   for tag in "$@"; do
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
-      skip["$f"]=1
-    done < <(server_test_files --tag "$tag")
+    lines_into listed server_test_files --tag "$tag" || return 1
+    for f in "${listed[@]}"; do skip["$f"]=1; done
   done
-  while IFS= read -r f; do
-    [[ -n "$f" ]] || continue
+  lines_into listed server_test_files || return 1
+  for f in "${listed[@]}"; do
     [[ -n "${skip[$f]:-}" ]] || echo "$f"
-  done < <(server_test_files)
+  done
 }
 
 # 0 when the library-level @Tags (before `library;`) of a server test file
@@ -272,7 +305,11 @@ affected_tests() {
     comparison=(--range-base "$base")
     affected_snapshot=""
   else
-    affected_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-affected-green-${pkg//\//-}" 2>/dev/null || true)"
+    # server-affected-db skips the server-fast files: its green proves less
+    # than server-affected's, so it keeps its own stamp.
+    affected_stamp="tentura-affected-green-${pkg//\//-}"
+    [[ "$profile" != server-affected-db ]] || affected_stamp+="-db"
+    affected_stamp="$(git -C "$ROOT" rev-parse --git-path "$affected_stamp" 2>/dev/null || true)"
     [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
     head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
     affected_snapshot="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot)"
@@ -380,7 +417,7 @@ server_files() {
   for f in "${files[@]}"; do
     if grep -qE "['\"]mr['\"]" "$ROOT/packages/server/$f" 2>/dev/null; then mr+=("$f")
     elif server_header_has_tag rss-isolated "$f"; then isolated+=("$f")
-    elif [[ "$profile" == server-affected ]]; then
+    elif [[ "$profile" == server-affected* ]]; then
       if test_declares_tag multi-connection "$ROOT/packages/server/$f"; then multi_connection+=("$f")
       elif test_declares_tag pg "$ROOT/packages/server/$f" || server_header_has_tag toolchain "$f"; then rest+=("$f")
       else unit+=("$f"); fi
@@ -391,7 +428,7 @@ server_files() {
   fi
   if (( ${#rest[@]} > 0 )); then
     local budget=server-files
-    if [[ "$profile" == server-affected ]]; then budget=server-pg; fi
+    if [[ "$profile" == server-affected* ]]; then budget=server-pg; fi
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
   fi
   if (( ${#multi_connection[@]} > 0 )); then
@@ -423,23 +460,36 @@ server_unit() {
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
   local -a files=("$@")
-  if (( $# == 0 )); then mapfile -t files < <(server_files_without_tags pg toolchain); fi
+  if (( $# == 0 )); then lines_into files server_files_without_tags pg toolchain || return 1; fi
   (cd "$ROOT/packages/server" && \
     run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
 }
 
-server_fast() {
-  local test_lane=cpu j f
-  j="$(concurrency server-unit)"
-  local -a files=()
-  while IFS= read -r f; do
+# The server-fast files: non-pg architecture and release configuration tests.
+# Fails when discovery fails or finds none: server-affected-db leaves these
+# files to server-fast, so an empty list must never pass as "nothing to run".
+server_fast_files() {
+  local f n=0
+  local -a all=()
+  lines_into all server_files_without_tags pg || { log "server-fast: test discovery failed"; return 1; }
+  for f in "${all[@]}"; do
     case "$f" in
       test/architecture/*|test/client_release_configuration_test.dart)
-        files+=("$f") ;;
+        echo "$f"; n=$((n + 1)) ;;
     esac
-  done < <(server_files_without_tags pg)
+  done
+  (( n > 0 )) || { log "server-fast: discovery found no architecture tests"; return 1; }
+}
+
+server_fast() {
+  local test_lane=cpu j
+  j="$(concurrency server-unit)"
+  local -a files=()
+  lines_into files server_fast_files || return 1
+  # 143 s when idle; 8 min leaves room for a cold compile under load, since a
+  # timed-out run is an INCOMPLETE (124) red the landing gate never excuses.
   (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
-    run_chunked 3m dart test -j "$j" -- "${files[@]}")
+    run_chunked 8m dart test -j "$j" -- "${files[@]}")
 }
 
 gates() {
@@ -469,7 +519,7 @@ server_pg() {
   # A file whose library-level @Tags has mr is excluded whole by -x mr
   # (server_mr runs it); passing it anyway makes a chunk made only of such
   # files fail with "No tests ran".
-  local -a files=() isolated=() all f; mapfile -t all < <(server_test_files --tag pg)
+  local -a files=() isolated=() all=() f; lines_into all server_test_files --tag pg || return 1
   for f in "${all[@]}"; do
     if server_manual_suite "$f"; then continue; fi
     if ! server_header_has_tag mr "$f"; then
@@ -495,7 +545,7 @@ server_pg() {
 server_mr() {
   local test_lane=shared-instance j
   j="$(concurrency server-mr)"
-  local -a files=() all f; mapfile -t all < <(server_test_files --tag mr)
+  local -a files=() all=() f; lines_into all server_test_files --tag mr || return 1
   for f in "${all[@]}"; do
     server_manual_suite "$f" || files+=("$f")
   done
@@ -519,13 +569,15 @@ client_run() {
   # This source audit cold-links the app with the analyzer. Keep it out of
   # the parallel VM batch so other Flutter tests cannot starve its deadline.
   local audit_test="test/l10n/badge_localization_cleanup_test.dart"
-  local native=0 rc=0 f
+  local di_test="test/app/di/posts_dependency_codegen_test.dart"
+  local native=0 regenerate=0 rc=0 f
   local -a files=("$@") audit=() vm=() cpu=() exclusive=()
   if (( $# == 0 )); then
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
   fi
   for f in "${files[@]}"; do
+    if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
     if [[ "$f" == "$native_test" ]]; then
       (( $# == 0 )) || native=1
     elif [[ "$f" == "$audit_test" ]] && (( ${#test_options[@]} == 0 )); then
@@ -539,6 +591,11 @@ client_run() {
       fi
     fi
   done
+  # Match CI's codegen setup before Flutter loads any tests. The DI test's
+  # read-only build also verifies transitive outputs, including Ferry's.
+  if (( regenerate )); then
+    (cd "$ROOT/packages/client" && run 5m dart run build_runner build -d) || return "$?"
+  fi
   if (( ${#audit[@]} )); then
     client_flutter "${audit[@]}" || rc=1
   fi
@@ -566,6 +623,16 @@ parse_file_args() {
   local package_prefix="packages/${profile%%-*}/"
   while (( $# )); do
     path="$1"; shift
+    if [[ "$profile" == server-files ]]; then
+      if [[ "$path" == --plain-name && $# -gt 0 ]]; then
+        path="--plain-name=$1"; shift
+      fi
+      if [[ "$path" == --plain-name=* ]]; then
+        plain_names+=("$path")
+        if (( ${#plain_names[@]} > 1 )); then continue; fi
+        name_index=${#test_options[@]}
+      fi
+    fi
     case "$path" in
       --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
@@ -582,6 +649,16 @@ parse_file_args() {
     resolved="$path"
     [[ "$path" == /* ]] || resolved="$package_dir/$path"
     if [[ ! -e "$resolved" ]]; then
+      # The caller's shell expands globs from the repo root, not the package.
+      # Feed absolute matches back through normal path validation and routing.
+      if [[ "$profile" == server-files && "$path" != /* && "$path" == *'*'*.dart ]]; then
+        local -a matches
+        mapfile -t matches < <(compgen -G "$resolved" | LC_ALL=C sort)
+        if (( ${#matches[@]} )); then
+          set -- "${matches[@]}" "$@"
+          continue
+        fi
+      fi
       printf 'malformed command: test path not found: %s\n' "$path" >&2
       exit 2
     fi
@@ -607,6 +684,8 @@ parse_file_args() {
 
 run_profile() (
   profile="$1"; shift
+  local -a plain_names=()
+  local name_index
   test_paths=() test_options=() paths_requested=0
   if [[ "$profile" == client-files || "$profile" == server-files ]]; then
     parse_file_args "$@"
@@ -615,8 +694,36 @@ run_profile() (
   if green_hit; then exit 0; fi
 
   case "$profile" in
-    server-files) server_files "${test_paths[@]}" ;;
+    server-files)
+      # Dart ANDs repeated plain names. Run them separately so even one
+      # unmatched name fails the selection rather than disappearing in an OR.
+      if (( ${#plain_names[@]} < 2 )); then
+        server_files "${test_paths[@]}"
+      else
+        local name rc=0
+        for name in "${plain_names[@]}"; do
+          test_options[name_index]="$name"
+          server_files "${test_paths[@]}" || rc=1
+        done
+        exit "$rc"
+      fi
+      ;;
     server-affected) affected_tests t packages/server && run_gate server_files "${t[@]}" && affected_green ;;
+    server-affected-db)
+      # The landing gate runs server-fast as its own check before this one:
+      # together they run every file server-affected selects, and a broken
+      # architecture rule fails the gate in minutes instead of after the
+      # Postgres suites.
+      affected_tests t packages/server || exit "$?"
+      local -A fast=()
+      local f
+      local -a rest=() fast_files=()
+      lines_into fast_files server_fast_files || exit 1
+      for f in "${fast_files[@]}"; do fast["$f"]=1; done
+      for f in "${t[@]}"; do [[ -n "${fast[$f]:-}" ]] || rest+=("$f"); done
+      log "server-affected-db: $(( ${#t[@]} - ${#rest[@]} )) server-fast files left to server-fast"
+      run_gate server_files "${rest[@]}" && affected_green
+      ;;
     server-unit) run_gate server_unit ;;
     server-fast) server_fast ;;
     server-pg) server_pg ;;

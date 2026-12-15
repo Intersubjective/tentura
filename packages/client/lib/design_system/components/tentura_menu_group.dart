@@ -138,6 +138,7 @@ class TenturaMenuTile extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.subtitleTone = TenturaTone.neutral,
+    this.detail,
     this.semanticsLabel,
     this.onTap,
     this.trailing,
@@ -156,6 +157,9 @@ class TenturaMenuTile extends StatelessWidget {
   final String? subtitle;
 
   final TenturaTone subtitleTone;
+
+  /// Optional additional supporting line.
+  final String? detail;
 
   /// A single spoken label for a row without separate trailing actions.
   final String? semanticsLabel;
@@ -189,6 +193,10 @@ class TenturaMenuTile extends StatelessWidget {
     final fg = enabled ? base : base.withValues(alpha: 0.38);
     final action = enabled ? onTap : null;
     final subtitle = this.subtitle;
+    final detail = this.detail;
+    final supportingStyle = TenturaText.bodySmall(
+      tenturaToneColor(tt, subtitleTone),
+    );
     final trailing = this.trailing;
     final chevron = opensPage && !destructive
         ? Icon(Icons.chevron_right, color: tt.textFaint)
@@ -216,11 +224,15 @@ class TenturaMenuTile extends StatelessWidget {
         color: destructive ? fg : (enabled ? tt.textMuted : fg),
       ),
       title: Text(title, style: TenturaText.bodyMedium(fg)),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              style: TenturaText.bodySmall(tenturaToneColor(tt, subtitleTone)),
+      subtitle: detail == null
+          ? (subtitle == null ? null : Text(subtitle, style: supportingStyle))
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (subtitle != null) Text(subtitle, style: supportingStyle),
+                Text(detail, style: supportingStyle),
+              ],
             ),
       trailing: keepChevron && trailing != null && chevron != null
           ? Row(mainAxisSize: MainAxisSize.min, children: [trailing, chevron])

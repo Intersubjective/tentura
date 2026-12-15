@@ -8,7 +8,14 @@ enum ConstellationLayoutSnapshotKind { favourite, history }
 /// Why a snapshot was written; stored as the enum index.
 enum ConstellationLayoutSnapshotReason { manual, restore, reset, rebuild }
 
-/// A saved Field layout of one viewer, including its stored anchors.
+/// A saved tag position, independent of the live magnet revision.
+typedef ConstellationLayoutSnapshotMagnet = ({
+  String tagId,
+  double xUnits,
+  double yUnits,
+});
+
+/// A saved Field layout of one viewer.
 @immutable
 final class ConstellationLayoutSnapshot {
   const ConstellationLayoutSnapshot({
@@ -18,9 +25,13 @@ final class ConstellationLayoutSnapshot {
     required this.anchorCount,
     required this.createdAt,
     this.anchors = const [],
+    this.magnets,
   });
 
   final List<ConstellationLayoutSnapshotAnchor> anchors;
+
+  /// Null for anchors-only snapshots. An empty list clears all live magnets.
+  final List<ConstellationLayoutSnapshotMagnet>? magnets;
   final String id;
   final ConstellationLayoutSnapshotKind kind;
   final ConstellationLayoutSnapshotReason reason;

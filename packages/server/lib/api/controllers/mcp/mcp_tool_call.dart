@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
@@ -13,9 +14,13 @@ import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
+import 'mcp_request_share.dart';
+import 'mcp_request_writes.dart';
+import 'mcp_trust_writes.dart';
 
 /// A user-facing domain refusal translated by an operator tool adapter.
 final class McpOperatorToolRefusal implements Exception {
@@ -70,6 +75,7 @@ final class McpToolCall {
     List<int> secret, {
     this._ownerGraph,
     this._exfiltration,
+    this._requests,
   }) : _mac = Hmac(
          sha256,
          Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
@@ -79,6 +85,7 @@ final class McpToolCall {
   final AgentBudgetPort _budget;
   final OwnerGraphTransactionPort? _ownerGraph;
   final AgentExfiltrationPolicy? _exfiltration;
+  final McpRequestWrites? _requests;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -133,6 +140,9 @@ final class McpToolCall {
       );
     }
 
+    final trustWrite = isMcpTrustWrite(name);
+    if (trustWrite) validateMcpTrustArguments(arguments);
+
     final id = arguments['operation_id'];
     final confirm = arguments['confirm'];
     if ((id != null && id is! String) ||
@@ -159,10 +169,52 @@ final class McpToolCall {
       tool: name,
       operationId: operationId,
     );
-    final business = agentBusinessArguments(arguments);
+    late final operations = _openOperations();
+    var business = agentBusinessArguments(arguments);
+    if (name == mcpOfferWithdrawName) {
+      // Do not request approval for a withdrawal the caller cannot make.
+      final reason = business['reason'];
+      if (reason is! String) throw const FormatException('Expected reason');
+      if (!isAllowedWithdrawReason(reason)) {
+        return _result({'code': 'invalid_withdraw_reason'}, error: true);
+      }
+    }
+    if (McpRequestWrites.requiresAuthor(name)) {
+      final requests = _requests;
+      if (requests == null) throw StateError('Request tools unavailable');
+      final requestId = business['request_id'];
+      if (requestId is! String) {
+        throw const FormatException('Expected request_id');
+      }
+      if (name == mcpRequestPublishName) {
+        if (business.length != 1) {
+          throw const FormatException('Expected request_id');
+        }
+        // Unlike a confirmation, a completed publication is bound to the
+        // caller's Request ID, not to the current text of the Request.
+        if (id is String && confirm != true && !formAttempt) {
+          final result = await operations.completedResult(key);
+          if (result != null) {
+            return result.fields['request_id'] == requestId
+                ? _resultWithNotice(tool, result.fields)
+                : _operationIdReused;
+          }
+        }
+      }
+      try {
+        business = await requests.prepareAuthoredWrite(
+          name,
+          principal,
+          requestId,
+          business,
+        );
+      } on McpPrivateWriteRefusal catch (refusal) {
+        return _result(refusal.output, error: true);
+      }
+    }
     final recipientField = switch (name) {
       'request_forward' => 'recipient_ids',
-      'tentura_request_share' => 'recipients',
+      mcpRequestShareName => 'recipients',
       _ => null,
     };
     final units = recipientField == null
@@ -184,7 +236,7 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
-    final privateMatch = tool.openWorldHint
+    final privateMatch = tool.openWorldHint && !trustWrite
         ? await _checkOutwardText(principal.userId, business.values)
         : null;
     final canPromptForm =
@@ -196,7 +248,6 @@ final class McpToolCall {
           AgentConfirmMode.allOutward => true,
           AgentConfirmMode.none => false,
         };
-    final operations = _openOperations();
     final claim = await operations.claim(
       key,
       business,
@@ -215,11 +266,12 @@ final class McpToolCall {
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         final preparesInvites = name == mcpInvitesPrepareName;
+        final shares = name == mcpRequestShareName;
         Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() async {
           // Preparing sends nothing. Under the owner lock, find the exact
           // cost before debiting, so live links work even at the daily cap.
           final prepared = preparesInvites
-              ? await prepareInvites(tool, business)
+              ? await invokeMcpBatch(tool, business)
               : null;
           return _budget.runOutward(
             principal: principal,
@@ -227,7 +279,18 @@ final class McpToolCall {
             units: prepared?.units ?? units,
             forward: recipientField != null,
             perform: () async {
-              final output = prepared?.output ?? await tool.invoke(business);
+              final response =
+                  prepared?.output ??
+                  await tool.invoke(
+                    shares || name == mcpDiscussionPostName
+                        ? {...business, 'operation': key}
+                        : business,
+                  );
+              final batch = switch (response['batch']) {
+                final McpBatch value => value,
+                _ => prepared,
+              };
+              final output = batch?.output ?? response;
               final performed = switch (output['performed_count']) {
                 final int count => count,
                 null when recipientField == null => 1,
@@ -238,8 +301,8 @@ final class McpToolCall {
               await operations.complete(
                 key,
                 fence,
-                prepared?.audit ?? AgentOperationResult.fromToolOutput(output),
-                effects: prepared?.effects ?? const [],
+                batch?.audit ?? AgentOperationResult.fromToolOutput(output),
+                effects: batch?.effects ?? const [],
               );
               return (
                 value: _resultWithNotice(tool, output),
@@ -262,7 +325,7 @@ final class McpToolCall {
         // Owner-scoped mutations, budget and operation settle atomically.
         final AgentBudgetOutcome<Map<String, Object?>> outcome;
         try {
-          if (tool.openWorldHint && !preparesInvites) {
+          if (tool.openWorldHint && !preparesInvites && !shares) {
             outcome = await dispatch();
           } else {
             if (_ownerGraph == null) {
@@ -296,8 +359,10 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone(:final result):
-        if (name == mcpInvitesPrepareName) {
-          final replay = await prepareInvites(tool, {
+        if (name == mcpInvitesPrepareName ||
+            (name == mcpRequestShareName &&
+                result.fields.containsKey('pending_ids'))) {
+          final replay = await invokeMcpBatch(tool, {
             ...business,
             'replay': claim,
           });
@@ -352,9 +417,12 @@ final class McpToolCall {
           'retry_after_seconds': retryAfterSeconds,
         }, error: true);
       case AgentOperationIdReused():
-        return _result({'code': 'operation_id_reused'}, error: true);
+        return _operationIdReused;
     }
   }
+
+  static Map<String, Object?> get _operationIdReused =>
+      _result({'code': 'operation_id_reused'}, error: true);
 
   Future<AgentPrivateTextMatch?> _checkOutwardText(
     String ownerId,

@@ -2301,6 +2301,16 @@
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
+  "forwardPreapproveOption": "Let them in when they offer help",
+  "forwardPreapproved": "Pre-approved",
+  "forwardPreapprovalRevoke": "Revoke pre-approval",
+  "assistantGrantPreapprovalCount": "{count, plural, one{{count} live pre-approval} other{{count} live pre-approvals}}",
+  "@assistantGrantPreapprovalCount": {
+    "description": "Number of live pre-approvals a connected assistant set",
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "assistantGrantRevoked": "Revoked",
   "assistantGrantPermissions": "Permissions",
   "assistantGrantConfirmation": "Confirmation",
@@ -3220,7 +3230,7 @@
   "@myWorkEmptyArchived": {
     "context": "MyWorkScreen"
   },
-  "myWorkOpenChat": "Open chat",
+  "myWorkOpenChat": "Open discussion",
   "myWorkViewOffer": "View offer",
   "myWorkOfferSentWaiting": "Offer sent · Waiting for {name} to respond",
   "@myWorkOfferSentWaiting": {"placeholders": {"name": {"type": "String"}}},
@@ -5418,6 +5428,7 @@
   "beaconRoomDeleteMessageConfirmTitle": "Delete message?",
   "beaconRoomDeleteMessageConfirmBody": "This message will be permanently deleted.",
   "beaconRoomDeleteMessageConfirmAction": "Delete",
+  "beaconRoomMessageViaAssistant": "via assistant",
   "beaconRoomMessageEdited": "Edited",
   "@beaconRoomMessageEdited": {
     "description": "Shown next to the message time when the message text was edited"
@@ -5597,6 +5608,8 @@
       }
     }
   },
+  "phantomCapabilityTagsHeading": "Capability tags",
+  "phantomCapabilityTagsDisclosure": "Only you can see these tags while this person is not on Tentura.",
   "profileEditLabels": "Edit",
   "capabilitySearchLabel": "Search",
   "@capabilitySearchLabel": {

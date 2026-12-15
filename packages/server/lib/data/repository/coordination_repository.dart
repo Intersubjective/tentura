@@ -170,6 +170,7 @@ WHERE outbox.beacon_id = $1 AND outbox.account_id = $2
     required String offerUserId,
     required String confirmingAuthorId,
     required String actorUserId,
+    bool preapprovedShare = false,
   }) => _database.withMutatingUser(actorUserId, () async {
     await _upsertResponseRaw(
       beaconId: beaconId,
@@ -188,7 +189,7 @@ WHERE outbox.beacon_id = $1 AND outbox.account_id = $2
       _database,
       beaconId: beaconId,
       offerUserId: offerUserId,
-      actorUserId: confirmingAuthorId,
+      actorUserId: preapprovedShare ? actorUserId : confirmingAuthorId,
       action: HelpOfferAdmissionAction.accept,
     );
     return _snapshotAfterAdmissionAction(beaconId);

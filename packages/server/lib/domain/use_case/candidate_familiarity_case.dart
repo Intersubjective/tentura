@@ -64,7 +64,10 @@ final class CandidateFamiliarityCase {
         ? (count: evidence.mutualCount, ids: evidence.mutualIds)
         : null;
     final familiarity = switch ((
-      evidence.mergedPhantomIds.isNotEmpty || evidence.mutualSince != null,
+      isKnownCandidate(
+        merged: evidence.mergedPhantomIds.isNotEmpty,
+        mutual: evidence.mutualSince != null,
+      ),
       evidence.connectsToCandidate ||
           mutualConnections != null ||
           hasNote ||

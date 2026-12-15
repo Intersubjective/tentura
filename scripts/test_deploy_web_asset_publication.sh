@@ -47,9 +47,18 @@ expect_candidate_web_entries() {
 }
 
 case "$1" in
-  inspect) echo 'fixture_backend' ;;
+  inspect)
+    case " $* " in
+      *'.IPAddress'*) echo '172.23.0.5' ;;
+      *) echo 'fixture_backend' ;;
+    esac ;;
+  network)
+    if [[ "$2" == inspect && "${@: -1}" == *_frontend ]]; then
+      echo '[{"Subnet":"172.23.0.0/16"}]'
+    fi ;;
   compose)
     case " $* " in
+      *' config --format json '*) echo '{"services":{"tentura":{"environment":{}}}}' ;;
       *' ps -q hasura '*) echo 'fixture-hasura' ;;
       *' ps -q postgres '*) echo 'fixture-postgres' ;;
       *' exec '*|*' run '*)

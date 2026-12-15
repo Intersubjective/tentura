@@ -36,6 +36,7 @@ final _grantType = GraphQLObjectType('AgentGrant', null)
     field('lastUsedAt', graphQLString),
     field('revoked', graphQLBoolean.nonNullable()),
     field('revokedAt', graphQLString),
+    field('preapprovalCount', graphQLInt.nonNullable()),
   ]);
 
 final class AgentGrantFields extends GqlNodeBase {
@@ -119,6 +120,7 @@ Map<String, Object?> _present(ConnectedAssistant assistant) {
     'id': grant.consent.id,
     'clientName': assistant.clientName,
     'verified': assistant.verified,
+    'preapprovalCount': assistant.preapprovalCount,
     'scopes': grant.consent.scopes,
     'version': grant.version,
     'policy': {

@@ -8,10 +8,14 @@ import 'constellation_filters.dart';
 import 'constellation_post_fade.dart' show constellationPostActive;
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart'
+    show ConstellationViewportClass;
 import 'entity/constellation_anchor_projection.dart';
 import 'entity/constellation_field.dart';
 import 'layout/layout_node_spec.dart';
 
+export 'package:tentura_root/domain/constellation/constellation_layout.dart'
+    show ConstellationViewportClass;
 export 'layout/layout_node_spec.dart';
 
 /// Presentation seam shared by all cubit composition paths.
@@ -68,12 +72,6 @@ typedef ConstellationFieldResolved = ({
   Set<String> droppedHolderIds,
   bool capped,
 });
-
-/// Viewport class for layout-hint eligibility (D33); not a UI token.
-enum ConstellationViewportClass {
-  compact,
-  expanded,
-}
 
 ConstellationViewportClass constellationViewportClassForSize({
   required double width,

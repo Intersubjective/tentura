@@ -39,19 +39,18 @@ class ForwardEdgeRepository implements ForwardEdgeRepositoryPort {
       .exists();
 
   @override
-  Future<void> cancel(String edgeId, String senderId) => _database
-      .managers
-      .beaconForwardEdges
-      .filter(
-        (e) =>
-            e.id.equals(edgeId) &
-            e.senderId.id(senderId) &
-            e.cancelledAt.isNull() &
-            e.recipientReadAt.isNull(),
-      )
-      .update(
-        (o) => o(cancelledAt: Value(PgDateTime(DateTime.timestamp()))),
-      );
+  Future<void> cancel(String edgeId, String senderId) async {
+    await _database.customUpdate(
+      r'''
+UPDATE public.beacon_forward_edge SET cancelled_at = now(),
+  preapproval_revoked_at = CASE WHEN preapproved_at IS NOT NULL AND preapproval_consumed_at IS NULL
+    THEN coalesce(preapproval_revoked_at, now()) END
+WHERE id = $1 AND sender_id = $2 AND cancelled_at IS NULL AND recipient_read_at IS NULL
+''',
+      variables: [Variable.withString(edgeId), Variable.withString(senderId)],
+      updates: {_database.beaconForwardEdges},
+    );
+  }
 
   @override
   Future<void> updateNote(String edgeId, String senderId, String note) =>
@@ -282,8 +281,14 @@ ORDER BY live.created_at, live.id
                 userId: id,
                 displayName: row.read<String>('${side}_name'),
               );
+        DateTime? timestamp(String key) => row
+            .readNullableWithType(PgTypes.timestampWithTimezone, key)
+            ?.dateTime;
         return ForwardTreeEdge(
           edge: edge,
+          preapprovedAt: timestamp('preapproved_at'),
+          preapprovalConsumedAt: timestamp('preapproval_consumed_at'),
+          preapprovalRevokedAt: timestamp('preapproval_revoked_at'),
           sender: person(edge.senderId, 'sender'),
           recipient: person(edge.recipientId, 'recipient'),
           recipientDeclined: row.read<bool>('recipient_declined'),

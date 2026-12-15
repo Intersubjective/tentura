@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 
 /// Moving the layout domain onto `LPoint`/`LSize` must not move a single seat:

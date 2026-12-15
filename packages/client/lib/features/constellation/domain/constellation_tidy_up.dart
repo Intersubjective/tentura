@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'constellation_nearest_ring.dart';
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// One person as «Tidy up» sees them: a circle of `radius` at `position` with
 /// a label box of `labelSize` centred under it.

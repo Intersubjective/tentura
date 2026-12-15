@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:test/test.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 
 const LPoint _ego = (x: 2000, y: 2000);
@@ -63,7 +63,7 @@ String _probeSource({required bool computationExists}) =>
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 ${computationExists ? "import '$_computationLibrary';" : ''}
 

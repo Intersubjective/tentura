@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura/features/constellation/domain/constellation_sector_arrangement.dart';
+import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 

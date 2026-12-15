@@ -41,6 +41,7 @@ abstract interface class AgentAuthRepositoryPort {
   Future<OAuthResource?> readResource(String uri);
 
   Future<void> createGrant(AgentConsent consent);
+  Future<Map<String, int>> livePreapprovalCounts(String userId);
   Future<List<AgentGrant>> listGrants(String userId, {bool includeRevoked});
   Future<bool> narrowGrant({
     required String userId,

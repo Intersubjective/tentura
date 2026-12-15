@@ -24,10 +24,12 @@ import 'package:tentura_server/data/repository/closure_receipts_repository.dart'
 import 'package:tentura_server/data/repository/closure_repository.dart';
 import 'package:tentura_server/data/repository/commitment_repository.dart';
 import 'package:tentura_server/data/repository/coordination_repository.dart';
+import 'package:tentura_server/data/repository/forward_preapproval_repository.dart';
 import 'package:tentura_server/data/repository/help_offer_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/repository/mutating_unit_of_work.dart';
 import 'package:tentura_server/data/repository/person_capability_event_repository.dart';
+import 'package:tentura_server/data/repository/post_lock_repository.dart';
 import 'package:tentura_server/data/repository/user_availability_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
 import 'package:tentura_server/data/repository/user_profile_batch_lookup.dart';
@@ -45,6 +47,7 @@ import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/forward_preapproval_operation.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 import 'package:tentura_server/env.dart';
@@ -433,6 +436,16 @@ VALUES ('$_beaconId', '$_stewardId')
         expect(membershipHints(), isEmpty);
       }
 
+      Future<Result> acceptanceAudience() => writer.execute('''
+SELECT recipient.account_id
+FROM public.attention_occurrence AS occurrence
+JOIN public.attention_occurrence_recipient AS recipient
+  ON recipient.occurrence_id = occurrence.id
+WHERE occurrence.event_type = 'offerAccepted'
+  AND occurrence.immutable_payload->>'beaconId' = '$_beaconId'
+  AND occurrence.immutable_payload->>'targetEntityId' = '$_helperId'
+''');
+
       Future<void> expectAdmissionAndRetry(
         int status, {
         String actor = _authorId,
@@ -461,15 +474,7 @@ VALUES ('$_beaconId', '$_stewardId')
             [_helperId, _offerNote],
           ]),
         );
-        final acceptedAttention = await writer.execute('''
-SELECT recipient.account_id
-FROM public.attention_occurrence AS occurrence
-JOIN public.attention_occurrence_recipient AS recipient
-  ON recipient.occurrence_id = occurrence.id
-WHERE occurrence.event_type = 'offerAccepted'
-  AND occurrence.immutable_payload->>'beaconId' = '$_beaconId'
-  AND occurrence.immutable_payload->>'targetEntityId' = '$_helperId'
-''');
+        final acceptedAttention = await acceptanceAudience();
         expect(acceptedAttention.map((row) => row[0]), [_helperId]);
         await notifications.flush(sendBarrier: barrier);
         expect(membershipHints(), hasLength(1));
@@ -498,6 +503,93 @@ WHERE occurrence.event_type = 'offerAccepted'
           reason: 'Retry must not emit another membership invalidation',
         );
       }
+
+      test(
+        'Request offer pre-approval: manual acceptance after withdrawal restores membership and adds one Discussion line only once',
+        () async {
+          // Replace the usual forwarder's edge with a delivered author share.
+          await writer.execute('''
+UPDATE public.beacon_forward_edge SET sender_id = '$_authorId', preapproved_at = now()
+WHERE beacon_id = '$_beaconId' AND recipient_id = '$_helperId'
+''');
+          Future<List<Object?>> approval() async => (await writer.execute('''
+SELECT preapproval_consumed_at, preapproval_revoked_at
+FROM public.beacon_forward_edge
+WHERE beacon_id = '$_beaconId' AND recipient_id = '$_helperId'
+''')).single.toList();
+          Future<List<Object?>> participant() async => (await writer.execute('''
+SELECT id, room_access FROM public.beacon_participant
+WHERE beacon_id = '$_beaconId' AND user_id = '$_helperId'
+''')).single.toList();
+          Future<List<List<Object?>>> admissions() async => [
+            for (final row in await writer.execute('''
+SELECT id, actor_user_id, action FROM public.beacon_help_offer_admission_event
+WHERE beacon_id = '$_beaconId' AND offer_user_id = '$_helperId' ORDER BY seq
+'''))
+              row.toList(),
+          ];
+
+          await offer();
+          final spent = await approval();
+          expect(spent, [isA<DateTime>(), null]);
+          final original = await participant();
+          expect(original.last, RoomAccessBits.admitted);
+          final initialEvents = await admissions();
+          expect(initialEvents, hasLength(1));
+          final initialJoins = await _discussionJoins(writer);
+          expect(initialJoins, [
+            [_helperId, null],
+          ]);
+
+          await harness.helpOfferCase.withdraw(
+            beaconId: _beaconId,
+            userId: _helperId,
+            withdrawReason: 'cannot_do_it',
+          );
+          expect(await participant(), [original.first, RoomAccessBits.none]);
+          await submitOffer();
+          expect(await participant(), [original.first, RoomAccessBits.none]);
+          expect(await admissions(), initialEvents);
+          expect(await _discussionJoins(writer), initialJoins);
+          expect(await approval(), spent);
+          expect(
+            (await rowSet()).where(
+              (r) => r.startsWith('beacon_help_offer_coordination|'),
+            ),
+            isEmpty,
+          );
+
+          await notifications.drain(sendBarrier: barrier);
+          await accept();
+          expect(await participant(), original);
+          final events = await admissions();
+          expect(events, hasLength(2));
+          expect(events.first, initialEvents.single);
+          expect(events.last.skip(1), [_authorId, 1]);
+          expect(
+            (await acceptanceAudience()).map((row) => row.single),
+            [_helperId, _helperId],
+            reason: 'Only the helper receives each acceptance',
+          );
+          expect(
+            await _discussionJoins(writer),
+            unorderedEquals([
+              ...initialJoins,
+              [_helperId, _offerNote],
+            ]),
+          );
+          expect(await approval(), spent);
+          await notifications.flush(sendBarrier: barrier);
+          expect(membershipHints(), hasLength(1));
+
+          final accepted = await _admissionState(writer);
+          await accept();
+          expect(await _admissionState(writer), accepted);
+          expect(await approval(), spent);
+          await notifications.flush(sendBarrier: barrier);
+          expect(membershipHints(), hasLength(1));
+        },
+      );
 
       for (final (status, wireStatus, label) in [
         (BeaconStatus.open, 0, 'Open'),
@@ -569,16 +661,12 @@ VALUES ('$_beaconId', '$_stewardId')
       );
 
       test(
-        'Enough help refuses acceptance but allows keeping the offer on standby',
+        'Enough help allows standby and explicit acceptance of a backup',
         () async {
           await submitBackup();
-          await expectRefusal(
-            _coordinationError(
-              HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
-            ),
-          );
           await keepAsStandby();
           _expectPendingBackup(await rowSet());
+          await expectAdmissionAndRetry(BeaconStatus.enoughHelp.smallintValue);
         },
       );
 
@@ -844,6 +932,13 @@ final class _Harness {
         ),
         FakeBeaconAccessGuard(),
         roomRepository: room,
+        postLock: PostLockRepository(db),
+        preapprovals: ForwardPreapprovalOperation(
+          ForwardPreapprovalRepository(db),
+          UserBlockRepository(env, db),
+          admission,
+          attentionIntents,
+        ),
         attentionIntents: attentionIntents,
         attention: attention,
         attentionSystemSettlement: systemSettlement,

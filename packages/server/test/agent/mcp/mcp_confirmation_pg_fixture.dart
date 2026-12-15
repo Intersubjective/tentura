@@ -169,6 +169,7 @@ CREATE TABLE public.test_mcp_confirmation_effect (
   Future<ConfirmationGrant> issue({
     AgentConfirmMode mode = AgentConfirmMode.negativeOnly,
     String state = 'confirmation-grant',
+    List<String> scopes = tokenScopes,
   }) async {
     final browser = await oauth.session();
     final consent = await oauth.consent(browser, state: state);
@@ -176,7 +177,7 @@ CREATE TABLE public.test_mcp_confirmation_effect (
       tx: consent.tx,
       session: browser,
       csrf: consent.csrf,
-      scopes: tokenScopes,
+      scopes: scopes,
       originHeader: oauth.origin,
     );
     expect(response.statusCode, 302, reason: await response.readAsString());

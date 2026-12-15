@@ -112,6 +112,11 @@ final class ConstellationAnchorRepository
                 ConstellationLayoutSnapshot(
                   id: s.id,
                   kind: s.kind,
+                  reason: _snapshotReasons[s.reason],
+                  magnets: {
+                    for (final m in s.magnets)
+                      m.tagId: (xUnits: m.xUnits, yUnits: m.yUnits),
+                  },
                   createdAt: DateTime.parse(s.createdAt),
                   anchors: {
                     for (final a in s.anchors)

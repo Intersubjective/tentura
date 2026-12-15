@@ -86,14 +86,14 @@ class PostRootPinCard extends StatelessWidget {
               forwardPolicyOpen: forwardPolicyOpen,
               onMessageActions: onRootMessageActions,
             );
-      body = AnimatedSize(
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-        alignment: Alignment.topCenter,
-        child: content,
-      );
+      body = reduceMotion
+          ? content
+          : AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: content,
+            );
     }
 
     final card = Material(

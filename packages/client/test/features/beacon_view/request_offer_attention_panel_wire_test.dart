@@ -137,6 +137,7 @@ class RequestOfferWire {
 
   Map<String, dynamic> get _batonRow => {
     '__typename': 'v2_RoomMessageRow',
+    'viaAgent': false,
     'id': 'ladder-ask-message',
     'beaconId': _requestId,
     'authorId': author.id,

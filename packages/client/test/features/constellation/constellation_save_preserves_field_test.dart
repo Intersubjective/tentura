@@ -12,7 +12,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
-import 'package:tentura/features/constellation/domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/domain/placement_overlay.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';

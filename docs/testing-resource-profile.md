@@ -47,6 +47,14 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    before landing adds nothing for one change. A rerun on the same `HEAD` after
    a green `*-affected` run selects only what changed since that run (the stamp
    lives in the worktree's git dir; `AFFECTED_FULL=1` selects everything again).
+   The Alloy landing gate splits `server-affected` in two checks: `server-fast`
+   (non-pg architecture and release configuration tests, about 2.5 min) runs
+   first and fails a broken architecture rule before the Postgres suites, then
+   `server-affected-db` runs the `server-affected` selection without exactly
+   those files (its own green stamp). Together they run every file
+   `server-affected` selects. Both fail when test discovery fails (never
+   "nothing to run"), and a chunk that times out or is killed makes the run
+   exit 124 with an `INCOMPLETE:` line, not 1: some of its tests never ran.
    `server-affected`, `server-unit` and `client-affected` retry only the
    failing test files once, after all initial batches finish. If they all
    pass on retry, the gate passes. The original Dart or Flutter failure lines

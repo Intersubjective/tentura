@@ -1,0 +1,3 @@
+mutation PhantomCapabilityLabelsSet($phantomId: String!, $slugs: [String!]!) {
+  phantomCapabilityLabelsSet(phantomId: $phantomId, slugs: $slugs)
+}

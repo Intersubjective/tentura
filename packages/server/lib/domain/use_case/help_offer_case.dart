@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/port/help_offer_repository_port.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/port/commitment_repository_port.dart';
 import 'package:tentura_server/domain/port/inbox_repository_port.dart';
+import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/coordination/help_type.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
@@ -27,6 +28,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'beacon_plan_case.dart';
 import 'capability_case.dart';
+import 'forward_preapproval_operation.dart';
 import '_use_case_base.dart';
 
 @Singleton(order: 2)
@@ -38,6 +40,8 @@ final class HelpOfferCase extends UseCaseBase {
     this._inboxRepository,
     this._capabilityCase,
     this._guard, {
+    required super.env,
+    required super.logger,
     required BeaconRoomRepositoryPort roomRepository,
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
@@ -46,8 +50,8 @@ final class HelpOfferCase extends UseCaseBase {
     AuthorInvitePort? authorInvites,
     CoordinationRepositoryPort? coordinationRepository,
     this._beaconPlan,
-    required super.env,
-    required super.logger,
+    this._postLock,
+    this._preapprovals,
   }) : _roomRepository = roomRepository,
        _attentionIntents = attentionIntents,
        _attention = attention,
@@ -78,6 +82,8 @@ final class HelpOfferCase extends UseCaseBase {
   final BeaconAccessGuard _guard;
   final ClosureCase? _closureCase;
   final BeaconPlanCase? _beaconPlan;
+  final PostLockPort? _postLock;
+  final ForwardPreapprovalOperation? _preapprovals;
 
   /// Budding supersede (Arch §5.4): set only when both the invite port and
   /// the coordination repository are wired.
@@ -111,22 +117,22 @@ final class HelpOfferCase extends UseCaseBase {
         description: 'Viewer cannot read request content',
       );
     }
-    // A pending author invite turns the offer into an accept (Arch §5.4). On
-    // a budded Request its locks (hierarchy, Post, child advisory) come before
-    // the Request row (Arch §4.1) whether or not an invite exists yet; the
-    // invite is looked up only after them, so one created meanwhile is seen.
-    final sourcePostId = _inviteAdmission == null
-        ? null
-        : (await _beaconRepository.getBeaconById(
-            beaconId: beaconId,
-          )).parentBeaconId;
     await _attention!.runAction<void>(
       actorUserId: userId,
       action: (transaction) async {
+        // Every Request takes hierarchy → Request advisory lock → row. A
+        // budded Request also locks its source Post before the child lock.
+        final sourcePostId = _inviteAdmission == null
+            ? null
+            : (await _beaconRepository.getBeaconById(
+                beaconId: beaconId,
+              )).parentBeaconId;
         if (sourcePostId != null) {
           await _authorInvites!.lockScope(sourcePostId);
           // Child advisory lock before the child row and the invite row.
           await _closureCase?.lockRequest(beaconId);
+        } else {
+          await _postLock?.lockForPostMutation(beaconId);
         }
         await _beaconRepository.runInBeaconStateTransaction(
           beaconId: beaconId,
@@ -148,6 +154,11 @@ final class HelpOfferCase extends UseCaseBase {
               );
             }
 
+            final approvals = _preapprovals;
+            final confirmation = await approvals?.lockLive(
+              lockedBeacon,
+              userId,
+            );
             final hasActive = await _helpOfferRepository.hasActiveHelpOffer(
               beaconId: beaconId,
               userId: userId,
@@ -250,6 +261,18 @@ final class HelpOfferCase extends UseCaseBase {
                 invite: invite,
                 transaction: transaction,
               );
+              return;
+            }
+            if (approvals != null &&
+                confirmation != null &&
+                await approvals.admit(
+                  beacon: lockedBeacon,
+                  edgeId: confirmation,
+                  helperId: userId,
+                  actorId: userId,
+                  message: message,
+                  transaction: transaction,
+                )) {
               return;
             }
             final intents = _attentionIntents;

@@ -19,7 +19,7 @@ const _historyLimit = 20;
 
 const _columns =
     'id, kind, reason, anchor_count, created_at::text AS created_at, '
-    'anchors::text AS anchors';
+    'anchors::text AS anchors, magnets::text AS magnets';
 
 ConstellationLayoutSnapshot _fromRow(QueryRow row) =>
     ConstellationLayoutSnapshot(
@@ -40,11 +40,23 @@ ConstellationLayoutSnapshot _fromRow(QueryRow row) =>
             coordinateSpaceVersion: a['coordinateSpaceVersion'] as int,
           ),
       ],
+      magnets: switch (row.readNullable<String>('magnets')) {
+        null => null,
+        final json => [
+          for (final m
+              in (jsonDecode(json) as List).cast<Map<String, dynamic>>())
+            (
+              tagId: m['tagId'] as String,
+              xUnits: (m['xUnits'] as num).toDouble(),
+              yUnits: (m['yUnits'] as num).toDouble(),
+            ),
+        ],
+      },
       anchorCount: row.read<int>('anchor_count'),
       createdAt: DateTime.parse(row.read<String>('created_at')).toUtc(),
     );
 
-/// Captures the viewer's live anchors as a snapshot inside the caller's
+/// Captures the viewer's anchors and magnets together inside the caller's
 /// transaction and trims the history to the newest [_historyLimit]; a
 /// favourite replaces the previous one.
 Future<ConstellationLayoutSnapshot> insertConstellationLayoutSnapshot(
@@ -70,7 +82,7 @@ RETURNING 1
       .customSelect(
         '''
 INSERT INTO public.constellation_layout_snapshot
-  (id, viewer_id, kind, reason, anchors, anchor_count, client_op_id)
+  (id, viewer_id, kind, reason, anchors, magnets, anchor_count, client_op_id)
 SELECT \$1, \$2, \$3::smallint, \$4::smallint,
        coalesce(
          jsonb_agg(jsonb_build_object(
@@ -82,6 +94,10 @@ SELECT \$1, \$2, \$3::smallint, \$4::smallint,
          )),
          '[]'::jsonb
        ),
+       (SELECT coalesce(jsonb_agg(jsonb_build_object(
+          'tagId', tag_id, 'xUnits', x_units, 'yUnits', y_units
+        ) ORDER BY tag_id), '[]'::jsonb)
+        FROM public.constellation_tag_magnet WHERE viewer_id = \$2),
        count(*)::integer,
        \$5
 FROM public.constellation_anchor
@@ -159,7 +175,7 @@ ORDER BY kind ASC, created_at DESC, id DESC
     required String clientOpId,
   }) => _ownerGraph.run({viewerId}, viewerId, (_) async {
     // Read the operation after acquiring the owner lock so a retry can see
-    // the previous holder's commit. The insert captures anchors in one read.
+    // the previous holder's commit. The insert captures the layout in one read.
     final recorded = await _byOpId(viewerId, clientOpId);
     if (recorded != null) return recorded;
     return insertConstellationLayoutSnapshot(
@@ -201,7 +217,7 @@ WHERE id = \$1 AND viewer_id = \$2
         recorded.reason == ConstellationLayoutSnapshotReason.restore) {
       return snapshot;
     }
-    await _restoreLiveAnchors(viewerId, clientOpId, snapshot.anchors);
+    await _restoreLiveLayout(viewerId, clientOpId, snapshot);
     return snapshot;
   });
 
@@ -250,12 +266,13 @@ WHERE id = \$1 AND viewer_id = \$2
     if (source == null || alreadyFavourite) return;
     await _db.customStatement(
       'INSERT INTO public.constellation_layout_snapshot '
-      '(id, viewer_id, kind, reason, anchors, anchor_count, client_op_id) '
-      r'VALUES ($1, $2, 0, 1, $3::jsonb, $4, $5)',
+      '(id, viewer_id, kind, reason, anchors, magnets, anchor_count, client_op_id) '
+      r'VALUES ($1, $2, 0, 1, $3::jsonb, $4::jsonb, $5, $6)',
       [
         generateId('LS'),
         viewerId,
         source.read<String>('anchors'),
+        source.readNullable<String>('magnets'),
         source.read<int>('anchor_count'),
         generateId('LS'),
       ],
@@ -282,12 +299,12 @@ WHERE viewer_id = \$1 AND client_op_id = \$2
     return row == null ? null : _fromRow(row);
   }
 
-  Future<void> _restoreLiveAnchors(
+  Future<void> _restoreLiveLayout(
     String viewerId,
     String clientOpId,
-    List<ConstellationLayoutSnapshotAnchor> anchors,
+    ConstellationLayoutSnapshot snapshot,
   ) async {
-    final resolved = await _resolveAnchors(viewerId, anchors);
+    final resolved = await _resolveAnchors(viewerId, snapshot.anchors);
     await lockConstellationViewerCursor(_db, viewerId);
     await insertConstellationLayoutSnapshot(
       _db,
@@ -297,7 +314,37 @@ WHERE viewer_id = \$1 AND client_op_id = \$2
       clientOpId: clientOpId,
     );
     await _applyAnchors(viewerId, resolved);
+    if (snapshot.magnets case final magnets?) {
+      await _applyMagnets(viewerId, magnets);
+    }
   }
+
+  Future<void> _applyMagnets(
+    String viewerId,
+    List<ConstellationLayoutSnapshotMagnet> magnets,
+  ) => _db.customStatement(
+    r'''
+WITH removed AS (
+  DELETE FROM public.constellation_tag_magnet
+  WHERE viewer_id = $1 AND NOT (tag_id = ANY($2::text[]))
+)
+INSERT INTO public.constellation_tag_magnet AS live
+  (viewer_id, tag_id, x_units, y_units)
+SELECT $1, s.tag_id, s.x, s.y
+FROM unnest($2::text[], $3::double precision[], $4::double precision[]) AS s(tag_id, x, y)
+JOIN public.person_tag t ON t.id = s.tag_id AND t.owner_id = $1
+ON CONFLICT (viewer_id, tag_id) DO UPDATE
+SET x_units = EXCLUDED.x_units, y_units = EXCLUDED.y_units,
+    revision = live.revision + 1
+WHERE (live.x_units, live.y_units) IS DISTINCT FROM (EXCLUDED.x_units, EXCLUDED.y_units)
+''',
+    [
+      viewerId,
+      TypedValue(Type.textArray, [for (final m in magnets) m.tagId]),
+      TypedValue(Type.doubleArray, [for (final m in magnets) m.xUnits]),
+      TypedValue(Type.doubleArray, [for (final m in magnets) m.yUnits]),
+    ],
+  );
 
   Future<List<ConstellationLayoutSnapshotAnchor>> _resolveAnchors(
     String viewerId,

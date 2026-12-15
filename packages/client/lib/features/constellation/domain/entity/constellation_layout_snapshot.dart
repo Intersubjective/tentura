@@ -9,8 +9,10 @@ abstract class ConstellationLayoutSnapshot with _$ConstellationLayoutSnapshot {
   const factory ConstellationLayoutSnapshot({
     required String id,
     required int kind,
+    required String reason,
     required DateTime createdAt,
     required Map<ConstellationAnchorTarget, ConstellationAnchorPosition>
     anchors,
+    required Map<String, ({double xUnits, double yUnits})> magnets,
   }) = _ConstellationLayoutSnapshot;
 }

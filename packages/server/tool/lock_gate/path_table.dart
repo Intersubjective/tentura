@@ -10,6 +10,8 @@ enum ResourceKind {
   job('job'),
   user('user'),
   anchorCursor('anchor cursor'),
+  tagMagnet('tag magnet'),
+  layoutSnapshot('layout snapshot'),
   agentOperation('agent_operation'),
   agentOperationEffect('agent_operation_effect');
 
@@ -52,6 +54,7 @@ List<String> pathPoints(String path) => switch (path) {
     LockStepHook.anchorAfterScopeWait,
     LockStepHook.anchorAfterCursor,
   ],
+  'field arrange apply' => const [LockStepHook.anchorAfterCursor],
   'tag ops' => const [
     LockStepHook.tagAfterScope,
     LockStepHook.tagRestoreBeforeMemberFk,
@@ -144,11 +147,22 @@ const _acceptPair = (
   'reciprocal votes are written',
 );
 
+const _preapprovalLocks = <LockStep>[
+  _hierarchy,
+  (ResourceKind.request, 'Request closure lock', null),
+  (ResourceKind.request, 'forwarded Request row', null),
+  (ResourceKind.request, 'forward edge', null),
+  (ResourceKind.request, 'help offer rows', null),
+];
+
 // Ordered first acquisitions of the collision resources from §5.2a and its
 // named paths. The queue lease is a separate transaction from running a job
 // under the owner scope. "when" records branch-specific acquisitions in their
 // transaction order, including mutually exclusive contact and merge writes.
 const pathTable = <String, List<LockStep>>{
+  'offer help': _preapprovalLocks,
+  'pre-approval set': _preapprovalLocks,
+  'pre-approval revoke': _preapprovalLocks,
   'anchor batch': [
     _viewer,
     (ResourceKind.request, 'pinned Request rows', 'batch pins a Request'),
@@ -158,6 +172,14 @@ const pathTable = <String, List<LockStep>>{
       'batch names a PERSON',
     ),
     (ResourceKind.anchorCursor, 'viewer cursor', null),
+  ],
+  'field arrange apply': [
+    _viewer,
+    (ResourceKind.user, 'PERSON target accounts in id order', null),
+    (ResourceKind.anchorCursor, 'viewer cursor', null),
+    (ResourceKind.tagMagnet, 'viewer magnets in tag order', null),
+    (ResourceKind.layoutSnapshot, 'rebuild history', null),
+    (ResourceKind.agentOperation, 'apply claim', null),
   ],
   'layout snapshot save': [_viewer],
   'layout snapshot restore': [_viewer],
@@ -246,12 +268,16 @@ const pathTable = <String, List<LockStep>>{
   ],
   'delivery': [
     _sender,
+    (ResourceKind.post, 'hierarchy', 'pre-approved delivery'),
+    (ResourceKind.request, 'Request closure lock', 'pre-approved delivery'),
     (ResourceKind.post, 'delivery advisory lock for forwarded Request', null),
     (ResourceKind.request, 'forwarded Request row', null),
     (ResourceKind.user, 'pending forward recipient', 'recipient still exists'),
     _chain,
     (ResourceKind.request, 'pending forward row', null),
+    (ResourceKind.request, 'forward edge', 'pre-approved delivery'),
     _forwardTrust,
+    (ResourceKind.request, 'help offer rows', 'pre-approved delivery'),
   ],
   'tie creation': [
     _tieOwners,

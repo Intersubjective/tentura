@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import '../constellation_consts.dart';
 import 'constellation_tag_view_cluster_layout.dart';
-import 'layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 export 'constellation_tag_view_cluster_layout.dart'
     show TagViewPerson, computeConstellationTagViewClusterLayout;

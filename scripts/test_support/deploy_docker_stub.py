@@ -6,6 +6,7 @@ Read the actual server image from the Compose files (including overrides and sim
 `compose pull`/`up` cannot hide a mutable image behind a service name.
 """
 
+from ipaddress import ip_address, ip_network
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,10 @@ DIGEST = ENV['TEST_IMAGE_DIGEST']
 OLD_IMAGE = ENV['TEST_OLD_IMAGE']
 STATE = Path(ENV['DEPLOY_STATE'])
 TRACE = Path(ENV['DEPLOY_TRACE'])
+PROXIES = STATE.with_name('proxies.json')
+FRONTENDS = {'tentura-blue_frontend': ENV.get('TEST_BLUE_SUBNET', '172.23.0.0/16'),
+             'tentura-green_frontend': ENV.get('TEST_GREEN_SUBNET', '172.24.0.0/16')}
+INTERPOLATION = re.compile(r'\$(\w+)|\$\{(\w+)(:?[-?])?([^}]*)\}')
 
 
 def record(message):
@@ -38,7 +43,7 @@ def env_file(path):
             (line.partition('=') for line in path.read_text().splitlines()) if sep and key}
 
 
-def compose(args, stacks):
+def compose(args, stacks, proxies):
     files = []
     variables = env_file(Path('.env'))
     project = ENV.get('COMPOSE_PROJECT_NAME')
@@ -77,9 +82,19 @@ def compose(args, stacks):
     services = {}
     for config in configs:
         for name, service in config.get('services', {}).items():
-            services.setdefault(name, {}).update(service)
+            merged = services.setdefault(name, {})
+            environment = merged.get('environment', {}).copy()
+            additions = service.get('environment', {})
+            if isinstance(additions, list):
+                additions = {key: value if sep else None for key, sep, value in
+                             (entry.partition('=') for entry in additions)}
+            environment.update({
+                key: variables.get(key) if value is None else INTERPOLATION.sub(interpolate, str(value))
+                for key, value in additions.items()
+            })
+            merged.update(service, environment=environment)
     images = {
-        name: re.sub(r'\$(\w+)|\$\{(\w+)(:?[-?])?([^}]*)\}', interpolate, service['image'])
+        name: INTERPOLATION.sub(interpolate, service['image'])
         for name, service in services.items() if 'image' in service
     }
     selected = set(tail) & services.keys()
@@ -94,17 +109,38 @@ def compose(args, stacks):
         return int(ENV['TEST_MODE'] == 'pull-failure')
     elif command == 'up':
         for key, (service, image) in targets.items():
-            start_server(stacks, key, container(project, service, services[service], image))
+            config = services[service]
+            item = container(project, service, config, image)
+            item['trusted_cidrs'] = config['environment'].get('TRUSTED_PROXY_CIDRS') or ''
+            start_server(stacks, key, item)
+            record(f'api-cidrs {key} {json.dumps(item["trusted_cidrs"])}')
+        if 'proxy' in services and (not selected or 'proxy' in selected):
+            proxies[services['proxy'].get('container_name', f'{project}-proxy-1')] = project
+    elif command == 'run' and 'proxy' in selected and '--name' in tail:
+        name = tail[tail.index('--name') + 1]
+        proxies[name] = project
+        print(name)
+    elif command == 'create':
+        pass  # The fixture bridges are already provisioned; no service starts.
     elif command in ('down', 'stop', 'rm', 'start'):
         record(f'{command} {project}')
         for key, item in list(stacks.items()):
             if item['project'] == project and (not selected or item['service'] in selected):
                 change_state(stacks, key, command)
+        if command in ('down', 'rm') and (not selected or 'proxy' in selected):
+            for name in [name for name, owner in proxies.items() if owner == project]:
+                del proxies[name]
     elif command == 'ps':
         matches = [item for item in stacks.values() if item['project'] == project]
         service = next((name for name in tail if name in services), None)
         if service == 'postgres':
             print('fixture-postgres')
+        elif service == 'proxy':
+            name = next((name for name, owner in proxies.items() if owner == project), None)
+            if name:
+                print(name)
+            elif matches:
+                print(services[service].get('container_name', f'{project}-{service}-1'))
         elif matches:
             item = next((item for item in matches if service is None or item['service'] == service), None)
             if item:
@@ -196,15 +232,67 @@ def container_call(args):
     return 0
 
 
-def inspect(args, stacks):
-    fmt = next((args[i + 1] for i, arg in enumerate(args[:-1]) if arg in ('--format', '-f')), '')
+def format_arg(args):
+    for i, arg in enumerate(args):
+        flag, sep, value = arg.partition('=')
+        if flag in ('--format', '-f'):
+            return value if sep else args[i + 1]
+    return ''
+
+
+def inspect_proxy(name, project, fmt, stacks):
+    if fmt == '{{.Name}}':
+        print('/' + name)
+        return
+    bridge = f'{project}_frontend'
+    peer = str(ip_network(FRONTENDS[bridge]).network_address + 5)
+    if ENV['TEST_MODE'] == 'proxy-untrusted':
+        peer = '172.25.0.5'
+    api = stacks.get(f'{project}/tentura', {})
+    if not fmt or 'NetworkSettings' in fmt:
+        # Classify the address supplied to deploy against what the API actually
+        # received at up, not against the environment of this inspect call.
+        try:
+            entries = [ip_network(part.strip(), strict=False)
+                       for part in api.get('trusted_cidrs', '').split(',') if part.strip()]
+            trusted = any(ip_address(peer) in network for network in entries)
+        except ValueError:
+            trusted = False
+        record(f'proxy-trust {"trusted" if trusted else "untrusted"} {project} {peer}')
+    networks = {bridge: {'IPAddress': peer}}
+    if 'IPAddress' in fmt:
+        print(json.dumps(peer) if 'json' in fmt else peer)
+    elif 'NetworkSettings.Networks' in fmt:
+        print(json.dumps(networks[bridge] if bridge in fmt else networks))
+    elif 'NetworkSettings' in fmt:
+        print(json.dumps({'Networks': networks}))
+    elif not fmt:
+        print(json.dumps([{'Name': '/' + name, 'NetworkSettings': {'Networks': networks}}]))
+    elif 'State' in fmt:
+        print('healthy' if 'Health' in fmt else 'true')
+    else:
+        sys.exit(f'Unsupported proxy inspect format in deploy fixture: {fmt}')
+
+
+def inspect(args, stacks, proxies):
+    fmt = format_arg(args)
+    item = next((item for item in stacks.values() if item['name'] in args), None)
+    proxy = next((name for name in proxies if name in args), None)
     if 'RepoDigests' in fmt:
         ref = f'{IMAGE}@{DIGEST}'
         print(ref if 'index' in fmt else json.dumps([ref]) if 'json' in fmt else f'[{ref}]')
+    elif proxy and f'{proxies[proxy]}_frontend' in FRONTENDS:
+        inspect_proxy(proxy, proxies[proxy], fmt, stacks)
+    elif 'Config.Env' in fmt and item:
+        value = f'TRUSTED_PROXY_CIDRS={item.get("trusted_cidrs", "")}'
+        print(json.dumps([value]) if 'json' in fmt else value)
+    elif fmt == '{{.Name}}':
+        if not item and not proxy:
+            return 1
+        print('/' + (item['name'] if item else proxy))
     elif 'NetworkSettings' in fmt:
         print('fixture_backend')
     elif 'Config.Image' in fmt:
-        item = next((item for item in stacks.values() if item['name'] in args), None)
         print(item['image'] if item else OLD_IMAGE)
     elif 'State' in fmt:
         print('healthy' if 'Health' in fmt else 'true')
@@ -215,9 +303,10 @@ def inspect(args, stacks):
 
 def main(args):
     stacks = json.loads(STATE.read_text())
+    proxies = json.loads(PROXIES.read_text()) if PROXIES.exists() else {}
     record('docker ' + shlex.join(args))
     if args[0] == 'compose':
-        status = compose(args[1:], stacks)
+        status = compose(args[1:], stacks, proxies)
     elif args[0] in ('run', 'exec'):
         image = next((arg for arg in args[1:] if is_server(arg)), None)
         if args[0] == 'run' and image and ('--detach' in args or '-d' in args):
@@ -230,8 +319,8 @@ def main(args):
             status = 0
         else:
             status = container_call(args[1:])
-    elif args[0] == 'inspect' or args[:2] == ['image', 'inspect']:
-        status = inspect(args, stacks)
+    elif args[0] == 'inspect' or args[:2] in (['image', 'inspect'], ['container', 'inspect']):
+        status = inspect(args, stacks, proxies)
     elif args[0] == 'pull':
         record(f'pull - {args[-1]}')
         status = int(ENV['TEST_MODE'] == 'pull-failure')
@@ -240,9 +329,29 @@ def main(args):
         networks = json.loads(path.read_text()) if path.exists() else {}
         name = args[-2] if args[1] == 'connect' else args[-1]
         if args[1] == 'inspect':
-            if name not in networks:
+            if name in FRONTENDS:
+                if ENV['TEST_MODE'] == 'bridge-subnet-missing':
+                    record(f'network-inspect {name} missing')
+                    print(f'Error: No such network: {name}', file=sys.stderr)
+                    return 1
+                fmt = format_arg(args)
+                subnet = 'fd00:24::/64' if ENV['TEST_MODE'] == 'bridge-ipv6-only' else FRONTENDS[name]
+                config = [{'Subnet': subnet}]
+                if 'Subnet' in fmt:
+                    print(json.dumps(subnet) if 'json' in fmt else subnet)
+                elif '.IPAM.Config' in fmt:
+                    print(json.dumps(config))
+                elif '.IPAM' in fmt:
+                    print(json.dumps({'Config': config}))
+                elif not fmt:
+                    print(json.dumps([{'Name': name, 'IPAM': {'Config': config}}]))
+                else:
+                    sys.exit(f'Unsupported frontend inspect format in deploy fixture: {fmt}')
+                record(f'network-inspect {name} {subnet}')
+            elif name not in networks:
                 return 1
-            print('\n'.join(networks[name]))
+            else:
+                print('\n'.join(networks[name]))
         elif args[1] == 'create':
             networks[name] = []
         elif args[1] == 'connect':
@@ -258,10 +367,14 @@ def main(args):
         for key, item in list(stacks.items()):
             if item['name'] in args[1:]:
                 change_state(stacks, key, args[0])
+        if args[0] == 'rm':
+            for name in args[1:]:
+                proxies.pop(name, None)
         status = 0
     else:
         sys.exit(f'Unexpected Docker command in deploy fixture: {shlex.join(args)}')
     STATE.write_text(json.dumps(stacks))
+    PROXIES.write_text(json.dumps(proxies))
     return status
 
 

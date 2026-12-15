@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -18,6 +19,8 @@ import 'package:tentura/features/my_work/ui/widget/my_work_empty_body.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_app_navigator.dart';
+import '../../support/phone_surface.dart';
+import 'my_work_offer_wire_support.dart';
 import 'requests_title_test_support.dart';
 
 const _author = Profile(id: requestsTestViewerId, displayName: 'Desk owner');
@@ -153,48 +156,111 @@ void main() {
     );
   });
 
-  testWidgets('an arranged Request offers only Open chat and opens its chat', (
-    tester,
-  ) async {
-    final navigator = registerFakeAppNavigator();
-    await _mount(tester, [_card('arranged', BeaconStatus.enoughHelp)]);
-    final card = _renderedCard('arranged');
-    final chat = _control(card, 'Open chat');
-    expect(_controls(card), findsOneWidget);
-    expect(chat, findsOneWidget);
-    expect(descendantOf(card, find.text('Forward')), findsNothing);
-    await tester.tap(chat);
-    await tester.pump();
-    final intent = navigator.intents.single;
-    expect(intent.method, 'openBeacon');
-    expect(intent.args, containsPair('id', 'arranged'));
-    expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
-  });
+  testWidgets(
+    'an arranged Request offers only Open discussion and opens its threads',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(tester, [_card('arranged', BeaconStatus.enoughHelp)]);
+      final card = _renderedCard('arranged');
+      final discussion = _control(card, 'Open discussion');
+      expect(_controls(card), findsOneWidget);
+      expect(discussion, findsOneWidget);
+      expect(descendantOf(card, find.text('Open chat')), findsNothing);
+      expect(descendantOf(card, find.text('Forward')), findsNothing);
+      await tester.tap(discussion);
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'arranged'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+    },
+  );
 
-  for (final (canChat, label) in [(true, 'Open chat'), (false, 'View offer')]) {
+  testWidgets(
+    'an arranged Request has one full Russian discussion action on a phone and opens its threads',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      final server = DeskOfferWireServer()
+        ..status = BeaconStatus.enoughHelp
+        ..offers = [
+          const DeskWireOffer(
+            firstDeskHelper,
+            firstDeskQuote,
+            resolved: true,
+            admitted: true,
+            receiptCount: 0,
+          ),
+        ];
+      await withOfferDesk(
+        tester,
+        server,
+        (_, _, _, _) async {
+          final card = _renderedCard(offerDeskId);
+          expect(card, findsOneWidget);
+          final discussion = _control(card, 'Открыть обсуждение');
+          expect(_controls(card), findsOneWidget);
+          expect(
+            discussion.hitTestable(),
+            findsOneWidget,
+            reason: 'The arranged Request should offer «Открыть обсуждение».',
+          );
+          final label = descendantOf(
+            discussion,
+            find.text('Открыть обсуждение'),
+          );
+          expect(
+            tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+            isFalse,
+          );
+          expect(descendantOf(card, find.text('Открыть чат')), findsNothing);
+          expect(descendantOf(card, find.text('Open chat')), findsNothing);
+          expect(tester.takeException(), isNull);
+          await tester.tap(discussion);
+          await tester.pump();
+          final intent = navigator.intents.single;
+          expect(intent.method, 'openBeacon');
+          expect(intent.args, containsPair('id', offerDeskId));
+          expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+        },
+        locale: const Locale('ru'),
+        size: kPhoneSurface,
+      );
+    },
+  );
+
+  for (final (roomAccess, label, tab) in [
+    (true, 'Open discussion', kBeaconViewTabThreads),
+    (false, 'View offer', kBeaconViewTabPeople),
+  ]) {
     testWidgets(
-      'a sent offer shows $label and keeps secondary actions in the menu',
+      'a sent offer shows $label, opens the matching tab and keeps secondary actions in the menu',
       (
         tester,
       ) async {
+        final navigator = registerFakeAppNavigator();
         await _mount(tester, [
           _card(
             'offered',
             BeaconStatus.open,
             helping: true,
-            roomAccess: canChat,
+            roomAccess: roomAccess,
           ),
         ], filter: MyWorkFilter.helpOffered);
         final card = _renderedCard('offered');
         expect(card, findsOneWidget);
+        final primary = _control(card, label);
         final secondary = ['Archive', 'Forward', 'Withdraw help offer'];
         final before = {
           'waiting': descendantOf(
             card,
             find.textContaining('Waiting for Joris to respond'),
           ).evaluate().length,
-          'primary': _control(card, label).evaluate().length,
+          'primary': primary.evaluate().length,
           'visible actions': _controls(card).evaluate().length,
+          'Open chat': descendantOf(
+            card,
+            find.text('Open chat'),
+          ).evaluate().length,
           for (final label in secondary)
             label: descendantOf(card, find.text(label)).evaluate().length,
         };
@@ -213,10 +279,19 @@ void main() {
             'waiting': 1,
             'primary': 1,
             'visible actions': 1,
+            'Open chat': 0,
             for (final label in secondary) label: 0,
             for (final label in secondary) 'menu $label': 1,
           },
         );
+        Navigator.of(tester.element(card)).pop();
+        await tester.pumpAndSettle();
+        await tester.tap(primary);
+        await tester.pump();
+        final intent = navigator.intents.single;
+        expect(intent.method, 'openBeacon');
+        expect(intent.args, containsPair('id', 'offered'));
+        expect(intent.args, containsPair('viewTab', tab));
       },
     );
   }

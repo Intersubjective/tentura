@@ -9,7 +9,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
 import '../../domain/constellation_anchor_composition.dart';
 import '../../domain/constellation_consts.dart';
-import '../../domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 import '../../domain/constellation_post_fade.dart';
 import '../../domain/constellation_trust_chain.dart';
@@ -117,9 +117,9 @@ void runAfterNextFrame(void Function() callback) {
 /// It holds no cubit state; the cubit passes everything it needs per call.
 class ConstellationSceneController {
   ConstellationSceneController({
-    FrameSliceScheduler? slicer,
+    this._slicer,
     this.rearrangePreviewScheduler,
-  }) : _slicer = slicer;
+  });
 
   final FrameSliceScheduler? _slicer;
 

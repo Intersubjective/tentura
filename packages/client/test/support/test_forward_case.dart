@@ -13,10 +13,13 @@ import '../features/block/support/controllable_block_case.dart';
 import '../features/contacts/contacts_case_test.dart';
 import 'test_realtime_sync.dart';
 
-ForwardCase buildTestForwardCase(ForwardRepository repository) {
+ForwardCase buildTestForwardCase(
+  ForwardRepository repository, {
+  String accountId = '',
+}) {
   final store = ContactNameStore();
   final realtime = buildTestRealtimeSync();
-  final authLocal = EmptyAuthLocal();
+  final authLocal = _TestAuthLocal(accountId);
   final contacts = ContactsCase(
     FakeContactsRepository(),
     buildTestAuthCase(authLocal, EmptyAuthRemote()),
@@ -48,4 +51,13 @@ class _UnusedFactCards implements BeaconFactCardRepository {
 class _UnusedProfiles implements ProfileRepositoryPort {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _TestAuthLocal extends EmptyAuthLocal {
+  _TestAuthLocal(this.accountId);
+
+  final String accountId;
+
+  @override
+  Future<String> getCurrentAccountId() async => accountId;
 }

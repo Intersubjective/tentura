@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// Side of the square minimap, in logical points.
 const kConstellationMinimapSize = 104.0;

@@ -15,16 +15,18 @@ String _nameHeader(String name) =>
 /// HTTP requests and assertions shared by the standalone conformance check and
 /// the PostgreSQL tests.
 final class McpProbe {
-  McpProbe(this.client, this.baseUrl);
+  McpProbe(this.client, this.baseUrl, {this.path = '/mcp'});
 
   final http.Client client;
   final Uri baseUrl;
+  final String path;
 
   Future<http.Response> post(
     String method, {
     String? token,
     String? origin,
     String? revision,
+    String? protocolVersionHeader,
     Map<String, Object?>? params,
     Object? id = probeId,
     String? methodHeader,
@@ -39,6 +41,7 @@ final class McpProbe {
     token: token,
     origin: origin,
     revision: revision,
+    protocolVersionHeader: protocolVersionHeader,
     method: methodHeader ?? method,
     name:
         nameHeader ??
@@ -53,16 +56,17 @@ final class McpProbe {
     String? token,
     String? origin,
     String? revision,
+    String? protocolVersionHeader,
     String? method,
     String? name,
   }) => client.post(
-    baseUrl.resolve('/mcp'),
+    baseUrl.resolve(path),
     headers: {
       'content-type': 'application/json',
       'accept': 'application/json, text/event-stream',
       if (token != null) 'authorization': 'Bearer $token',
       'origin': ?origin,
-      'mcp-protocol-version': ?revision,
+      'mcp-protocol-version': ?(protocolVersionHeader ?? revision),
       if (revision == currentRevision) ...{
         'mcp-method': ?method,
         if (name != null) 'mcp-name': _nameHeader(name),

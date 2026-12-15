@@ -447,7 +447,16 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
     // shows that state. People sections above stay exclusive among
     // themselves.
     final viewerId = state.myProfile.id;
-    final forwardEdges = state.viewerTrail;
+    final forwardEdges = state.peopleForwardTrail;
+    final preapprovedRecipientIds = {
+      for (final edge in forwardEdges)
+        if (edge.sender.id == beacon.author.id && edge.hasPreapproval)
+          edge.recipient.id,
+    };
+    final preapprovedMemberIds = {
+      for (final row in sections.activeHelpers)
+        if (preapprovedRecipientIds.contains(row.userId)) row.userId,
+    };
     final withdrawn = state.helpOffers
         .where(
           (c) =>
@@ -581,6 +590,7 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
         isAuthorView: state.isAuthorOrSteward && !isMine,
         viewerIsAuthor: state.isBeaconMine,
         participant: row.participant,
+        preapproved: preapprovedMemberIds.contains(row.userId),
         showAuthorStar: row.isAuthor,
         hasHelpOffer: hasHelpOffer,
         isOnline: isOnline,
@@ -720,6 +730,11 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
           UnifiedForwardRow.outgoing(
             showSender: false,
             edge: e,
+            onRevokePreapproval: state.isBeaconMine && e.canRevokePreapproval
+                ? () => unawaited(
+                    beaconViewCubit.revokeForwardPreapproval(e.id),
+                  )
+                : null,
             viewerUserId: viewerId,
             helpOffered: state.involvementHelpOfferedIds,
             watching: state.involvementWatchingIds,
@@ -735,6 +750,7 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
           UnifiedForwardRow.inbound(
             sender: e.sender,
             note: e.note,
+            preapproved: e.hasPreapproval,
             viewerUserId: viewerId,
             reasonSlugs:
                 state.forwardReasonSlugs['${e.sender.id}__${e.recipient.id}'] ??

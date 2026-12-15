@@ -29,6 +29,8 @@ jobs:
           ref: main
           persist-credentials: false
       - uses: ./.github/actions/setup-audit-tests
+      - name: Install Caddy
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq caddy
       - name: Migrate and run server MeritRank tests
         shell: bash
         working-directory: packages/server

@@ -61,6 +61,7 @@ class HelpOfferTile extends StatelessWidget {
     this.onReleaseCommitment,
     this.participant,
     this.showAuthorStar = false,
+    this.preapproved = false,
     this.hasHelpOffer = true,
     this.showBackupHint = true,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
@@ -100,6 +101,7 @@ class HelpOfferTile extends StatelessWidget {
   final VoidCallback? onReleaseCommitment;
   final BeaconParticipant? participant;
   final bool showAuthorStar;
+  final bool preapproved;
   final bool hasHelpOffer;
 
   /// Live presence dot on the avatar, also said to screen readers (#533).
@@ -438,6 +440,10 @@ class HelpOfferTile extends StatelessWidget {
                   ),
               ],
             ),
+          ],
+          if (preapproved) ...[
+            SizedBox(height: tt.tightGap),
+            TenturaStatusText(l10n.forwardPreapproved, maxLines: null),
           ],
           if (helpOffer.offerKind == 1 && !isWithdrawn) ...[
             const SizedBox(height: _rowGap),

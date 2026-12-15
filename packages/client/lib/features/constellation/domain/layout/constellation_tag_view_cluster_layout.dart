@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 /// One member of the tag view: Field angle from ego, trust depth, and the tags
 /// (of the viewed set) the person belongs to.

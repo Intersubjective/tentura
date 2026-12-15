@@ -7,7 +7,7 @@ import '../common_fields.dart';
 import 'beacons.dart';
 import 'users.dart';
 
-class BeaconHelpOffers extends Table with TimestampsFields {
+class BeaconHelpOffers extends Table with TransactionTimestampsFields {
   late final beaconId = text().references(Beacons, #id)();
 
   @ReferenceName('helpOfferUser')

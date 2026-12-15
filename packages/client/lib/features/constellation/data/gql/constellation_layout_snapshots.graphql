@@ -11,6 +11,11 @@ query ConstellationLayoutSnapshots {
       yUnits
       coordinateSpaceVersion
     }
+    magnets {
+      tagId
+      xUnits
+      yUnits
+    }
     createdAt
   }
 }

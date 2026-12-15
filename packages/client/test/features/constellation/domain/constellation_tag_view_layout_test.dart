@@ -5,7 +5,7 @@ import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:force_directed_graphview/src/scene/graph_layout_ticket.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura/features/constellation/domain/layout/constellation_tag_view_layout.dart';
-import 'package:tentura/features/constellation/domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import 'package:tentura/features/constellation/ui/scene/constellation_tag_view_scene_layout.dart';
 
 /// The tag view lays out the members of one or more tags around the viewer

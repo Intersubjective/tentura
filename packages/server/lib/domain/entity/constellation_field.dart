@@ -17,6 +17,7 @@ class ConstellationFieldSnapshot {
     required this.requests,
     required this.peersCapped,
     required this.requestsCapped,
+    this.peerPopulation = 0,
     this.posts = const [],
     this.memberWebs = const [],
     this.directContactIds = const [],
@@ -34,6 +35,9 @@ class ConstellationFieldSnapshot {
   final List<ConstellationEdgeRecord> edges;
   final List<ConstellationRequestRecord> requests;
   final bool peersCapped;
+
+  /// Distinct peers before the Field budget is applied, excluding the viewer.
+  final int peerPopulation;
   final bool requestsCapped;
   final List<ConstellationPostRecord> posts;
   final List<ConstellationMemberWebRecord> memberWebs;

@@ -385,7 +385,8 @@ class Graph:
             # check every path visited on the way, intermediate directory
             # links included.
             cur = os.path.join(repo, os.path.relpath(os.path.dirname(link), root))
-            todo, seen = list(Path(os.readlink(link)).parts), 0
+            tree_parts = Path(tree).parts
+            todo, seen = [link.name], 0
             while todo:
                 part = todo.pop(0)
                 if part == os.sep:
@@ -400,8 +401,15 @@ class Graph:
                     seen += 1
                     if seen > 40:
                         return False
-                    todo[:0] = list(Path(os.readlink(cur)).parts)
-                    cur = os.path.dirname(cur)
+                    destination = Path(os.readlink(cur)).parts
+                    if destination[:len(tree_parts)] == tree_parts:
+                        # This absolute prefix is already known to be canonical.
+                        # Walk the suffix so a later hop cannot escape the tree.
+                        cur = tree
+                        todo[:0] = destination[len(tree_parts):]
+                    else:
+                        cur = os.path.dirname(cur)
+                        todo[:0] = destination
         return True
 
     def declared_by(self, changed: list[str], compiled: set[str]) -> set[str]:
@@ -1221,7 +1229,16 @@ def _snapshot_tree(root: Path, env: dict[str, str] | None) -> str:
     with tempfile.TemporaryDirectory(prefix="affected-snapshot-") as directory:
         tmp = Path(directory) / "index"
         index_env = {**(os.environ if env is None else env), "GIT_INDEX_FILE": str(tmp)}
-        tmp.write_bytes(index.read_bytes())
+        # Keep the index's mtime: Git re-reads an entry whose file changed in
+        # the same second the index was written (racily clean) only when the
+        # index looks as old as it is. A fresh mtime made such an edit vanish
+        # from the snapshot when it kept the file's size. Bytes and mtime come
+        # from one open, so a concurrent index rewrite cannot mix them.
+        with open(index, "rb") as source:
+            data = source.read()
+            stat = os.fstat(source.fileno())
+        tmp.write_bytes(data)
+        os.utime(tmp, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         added = subprocess.run(["git", "add", "-A"], cwd=root, env=index_env, capture_output=True)
         if added.returncode:
             return ""

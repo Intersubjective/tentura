@@ -36,7 +36,7 @@ class ConstellationCameraControls extends StatelessWidget {
   ///
   /// FCP §C (1055 U2): one formula for every camera op — bottomChromeHeight
   /// is the measured tag lens + arranging + selection column; when the minimap
-  /// is expanded, reserve [minimapBlock]; bottom inset uses the larger of the two
+  /// is expanded, reserve `minimapBlock`; bottom inset uses the larger of the two
   /// plus safe-area padding and optional compact sheet.
   static EdgeInsets cameraViewportInsets(
     BuildContext context, {

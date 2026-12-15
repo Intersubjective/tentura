@@ -19,6 +19,7 @@ NATIVE = "test/features/constellation/constellation_overlapping_dot_browser_touc
 RUNNER = "test/support/browser/run_overlapping_dot_touch.mjs"
 VM = "test/features/constellation/constellation_low_zoom_hit_target_test.dart"
 AUDIT = "test/l10n/badge_localization_cleanup_test.dart"
+DI_CODEGEN = "test/app/di/posts_dependency_codegen_test.dart"
 
 
 class ClientRunnerRoutingTest(unittest.TestCase):
@@ -35,7 +36,9 @@ while [[ "$1" != -- ]]; do shift; done
 shift
 exec "$@"
 """)
-        for executable, variable in (("flutter", "VM_EXIT"), ("node", "BROWSER_EXIT")):
+        for executable, variable in (
+            ("flutter", "VM_EXIT"), ("node", "BROWSER_EXIT"), ("dart", "CODEGEN_EXIT"),
+        ):
             self.write(f"bin/{executable}", f"""#!/usr/bin/env python3
 import json, os, sys
 with open(os.environ['CALLS'], 'a') as stream:
@@ -159,6 +162,24 @@ fi
         result, calls = self.invoke("client-files", NATIVE, BROWSER_EXIT="23")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, [["node", RUNNER]])
+
+    def test_regenerates_client_outputs_before_loading_the_di_codegen_test(self):
+        self.write(f"packages/client/{DI_CODEGEN}", "library;\n")
+        for profile, files in (("client-files", [DI_CODEGEN, VM]), ("client-all", [])):
+            with self.subTest(profile=profile):
+                self.calls_path.write_text("")
+                result, calls = self.invoke(profile, *files)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls[0], ["dart", "run", "build_runner", "build", "-d"])
+                self.assertEqual(calls[1][:2], ["flutter", "test"])
+                self.assertIn(DI_CODEGEN, calls[1])
+                self.assertIn(VM, calls[1])
+
+    def test_codegen_failure_stops_the_client_test_run(self):
+        self.write(f"packages/client/{DI_CODEGEN}", "library;\n")
+        result, calls = self.invoke("client-files", DI_CODEGEN, VM, CODEGEN_EXIT="17")
+        self.assertEqual(result.returncode, 17, result.stderr)
+        self.assertEqual(calls, [["dart", "run", "build_runner", "build", "-d"]])
 
     def test_complete_client_profile_includes_native_test(self):
         result, calls = self.invoke("client-all")

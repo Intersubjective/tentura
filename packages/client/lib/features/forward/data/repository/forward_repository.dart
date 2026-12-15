@@ -44,6 +44,7 @@ import 'package:tentura/data/gql/_g/schema.schema.gql.dart'
         Gv2_ForwardRecipientOfferStatus,
         Gv2_ForwardRecipientReasonInput;
 import '../gql/_g/forward_cancel.req.gql.dart';
+import '../gql/_g/forward_preapproval_revoke.req.gql.dart';
 import '../gql/_g/forward_mark_read.req.gql.dart';
 import '../gql/_g/forward_update.req.gql.dart';
 import '../gql/_g/forward_candidates_fetch.req.gql.dart';
@@ -140,6 +141,7 @@ class ForwardRepository {
   Future<ForwardDeliveryResult> forwardBeacon({
     required String beaconId,
     required List<String> recipientIds,
+    bool preapprove = false,
     String? note,
     Map<String, String>? perRecipientNotes,
     Map<String, List<String>>? recipientReasons,
@@ -154,6 +156,7 @@ class ForwardRepository {
             r
               ..vars.beaconId = beaconId
               ..vars.recipientIds.addAll(recipientIds)
+              ..vars.preapprove = preapprove ? true : null
               ..vars.note = note
               ..vars.context = context
               ..vars.parentEdgeId = parentEdgeId;
@@ -625,6 +628,11 @@ class ForwardRepository {
       .firstLinkResponse(label: _label)
       .then((r) => r.dataOrThrow(label: _label).beaconForwardMarkRead);
 
+  Future<bool> revokePreapproval(String edgeId) => _remoteApiService
+      .request(GForwardPreapprovalRevokeReq((r) => r..vars.id = edgeId))
+      .firstLinkResponse(label: _label)
+      .then((r) => r.dataOrThrow(label: _label).beaconForwardPreapprovalRevoke);
+
   Future<bool> cancelForward(String edgeId) => _remoteApiService
       .request(GForwardCancelReq((r) => r..vars.id = edgeId))
       .firstLinkResponse(label: _label)
@@ -794,6 +802,10 @@ class ForwardRepository {
       batchId: e.batchId,
       createdAt: _parseGraphqlInstant(e.createdAt),
       readAt: _parseGraphqlInstant(e.readAt),
+      preapprovedAt: _parseGraphqlInstant(e.preapprovedAt),
+      preapprovalConsumedAt: _parseGraphqlInstant(e.preapprovalConsumedAt),
+      preapprovalRevokedAt: _parseGraphqlInstant(e.preapprovalRevokedAt),
+      recipientPreapproved: e.recipientPreapproved ?? false,
       declinedInvite: e.declinedInvite,
       forwardedOn: e.forwardedOn,
       offerStatus: _offerStatusFromGql(e.offerStatus),

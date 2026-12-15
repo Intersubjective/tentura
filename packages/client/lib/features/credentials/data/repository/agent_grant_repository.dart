@@ -41,6 +41,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         ),
         lastUsedAt: lastUsed == null ? null : DateTime.parse(lastUsed),
         revoked: grant.revoked,
+        preapprovalCount: grant.preapprovalCount,
       );
     }).toList();
   }

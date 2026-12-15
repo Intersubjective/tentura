@@ -19,6 +19,26 @@ final class AgentOperationRepository implements AgentOperationPort {
   final TenturaDb _database;
 
   @override
+  Future<AgentOperationResult?> completedResult(AgentOperationKey key) async {
+    final row = await _database
+        .customSelect(
+          'SELECT result::text AS result FROM public.agent_operation '
+          "WHERE $_keyWhere AND state = 'done'",
+          variables: _keyVariables(key),
+        )
+        .getSingleOrNull();
+    return row == null ? null : _readResult(row);
+  }
+
+  static AgentOperationResult _readResult(QueryRow row) {
+    final result = jsonDecode(row.read<String>('result'));
+    if (result is! Map<String, Object?>) {
+      throw StateError('Invalid stored agent operation result');
+    }
+    return AgentOperationResult(result);
+  }
+
+  @override
   Future<AgentOperationClaim> claim(
     AgentOperationKey key,
     Map<String, Object?> arguments, {
@@ -85,11 +105,7 @@ FOR UPDATE
           if (confirmation?.proof != null) {
             return const AgentOperationAwaitingConfirmation();
           }
-          final result = jsonDecode(current.read<String>('result'));
-          if (result is! Map<String, Object?>) {
-            throw StateError('Invalid stored agent operation result');
-          }
-          return AgentOperationDone(AgentOperationResult(result));
+          return AgentOperationDone(_readResult(current));
         case 'awaiting_confirmation':
           return _resumeConfirmation(key, hash, current, confirmation);
       }

@@ -5,6 +5,7 @@ import 'dart:math' show min;
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
+import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/app/sentry/sentry_db_span.dart';
 import 'package:tentura_server/consts/beacon_participant_status_bits.dart';
@@ -142,7 +143,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   }) => _messagePage(
     beaconId: beaconId,
     threadItemId: threadItemId,
-    before: before,
+    before: before == null ? null : (createdAt: before, id: null),
     messageId: messageId,
     limit: limit,
     hideBlockedAuthorsFor: hideBlockedAuthorsFor,
@@ -152,7 +153,7 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   _messagePage({
     required String beaconId,
     required String? threadItemId,
-    required DateTime? before,
+    required RoomMessageCursor? before,
     required String? messageId,
     required int limit,
     required String? hideBlockedAuthorsFor,
@@ -196,10 +197,20 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
             messageFilter(m) &
             blockFilter(m),
       )
-      ..orderBy([(m) => OrderingTerm.desc(m.createdAt)])
+      ..orderBy([
+        (m) => OrderingTerm.desc(m.createdAt),
+        (m) => OrderingTerm.desc(m.id),
+      ])
       ..limit(limit);
     if (before != null) {
-      query.where((m) => m.createdAt.isSmallerThanValue(PgDateTime(before)));
+      final at = PgDateTime(before.createdAt);
+      final id = before.id;
+      query.where((m) {
+        final older = m.createdAt.isSmallerThanValue(at);
+        return id == null
+            ? older
+            : older | (m.createdAt.equals(at) & m.id.isSmallerThanValue(id));
+      });
     }
     return query;
   }
@@ -314,11 +325,29 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   /// Filters private notices before applying the page limit.
   // DORMANT(item-threads): thread-scoped reply-parent lookup filter; always null in production (General is thread_item_id IS NULL).
   // Rooms are General-only (guard: beacon_room_message_general_only_guard, DiscussionScopeDisabledException); thread_item_id is always NULL for new rows. Do not design for this path. See #192.
+  @override
   Future<List<Map<String, Object?>>> listMessagesEnriched({
     required String beaconId,
     required String viewerUserId,
     String? threadItemId,
     DateTime? before,
+    String? messageId,
+    int limit = 50,
+  }) => listMessageHistory(
+    beaconId: beaconId,
+    viewerUserId: viewerUserId,
+    threadItemId: threadItemId,
+    before: before == null ? null : (createdAt: before, id: null),
+    messageId: messageId,
+    limit: limit,
+  );
+
+  @override
+  Future<List<Map<String, Object?>>> listMessageHistory({
+    required String beaconId,
+    required String viewerUserId,
+    String? threadItemId,
+    RoomMessageCursor? before,
     String? messageId,
     int limit = 50,
   }) async {
@@ -713,6 +742,7 @@ JOIN public.beacon_fact_card_revision r
         'authorId': m.authorId ?? '',
         'body': m.body,
         'createdAt': m.createdAt.dateTime.toUtc().toIso8601String(),
+        'viaAgent': m.viaAgent,
         'editedAt': m.editedAt?.dateTime.toUtc().toIso8601String(),
         'semanticMarker': m.semanticMarker,
         'systemMessageKind': m.systemMessageKind,
@@ -1245,6 +1275,20 @@ ORDER BY tier, user_id
     return sum / count;
   }
 
+  static const _agentSend = #roomAgentSend;
+
+  @override
+  Future<T> withAgentSend<T>({
+    required String grantId,
+    required String clientMessageId,
+    required Future<T> Function() send,
+  }) => runZoned(
+    send,
+    zoneValues: {
+      _agentSend: (key: clientMessageId, grant: UuidValue.fromString(grantId)),
+    },
+  );
+
   Future<BeaconRoomMessageRecord> insertRoomMessage({
     required String beaconId,
     required String authorId,
@@ -1359,11 +1403,18 @@ RETURNING *
       }
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
+    final grant = switch (Zone.current[_agentSend]) {
+      (:final String key, :final UuidValue grant) when key == clientMessageId =>
+        grant,
+      _ => null,
+    };
     return (await _db.managers.beaconRoomMessages.createReturning(
       (o) => o(
         id: id,
         beaconId: beaconId,
         authorId: Value(authorId),
+        viaAgent: Value(grant != null),
+        viaAgentGrantId: Value(grant),
         body: Value(body),
         replyToMessageId: Value(replyToMessageId),
         threadItemId: Value(threadItemId),

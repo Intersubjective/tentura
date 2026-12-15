@@ -50,7 +50,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import '../../domain/constellation_consts.dart';
 import '../../domain/constellation_minimap.dart';
-import '../../domain/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../../domain/constellation_trust_chain.dart';
 import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_field_unread_glow.dart';

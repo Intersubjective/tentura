@@ -11,11 +11,14 @@
 #   LANDING_DIR     - static landing directory (default: ./landing)
 #   LANDING_ARCHIVE - explicit path to landing tarball (CI sets this; avoids
 #                     picking a stale /tmp/landing-*.tar.gz from manual uploads)
+#   STORAGE_CUTOVER_BUCKET_URL, STORAGE_CUTOVER_CDN_URL
+#                   - unsigned URLs for the same private object (env or .env)
 #   HASURA_APPLY_IMAGE - image with bash+curl+jq for metadata apply
 #                        (default: badouralix/curl-jq:ubuntu)
 #
 # The database and MeritRank stay in the original project. Alternate app
 # projects so the candidate can be checked before the public proxy is switched.
+# Requires python3 (standard library only) for Docker JSON and CIDR validation.
 
 set -euo pipefail
 
@@ -72,6 +75,55 @@ read_hasura_admin_secret() {
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\"}"
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET#\'}"
   HASURA_GRAPHQL_ADMIN_SECRET="${HASURA_GRAPHQL_ADMIN_SECRET%\'}"
+}
+
+probe_storage_cutover() {
+  local endpoint="$1" setting="STORAGE_CUTOVER_${1^^}_URL" url code expected='403'
+  if [[ -v "$setting" ]]; then
+    url="${!setting}"
+  else
+    # Read just this setting; do not execute the host's Compose .env file.
+    url="$(grep -m1 "^$setting=" .env 2>/dev/null || true)"
+    url="${url#*=}"
+    case "$url" in
+      \"*\"|\'*\') url="${url:1:-1}" ;;
+    esac
+  fi
+  local warning="Warning: withholding privacy.html: storage cutover not verified ($endpoint check)"
+  if [[ -z "$url" ]]; then
+    echo "$warning: $setting is unset" >&2
+    return 1
+  fi
+  if ! python3 - "$url" <<'PYURL'
+import sys
+from urllib.parse import parse_qsl, urlsplit
+
+try:
+    url = urlsplit(sys.argv[1])
+    keys = {key.lower() for key, _ in parse_qsl(url.query, keep_blank_values=True)}
+    valid = (url.scheme in ('http', 'https') and url.hostname and url.username is None
+             and not keys.intersection({'x-amz-credential', 'x-amz-signature'}))
+except ValueError:
+    valid = False
+sys.exit(not valid)
+PYURL
+  then
+    echo "$warning: $setting must be an unsigned HTTP(S) URL without credentials" >&2
+    return 1
+  fi
+  # Ignore curlrc and do not follow redirects: only the configured URL's
+  # own response can verify the cutover. Discard any object bytes.
+  if ! code="$(curl --disable --globoff --disallow-username-in-url --proto '=http,https' \
+    --silent --connect-timeout 4 --max-time 10 --output /dev/null --write-out '%{http_code}' "$url")"; then
+    echo "$warning: anonymous GET could not be completed" >&2
+    return 1
+  fi
+  if [[ "$code" == 403 || ( "$endpoint" == cdn && "$code" == 404 ) ]]; then
+    return 0
+  fi
+  [[ "$endpoint" != cdn ]] || expected='403 or 404'
+  echo "$warning: anonymous URL did not return $expected (HTTP $code)" >&2
+  return 1
 }
 
 apply_hasura_metadata() {
@@ -325,15 +377,21 @@ if [[ -n "$LANDING_ARCHIVE" && -f "$LANDING_ARCHIVE" ]]; then
   tar -xzf "$LANDING_ARCHIVE" -C "$LANDING_STAGE"
 fi
 
+FRONTEND_NETWORK="${CANDIDATE}_frontend"
+
 # The final overlay wins over local tags and container names. The database
 # network adds only DB access; the app uses slot-specific names for its peers.
 write_slot() {
+  local api_environment=
+  if [[ -n "${2:-}" ]]; then
+    api_environment=$'    environment:\n'"      TRUSTED_PROXY_CIDRS: $2"
+  fi
   cat > "$SLOTS/$CANDIDATE.yaml.tmp" <<EOF
 services:
   proxy:
     container_name: $CANDIDATE-proxy
     environment:
-      TENTURA_UPSTREAM: $CANDIDATE-api:2080
+      TENTURA_UPSTREAM: $CANDIDATE-api-frontend:2080
       HASURA_UPSTREAM: $CANDIDATE-hasura:8080
       APP_ROOT: /srv/web
       LANDING_ROOT: /srv/landing
@@ -350,7 +408,10 @@ services:
   tentura:
     container_name: $CANDIDATE-api
     image: $1
+$api_environment
     networks:
+      frontend:
+        aliases: [$CANDIDATE-api-frontend]
       database: {}
   hasura:
     container_name: $CANDIDATE-hasura
@@ -362,7 +423,7 @@ networks:
   backend:
     name: ${CANDIDATE}_backend
   frontend:
-    name: ${CANDIDATE}_frontend
+    name: $FRONTEND_NETWORK
   database:
     name: ${CANDIDATE}_data
     external: true
@@ -384,7 +445,6 @@ if [[ ! "$REPO_DIGEST" =~ ^ghcr\.io/intersubjective/tentura@(sha256:[0-9a-f]{64}
   exit 1
 fi
 SERVER_DIGEST="${BASH_REMATCH[1]}"
-write_slot "$REPO_DIGEST"
 
 # Bootstrap only if needed. Do not recreate Postgres or MeritRank during an
 # app deploy. Candidate Hasura and Tentura use the same persistent database.
@@ -414,8 +474,65 @@ attach_infra() {
 attach_infra postgres
 attach_infra pgadmin
 touch "$TX/started"
+
+# Let Compose provision the slot bridges with its configured IPAM, without
+# starting the API or binding the public ports. The preview uses the same
+# frontend-only upstream alias and can serve the later browser smoke check.
+PREVIEW="$CANDIDATE-preview"
+compose_project "$CANDIDATE" run --detach --no-deps --name "$PREVIEW" \
+  -e SERVER_NAME=http://:8081 -e TENTURA_CADDY_TLS=tentura_preview \
+  -v "$WEB_STAGE:/srv/web:ro" -v "$LANDING_STAGE:/srv/landing:ro" proxy >/dev/null
+if ! ipam="$(docker network inspect --format '{{json .IPAM.Config}}' "$FRONTEND_NETWORK")" ||
+   ! frontend_cidr="$(python3 -c '
+import ipaddress, json, sys
+for entry in json.load(sys.stdin) or []:
+    if entry.get("Subnet"):
+        network = ipaddress.ip_network(entry["Subnet"])
+        if network.version == 4:
+            print(network)
+            break
+else:
+    sys.exit(1)
+' <<< "$ipam")"; then
+  echo "Error: could not determine the IPv4 subnet of $FRONTEND_NETWORK" >&2
+  exit 1
+fi
+
+# Resolve .env and any overrides as Compose sees them, then save the computed
+# value in the slot overlay so restarts use the same trust configuration.
+proxy_cidrs="$(compose_project "$CANDIDATE" config --format json | python3 -c '
+import json, sys
+api = json.load(sys.stdin)["services"]["tentura"]
+configured = (api.get("environment", {}).get("TRUSTED_PROXY_CIDRS") or "").strip()
+print(json.dumps(",".join(filter(None, (sys.argv[1], configured)))))
+' "$frontend_cidr")"
+write_slot "$REPO_DIGEST" "$proxy_cidrs"
 if ! compose_project "$CANDIDATE" up -d --wait --wait-timeout 300 --no-deps tentura hasura; then
   echo 'Error: candidate startup failed (check server /health and Hasura readiness)' >&2
+  exit 1
+fi
+
+# Check the private Caddy peer before touching the public deployment. The
+# public proxy uses the same frontend bridge and frontend-only API alias.
+if ! peer="$(docker inspect --format "{{with index .NetworkSettings.Networks \"$FRONTEND_NETWORK\"}}{{.IPAddress}}{{end}}" "$PREVIEW")" ||
+   ! python3 - "$peer" "$proxy_cidrs" <<'PY'
+import ipaddress, json, sys
+
+def network(entry):
+    cidr = ipaddress.ip_network(entry.strip(), strict=False)
+    if cidr.version == 6 and cidr.prefixlen >= 96 and cidr.network_address.ipv4_mapped:
+        return ipaddress.IPv4Network((cidr.network_address.ipv4_mapped, cidr.prefixlen - 96))
+    return cidr
+
+try:
+    peer = ipaddress.IPv4Address(sys.argv[1])
+    networks = [network(entry) for entry in json.loads(sys.argv[2]).split(",")]
+except ValueError:
+    sys.exit(1)
+sys.exit(not any(peer in cidr for cidr in networks))
+PY
+then
+  echo "Error: candidate Caddy peer on $FRONTEND_NETWORK is not trusted by TRUSTED_PROXY_CIDRS" >&2
   exit 1
 fi
 
@@ -432,10 +549,6 @@ if ! code="$(http_check "http://$CANDIDATE-api:2080/health" /dev/null)" || [[ "$
 fi
 apply_hasura_metadata
 
-PREVIEW="$CANDIDATE-preview"
-compose_project "$CANDIDATE" run --detach --no-deps --name "$PREVIEW" \
-  -e SERVER_NAME=http://:8081 -e TENTURA_CADDY_TLS=tentura_preview \
-  -v "$WEB_STAGE:/srv/web:ro" -v "$LANDING_STAGE:/srv/landing:ro" proxy >/dev/null
 # The archive's bootstrap query parameter is the build ID served to browsers.
 bootstrap_refs() {
   grep -oE 'flutter_bootstrap\.js\?v=[A-Za-z0-9._-]+'
@@ -448,6 +561,17 @@ if ! response="$(http_check "http://$PREVIEW:8081/index.html" -)" ||
   exit 1
 fi
 docker rm -f "$PREVIEW" >/dev/null
+
+# Only gate the staged policy. The existing landing copy remains untouched
+# if either probe fails, and the rest of the archive can still go live.
+if [[ -e "$LANDING_STAGE/privacy.html" || -L "$LANDING_STAGE/privacy.html" ]]; then
+  privacy_verified=true
+  probe_storage_cutover bucket || privacy_verified=false
+  probe_storage_cutover cdn || privacy_verified=false
+  if [[ "$privacy_verified" == false ]]; then
+    rm -f -- "$LANDING_STAGE/privacy.html"
+  fi
+fi
 
 # Prepare recovery and the audit record before making any public changes.
 mkdir -p "$WEB_DIR" "$LANDING_DIR" "$TX/web-before" "$TX/landing-before"

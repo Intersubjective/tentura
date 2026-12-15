@@ -57,7 +57,7 @@ GLOBAL = re.compile(
     r"pubspec\.yaml|pubspec\.lock|pubspec_overrides\.yaml|analysis_options\.yaml"
     r"|lib/.*"  # tentura_root, imported by both packages
     r"|\.github/.*"
-    r"|Dockerfile\.builder"
+    r"|Dockerfile\.builder|\.dockerignore|scripts/flutter_patches/.*"
     r"|packages/tentura_lints/.*"
     r"|scripts/lib/.*"
     r")$"
@@ -169,6 +169,8 @@ def ci_inputs() -> list[str]:
             ".github/workflows/pipeline.yml",
             ".github/actions",
             "Dockerfile.builder",
+            ".dockerignore",
+            "scripts/flutter_patches",
             # Sourced helpers (e.g. web_config_urls.sh); GLOBAL in classify.
             "scripts/lib",
         }

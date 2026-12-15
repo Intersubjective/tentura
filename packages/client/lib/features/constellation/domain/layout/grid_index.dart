@@ -1,5 +1,5 @@
-import 'layout_geometry.dart';
-import 'spatial_index.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/spatial_index.dart';
 
 /// Uniform-grid [SpatialIndex]: each rectangle is bucketed into every cell it
 /// touches, so a query only tests rectangles sharing a cell with the probe.

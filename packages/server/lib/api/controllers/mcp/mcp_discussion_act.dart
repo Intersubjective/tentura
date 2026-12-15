@@ -1,0 +1,197 @@
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/polling_case.dart';
+import 'package:tentura_server/domain/use_case/room_baton_case.dart';
+
+import 'mcp_registry.dart';
+import 'mcp_tool_call.dart';
+
+const mcpDiscussionActName = 'tentura_discussion_act';
+const _string = {'type': 'string', 'minLength': 1};
+const _bool = {'type': 'boolean'};
+const _invalid = McpPrivateWriteRefusal({'code': 'invalid_discussion_action'});
+const _unavailable = McpPrivateWriteRefusal({'code': 'discussion_unavailable'});
+
+enum _Action {
+  react('react', {
+    'message_id': _string,
+    'emoji': {'type': 'string', 'minLength': 1, 'maxLength': 32},
+  }),
+  vote('poll_vote', {
+    'polling_id': _string,
+    'variant_ids': {'type': 'array', 'items': _string, 'minItems': 1},
+    'score': {'type': 'integer'},
+  }),
+  respond('baton_respond', {
+    'baton_id': _string,
+    'can_help': _bool,
+    'partner_user_id': _string,
+  }),
+  partnerRespond('baton_partner_respond', {
+    'baton_id': _string,
+    'inviter_user_id': _string,
+    'accept': _bool,
+  }),
+  select('baton_select', {'baton_id': _string, 'user_id': _string}),
+  markRead('mark_read', {});
+
+  const _Action(this.wireName, this.properties);
+  final String wireName;
+  final Map<String, Map<String, Object>> properties;
+
+  static final byName = {for (final action in values) action.wireName: action};
+}
+
+/// The outward dispatcher commits these writes with the operation result.
+McpPrincipalTool mcpDiscussionAct(
+  BeaconRoomCase room,
+  PollingCase polling,
+  RoomBatonCase batons,
+  RoomBatonRepositoryPort batonRecords,
+) => (
+  title: 'React, vote, respond to a baton, or mark a discussion read',
+  requiredScopes: const ['discussions.write'],
+  readOnlyHint: false,
+  openWorldHint: true,
+  destructiveHint: false,
+  inputSchema: {
+    'type': 'object',
+    'properties': {
+      'request_id': _string,
+      'action': {'enum': _Action.byName.keys.toList()},
+      for (final action in _Action.values) ...action.properties,
+      'operation_id': _string,
+      'confirm': _bool,
+    },
+    'required': const ['request_id', 'action'],
+    'additionalProperties': false,
+  },
+  outputSchema: const {
+    'type': 'object',
+    'properties': {
+      'performed_count': {'type': 'integer'},
+      'seen_at': {'type': 'string', 'format': 'date-time'},
+    },
+  },
+  invoke: (agent, args) async {
+    final user = agent.principal.userId;
+    final action = _Action.byName[args['action']];
+    final request = args['request_id'];
+    if (action == null ||
+        request is! String ||
+        request.isEmpty ||
+        args.keys.any(
+          (key) =>
+              key != 'action' &&
+              key != 'request_id' &&
+              !action.properties.containsKey(key),
+        )) {
+      throw _invalid;
+    }
+
+    Future<void> checkBaton(String id) async {
+      if ((await batonRecords.getById(id))?.beaconId != request) {
+        throw _unavailable;
+      }
+    }
+
+    try {
+      switch ((action, args)) {
+        case (
+              _Action.react,
+              {'message_id': final String id, 'emoji': final String emoji},
+            )
+            when id.isNotEmpty && emoji.isNotEmpty && emoji.runes.length <= 32:
+          await room.reactionToggle(
+            beaconId: request,
+            messageId: id,
+            userId: user,
+            emoji: emoji,
+          );
+        case (
+              _Action.vote,
+              {
+                'polling_id': final String id,
+                'variant_ids': final List<Object?> variants,
+              },
+            )
+            when id.isNotEmpty:
+          final ids = variants.whereType<String>().toList();
+          final score = args['score'];
+          if (ids.isEmpty ||
+              ids.length != variants.length ||
+              ids.any((id) => id.isEmpty) ||
+              (args.containsKey('score') && score is! int)) {
+            throw _invalid;
+          }
+          await polling.vote(
+            authorId: user,
+            pollingId: id,
+            variantIds: ids,
+            score: score is int ? score : null,
+            discussionId: request,
+          );
+        case (
+              _Action.respond,
+              {'baton_id': final String id, 'can_help': final bool canHelp},
+            )
+            when id.isNotEmpty:
+          final partner = args['partner_user_id'];
+          if (args.containsKey('partner_user_id') &&
+              (partner is! String || partner.isEmpty)) {
+            throw _invalid;
+          }
+          await checkBaton(id);
+          await batons.respond(
+            actorId: user,
+            batonId: id,
+            canHelp: canHelp,
+            partnerUserId: partner is String ? partner : null,
+          );
+        case (
+              _Action.partnerRespond,
+              {
+                'baton_id': final String id,
+                'inviter_user_id': final String inviter,
+                'accept': final bool accept,
+              },
+            )
+            when id.isNotEmpty && inviter.isNotEmpty:
+          await checkBaton(id);
+          await batons.partnerRespond(
+            actorId: user,
+            batonId: id,
+            inviterUserId: inviter,
+            accept: accept,
+          );
+        case (
+              _Action.select,
+              {'baton_id': final String id, 'user_id': final String taker},
+            )
+            when id.isNotEmpty && taker.isNotEmpty:
+          await checkBaton(id);
+          await batons.select(actorId: user, batonId: id, userId: taker);
+        case (_Action.markRead, _):
+          final receipt = await room.markThreadSeen(
+            beaconId: request,
+            userId: user,
+            threadId: 'general',
+          );
+          return {'seen_at': receipt['seenAt']};
+        default:
+          throw _invalid;
+      }
+    } on PollVoteRejected {
+      throw _invalid;
+    } on RateLimitedException catch (error) {
+      throw McpPrivateWriteRefusal({
+        'code': 'rate_limited',
+        'retry_after_seconds': error.retryAfterSeconds ?? 1,
+      });
+    } on ExceptionBase {
+      throw _unavailable;
+    }
+    return {'performed_count': 1};
+  },
+);

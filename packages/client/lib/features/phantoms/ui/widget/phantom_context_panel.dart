@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
+import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
@@ -118,6 +120,29 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
     );
     if (!mounted || name == null) return false;
     return _saveIdentity(person, name: name, emoji: person.emoji);
+  }
+
+  Future<bool> _editCapabilities(Phantom person) async {
+    final labels = await PhantomActions.fetchCapabilityLabels(person.id);
+    if (!mounted || widget._editable?.person.id != person.id) return false;
+
+    var saved = false;
+    await EditCapabilitiesDialog.show(
+      context,
+      subjectId: person.id,
+      subjectName: person.displayName,
+      currentVisible: [
+        for (final slug in labels)
+          CapabilityWithSource(slug: slug, hasManualLabel: true),
+      ],
+      disclosure: L10n.of(context)!.phantomCapabilityTagsDisclosure,
+      onSave: (slugs) => PhantomActions.setCapabilityLabels(
+        phantomId: person.id,
+        slugs: slugs,
+      ),
+      onSaved: (_, _) => saved = true,
+    );
+    return saved;
   }
 
   Future<bool> _chooseEmoji(Phantom person) async {
@@ -304,6 +329,17 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
       OutlinedButton(
         onPressed: _busy ? null : () => _run(entry, () => _rename(person)),
         child: Text(l10n.renameContactMenuItem),
+      ),
+      Row(
+        children: [
+          Expanded(child: Text(l10n.phantomCapabilityTagsHeading)),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _run(entry, () => _editCapabilities(person)),
+            child: Text(l10n.profileEditLabels),
+          ),
+        ],
       ),
       if (entry.onSuggestTie != null)
         OutlinedButton(

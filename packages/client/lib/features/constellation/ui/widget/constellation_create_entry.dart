@@ -9,7 +9,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
-import '../../domain/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 

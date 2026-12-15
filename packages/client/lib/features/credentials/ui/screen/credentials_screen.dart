@@ -254,6 +254,7 @@ class _CredentialsScreenState extends State<CredentialsScreen>
           l10n.assistantGrantUnverified,
         if (used != null) _activityTime(l10n, used),
       ].join(' · '),
+      detail: l10n.assistantGrantPreapprovalCount(grant.preapprovalCount),
       onTap: () => showAgentGrantDetails(
         context,
         context.read<CredentialsCubit>(),

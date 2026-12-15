@@ -1,4 +1,4 @@
-import 'layout/layout_geometry.dart';
+import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 typedef ConstellationLabelBudget = ({int perPerson, int total});
 

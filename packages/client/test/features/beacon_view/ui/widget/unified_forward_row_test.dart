@@ -8,8 +8,61 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../../../support/phone_surface.dart';
 import '../../../../support/semantic_color_test_theme.dart';
+import '../../people_preapproval_test_support.dart';
 
 void main() {
+  group('Share row pre-approval', () {
+    testWidgets('only unrevoked pre-approvals mark a share row', (
+      tester,
+    ) async {
+      const ru = Locale('ru');
+      final observed = <bool>[];
+      for (final approval in ShareApproval.values) {
+        final edge = shareEdge(approvedEdgeId, approvedMember, approval);
+        await pumpSemanticColorSurface(
+          tester,
+          TenturaTheme.light(),
+          UnifiedForwardRow.outgoing(
+            edge: edge,
+            viewerUserId: edge.sender.id,
+            helpOffered: const {},
+            watching: const {},
+            onward: const {},
+          ),
+        );
+        await tester.pumpAndSettle();
+        final row = shareRow(approvedEdgeId);
+        expect(row, findsOneWidget);
+        observed.add(approvalMarker(row, ru).evaluate().isNotEmpty);
+        expect(tester.takeException(), isNull);
+      }
+      expect(observed, [false, true, true, false]);
+    });
+
+    testWidgets(
+      'revoking a marked share sends its edge id and removes only the marker',
+      (tester) async {
+        const en = Locale('en');
+        await withApprovalPeople(tester, (revokedIds) async {
+          final row = shareRow(approvedEdgeId);
+          final marker = approvalMarker(row, en);
+          expect(marker, findsWidgets);
+          await openShareActionsIfPresent(tester, row);
+          final action = revokeApproval(en).hitTestable();
+          expect(action, findsOneWidget);
+          await tester.ensureVisible(action);
+          await tester.pump();
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(revokedIds, [approvedEdgeId]);
+          expect(row, findsOneWidget);
+          expect(marker, findsNothing);
+          expect(action, findsNothing);
+        });
+      },
+    );
+  });
+
   group('Semantic colors', () {
     testWidgets('keep an outgoing forward’s help-offered icon green', (
       tester,

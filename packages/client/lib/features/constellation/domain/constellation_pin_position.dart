@@ -1,7 +1,7 @@
 import 'package:meta/meta.dart' show visibleForTesting;
 
 import 'constellation_anchor_composition.dart';
-import 'constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 

@@ -3,7 +3,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import '../entity/constellation_anchor_projection.dart';
 import '../entity/constellation_field.dart';
 
-abstract interface class ConstellationRepositoryPort {
+mixin ConstellationRepositoryPort {
   Future<ConstellationField> fetch({
     ConstellationFieldMembershipFilters membershipFilters =
         ConstellationFieldMembershipFilters.defaults,

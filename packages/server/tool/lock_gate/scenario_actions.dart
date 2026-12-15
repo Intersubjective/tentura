@@ -5,11 +5,13 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart';
+import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura_server/domain/port/constellation_new_people_repository_port.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
@@ -27,6 +29,9 @@ import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -59,10 +64,11 @@ Future<(ScenarioAction, ScenarioAction, String)> prepareActions(
     ))
       row[0]! as String: row[1]! as String,
   };
-  final ownerName = paths.contains('merge job') ? 'Avery' : 'Blair';
+  final workingMerge = paths.contains('merge job');
+  final preapprovedDelivery = isPreapprovedDeliveryOffer(scenario);
+  final ownerName = workingMerge || preapprovedDelivery ? 'Avery' : 'Blair';
   final owner = users[ownerName]!;
   final peer = users['Casey']!;
-  final workingMerge = paths.contains('merge job');
   final delivery = paths.contains('delivery');
   final unmerge = paths.contains('unmerge');
   // The fixture author already forwarded to Blair. Vote on that inbound
@@ -97,7 +103,14 @@ WHERE owner_id = @owner AND display_name = @name
 ''',
     {'owner': owner, 'name': '$ownerName contact $number'},
   );
-  final phantom = await contact(workingMerge && firstChecksJoining ? 2 : 1);
+  // Contact 1 carries a pending Request, so its acceptance defers reciprocal
+  // votes until merge. Race the immediate trust write on a clean contact,
+  // keeping competing link actions on that same invitation.
+  final immediateInvite =
+      paths.contains('invite accept') && !inviteLedger && !delivery && !unmerge;
+  final phantom = await contact(
+    immediateInvite || (workingMerge && firstChecksJoining) ? 2 : 1,
+  );
   var request = await _id(
     db,
     "SELECT id FROM public.beacon WHERE title = 'Shared Request'",
@@ -144,6 +157,12 @@ VALUES (@edge, @request, @author, @recipient)
       addresseeName: 'Fixture joiner',
       beaconId: request,
     )).id;
+  } else if (immediateInvite) {
+    invitation = await phantoms.saveInvite(
+      ownerId: owner,
+      id: phantom,
+      rotate: false,
+    );
   } else if ((delivery || unmerge) &&
       (scenario.first.path == 'invite accept' ||
           scenario.first.path == 'signup')) {
@@ -174,12 +193,46 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
   }
 
   late final String tag;
-  if (paths.contains('tag ops') || paths.contains('tag magnet')) {
+  final arranging = paths.contains('field arrange apply');
+  if (arranging || paths.contains('tag ops') || paths.contains('tag magnet')) {
     tag = (await getIt<PeopleTagsCase>().create(
       ownerId: owner,
       name: 'Neighbours',
       clientOpId: 'fixture-tag',
     )).id;
+  }
+  late final String grantId;
+  if (arranging) {
+    await getIt<PeopleTagsCase>().applyMembers(
+      ownerId: owner,
+      clientOpId: 'layout-member',
+      ops: [
+        {
+          'tagId': tag,
+          'personId': await contact(4),
+          'op': 'add',
+          'source': kPersonTagSourceManual,
+        },
+      ],
+    );
+    await db.execute('''
+INSERT INTO public.agent_client (id, kind, verified)
+VALUES ('https://agent.example.test/layout', 'cimd', true)
+ON CONFLICT (id) DO NOTHING
+''');
+    grantId = await _id(
+      db,
+      '''
+INSERT INTO public.agent_grant
+  (user_id, client_id, resource, scopes, policy, label, terms_version)
+SELECT @owner, 'https://agent.example.test/layout', uri, ARRAY['field.write'],
+       '{"confirm_mode":"all_outward","admission_mode":"known_only","daily_outward_budget":37}'::jsonb,
+       'Layout writer', '2026-12'
+FROM public.oauth_resource WHERE uri LIKE '%/mcp'
+RETURNING id::text
+''',
+      {'owner': owner},
+    );
   }
   final tagSnapshots = <String, PersonTagSnapshot>{};
   for (final (side, op) in [
@@ -238,7 +291,8 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
     );
   }
   late final String offer;
-  final recipientErasureDelivery = isRecipientErasureDelivery(scenario);
+  final claimedDelivery =
+      preapprovedDelivery || isRecipientErasureDelivery(scenario);
   late final PhantomForwardClaim deliveryClaim;
   final inviteUnmerge = [scenario.first, scenario.second].any(
     (side) => side.checkpoint == LockStepHook.unmergeAfterVoteDelete,
@@ -282,17 +336,21 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
   if (delivery || (unmerge && !inviteUnmerge)) {
     // The queued job and a previously linked forward have distinct phantom
     // lifecycles, but still act on the same owner and contact pair.
-    final linkTarget = workingMerge && delivery
+    // Avery's first contact already has a queued merge. Use a fresh contact
+    // for the author's share to Casey, who can offer via the existing edge.
+    final authorShare = delivery && (workingMerge || preapprovedDelivery);
+    final linkTarget = authorShare
         ? await contact(2)
         : delivery
         ? phantom
         : unmergeTarget;
-    if (delivery && workingMerge) {
+    if (authorShare) {
       await phantoms.forwardRequest(
         ownerId: owner,
         phantomId: linkTarget,
         beaconId: request,
         note: 'Fixture forward',
+        preapprove: preapprovedDelivery,
       );
     }
     await getIt<UserTrustEdgeCase>().setUserVote(
@@ -305,7 +363,7 @@ ORDER BY (phantom_id = @phantom) IS TRUE DESC, id LIMIT 1
       objectUserId: owner,
       amount: 1,
     );
-    if (recipientErasureDelivery) {
+    if (claimedDelivery) {
       // Stop setup at the committed invite claim, before post-merge delivery.
       deliveryClaim = await getIt<OwnerGraphTransactionPort>().run(
         {owner},
@@ -405,9 +463,59 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
       ],
     );
   }
+  // The token covers all live pins, including the erasure fixture above.
+  late final String previewToken;
+  if (arranging) {
+    previewToken = (await getIt<FieldArrangeCase>().preview(
+      viewerId: owner,
+      groups: [(tagId: tag, personIds: null)],
+    )).previewToken;
+  }
   final invitePair = [owner, peer]..sort();
   var inviteLedgerWrite = 0;
+  final author = users['Avery']!;
+  late final String approvalEdge;
+  if (paths.contains('pre-approval set')) {
+    // Forwarding requires mutual visibility, not just an inbound edge.
+    for (final (from, to) in [(author, peer), (peer, author)]) {
+      await getIt<UserTrustEdgeCase>().setUserVote(
+        subjectUserId: from,
+        objectUserId: to,
+        amount: 1,
+      );
+    }
+  }
+  if (paths.contains('pre-approval revoke')) {
+    approvalEdge = await _id(
+      db,
+      '''
+UPDATE public.beacon_forward_edge SET preapproved_at = now()
+WHERE beacon_id = @request AND sender_id = @author AND recipient_id = @peer
+RETURNING id
+''',
+      {'request': request, 'author': author, 'peer': peer},
+    );
+  }
+
   ScenarioAction bind(ScenarioSide side, String op) => switch (side.path) {
+    'offer help' => () => getIt<HelpOfferCase>().offerHelp(
+      beaconId: request,
+      userId: peer,
+    ),
+    'pre-approval set' => () async {
+      await getIt<ForwardCase>().forward(
+        senderId: author,
+        beaconId: request,
+        recipientIds: [peer],
+        preapprove: true,
+      );
+    },
+    'pre-approval revoke' => () async {
+      await getIt<ForwardCase>().revokePreapproval(
+        edgeId: approvalEdge,
+        senderId: author,
+      );
+    },
     'anchor batch' => () async {
       await getIt<ConstellationAnchorCase>().apply(
         viewerId: owner,
@@ -430,6 +538,33 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
             ),
         ],
       );
+    },
+    'field arrange apply' => () async {
+      final operations = AgentOperationRepository(getIt<TenturaDb>());
+      final key = AgentOperationKey(
+        grantId: grantId,
+        tool: 'tentura_field_arrange',
+        operationId: op,
+      );
+      final claim = await operations.claim(key, {
+        'preview_token': previewToken,
+      });
+      if (claim is! AgentOperationAcquired) {
+        throw StateError('Expected fresh claim');
+      }
+      try {
+        await getIt<FieldArrangeCase>().apply(
+          viewerId: owner,
+          previewToken: previewToken,
+          complete: (id) => operations.complete(
+            key,
+            claim.fence,
+            AgentOperationResult({'snapshot_id': id}),
+          ),
+        );
+      } on FieldConflict {
+        await operations.releaseForRetry(key, claim.fence);
+      }
     },
     'layout snapshot save' => () async {
       await getIt<ConstellationLayoutSnapshotCase>().save(
@@ -579,7 +714,7 @@ VALUES (@request, 1, @owner, true), (@request, 1, @peer, true)
     },
     'delivery' => () async {
       final delivery = getIt<PhantomForwardDeliveryCase>();
-      if (recipientErasureDelivery) {
+      if (claimedDelivery) {
         await delivery.deliver([deliveryClaim]);
       } else {
         await delivery.confirm(senderId: owner, id: offer);

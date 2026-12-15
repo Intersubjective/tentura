@@ -9,7 +9,7 @@ import 'mcp_registry.dart';
 const mcpInvitesPrepareName = 'tentura_invites_prepare';
 const _string = {'type': 'string'};
 final _phantomId = RegExp(r'^PH[0-9a-f]{12}$');
-final _requestId = RegExp(r'^B[0-9a-f]{12}$');
+final inviteRequestId = RegExp(r'^B[0-9a-f]{12}$');
 
 McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
   title: 'Prepare invitation links for me to share. Nothing is sent.',
@@ -89,7 +89,7 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
         ],
         requestId: switch (request) {
           null => null,
-          final String id when _requestId.hasMatch(id) => id,
+          final String id when inviteRequestId.hasMatch(id) => id,
           _ => throw const FormatException('Invalid request_id'),
         },
       );
@@ -120,14 +120,7 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
                   ? 'not_found'
                   : reason.name,
             if (row.code case final code?) ...{
-              'link': origin
-                  .resolve('/invite/$code')
-                  .replace(
-                    queryParameters: row.share == null
-                        ? null
-                        : {'r': row.share?.id},
-                  )
-                  .toString(),
+              'link': inviteLink(origin, code, row.share?.id),
               'inviter_name': {
                 'text': owner.displayName,
                 'authorId': owner.id,
@@ -170,18 +163,23 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
   },
 );
 
-typedef PreparedInvites = ({
+String inviteLink(Uri origin, String code, String? request) => origin
+    .resolve('/invite/$code')
+    .replace(queryParameters: request == null ? null : {'r': request})
+    .toString();
+
+typedef McpBatch = ({
   Map<String, Object?> output,
   AgentOperationResult audit,
   int units,
   List<AgentOperationEffect> effects,
 });
 
-Future<PreparedInvites> prepareInvites(
+Future<McpBatch> invokeMcpBatch(
   McpTool tool,
   Map<String, Object?> arguments,
 ) async {
   final response = await tool.invoke(arguments);
-  if (response['batch'] case final PreparedInvites batch) return batch;
-  throw StateError('Expected an invitation batch');
+  if (response['batch'] case final McpBatch batch) return batch;
+  throw StateError('Expected an MCP batch');
 }

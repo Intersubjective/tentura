@@ -16,6 +16,7 @@ query RoomMessageList(
     body
     createdAt
     editedAt
+    viaAgent
     semanticMarker
     systemMessageKind
     linkedBlockerId

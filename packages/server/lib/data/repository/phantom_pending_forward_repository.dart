@@ -3,12 +3,15 @@ import 'package:injectable/injectable.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_pending_forward_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import 'attention_dispatch_repository.dart';
+import 'beacon_hierarchy_repository.dart';
+import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
 
@@ -284,16 +287,23 @@ WHERE phantom_id = $1 AND sender_id = $2 AND state = 'pending'
     required String beaconId,
     required String? parentForwardEdgeId,
     required String note,
+    bool preapprove = false,
+    AgentOperationKey? agentOperation,
   }) async {
     requireOwnerGraphScope(_database, scope, senderId);
     final count = await _database.customUpdate(
       r'''
 INSERT INTO public.phantom_pending_forward
-  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note)
-SELECT $1, id, owner_id, $4, $5, $6
+  (id, phantom_id, sender_id, beacon_id, parent_forward_edge_id, note, preapproved_at,
+   preapproved_by_operation, preapproved_by_grant)
+SELECT $1, id, owner_id, $4, $5, $6, CASE WHEN $7 THEN now() END, $8, $9::text::uuid
 FROM public.phantom
 WHERE id = $2 AND owner_id = $3
-ON CONFLICT DO NOTHING
+ON CONFLICT (phantom_id, beacon_id) WHERE state IN ('pending', 'claimed')
+DO UPDATE SET preapproved_at = excluded.preapproved_at,
+              preapproved_by_operation = excluded.preapproved_by_operation,
+              preapproved_by_grant = excluded.preapproved_by_grant
+WHERE excluded.preapproved_at IS NOT NULL AND phantom_pending_forward.preapproved_at IS NULL
 ''',
       variables: [
         Variable.withString(id),
@@ -302,6 +312,9 @@ ON CONFLICT DO NOTHING
         Variable.withString(beaconId),
         Variable<String>(parentForwardEdgeId),
         Variable.withString(note),
+        Variable.withBool(preapprove),
+        Variable<String>(agentOperation?.operationId),
+        Variable<String>(agentOperation?.grantId),
       ],
       updates: {_database.phantomPendingForwards},
       updateKind: UpdateKind.insert,
@@ -410,6 +423,33 @@ ORDER BY created_at, id
     parentForwardEdgeId: row.readNullable<String>('parent_forward_edge_id'),
     mergeId: row.readNullable<String>('merge_id'),
   );
+
+  @override
+  Future<bool> lockPreapprovedRequest(
+    OwnerGraphScope scope,
+    PhantomForwardClaim claim,
+  ) async {
+    requireOwnerGraphScope(_database, scope, claim.senderId);
+    // The owner scope serializes upgrades. A claim can have been upgraded
+    // since the worker fetched it, so do not rely on the queued snapshot.
+    final approval = await _database
+        .customSelect(
+          r'''
+SELECT id FROM public.phantom_pending_forward
+WHERE id = $1 AND sender_id = $2 AND beacon_id = $3 AND preapproved_at IS NOT NULL
+''',
+          variables: [
+            Variable.withString(claim.id),
+            Variable.withString(claim.senderId),
+            Variable.withString(claim.beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    if (approval == null) return false;
+    await BeaconHierarchyRepository(_database).lockMutationScope();
+    await ClosureRepository(_database).lockRequest(claim.beaconId);
+    return true;
+  }
 
   @override
   Future<void> lockDeliveryRecipient(

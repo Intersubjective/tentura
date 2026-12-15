@@ -289,14 +289,23 @@ if ! run_step curl -sf -m 2 "http://127.0.0.1:$CHROMEDRIVER_PORT/status" >/dev/n
   run_step sleep 2
 fi
 
-# --- 4. free the web port (flutter drive binds localhost:8888) ---------------
+# --- 4. choose the web port -------------------------------------------------
+DEFINES_FILE=env/integration-web.env
+MODE_FLAGS=()
 if capture_step ss -tln 2>/dev/null && grep -qE "[.:]$WEB_PORT " <<<"$STEP_OUTPUT"; then
-  die "port $WEB_PORT busy — stop the local flutter dev server first (fuser -k $WEB_PORT/tcp)"
+  # Caddy needs its configured upstream. Direct DDC runs can coexist with
+  # a local dev server as long as the API proxy stays on the app's origin.
+  [[ "$WASM_MODE" == 0 ]] || die "port $WEB_PORT busy — Caddy needs its configured Flutter upstream"
+  capture_step python3 -c '
+import socket
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    print(listener.getsockname()[1])'
+  WEB_PORT="$STEP_OUTPUT"
+  MODE_FLAGS+=("--web-port=$WEB_PORT" "--dart-define=SERVER_NAME=http://localhost:$WEB_PORT")
 fi
 
 # --- 4b. wasm mode: Caddy HTTPS origin ----------------------------------------
-DEFINES_FILE=env/integration-web.env
-MODE_FLAGS=()
 if [[ "$WASM_MODE" == "1" ]]; then
   DEFINES_FILE=env/integration-web-caddy.env
   MODE_FLAGS+=(--wasm "--web-launch-url=$CADDY_ORIGIN/")

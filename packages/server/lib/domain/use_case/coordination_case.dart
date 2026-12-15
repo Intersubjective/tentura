@@ -305,6 +305,8 @@ final class CoordinationCase extends UseCaseBase {
     return out;
   }
 
+  static const maxReasonLength = 500;
+
   String _validateReason(String reason) {
     final trimmed = reason.trim();
     if (trimmed.isEmpty) {
@@ -312,7 +314,7 @@ final class CoordinationCase extends UseCaseBase {
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonRequired,
       );
     }
-    if (trimmed.length > 500) {
+    if (trimmed.length > maxReasonLength) {
       throw HelpOfferCoordinationException(
         coordinationCode: HelpOfferCoordinationExceptionCode.reasonTooLong,
       );
@@ -490,13 +492,6 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
-        if (prepared.offer.isBackup &&
-            beacon.status == BeaconStatus.enoughHelp) {
-          throw HelpOfferCoordinationException(
-            coordinationCode:
-                HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
-          );
-        }
         // Both admission outcomes must still hold. An acknowledged helper
         // who lost Discussion access can need readmission, not a retry no-op.
         if (!prepared.removed &&
@@ -1132,6 +1127,7 @@ final class CoordinationCase extends UseCaseBase {
     required String beaconId,
     required String authorUserId,
     required int status,
+    bool authorOpenOnly = false,
   }) async {
     await _ensureAuthorOrSteward(beaconId: beaconId, userId: authorUserId);
     final target = coordinationTargetStatus(status);
@@ -1147,6 +1143,16 @@ final class CoordinationCase extends UseCaseBase {
         beaconId: beaconId,
         userId: authorUserId,
         fn: (beacon) async {
+          // An author-only help toggle must never reopen a Request that
+          // entered review while this writer was waiting for the lock.
+          if (authorOpenOnly &&
+              (beacon.author.id != authorUserId ||
+                  !beacon.status.isOpenFamily)) {
+            throw HelpOfferCoordinationException(
+              coordinationCode:
+                  HelpOfferCoordinationExceptionCode.invalidCoordinationStatus,
+            );
+          }
           if (beacon.status == BeaconStatus.reviewOpen) {
             // #366: Open leaves the final check through Reopen, so it needs
             // the closure case; Enough help stays refused.

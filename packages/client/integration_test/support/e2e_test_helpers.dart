@@ -2474,7 +2474,7 @@ Future<void> openFullFormFromMapComposer(WidgetTester tester) => tapAndSettle(
 /// [openFullFormFromMapComposer]), types [body], goes on to «Получатели»,
 /// checks that the picker holds exactly [recipientIds] (the map composer's
 /// handoff) and sends; returns the published Post's beacon id, read back from
-/// the post-send navigation URL (`/beacon/view/<id>`).
+/// the post-send navigation URL (`/post/view/<id>`).
 ///
 /// «Новый чат» (a new Post) is a two-step form — text first, then the recipient picker
 /// with «Отправить (N)» (docs/plans/post-ux-mockups.md M3 rev 2).
@@ -2504,11 +2504,11 @@ Future<String> sendPostFromFullForm(
   await tapAndSettle(tester, submit);
   await pumpUntil(
     tester,
-    () => currentAppUrl().contains(kPathBeaconView),
+    () => currentAppUrl().contains(kPathPostView),
     label: 'navigated to the published Post',
   );
   final match = RegExp(
-    '$kPathBeaconView/([^/?]+)',
+    '$kPathPostView/([^/?]+)',
   ).firstMatch(currentAppUrl());
   if (match == null) {
     throw StateError(
