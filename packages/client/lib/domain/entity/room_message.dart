@@ -22,6 +22,7 @@ abstract class RoomMessage with _$RoomMessage {
     required String body,
     required DateTime createdAt,
     DateTime? editedAt,
+    @Default(false) bool viaAgent,
     @Default(Profile()) Profile author,
     @Default(<String, int>{}) Map<String, int> reactionCounts,
     String? myReaction,

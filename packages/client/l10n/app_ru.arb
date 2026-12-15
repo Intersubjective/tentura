@@ -4697,6 +4697,7 @@
   "beaconRoomDeleteMessageConfirmTitle": "Удалить сообщение?",
   "beaconRoomDeleteMessageConfirmBody": "Это сообщение будет удалено без возможности восстановления.",
   "beaconRoomDeleteMessageConfirmAction": "Удалить",
+  "beaconRoomMessageViaAssistant": "через ассистента",
   "beaconRoomMessageEdited": "Изменено",
   "beaconRoomMessageEditedAt": "Изменено в {time}",
   "beaconPeopleParticipantUpdated": "Обновлено {when}",

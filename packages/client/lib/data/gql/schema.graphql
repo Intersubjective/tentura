@@ -9308,6 +9308,7 @@ type v2_RoomMessageRow {
   systemMessageKind: Int
   systemPayloadJson: String
   threadItemId: String
+  viaAgent: Boolean!
 }
 
 type v2_ThreadMessagePreview {
