@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
@@ -10,6 +11,7 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../features/beacon_create/fake_beacon_ports.dart' show kTinyPng;
 
@@ -167,4 +169,33 @@ extension AttachmentFeedbackSelection on AttachmentRejection {
       ImagePicked(bytes: upload.bytes!, fileName: upload.fileName),
     ];
   }
+}
+
+/// Test-only stateful surface that consumes the same picker API as the forms.
+class AttachmentFeedbackPickerHost extends StatefulWidget {
+  const AttachmentFeedbackPickerHost(this.images, this.clipboard);
+
+  final ImageRepository images;
+  final ClipboardImageRepository clipboard;
+
+  @override
+  State<AttachmentFeedbackPickerHost> createState() =>
+      AttachmentFeedbackPickerHostState();
+}
+
+class AttachmentFeedbackPickerHostState
+    extends State<AttachmentFeedbackPickerHost>
+    with PendingAttachmentsMixin<AttachmentFeedbackPickerHost> {
+  @override
+  ImageRepository get attachmentImageRepository => widget.images;
+
+  @override
+  ClipboardImageRepository get attachmentClipboardRepository =>
+      widget.clipboard;
+
+  Future<AttachmentPickOutcome> pick({required bool photos}) =>
+      photos ? pickImageAttachments() : pickFileAttachments();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold();
 }

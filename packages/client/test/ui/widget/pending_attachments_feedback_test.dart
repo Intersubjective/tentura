@@ -1,42 +1,28 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/data/repository/clipboard_image_repository.dart';
-import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../features/beacon_threads/support/room_send_harness.dart';
 import '../../support/attachment_feedback_fixtures.dart';
+import '../../support/large_attachment_image_fixtures.dart';
 import '../../support/phone_surface.dart';
 
-/// Test-only stateful surface that consumes the same picker API as the forms.
-class _PickerHost extends StatefulWidget {
-  const _PickerHost(this.images, this.clipboard);
-
-  final ImageRepository images;
-  final ClipboardImageRepository clipboard;
+final class _ChatPhotoPicker extends AttachmentFeedbackImages {
+  final selection = Completer<List<ImagePicked>>();
+  int requests = 0;
 
   @override
-  State<_PickerHost> createState() => _PickerHostState();
-}
-
-class _PickerHostState extends State<_PickerHost>
-    with PendingAttachmentsMixin<_PickerHost> {
-  @override
-  ImageRepository get attachmentImageRepository => widget.images;
-
-  @override
-  ClipboardImageRepository get attachmentClipboardRepository =>
-      widget.clipboard;
-
-  Future<AttachmentPickOutcome> pick({required bool photos}) =>
-      photos ? pickImageAttachments() : pickFileAttachments();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold();
+  Future<List<ImagePicked>> pickMultipleImages() {
+    requests++;
+    return selection.future;
+  }
 }
 
 void main() {
@@ -57,10 +43,12 @@ void main() {
             localizationsDelegates: L10n.localizationsDelegates,
             supportedLocales: L10n.supportedLocales,
             theme: TenturaTheme.light(),
-            home: _PickerHost(images, clipboard),
+            home: AttachmentFeedbackPickerHost(images, clipboard),
           ),
         );
-        final state = tester.state<_PickerHostState>(find.byType(_PickerHost));
+        final state = tester.state<AttachmentFeedbackPickerHostState>(
+          find.byType(AttachmentFeedbackPickerHost),
+        );
         // Capacity must not remove any earlier attachment either.
         final count = rejection == AttachmentRejection.capacity
             ? kMaxRoomMessageAttachments
@@ -169,6 +157,70 @@ void main() {
       });
     },
   );
+
+  testWidgets('Chat previews a large photo without blocking the next UI event', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    final images = _ChatPhotoPicker();
+    final photo = ImagePicked(
+      bytes: largeAttachmentJpeg(),
+      fileName: 'big.jpg',
+    );
+    final session = RoomSendHarness(RecordingRoomSendRepository());
+    await session.register(images: images);
+    final room = session.newRoom();
+    addTearDown(room.close);
+    await session.mount(tester, room);
+
+    await tester.tap(find.byTooltip(sendTestCopy.beaconRoomAttachMenuTooltip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(sendTestCopy.beaconRoomAttachPickImages));
+    await tester.pumpAndSettle();
+    expect(images.requests, 1, reason: 'Photos must open the image picker');
+    final eventDelay = await tester.runAsync(() async {
+      final nextEvent = Completer<Duration>();
+      final clock = Stopwatch()..start();
+      Timer.run(() => nextEvent.complete(clock.elapsed));
+      images.selection.complete([photo]);
+      // The menu registered its picker continuation in the widget test zone.
+      // Flush it while the real timer watches for a blocked event loop.
+      await tester.pump();
+      return nextEvent.future.timeout(const Duration(seconds: 2));
+    });
+    expect(eventDelay, isNotNull);
+    final preview = inSendComposer(find.byType(PendingAttachmentPreview));
+    final rejection = find.text(
+      sendTestCopy.beaconRoomAttachmentInvalidImage,
+      findRichText: true,
+    );
+    // Pump frames and give real async work (such as isolate validation) time
+    // to deliver a result. Stop at a rejection too, before its snackbar hides.
+    final elapsed = Stopwatch()..start();
+    do {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (preview.evaluate().isNotEmpty || rejection.evaluate().isNotEmpty) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(
+          const Duration(milliseconds: 16),
+        ),
+      );
+    } while (elapsed.elapsed < const Duration(seconds: 20));
+    expect(rejection, findsNothing);
+    expect(preview, findsOneWidget);
+    expect(
+      tester.widget<PendingAttachmentPreview>(preview).upload.fileName,
+      'big.jpg',
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      eventDelay,
+      lessThanOrEqualTo(const Duration(milliseconds: 250)),
+      reason: 'validating the selected photo must not block the UI event loop',
+    );
+  });
 
   testWidgets('Chat shows disabled Paste image with a clipboard explanation', (
     tester,
