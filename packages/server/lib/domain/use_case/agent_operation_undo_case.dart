@@ -31,11 +31,15 @@ final class AgentOperationUndoCase {
 
   // Layout restore requires repeatable read. The operation lock, domain
   // mutation and receipt must all commit together, including for batch shares.
-  Future<bool> undo(String owner, String id) =>
-      _owners.runRepeatableRead(owner, owner, (_) async {
+  Future<bool> undo(String owner, String id) async {
+    final cleanup = await _owners.runRepeatableRead(
+      owner,
+      owner,
+      (_) async {
         final item = await _activity.lock(owner, id);
         if (item == null) throw IdNotFoundException(id: id);
-        if (item.undone) return true;
+        if (item.undone) return null;
+        DraftFileCleanup? draftCleanup;
         final clientOpId = 'undo_$id';
         switch (item.undo) {
           case RestoreLayout(:final snapshotId):
@@ -52,9 +56,10 @@ final class AgentOperationUndoCase {
               clientOpId: clientOpId,
             );
           case DeleteDraft(:final beaconId):
-            if (!await _beacons.deleteById(beaconId: beaconId, userId: owner)) {
-              throw IdWrongException(id: id);
-            }
+            draftCleanup = await _beacons.deleteByIdDeferringCleanup(
+              beaconId: beaconId,
+              userId: owner,
+            );
           case CancelShare(:final count):
             final targets = await _activity.withdrawShare(owner, id);
             if (targets.pending + targets.edges.length != count) {
@@ -82,6 +87,10 @@ final class AgentOperationUndoCase {
             throw IdWrongException(id: id);
         }
         await _activity.markUndone(id);
-        return true;
-      });
+        return draftCleanup;
+      },
+    );
+    await cleanup?.call();
+    return true;
+  }
 }
