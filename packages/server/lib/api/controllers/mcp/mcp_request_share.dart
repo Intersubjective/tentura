@@ -115,6 +115,8 @@ McpPrincipalTool mcpRequestShare(
 
     final codes = <String, String>{};
     final delivered = <String>{};
+    String? batchId;
+    final pendingForwardIds = <String>[];
     final blocked = <String>[];
     final alreadyShared = <String>[];
     final unavailable = <String>[];
@@ -172,6 +174,7 @@ McpPrincipalTool mcpRequestShare(
               agentOperation: key,
               sharedNote: notes,
             );
+            batchId = batch.batchId;
             delivered.addAll(batch.deliveredRecipientIds);
             blocked.addAll(batch.blockedSkippedRecipientIds);
             alreadyShared.addAll(batch.alreadyForwardedRecipientIds);
@@ -188,6 +191,7 @@ McpPrincipalTool mcpRequestShare(
             );
             if (share.changed) {
               codes[id] = share.code;
+              pendingForwardIds.add(share.pendingId);
             } else {
               alreadyShared.add(id);
             }
@@ -205,6 +209,8 @@ McpPrincipalTool mcpRequestShare(
           'request_id': request,
           'delivered_ids': delivered.toList(),
           'pending_ids': codes.keys.toList(),
+          'batch_id': ?batchId,
+          'pending_forward_ids': pendingForwardIds,
           for (final entry in skipped.entries) '${entry.key}_ids': entry.value,
           'performed_count': delivered.length + codes.length,
         });

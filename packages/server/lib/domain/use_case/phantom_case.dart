@@ -849,7 +849,7 @@ final class PhantomCase {
     preapprove: preapprove,
   )).code;
 
-  Future<({String code, bool changed})> shareRequest({
+  Future<({String code, bool changed, String pendingId})> shareRequest({
     required String ownerId,
     required String phantomId,
     required String beaconId,
@@ -892,7 +892,7 @@ final class PhantomCase {
           parentForwardEdgeId: parentEdgeId,
           note: note,
         );
-        return (code: code, changed: changed);
+        return (code: code, changed: changed, pendingId: id);
       },
       forwardBeaconId: beaconId,
     );
