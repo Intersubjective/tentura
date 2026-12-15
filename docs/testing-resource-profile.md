@@ -77,7 +77,7 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 | Profile | What | -j |
 |---|---|---|
 | `server-files <files>` | named server suites; `mr` files split into their own `-j 1` run | ≤ 8 |
-| `server-affected` | server tests that the files changed vs `HEAD` reach through imports, with fallbacks for non-Dart inputs (`scripts/affected_tests.py`) | ≤ 8 unit, ≤ 6 pg, 1 mr or RSS-isolated |
+| `server-affected` | server tests that the files changed vs `HEAD` reach through imports, with fallbacks for non-Dart inputs (`scripts/affected_tests.py`) | ≤ 8 unit, ≤ 6 pg, ≤ 3 multi-connection, 1 mr or RSS-isolated |
 | `server-unit` | `--exclude-tags pg -x toolchain` | ≤ 8 |
 | `server-pg` | `--tags pg -x mr -x perf -x load`, only files carrying `pg` | ≤ 6 |
 | `server-mr` | `--tags mr -x perf -x load -j 1`, only files carrying `mr` | 1 |
@@ -150,6 +150,43 @@ What the numbers say:
   `build_runner build --only-check`, which exits 1 when the checkout's
   generated state is stale ("wrote 3384 outputs"). Filed as a separate bead.
 
+## Multi-connection group measurement (2026-12-15)
+
+The `server-affected` / `server-affected-db` multi-connection group (files
+tagged `multi-connection`, without `mr` and `rss-isolated`) ran at `-j 1`.
+Same machine and rule as above (median instead of mean; no
+`too many connections`, and the PostgreSQL lock-timeout / deadlock lines must
+match `-j 1`). HEAD `c4cf15225`, Alloy stopped, MemAvailable about 24 GB at
+the start. Each run was `scripts/run_tests.sh -j N server-files <group files>`
+(the gate's exact `dart test -j N -x perf -x load` command), interleaved, in an
+`alloy.slice` scope. Selections: the multi-connection files of
+`tentura-7hjc.52` (`639154660`, touches `lib/api/root_router.dart`; 440
+affected files, 64 in the group, 920 tests), of `tentura-7hjc.79`
+(`8efba2081`, 4 files, 78 tests), and every multi-connection file (88, a
+whole-package selection). Peak = largest fall of MemAvailable / scope
+`memory.peak`.
+
+| Selection | -j | Wall, s | Median | Peak, GiB | CPU busy | PG clients | Failures | Decision |
+|---|---:|---|---:|---:|---:|---:|---|---|
+| 7hjc.52 (64 files) | 1 | 494.9, 493.1, 491.9 | 493.1 | 4.6 / 3.9 | 16 % | 13 | none | |
+| 7hjc.52 (64 files) | 2 | 260.8, 261.8, 267.5 | 261.8 | 4.9 / 4.8 | 23 % | 16 | none | -46.9 % |
+| 7hjc.52 (64 files) | 3 | 196.5, 200.0, 201.7 | 200.0 | 5.0 / 5.1 | 30 % | 21 | none | **raise to 3** (-59.4 %) |
+| 7hjc.79 (4 files) | 1 | 41.1, 46.6, 41.0 | 41.1 | 2.6 / 2.0 | 16 % | 11 | none | |
+| 7hjc.79 (4 files) | 2 | 26.3, 31.7, 27.4 | 27.4 | 2.1 / 2.2 | 24 % | 15 | none | -33.3 % |
+| 7hjc.79 (4 files) | 3 | 27.3, 27.6, 27.3 | 27.3 | 2.6 / 2.2 | 21 % | 14 | none | -33.6 % |
+| all 88 files | 1 | 607.5 | 607.5 | 5.3 / 4.6 | 17 % | 9 | none | |
+| all 88 files | 2 | 323.9 | 323.9 | 4.8 / 4.7 | 23 % | 19 | none | -46.7 % |
+| all 88 files | 3 | 253.9, 247.0 | 250.5 | 5.9 / 5.1 | 30 % | 20 | none | -58.8 % |
+
+Every run passed with the same skipped test, and every 64- and 88-file run
+logged the same 5 `lock timeout` and 1 `deadlock detected` lines in
+`postgres-test` (tests that provoke them on purpose), at every `-j`. Result:
+`BUDGET[multi-connection]` = 1500 MiB, cap 3, in `scripts/run_tests.sh` and
+`scripts/test_run_tests_concurrency_caps.py`; the group saves about 5 min of a
+typical MCP-chain `server-affected-db` run. CI keeps its own `-j 1`
+multi-connection run. Raw runs and logs: `manager-ctl/evidence/jobs-measure/`
+(outside the repo).
+
 ## Overlap allow-matrix
 
 The default for unlisted profile pairs is serial. The allow-matrix in
@@ -195,7 +232,7 @@ before the paired gate. Those maintenance commands require both locks.
 | Chrome/WebDriver endpoints | CPU lane and browser-assigned port | `run_overlapping_dot_touch.mjs` discovers its own debugging port in a per-run temp directory. |
 | `postgres-test` container | Shared-instance lane or both locks | The wrapper selects it for eligible wrapped tests. Tagged client fixtures such as `request_update_view_recording_wire_test.dart` use real PostgreSQL and can run only after the paired MeritRank profile finishes. |
 | Disposable database names | Shared-instance lane and per-test disposable databases | `disposable_pg_target.dart` assigns database names and tears down its databases. |
-| Database connection limits | Shared-instance lane and profile concurrency caps | The runner caps server-pg concurrency and keeps MR and multi-connection profiles serial. |
+| Database connection limits | Shared-instance lane and profile concurrency caps | The runner caps server-pg concurrency, caps the multi-connection group at 3 jobs (21 client connections at most, measured) and keeps MR serial. |
 | Database lock limits | Shared-instance lane and per-database sessions | The disposable database fixture sets its own lock and idle-transaction limits. |
 | Migration advisory lock | Shared-instance lane or both locks | The disposable database harness clones a schema template and acquires the migration advisory lock when building it. Client fixtures can use the same test cluster. |
 | MeritRank container | Shared-instance lane | The PG harness also holds a MeritRank suite lock and the wrapper excludes other shared-instance runs. |

@@ -127,7 +127,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
             [("2", (ORDINARY_PG_TEST, pg)), ("2", (unit,))],
         )
 
-    def test_group_tagged_multi_connection_runs_serially_beside_parallel_unit_batch(self):
+    def test_group_tagged_multi_connection_runs_in_its_own_batch_beside_unit_batch(self):
         multi_connection = "test/concurrent_query_test.dart"
         units = ("test/format_test.dart", "test/parse_test.dart")
         self.assert_batches(
@@ -135,10 +135,10 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 multi_connection: self.group_test(", tags: ['multi-connection']"),
                 **{unit: self.group_test() for unit in units},
             },
-            [("1", (multi_connection,)), ("2", units)],
+            [("2", (multi_connection,)), ("2", units)],
         )
 
-    def test_contention_contract_runs_alone_beside_postgres_and_unit_batches(self):
+    def test_contention_contract_runs_apart_from_postgres_and_unit_batches(self):
         contention = "test/data/database/main_db_scope_contention_contract_test.dart"
         unit = "test/format_test.dart"
         server = ROOT / "packages/server"
@@ -148,7 +148,7 @@ class ServerAffectedSchedulingTest(unittest.TestCase):
                 ORDINARY_PG_TEST: (server / ORDINARY_PG_TEST).read_text(),
                 unit: self.group_test(),
             },
-            [("1", (contention,)), ("2", (ORDINARY_PG_TEST,)), ("2", (unit,))],
+            [("2", (contention,)), ("2", (ORDINARY_PG_TEST,)), ("2", (unit,))],
         )
 
 

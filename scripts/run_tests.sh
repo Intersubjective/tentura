@@ -58,6 +58,8 @@
 # stays under 12 GB. server-files went 4 -> 8 (-11 %, 6.6 GB peak); server-unit
 # (8), client (8) and server-pg (6) stay, because a higher cap bought under
 # 10 % and, for client and server-pg, pushed the peak above 12 GB.
+# The server-affected multi-connection group went 1 -> 3 on 2026-12-15
+# (-59 % median, 5.1 GB peak, same failure set in every run).
 
 set -euo pipefail
 
@@ -71,6 +73,7 @@ declare -A BUDGET=(
   [server-files]="1500 8"
   [server-pg]="1500 6"
   [server-mr]="0 1"
+  [multi-connection]="1500 3"
   [client]="1500 8"
 )
 
@@ -432,7 +435,7 @@ server_files() {
     server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
   fi
   if (( ${#multi_connection[@]} > 0 )); then
-    (test_lane=shared-instance; server_file_chunks 1 "${multi_connection[@]}") || rc=1
+    (test_lane=shared-instance; server_file_chunks "$(concurrency multi-connection)" "${multi_connection[@]}") || rc=1
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
