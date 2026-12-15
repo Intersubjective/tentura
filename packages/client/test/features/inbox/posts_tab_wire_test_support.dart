@@ -394,6 +394,7 @@ Future<void> withPostsTab(
   Locale locale = const Locale('ru'),
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  DateTime Function()? clock,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -444,7 +445,7 @@ Future<void> withPostsTab(
       ..registerSingleton<ImageRepository>(ImageRepository())
       ..registerSingleton<ClipboardImageRepository>(_Clipboard());
     final router = RecordingPostsTabRouter();
-    final cubit = PostsCubit(postsCase: postsCase);
+    final cubit = PostsCubit(postsCase: postsCase, clock: clock);
     final reselect = HomeTabReselectCubit();
     final navigatorKey = GlobalKey<NavigatorState>();
     Future<void> openComposer(String draftId) async {

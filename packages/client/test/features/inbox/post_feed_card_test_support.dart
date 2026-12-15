@@ -27,6 +27,18 @@ Widget postCardHost(
   Brightness brightness = Brightness.light,
   double textScale = 1,
   VoidCallback? onOpen,
+}) => _postListHost(
+  postCardList(post, now: now, onOpen: onOpen),
+  locale: locale,
+  brightness: brightness,
+  textScale: textScale,
+);
+
+Widget _postListHost(
+  Widget list, {
+  required Locale locale,
+  required Brightness brightness,
+  required double textScale,
 }) => MaterialApp(
   theme: brightness == Brightness.light
       ? TenturaTheme.light()
@@ -42,7 +54,7 @@ Widget postCardHost(
   ),
   home: TenturaResponsiveScope(
     child: Scaffold(
-      body: postCardList(post, now: now, onOpen: onOpen),
+      body: list,
     ),
   ),
 );
@@ -58,9 +70,14 @@ Widget postCardList(
       PostsState(
         loaded: true,
         now: now,
-        filter: archived ? PostsFilter.archived : PostsFilter.active,
-        active: archived ? [] : [post],
-        archive: archived ? [post] : [],
+        filter: post.isDraft
+            ? PostsFilter.drafts
+            : archived
+            ? PostsFilter.archived
+            : PostsFilter.active,
+        active: archived || post.isDraft ? [] : [post],
+        archive: archived && !post.isDraft ? [post] : [],
+        drafts: post.isDraft ? [post] : [],
       ),
     ),
     child: PostsTabView(
@@ -84,3 +101,15 @@ void expectVisibleOnSurface(WidgetTester tester, Finder finder) {
   expect(bounds.right, lessThanOrEqualTo(surface.right));
   expect(bounds.bottom, lessThanOrEqualTo(surface.bottom));
 }
+
+/// Rendered paragraph text in order, regardless of how many Text widgets
+/// or inline spans make up a card's metadata.
+String cardCopy(Finder card) => find
+    .descendant(
+      of: card,
+      matching: find.byType(RichText),
+    )
+    .evaluate()
+    .map((element) => (element.widget as RichText).text.toPlainText())
+    .join(' ')
+    .replaceAll(RegExp(r'\s+'), ' ');

@@ -21,11 +21,14 @@ import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/phone_surface.dart';
 import '../../support/post_feed_finders.dart';
 import '../../support/posts_case_test_support.dart';
 import '../../support/test_realtime_sync.dart';
 
 import 'post_feed_card_test_support.dart';
+import 'posts_russian_copy.dart';
+import 'posts_tab_wire_test_support.dart';
 
 final _start = DateTime.utc(2026, 10, 26, 12);
 
@@ -89,6 +92,71 @@ Widget _app(Widget child) => MaterialApp(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('Opening expired Posts from Archived and Mine', () {
+    for (final filter in ['Archived', 'Mine']) {
+      testWidgets(
+        'an expired post in $filter has a neutral Archived tag, end date and View',
+        (
+          tester,
+        ) async {
+          final now = DateTime.utc(2026, 12, 5, 12);
+          RelativeTimestampTicker.debugClock = () => now;
+          addTearDown(() => RelativeTimestampTicker.debugClock = null);
+          const id = 'Bexpired0001';
+          const excerpt = 'Weekend plans';
+          await withPostsTab(
+            tester,
+            size: kPhoneSurface,
+            locale: const Locale('en'),
+            clock: () => now,
+            wire: PostsTabWire([
+              myPostsWireRow(
+                id: id,
+                excerpt: excerpt,
+                isAuthor: true,
+                lastActivityAt: DateTime.utc(2026, 12, 3, 12),
+                expiresAt: DateTime(2026, 12, 4, 12).toUtc(),
+              ),
+            ]),
+            body: (h) async {
+              await pickPostsFilter(tester, current: 'Active', next: filter);
+              final card = postRowWith(excerpt);
+              expect(card, findsOneWidget);
+              Finder inCard(Finder target) =>
+                  find.descendant(of: card, matching: target);
+              final view = inCard(find.widgetWithText(TextButton, 'View'));
+              expect(view.hitTestable(), findsOneWidget);
+              expect(
+                inCard(find.widgetWithText(TextButton, 'Open')),
+                findsNothing,
+              );
+              expect(
+                inCard(find.textContaining('ended 4 Dec', findRichText: true)),
+                findsOneWidget,
+              );
+              final tag = inCard(
+                find.widgetWithText(TenturaToneChip, 'Archived'),
+              );
+              expect(tag, findsOneWidget);
+              expect(
+                tester.widget<TenturaToneChip>(tag).tone,
+                TenturaTone.neutral,
+              );
+              expect(inCard(find.textContaining(' left')), findsNothing);
+
+              await tester.tap(view);
+              await settlePostsTab(tester);
+              expect(h.openedChats, [id]);
+              await tester.tap(find.text(excerpt));
+              await settlePostsTab(tester);
+              expect(h.openedChats, [id, id]);
+            },
+          );
+        },
+      );
+    }
+  });
+
   group('Post feed card inactive lifetime', () {
     for (final closed in [false, true]) {
       testWidgets(
@@ -107,11 +175,23 @@ void main() {
           );
           final l10n = lookupL10n(const Locale('ru'));
           final marker = find.text(
-            closed ? l10n.postClosedMarker : l10n.postArchivedMarker,
+            closed ? l10n.postClosedMarker : ruArchivedTag,
           );
           expect(marker, findsOneWidget);
-          final tt = tester.element(marker).tt;
-          expect(tester.widget<Text>(marker).style?.color, tt.textMuted);
+          if (closed) {
+            final tt = tester.element(marker).tt;
+            expect(tester.widget<Text>(marker).style?.color, tt.textMuted);
+          } else {
+            final tag = find.ancestor(
+              of: marker,
+              matching: find.byType(TenturaToneChip),
+            );
+            expect(tag, findsOneWidget);
+            expect(
+              tester.widget<TenturaToneChip>(tag).tone,
+              TenturaTone.neutral,
+            );
+          }
           expect(
             find.textContaining('осталось', findRichText: true),
             findsNothing,
@@ -439,7 +519,7 @@ void main() {
       await tester.pumpAndSettle();
       final callsBefore = repository.myPostsCalls;
       expect(_lifetime('осталось 1 ч'), findsOneWidget);
-      expect(find.text('в архиве'), findsNothing);
+      expect(find.text(ruArchivedTag), findsNothing);
 
       now = _in(const Duration(hours: 1, minutes: 1));
       await tester.pump(const Duration(hours: 1, minutes: 1));
@@ -447,7 +527,7 @@ void main() {
 
       expect(repository.myPostsCalls, callsBefore);
       expect(_ids(cubit.state.pinned), ['Ppin']);
-      expect(find.text('в архиве'), findsOneWidget);
+      expect(find.text(ruArchivedTag), findsOneWidget);
       expect(find.textContaining('осталось'), findsNothing);
     });
   });
@@ -489,7 +569,7 @@ void main() {
       );
 
       expect(_lifetime('осталось 6 ч'), findsOneWidget);
-      expect(find.text('в архиве'), findsNothing);
+      expect(find.text(ruArchivedTag), findsNothing);
     });
 
     testWidgets('the time left counts down in the last hour', (tester) async {
@@ -511,7 +591,7 @@ void main() {
         _in(const Duration(hours: 1, minutes: 1)),
       );
 
-      expect(find.text('в архиве'), findsOneWidget);
+      expect(find.text(ruArchivedTag), findsOneWidget);
       expect(find.textContaining('осталось'), findsNothing);
     });
 
@@ -524,11 +604,11 @@ void main() {
       );
       await pumpRow(tester, pinned, _start);
       expect(_lifetime('осталось 2 ч'), findsOneWidget);
-      expect(find.text('в архиве'), findsNothing);
+      expect(find.text(ruArchivedTag), findsNothing);
 
       await pumpRow(tester, pinned, _in(const Duration(hours: 2, minutes: 1)));
 
-      expect(find.text('в архиве'), findsOneWidget);
+      expect(find.text(ruArchivedTag), findsOneWidget);
       expect(find.textContaining('осталось'), findsNothing);
     });
 
@@ -552,7 +632,7 @@ void main() {
           _in(const Duration(hours: 2)),
         );
 
-        expect(find.text('в архиве'), findsOneWidget);
+        expect(find.text(ruArchivedTag), findsOneWidget);
         expect(find.textContaining('Мария: до встречи'), findsNothing);
         final ru = lookupL10n(const Locale('ru'));
         expect(
@@ -629,7 +709,7 @@ void main() {
       );
       expect(rowOf('Pnow'), findsNothing);
       expect(rowOf('Pgone'), findsOneWidget);
-      expect(find.text('в архиве'), findsOneWidget);
+      expect(find.text(ruArchivedTag), findsOneWidget);
     });
 
     testWidgets('with the list kept open, passing the deadline hides the '
@@ -695,10 +775,10 @@ void main() {
         postFeedEntries(),
         findsNWidgets(2),
       );
-      expect(marker('Ppin', 'в архиве'), findsOneWidget);
+      expect(marker('Ppin', ruArchivedTag), findsOneWidget);
       expect(marker('Ppin', 'осталось 2 ч'), findsNothing);
       expect(rowOf('Pfade'), findsNothing);
-      expect(marker('Pstay', 'в архиве'), findsNothing);
+      expect(marker('Pstay', ruArchivedTag), findsNothing);
       expect(_ids(cubit.state.pinned), ['Ppin']);
       expect(_ids(cubit.state.active), ['Pstay']);
       expect(_ids(cubit.state.archive), ['Pfade']);
@@ -709,7 +789,7 @@ void main() {
         postFeedEntries(),
         findsOneWidget,
       );
-      expect(marker('Pfade', 'в архиве'), findsOneWidget);
+      expect(marker('Pfade', ruArchivedTag), findsOneWidget);
       expect(rowOf('Ppin'), findsNothing);
       expect(rowOf('Pstay'), findsNothing);
       expect(repository.myPostsCalls, callsBefore);

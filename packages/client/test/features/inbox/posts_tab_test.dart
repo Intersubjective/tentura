@@ -19,12 +19,14 @@ import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/post_feed_finders.dart';
 import '../../support/posts_case_test_support.dart';
 import '../../support/test_realtime_sync.dart';
 import 'post_feed_card_test_support.dart';
+import 'posts_russian_copy.dart';
 import 'posts_tab_wire_test_support.dart';
 
 final _now = DateTime.utc(2026, 10, 3, 12);
@@ -314,7 +316,303 @@ void main() {
     );
   });
 
+  group('Filter-specific Posts empty states', () {
+    for (final (filter, title, body, offersNewPost) in [
+      (
+        'Active',
+        'No active posts',
+        'Share something with your trusted people. Posts last up to 3 days.',
+        true,
+      ),
+      ('Mine', 'You have no posts yet', null, true),
+      (
+        'Drafts',
+        'No drafts',
+        'Posts you save without publishing appear here.',
+        false,
+      ),
+      (
+        'Archived',
+        'No archived posts',
+        'Posts appear here when their time ends.',
+        false,
+      ),
+    ]) {
+      testWidgets(
+        '$filter explains its own empty feed and offers the appropriate action',
+        (
+          tester,
+        ) async {
+          await withPostsTab(
+            tester,
+            size: kPhoneSurface,
+            locale: const Locale('en'),
+            wire: PostsTabWire([]),
+            body: (_) async {
+              if (filter != 'Active') {
+                await pickPostsFilter(tester, current: 'Active', next: filter);
+              }
+              expect(postsEmptyState, findsOneWidget);
+              Finder inEmpty(Finder target) =>
+                  find.descendant(of: postsEmptyState, matching: target);
+              expect(inEmpty(find.text(title)), findsOneWidget);
+              if (body != null) {
+                expect(inEmpty(find.text(body)), findsOneWidget);
+              }
+              if (offersNewPost) {
+                expect(
+                  inEmpty(
+                    find.widgetWithText(FilledButton, 'New post'),
+                  ).hitTestable(),
+                  findsOneWidget,
+                );
+              }
+              if (filter == 'Archived') {
+                expect(
+                  inEmpty(
+                    find.byWidgetPredicate(
+                      (widget) =>
+                          widget is ButtonStyleButton || widget is IconButton,
+                    ),
+                  ),
+                  findsNothing,
+                );
+              }
+            },
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'the Active empty state keeps its title and switches to Drafts through the shortcut',
+      (
+        tester,
+      ) async {
+        const excerpt = 'Saved for later';
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          locale: const Locale('en'),
+          wire: PostsTabWire([
+            myPostsWireRow(
+              id: 'Bdraft000001',
+              excerpt: excerpt,
+              lastActivityAt: _now,
+              isAuthor: true,
+              status: 3,
+            ),
+          ]),
+          body: (_) async {
+            final shortcut = find.descendant(
+              of: postsEmptyState,
+              matching: find.text('Drafts (1)'),
+            );
+            expect(shortcut.hitTestable(), findsOneWidget);
+            expect(
+              find.descendant(
+                of: postsEmptyState,
+                matching: find.text('New post'),
+              ),
+              findsNothing,
+            );
+            final title = tester
+                .widget<Text>(find.byKey(TenturaEmptyState.titleKey))
+                .data;
+            await tester.tap(shortcut);
+            await settlePostsTab(tester);
+            expect(selectedPostsChip('Drafts'), findsOneWidget);
+            expect(postRowWith(excerpt), findsOneWidget);
+            expect(title, 'No active posts');
+          },
+        );
+      },
+    );
+  });
+
+  group('Russian copy on the Posts feed', () {
+    const ru = Locale('ru');
+    final l10n = lookupL10n(ru);
+    final now = DateTime(2026, 12, 5, 12).toUtc();
+    final expiry = DateTime(2026, 12, 4, 12).toUtc();
+
+    setUp(() => RelativeTimestampTicker.debugClock = () => now);
+    tearDown(() => RelativeTimestampTicker.debugClock = null);
+
+    testWidgets(
+      'a saved draft spells out its editing age, untitled fallback and Continue',
+      (tester) async {
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          locale: ru,
+          clock: () => now,
+          wire: PostsTabWire([
+            myPostsWireRow(
+              id: 'Bdraft000001',
+              excerpt: '',
+              lastActivityAt: now.subtract(const Duration(hours: 2)),
+              isAuthor: true,
+              status: BeaconStatus.draft.smallintValue,
+            ),
+          ]),
+          body: (_) async {
+            await pickPostsFilter(
+              tester,
+              current: l10n.postsFilterActive,
+              next: l10n.postsFilterDrafts,
+            );
+            final card = find.byType(TenturaTechCard);
+            expect(card, findsOneWidget);
+            for (final label in [
+              ruDraftEyebrow,
+              ruDraftEdited,
+              ruDraftUntitled,
+            ]) {
+              expect(
+                find.descendant(
+                  of: card,
+                  matching: find.text(label, findRichText: true),
+                ),
+                findsOneWidget,
+              );
+            }
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.widgetWithText(FilledButton, ruDraftContinue),
+              ),
+              findsOneWidget,
+            );
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'an expired post names its archive status, end date and read-only action',
+      (tester) async {
+        const excerpt = 'Поездка за город';
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          locale: ru,
+          clock: () => now,
+          wire: PostsTabWire([
+            myPostsWireRow(
+              id: 'Bexpired0001',
+              excerpt: excerpt,
+              lastActivityAt: expiry.subtract(const Duration(days: 1)),
+              expiresAt: expiry,
+            ),
+          ]),
+          body: (_) async {
+            await pickPostsFilter(
+              tester,
+              current: l10n.postsFilterActive,
+              next: l10n.postsTabArchive,
+            );
+            final card = postRowWith(excerpt);
+            expect(card, findsOneWidget);
+            expect(
+              find.descendant(of: card, matching: find.text(ruArchivedTag)),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.textContaining(
+                  ruEndedDecember4,
+                  findRichText: true,
+                ),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.widgetWithText(TextButton, ruView),
+              ),
+              findsOneWidget,
+            );
+          },
+        );
+      },
+    );
+
+    for (final MapEntry(key: filter, value: (title, body))
+        in ruPostsEmpty.entries) {
+      final label = postsFilterLabel(l10n, filter);
+      testWidgets(
+        'the «$label» filter explains its own empty state in Russian',
+        (tester) async {
+          await withPostsTab(
+            tester,
+            size: kPhoneSurface,
+            locale: ru,
+            wire: PostsTabWire([]),
+            body: (_) async {
+              if (filter != PostsFilter.active) {
+                await pickPostsFilter(
+                  tester,
+                  current: l10n.postsFilterActive,
+                  next: label,
+                );
+              }
+              expect(
+                find.descendant(
+                  of: postsEmptyState,
+                  matching: find.text(title),
+                ),
+                findsOneWidget,
+              );
+              if (body != null) {
+                expect(
+                  find.descendant(
+                    of: postsEmptyState,
+                    matching: find.text(body),
+                  ),
+                  findsOneWidget,
+                );
+              }
+            },
+          );
+        },
+      );
+    }
+  });
+
   group('closed Posts', () {
+    group('Read-only action for closed posts', () {
+      testWidgets(
+        'a closed post offers View without an expiry date even with time left',
+        (
+          tester,
+        ) async {
+          final post = _post(
+            'Pclosed',
+            status: BeaconStatus.closed,
+            expiresAt: _now.add(const Duration(hours: 2)),
+          );
+          var opens = 0;
+          await tester.pumpWidget(
+            postCardHost(post, now: _now, onOpen: () => opens++),
+          );
+          expect(find.text('closed'), findsOneWidget);
+          expect(
+            find.textContaining('ended ', findRichText: true),
+            findsNothing,
+          );
+          expect(find.widgetWithText(TextButton, 'Open'), findsNothing);
+          final view = find.widgetWithText(TextButton, 'View');
+          expect(view.hitTestable(), findsOneWidget);
+          await tester.tap(view);
+          await tester.pump();
+          expect(opens, 1);
+        },
+      );
+    });
+
     test(
       'a closed Post sits in «Архив», even fresh; a pinned one stays pinned',
       () async {
@@ -855,9 +1153,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.textContaining(
-          'Здесь будут посты, которые вы начали или в которые вас позвали',
-        ),
+        find.text(ruActiveEmptyTitle),
         findsOneWidget,
       );
       expect(header('Сейчас'), findsNothing);
@@ -895,7 +1191,7 @@ void main() {
         view: PostsTabView(canCreatePost: false, onCreatePost: () {}),
       );
 
-      expect(find.textContaining('Здесь будут посты'), findsOneWidget);
+      expect(find.text(ruActiveEmptyTitle), findsOneWidget);
       expect(find.text('Новый пост'), findsNothing);
     });
 
@@ -921,14 +1217,19 @@ void main() {
       expect(find.text('Новый пост'), findsNothing);
     });
 
-    testWidgets('with Posts the empty-state line is not shown', (tester) async {
-      repository.posts = [_post('Pa')];
-      await pumpTab(tester);
+    testWidgets(
+      'loading a Post replaces the Active empty state with its card',
+      (tester) async {
+        repository.posts = [];
+        await pumpTab(tester);
+        expect(find.text(ruActiveEmptyTitle), findsOneWidget);
 
-      expect(
-        find.textContaining('Здесь будут посты'),
-        findsNothing,
-      );
-    });
+        repository.posts = [_post('Pa')];
+        await tester.runAsync(cubit.fetch);
+        await tester.pumpAndSettle();
+        expect(rowOf('Pa'), findsOneWidget);
+        expect(find.byType(TenturaEmptyState), findsNothing);
+      },
+    );
   });
 }

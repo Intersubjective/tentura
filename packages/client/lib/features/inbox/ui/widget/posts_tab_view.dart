@@ -72,6 +72,45 @@ class _PostsTabViewState extends State<PostsTabView> {
     }
   }
 
+  Widget _emptyState(L10n l10n, PostsCubit cubit, PostsState state) {
+    final (title, body) = switch (state.filter) {
+      PostsFilter.active => (
+        l10n.postsEmptyActiveTitle,
+        l10n.postsEmptyActiveBody,
+      ),
+      PostsFilter.authored => (l10n.postsEmptyMineTitle, null),
+      PostsFilter.drafts => (
+        l10n.postsEmptyDraftsTitle,
+        l10n.postsEmptyDraftsBody,
+      ),
+      PostsFilter.archived => (
+        l10n.postsEmptyArchivedTitle,
+        l10n.postsEmptyArchivedBody,
+      ),
+    };
+    final showDraftsShortcut =
+        state.filter == PostsFilter.active && state.drafts.isNotEmpty;
+    final canCreate =
+        widget.canCreatePost &&
+        (state.filter == PostsFilter.active ||
+            state.filter == PostsFilter.authored);
+    return TenturaEmptyState(
+      icon: Icons.forum_outlined,
+      title: title,
+      body: body,
+      actionLabel: showDraftsShortcut
+          ? l10n.myWorkEmptyDraftsShortcut(state.drafts.length)
+          : canCreate
+          ? l10n.postsTabNewPost
+          : null,
+      onAction: showDraftsShortcut
+          ? () => cubit.setFilter(PostsFilter.drafts)
+          : canCreate
+          ? widget.onCreatePost
+          : null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -95,8 +134,6 @@ class _PostsTabViewState extends State<PostsTabView> {
           PostsFilter.archived => l10n.postsSummaryArchived,
         };
         final cubit = context.read<PostsCubit>();
-        final showDraftsShortcut =
-            state.filter == PostsFilter.active && state.drafts.isNotEmpty;
         final now = state.now ?? DateTime.now();
         final selectedId = TenturaListDetailSelection.of(context);
         final onOpenPost = widget.onOpenPost;
@@ -147,20 +184,7 @@ class _PostsTabViewState extends State<PostsTabView> {
             if (posts.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: TenturaEmptyState(
-                  icon: Icons.forum_outlined,
-                  title: l10n.postsTabEmpty,
-                  actionLabel: showDraftsShortcut
-                      ? l10n.myWorkEmptyDraftsShortcut(state.drafts.length)
-                      : widget.canCreatePost
-                      ? l10n.postsTabNewPost
-                      : null,
-                  onAction: showDraftsShortcut
-                      ? () => cubit.setFilter(PostsFilter.drafts)
-                      : widget.canCreatePost
-                      ? widget.onCreatePost
-                      : null,
-                ),
+                child: _emptyState(l10n, cubit, state),
               )
             else
               SliverList.separated(

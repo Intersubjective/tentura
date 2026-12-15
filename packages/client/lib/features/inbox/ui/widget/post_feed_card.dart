@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 import 'package:tentura/ui/util/plain_text_preview.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
@@ -36,14 +37,7 @@ class PostFeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    if (post.isDraft) return _card(context, l10n);
-    if (post.isClosed) {
-      return _card(
-        context,
-        l10n,
-        lifetime: PostLifetimeState.inactive(label: l10n.postClosedMarker),
-      );
-    }
+    if (post.isDraft || post.isClosed) return _card(context, l10n);
     return PostLifetimeTicker.state(
       expiresAt: post.expiresAt,
       archived: post.isArchivedAt(now),
@@ -58,15 +52,27 @@ class PostFeedCard extends StatelessWidget {
   }) {
     final tt = context.tt;
     final draft = post.isDraft;
+    final closed = post.isClosed;
+    final deadline = post.expiresAt;
+    // The ticker yields an inactive snapshot when a visible post expires.
+    // Posts without a deadline also have no countdown, but are still open.
+    final archived =
+        deadline != null && lifetime != null && lifetime.remaining == null;
     final forwarder = post.forwardedByName;
     final attribution = draft
-        ? l10n.beaconLifecycleDraft
+        ? l10n.postDraftEyebrow
         : post.isAuthor
         ? l10n.postConversationYours
         : forwarder != null
         ? l10n.postCardForwardedVia(forwarder)
         : l10n.postCardAddressedToYou;
-    final excerpt = postRootExcerptForPlainPreview(post.rootExcerpt);
+    final preview = postRootExcerptForPlainPreview(post.rootExcerpt);
+    final excerpt = draft && preview.isEmpty ? l10n.postDraftUntitled : preview;
+    final ended = archived
+        ? l10n.postCardEndedOn(
+            formatDayShortMonth(deadline, locale: l10n.localeName),
+          )
+        : null;
     final imageUrl = post.rootImageUrl?.trim() ?? '';
     final counts = draft
         ? null
@@ -76,8 +82,12 @@ class PostFeedCard extends StatelessWidget {
         : null;
     final muted = !draft && post.isMutedAt(now);
     final remaining = lifetime?.remaining;
-    final spokenLifetime = remaining == null
-        ? lifetime?.label
+    final spokenLifetime = closed
+        ? l10n.postClosedMarker
+        : archived
+        ? l10n.postArchivedTag
+        : remaining == null
+        ? null
         : postRemainingLabel(l10n, remaining, spoken: true);
     final author = PostParticipantPreview(
       id: post.authorId,
@@ -96,8 +106,8 @@ class PostFeedCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Open and the draft menu stay outside the summary node, so
-            // assistive technology can focus each action independently.
+            // The action buttons stay outside the summary node, so assistive
+            // technology can focus each action independently.
             Semantics(
               container: true,
               selected: selected,
@@ -108,6 +118,7 @@ class PostFeedCard extends StatelessWidget {
                 attribution,
                 if (spokenLifetime != null && spokenLifetime.isNotEmpty)
                   spokenLifetime,
+                ?ended,
                 if (excerpt.isNotEmpty) excerpt,
                 ?counts,
                 ?unread,
@@ -131,9 +142,9 @@ class PostFeedCard extends StatelessWidget {
                               draft ? attribution : post.authorName,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TenturaText.titleSmall(
-                                draft ? tt.textMuted : tt.text,
-                              ),
+                              style: draft
+                                  ? TenturaText.labelSmall(tt.textMuted)
+                                  : TenturaText.titleSmall(tt.text),
                             ),
                             if (!draft && post.isAuthor)
                               Text(
@@ -151,6 +162,12 @@ class PostFeedCard extends StatelessWidget {
                                       when: post.lastActivityAt,
                                       now: RelativeTimestampTicker.now(),
                                       l10n: l10n,
+                                      style: draft
+                                          ? RelativeTimeStyle.ago
+                                          : RelativeTimeStyle.compact,
+                                      relativeLabel: draft
+                                          ? l10n.postDraftEdited
+                                          : null,
                                     ),
                                     style: TenturaText.bodySmall(tt.textMuted),
                                   ),
@@ -160,12 +177,33 @@ class PostFeedCard extends StatelessWidget {
                                     attribution,
                                     style: TenturaText.bodySmall(tt.textMuted),
                                   ),
+                                if (ended != null)
+                                  Text(
+                                    ended,
+                                    style: TenturaText.bodySmall(tt.textMuted),
+                                  ),
                               ],
                             ),
                           ],
                         ),
                       ),
-                      if (lifetime != null && lifetime.label.isNotEmpty) ...[
+                      if (closed) ...[
+                        SizedBox(width: tt.iconTextGap),
+                        Flexible(
+                          child: Text(
+                            l10n.postClosedMarker,
+                            style: TenturaText.bodySmall(tt.textMuted),
+                          ),
+                        ),
+                      ] else if (archived) ...[
+                        SizedBox(width: tt.iconTextGap),
+                        Flexible(
+                          child: TenturaToneChip(
+                            label: l10n.postArchivedTag,
+                            tone: TenturaTone.neutral,
+                          ),
+                        ),
+                      ] else if (lifetime != null && remaining != null) ...[
                         SizedBox(width: tt.iconTextGap),
                         Flexible(child: TenturaLifetimePill(state: lifetime)),
                       ],
@@ -202,14 +240,25 @@ class PostFeedCard extends StatelessWidget {
                 counts: counts,
                 unread: unread,
                 muted: muted,
+                readOnly: archived || closed,
                 onOpen: onOpen,
               ),
             ],
-            if (draft)
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: Builder(builder: _draftMenu),
+            if (draft) ...[
+              SizedBox(height: tt.tightGap),
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: tt.iconTextGap,
+                children: [
+                  FilledButton.tonal(
+                    onPressed: onOpen,
+                    child: Text(l10n.postDraftContinue),
+                  ),
+                  Builder(builder: _draftMenu),
+                ],
               ),
+            ],
           ],
         ),
       ),
@@ -257,6 +306,7 @@ class _PostCardFooter extends StatelessWidget {
     required this.counts,
     required this.unread,
     required this.muted,
+    required this.readOnly,
     required this.onOpen,
   });
 
@@ -264,6 +314,7 @@ class _PostCardFooter extends StatelessWidget {
   final String counts;
   final String? unread;
   final bool muted;
+  final bool readOnly;
   final VoidCallback onOpen;
 
   @override
@@ -312,8 +363,8 @@ class _PostCardFooter extends StatelessWidget {
             style: TextButton.styleFrom(
               minimumSize: TenturaSpacing.interactiveMinConstraints.smallest,
             ),
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(l10n.postCardOpen),
+            icon: readOnly ? null : const Icon(Icons.chat_bubble_outline),
+            label: Text(readOnly ? l10n.postCardView : l10n.postCardOpen),
           ),
         ),
       ],

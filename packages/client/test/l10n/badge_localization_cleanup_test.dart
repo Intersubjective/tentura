@@ -11,6 +11,8 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/client_l10n_generation.dart';
+
 const _badge = 'Badge';
 const _eye = 'Eye';
 const _tooltip = 'Tooltip';
@@ -100,55 +102,6 @@ Future<Set<String>> _referencesUsedByApp(
   }
 }
 
-Map<String, String> _generatedOutput(String root) => {
-  for (final file in _dartFiles('$root/lib/ui/l10n'))
-    file.uri.pathSegments.last: file.readAsStringSync(),
-};
-
-Future<Map<String, String>> _regenerate() async {
-  final temp = Directory.systemTemp.createTempSync('badge-l10n-');
-  try {
-    for (final path in [
-      'pubspec.yaml',
-      'analysis_options.yaml',
-      'l10n.yaml',
-      'l10n/app_en.arb',
-      'l10n/app_ru.arb',
-    ]) {
-      final destination = File('${temp.path}/$path');
-      destination.parent.createSync(recursive: true);
-      File(path).copySync(destination.path);
-    }
-
-    // The generator runs dart format. Keep the client's package language
-    // version and resolve its formatter includes in the isolated project.
-    final workspaceConfig = File('../../.dart_tool/package_config.json');
-    final config =
-        jsonDecode(workspaceConfig.readAsStringSync()) as Map<String, dynamic>;
-    for (final entry in config['packages'] as List<dynamic>) {
-      final package = entry as Map<String, dynamic>;
-      package['rootUri'] = package['name'] == 'tentura'
-          ? '../'
-          : workspaceConfig.absolute.uri
-                .resolve(package['rootUri'] as String)
-                .toString();
-    }
-    final configCopy = File('${temp.path}/.dart_tool/package_config.json');
-    configCopy.parent.createSync(recursive: true);
-    configCopy.writeAsStringSync(jsonEncode(config));
-
-    final result = await Process.run(
-      'timeout',
-      ['--kill-after=5s', '35s', 'flutter', 'gen-l10n'],
-      workingDirectory: temp.path,
-    );
-    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
-    return _generatedOutput(temp.path);
-  } finally {
-    temp.deleteSync(recursive: true);
-  }
-}
-
 void main() {
   test('retired avatar decorations are absent from client code and tests', () {
     // Split the names so a literal source search can include this test.
@@ -222,8 +175,8 @@ void main() {
       problems['Russian only'] =
           messages['ru']!.difference(messages['en']!).toList()..sort();
 
-      final shipped = _generatedOutput('.');
-      final regenerated = await _regenerate();
+      final shipped = readGeneratedLocalizations('.');
+      final regenerated = await regenerateLocalizations();
       expect(
         regenerated.keys,
         containsAll(['l10n.dart', 'l10n_en.dart', 'l10n_ru.dart']),

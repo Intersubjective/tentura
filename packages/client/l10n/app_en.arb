@@ -7287,10 +7287,34 @@
   "@postsTabArchive": {
     "description": "Posts filter for posts that are closed or past their lifetime."
   },
-  "postsTabEmpty": "Posts you started or were invited into will appear here",
-  "@postsTabEmpty": {
-    "description": "Empty state of the conversations tab."
+  "postsEmptyActiveTitle": "No active posts",
+  "postsEmptyActiveBody": "Share something with your trusted people. Posts last up to 3 days.",
+  "postsEmptyMineTitle": "You have no posts yet",
+  "postsEmptyDraftsTitle": "No drafts",
+  "postsEmptyDraftsBody": "Posts you save without publishing appear here.",
+  "postsEmptyArchivedTitle": "No archived posts",
+  "postsEmptyArchivedBody": "Posts appear here when their time ends.",
+  "postDraftEyebrow": "Draft",
+  "postDraftEdited": "edited {age}",
+  "@postDraftEdited": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
   },
+  "postDraftUntitled": "Untitled draft",
+  "postDraftContinue": "Continue",
+  "postArchivedTag": "Archived",
+  "postCardEndedOn": "ended {date}",
+  "@postCardEndedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "postCardView": "View",
   "postsTabSelectConversation": "Choose a post to open it here",
   "@postsTabSelectConversation": {
     "description": "Placeholder of the chat pane beside the conversations list on a wide window, before one is chosen."

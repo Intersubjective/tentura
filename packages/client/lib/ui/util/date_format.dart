@@ -36,6 +36,10 @@ String timeFormatHm(DateTime? dateTime, {String? locale}) => dateTime == null
 String formatShortDate(DateTime date, {required String locale}) =>
     DateFormat.MMMd(locale).format(date.toLocal());
 
+/// Day then abbreviated month in the viewer's time zone (e.g. 4 Dec).
+String formatDayShortMonth(DateTime date, {required String locale}) =>
+    DateFormat('d MMM', locale).format(date.toLocal());
+
 /// Month, day and 24-hour time, with no year.
 String formatShortDateTime(DateTime date, {required String locale}) =>
     DateFormat.MMMd(locale).add_Hm().format(date.toLocal());

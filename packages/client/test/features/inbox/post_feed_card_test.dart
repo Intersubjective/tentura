@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
@@ -9,6 +10,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import '../../support/remote_wire_harness.dart';
 
 import 'post_feed_card_test_support.dart';
+import 'posts_tab_wire_test_support.dart' show openMenuLabels;
 
 Future<PostSummary> _loadPost(
   String? forwardedByName, {
@@ -85,6 +87,60 @@ Future<void> _pumpRow(
 void main() {
   setUp(() => RelativeTimestampTicker.debugClock = () => DateTime.utc(2030));
   tearDown(() => RelativeTimestampTicker.debugClock = null);
+
+  group('Draft card presentation', () {
+    final now = DateTime.utc(2030);
+    PostSummary draft(String excerpt) => PostSummary(
+      id: 'Bdraft000001',
+      authorId: 'Uauthor000001',
+      authorName: 'QA Alice',
+      rootExcerpt: excerpt,
+      lastActivityAt: now.subtract(const Duration(hours: 2)),
+      isAuthor: true,
+      status: BeaconStatus.draft,
+    );
+
+    testWidgets(
+      'a draft shows its edit age and offers tonal Continue and an Edit/Delete menu without a countdown',
+      (
+        tester,
+      ) async {
+        await tester.pumpWidget(postCardHost(draft('Saved text'), now: now));
+        expect(find.text('Saved text'), findsOneWidget);
+        expect(find.text('Draft'), findsOneWidget);
+        expect(find.byType(TenturaLifetimePill), findsNothing);
+
+        await tester.tap(find.byTooltip('Show menu'));
+        await tester.pumpAndSettle();
+        expect(openMenuLabels(tester), ['Edit', 'Delete']);
+        await tester.tapAt(const Offset(2, 2));
+        await tester.pumpAndSettle();
+
+        final action = find.widgetWithText(FilledButton, 'Continue');
+        expect(action, findsOneWidget);
+        expect(find.byType(FilledButton), findsOneWidget);
+        // Flutter does not expose a constructor discriminator. Check the
+        // rendered tonal color roles instead of the widget's default style.
+        final scheme = Theme.of(tester.element(action)).colorScheme;
+        final painted = find.descendant(
+          of: action,
+          matching: find.byType(Material),
+        );
+        expect(painted, findsOneWidget);
+        final material = tester.widget<Material>(painted);
+        expect(material.color, scheme.secondaryContainer);
+        expect(material.textStyle?.color, scheme.onSecondaryContainer);
+        expect(cardCopy(find.byType(TenturaTechCard)), contains('edited '));
+      },
+    );
+
+    testWidgets('a draft without an excerpt has a readable placeholder', (
+      tester,
+    ) async {
+      await tester.pumpWidget(postCardHost(draft(''), now: now));
+      expect(find.text('Untitled draft'), findsOneWidget);
+    });
+  });
 
   group('Post feed card attribution', () {
     const locale = Locale('en');
