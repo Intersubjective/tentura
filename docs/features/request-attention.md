@@ -166,6 +166,9 @@ for you.count = never
 Dot and number are independent: a Request with both shows both, and a tab shows its dot whether or not it also
 shows a number. Indicators do not hide because the tab is currently open.
 
+The For you section header counts visible pinned entries; a collapsed setup row counts once.
+While more offers are available, the section header keeps the server aggregate.
+
 **One predicate.** The rule deciding what a list shows by default and the rule behind its indicator are the same
 rule, implemented once. A tab that lights up and then shows nothing to act on is the failure this prevents:
 whatever is counted must be reachable — including archived Requests, whose attention lights the tab only if the
