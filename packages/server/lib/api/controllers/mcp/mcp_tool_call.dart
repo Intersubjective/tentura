@@ -20,6 +20,7 @@ import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_request_writes.dart';
+import 'mcp_trust_writes.dart';
 
 /// A user-facing domain refusal translated by an operator tool adapter.
 final class McpOperatorToolRefusal implements Exception {
@@ -139,6 +140,9 @@ final class McpToolCall {
       );
     }
 
+    final trustWrite = isMcpTrustWrite(name);
+    if (trustWrite) validateMcpTrustArguments(arguments);
+
     final id = arguments['operation_id'];
     final confirm = arguments['confirm'];
     if ((id != null && id is! String) ||
@@ -232,7 +236,7 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
-    final privateMatch = tool.openWorldHint
+    final privateMatch = tool.openWorldHint && !trustWrite
         ? await _checkOutwardText(principal.userId, business.values)
         : null;
     final canPromptForm =

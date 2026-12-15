@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
@@ -23,6 +24,40 @@ Future<void> main() {
   return McpPgFixture.register(
     'tools_list',
     (fixture) {
+      group('Trust tool action hints', () {
+        for (final (name, destructive) in [
+          (connectTool, false),
+          (disconnectTool, true),
+          (blockTool, true),
+          (unblockTool, false),
+        ]) {
+          test('$name advertises its trust action hints', () async {
+            final harness = fixture();
+            final writer = (await harness.issue(
+              scopes: ['trust.write'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final tools = listedMcpTools(await listMcpTools(probe, writer));
+            final matches = tools.where((tool) => tool['name'] == name);
+            expect(
+              matches,
+              hasLength(1),
+              reason: 'Missing $name for trust.write',
+            );
+            final hints = matches.single['annotations'];
+            expect(hints, containsPair('readOnlyHint', false));
+            expect(hints, containsPair('destructiveHint', destructive));
+            if (!destructive) {
+              expect(hints, containsPair('openWorldHint', true));
+            }
+          });
+        }
+      });
+
       group('Discovering Request response tools', () {
         final cases = [
           ('tentura_offer_help', true, false),

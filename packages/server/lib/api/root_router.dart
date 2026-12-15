@@ -80,7 +80,9 @@ import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
+import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/domain/use_case/user_case.dart';
+import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:tentura_server/domain/util/oauth_refresh_grace.dart';
 
 import 'controllers/account_credentials_controller.dart';
@@ -117,6 +119,7 @@ import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
 import 'controllers/mcp/mcp_ties_set.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
+import 'controllers/mcp/mcp_trust_writes.dart';
 import 'controllers/oauth/oauth_authorize_controller.dart';
 import 'controllers/oauth/oauth_authorize_page.dart';
 import 'controllers/oauth/oauth_discovery_controller.dart';
@@ -621,6 +624,11 @@ class RootRouter {
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
+          ...mcpTrustWrites(
+            GetIt.I<UserTrustEdgeCase>(),
+            GetIt.I<UserBlockCase>(),
+            peopleReadRepository.isVisible,
+          ),
           mcpRequestShareName: mcpRequestShare(
             GetIt.I<ForwardCase>(),
             GetIt.I<PhantomCase>(),
