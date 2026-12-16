@@ -214,7 +214,7 @@ void main() {
       expect(
         tester.view.physicalSize / tester.view.devicePixelRatio,
         const Size(375, 667),
-        reason: 'the app viewport must be 375x667 (a 375x806 window)',
+        reason: 'the app viewport must be 375x667',
       );
       final runId = uniqueRunId('fact-quote-album');
       final fixture = await bootstrapFixture(runId: runId);

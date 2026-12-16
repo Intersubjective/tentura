@@ -4,8 +4,8 @@
 # viewport get a phone-sized headless Chrome window unless BROWSER_DIMENSION
 # is set explicitly:
 #   - constellation_trust_chain_edges_phone_test.dart asserts a 375x667 app
-#     viewport; Chrome's toolbar takes 139 px, so the window is 375x806.
-#   - fact_history_phone_web_test.dart needs the same 375x667 app viewport.
+#     viewport; local headless Chrome uses 143 px, so the window is 375x810.
+#   - fact history, fact picker and quoted photo album use the same viewport.
 #   - request_threads_navigation_test.dart keeps its 390x844 window.
 #   - every other target keeps the 1600x1024 default.
 # An explicit BROWSER_DIMENSION always wins. Everything the runner shells out
@@ -31,6 +31,8 @@ stub() {
 
 PHONE_TARGET=integration_test/constellation_trust_chain_edges_phone_test.dart
 FACT_HISTORY_TARGET=integration_test/fact_history_phone_web_test.dart
+FACT_PICKER_TARGET=integration_test/fact_pick_from_available_test.dart
+FACT_ALBUM_TARGET=integration_test/fact_quote_photo_album_test.dart
 THREADS_TARGET=integration_test/request_threads_navigation_test.dart
 OTHER_TARGET=integration_test/placement_probe_test.dart
 SHARED_FIXTURE_TARGET=integration_test/constellation_sheet_frames_web_test.dart
@@ -160,11 +162,17 @@ expect_dimension() {
 }
 
 run_case fact_history_default "$FACT_HISTORY_TARGET"
-expect_dimension "fact history, BROWSER_DIMENSION unset" "$FACT_HISTORY_TARGET" 375x806
+expect_dimension "fact history, BROWSER_DIMENSION unset" "$FACT_HISTORY_TARGET" 375x810
 grep -qF "PASS: $FACT_HISTORY_TARGET" "$OUT" \
   || fail "fact history: runner must report PASS when flutter drive succeeds"
-ok "fact history defaults to a 375x806 window (a 375x667 app viewport)"
+ok "fact history defaults to a 375x810 window (a 375x667 app viewport)"
 [[ "${1:-}" != --fact-history-only ]] || exit 0
+
+run_case fact_picker_default "$FACT_PICKER_TARGET"
+expect_dimension "fact picker" "$FACT_PICKER_TARGET" 375x810
+run_case fact_album_default "$FACT_ALBUM_TARGET"
+expect_dimension "quoted photo album" "$FACT_ALBUM_TARGET" 375x810
+ok "fact picker and quoted photo album get a 375x810 window without an override"
 
 run_case field_sheet_default "$SHARED_FIXTURE_TARGET"
 expect_dimension "field sheets" "$SHARED_FIXTURE_TARGET" 375x810
@@ -175,8 +183,8 @@ expect_dimension "sheet pilot" "$SHEET_PILOT_TARGET" 1600x1024
 ok "both sheet scenarios with sibling fixtures use a client-root debug entrypoint"
 
 run_case phone_default "$PHONE_TARGET"
-expect_dimension "phone smoke, BROWSER_DIMENSION unset" "$PHONE_TARGET" 375x806
-ok "phone smoke defaults to a 375x806 window (a 375x667 app viewport)"
+expect_dimension "phone smoke, BROWSER_DIMENSION unset" "$PHONE_TARGET" 375x810
+ok "phone smoke defaults to a 375x810 window (a 375x667 app viewport)"
 
 run_case phone_explicit "$PHONE_TARGET" 1280x800
 expect_dimension "phone smoke, BROWSER_DIMENSION=1280x800" "$PHONE_TARGET" 1280x800

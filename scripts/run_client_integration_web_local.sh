@@ -398,36 +398,23 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
-      # Field sheet geometry is pinned to a 375x667 logical viewport.
-      integration_test/constellation_sheet_frames_web_test.dart)
-        browser_dimension="375x810" ;;
-      # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
+      # These journeys need a 375x667 app viewport. Local headless Chrome
+      # uses 143 px of the outer window for browser chrome.
+      integration_test/constellation_sheet_frames_web_test.dart | \
       integration_test/constellation_add_person_gestures_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
       integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \
       integration_test/constellation_placeholder_tag_focus_phone_test.dart | \
-      integration_test/constellation_trust_chain_edges_phone_test.dart)
-        browser_dimension="375x806" ;;
-      # Exercise the recipient picker and Inbox delivery at a 375x667 viewport.
+      integration_test/constellation_trust_chain_edges_phone_test.dart | \
       integration_test/request_lifecycle_create_forward_inbox_test.dart | \
-      integration_test/forward_picker_capability_chips_web_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport for Russian fact history.
-      integration_test/fact_history_phone_web_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport (phone fact picker flows).
-      integration_test/fact_pick_from_available_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport (quoted fact photo album taps).
-      integration_test/fact_quote_photo_album_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 app viewport for the Russian Post bud invite step.
-      integration_test/post_bud_invite_phone_web_test.dart)
-        browser_dimension="375x806" ;;
-      # Asserts a 375x667 Russian Post opening-message link.
+      integration_test/forward_picker_capability_chips_web_test.dart | \
+      integration_test/fact_history_phone_web_test.dart | \
+      integration_test/fact_pick_from_available_test.dart | \
+      integration_test/fact_quote_photo_album_test.dart | \
+      integration_test/post_bud_invite_phone_web_test.dart | \
       integration_test/post_chat_message_link_test.dart)
-        browser_dimension="375x806" ;;
+        browser_dimension="375x810" ;;
     esac
   fi
   fixture_defines=()
