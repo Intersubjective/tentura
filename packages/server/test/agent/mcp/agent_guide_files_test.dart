@@ -12,6 +12,61 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Reading person tag evidence', () {
+    const tool = 'tentura_person_tag_evidence';
+    for (final lang in languages) {
+      test('$lang explains who, when, Request access and both fallbacks', () {
+        final guide = File(
+          'assets/agent_guide/$lang/trust-and-visibility.md',
+        ).readAsStringSync();
+        expect(guide, contains(tool));
+        final prose = guide
+            .split(RegExp('^#{1,6} ', multiLine: true))
+            .where((section) => section.contains(tool))
+            .join(' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .toLowerCase();
+        if (lang == 'en') {
+          expect(prose, matches(r'\bwho\b'));
+          expect(prose, matches(r'\bwhen\b'));
+          expect(prose, matches('(which|what|on (the|a)|related) request'));
+          expect(
+            prose,
+            matches('access|visibility|can (see|view|read)|visible to'),
+          );
+          expect(prose, contains('someone in your network'));
+          expect(prose, contains('a request you cannot see'));
+        } else {
+          expect(prose, matches('(^|[^а-яё])кто(?![-а-яё])'));
+          expect(prose, contains('когда'));
+          expect(prose, matches('(како[а-яё]*|по|для|с) запрос[а-яё]*'));
+          expect(prose, matches('доступ|видим|видите|можете (видеть|читать)'));
+          expect(prose, matches('кто[-‑]то из (вашей|своей) сети'));
+          expect(
+            prose,
+            matches(
+              'запрос[^.]{0,50}(не видите|не можете (увидеть|видеть|прочитать)|нет доступа|недоступен|не виден)|недоступный (вам )?запрос',
+            ),
+          );
+        }
+      });
+    }
+
+    test('the tool matrix lists one read with person, tag and cursor', () {
+      final plan = File(
+        '${repoRoot.path}/docs/plans/superconnector-agent-mcp-plan.md',
+      );
+      final rows = plan.readAsLinesSync().where(
+        (line) => line.startsWith('| `$tool` |'),
+      );
+      expect(rows, hasLength(1));
+      expect(rows.single, startsWith('| `$tool` | read |'));
+      expect(rows.single, contains('person_id'));
+      expect(rows.single, matches(r'\btag\b'));
+      expect(rows.single, contains('cursor'));
+    });
+  });
+
   group('Person dossier help_tags documentation', () {
     for (final lang in languages) {
       test(

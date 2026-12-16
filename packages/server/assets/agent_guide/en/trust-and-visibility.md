@@ -12,3 +12,5 @@ In `tentura_person_get`, `help_tags` gives your personal view of how someone can
 - `networkOutcome` (`network_results`): Someone in your network confirmed this person’s help on a Request.
 - `ownRouting` (`you_forwarded`): You forwarded a Request to this person for this kind of help.
 - `networkSeed` (`network_picked`): Someone in your network picked this person for this kind of help.
+
+Use `tentura_person_tag_evidence` with `person_id` and `tag` to see who confirmed the help, forwarded a Request or picked the person, when, and on which Request. Your access determines what you see: a hidden person appears as “someone in your network” and a hidden Request as “a Request you cannot see”. Pass `nextCursor` as `cursor` for the next page, until `nextCursor` is null.

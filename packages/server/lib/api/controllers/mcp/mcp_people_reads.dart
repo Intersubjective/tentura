@@ -31,6 +31,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 
+import '../tag_evidence_json.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
@@ -123,6 +124,17 @@ final class McpPeopleReads {
         'person_id': {'type': 'string'},
       },
       requiredFields: const ['person_id'],
+    ),
+    'tentura_person_tag_evidence': _readTool(
+      'Read confirmations, forwards and picks for a person’s help tag',
+      _personTagEvidence,
+      outputFields: const ['events', 'nextCursor'],
+      properties: const {
+        'person_id': {'type': 'string'},
+        'tag': {'type': 'string'},
+        'cursor': {'type': 'string'},
+      },
+      requiredFields: const ['person_id', 'tag'],
     ),
     'tentura_tags_list': _readTool(
       'List my people tags and their members',
@@ -650,6 +662,47 @@ final class McpPeopleReads {
       'code': 'person_unavailable',
       'message': 'Person is unavailable',
     });
+  }
+
+  Future<_Json> _personTagEvidence(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final person = _stringArgument(arguments, 'person_id');
+    final tag = _stringArgument(arguments, 'tag');
+    if (person == null || person.isEmpty || tag == null) {
+      throw const FormatException('Expected person_id and tag');
+    }
+    final page = _pageRequest(
+      agent,
+      arguments,
+      'mcp-person-tag-evidence:${jsonEncode([person, tag])}',
+    );
+    final evidence = await _capabilities.tagEvidence(
+      actorId: agent.user.id,
+      targetId: person,
+      slug: tag,
+      cursor: parseTagEvidenceCursor(page.after),
+    );
+    return {
+      'events': [
+        for (final event in evidence.events)
+          {
+            ...tagEvidenceEventJson(event),
+            if (event.actorUserId == null)
+              'actorLabel': 'someone in your network',
+            if (!event.beaconVisible) 'beaconLabel': 'a Request you cannot see',
+          },
+      ],
+      'nextCursor': switch (evidence.nextCursor) {
+        final cursor? => _cursor(
+          page.cursorDomain,
+          page.grantId,
+          tagEvidenceCursorPayload(cursor),
+        ),
+        null => null,
+      },
+    };
   }
 
   Future<_Json?> _note(UserEntity owner, PersonSubject subject) async {

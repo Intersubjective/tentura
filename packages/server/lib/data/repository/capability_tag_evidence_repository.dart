@@ -20,8 +20,8 @@ class CapabilityTagEvidenceRepository implements CapabilityTagEvidencePort {
     required TagEvidenceCursor? cursor,
   }) async {
     const pageSize = CapabilityTagEvidencePort.pageSize;
-    // Exclusions precede LIMIT so a blocked witness cannot consume a slot.
-    // Redact the remaining rows in the same snapshot, before they leave SQL.
+    // Subject–actor blocks exclude evidence for third parties before paging.
+    // A viewer–actor block redacts identity, not the event, even on self-view.
     final rows = await _database
         .customSelect(
           r'''
@@ -32,8 +32,7 @@ WITH page AS (
     AND deleted_at IS NULL AND NOT is_negative
     AND ((source_type = 3 AND created_at >= now() - $6 * interval '1 second')
       OR (source_type IN (1, 4) AND created_at >= now() - $7 * interval '1 second'))
-    AND NOT public.block_hides($1, observer_user_id)
-    AND NOT public.block_hides($2, observer_user_id)
+    AND ($1 = $2 OR NOT public.block_hides($2, observer_user_id))
     AND NOT EXISTS (
       SELECT 1 FROM public.person_capability_event
       WHERE observer_user_id = $1 AND subject_user_id = $2 AND tag_slug = $3
@@ -47,7 +46,8 @@ WITH page AS (
 )
 SELECT p.id, p.created_at::text AS occurred_at, p.source_type,
        CASE WHEN p.observer_user_id = $1
-              OR public.person_are_mutually_visible($1, p.observer_user_id, '')
+              OR (NOT public.block_hides($1, p.observer_user_id)
+                  AND public.person_are_mutually_visible($1, p.observer_user_id, ''))
             THEN p.observer_user_id END AS actor_id,
        p.beacon_id IS NULL OR b.id IS NOT NULL AS beacon_visible,
        b.id AS beacon_id, b.title

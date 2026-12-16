@@ -356,11 +356,15 @@ query { __type(name: "$type") { fields(includeDeprecated: true) { name } } }
           (_peer, viewer, 'the actor blocks the viewer'),
           (viewer, _peer, 'the viewer blocks the actor'),
         ]) {
-          test('only that actor’s events disappear when $action', () async {
-            await add(3, _peer, beacon: _readable);
+          test('the confirmation stays anonymous when $action', () async {
+            final confirmation = await add(3, _peer, beacon: _readable);
             final kept = await add(1, _stranger);
             await block(from, to);
-            expect((await page(viewer: viewer)).events.map(_time), [kept]);
+            final events = (await page(viewer: viewer)).events;
+            expect(events.map(_time), [confirmation, kept]);
+            expect(events.first['actorUserId'], isNull);
+            expect(events.first['actorVisible'], isFalse);
+            expect(events.first['beacon'], containsPair('id', _readable));
           });
         }
       });
