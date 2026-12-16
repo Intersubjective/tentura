@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, SemanticsAction, Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
@@ -34,4 +36,26 @@ Future<void> pumpClosureTransparencyPage(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Check the exposed selection state without tying the test to radio, segment,
+/// or other specific controls.
+void expectClosureOptionSelected(
+  WidgetTester tester,
+  Finder option, {
+  required bool selected,
+}) {
+  expect(option, findsOneWidget);
+  final semantics = tester.getSemantics(option).getSemanticsData();
+  final flags = semantics.flagsCollection;
+  expect(semantics.hasAction(SemanticsAction.tap), isTrue);
+  // Some controls, such as TenturaListRow, omit the selection flag on
+  // unselected rows. The paired positive assertion still requires the
+  // chosen row to expose its selected state.
+
+  expect(
+    flags.isChecked == CheckedState.isTrue ||
+        flags.isSelected == Tristate.isTrue,
+    selected,
+  );
 }

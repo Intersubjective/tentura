@@ -3958,6 +3958,7 @@ type mutation_root {
   capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
   capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
   closureDone(beaconId: String!, expectedEpoch: Int!): Boolean!
+  closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, helperId: String!, slugs: [String!]): Boolean!
   closureSaveAuthorSplit(beaconId: String!, expectedEpoch: Int!, split: [v2_ClosureSplitEntryInput!]): Boolean!
   closureSaveOutcome(beaconId: String!, expectedEpoch: Int!, helperId: String!, outcome: v2_ClosureOutcome): Boolean!
   closureSaveStory(beaconId: String!, body: String!, expectedEpoch: Int!): Boolean!

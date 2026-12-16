@@ -2074,6 +2074,8 @@
   "assistantGrantUnverified": "Не проверен",
   "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
   "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
+  "closureAttributionShowName": "Показать моё имя",
+  "closureAttributionAnonymous": "Анонимно",
   "helpTagVisibilityLink": "Кто это видит",
   "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
   "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",

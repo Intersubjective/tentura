@@ -2307,6 +2307,8 @@
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
   "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "closureAttributionShowName": "Show my name",
+  "closureAttributionAnonymous": "Anonymous",
   "helpTagVisibilityLink": "Who can see this",
   "helpTagVisibilityPerson": "People who can see you will see your name.",
   "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",

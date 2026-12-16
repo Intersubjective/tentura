@@ -20,8 +20,8 @@ void main() {
   for (final selected in [false, true]) {
     testWidgets(
       selected
-          ? 'Request forwarding shows a non-dismissible disclosure after recipient selection'
-          : 'Request forwarding shows a non-dismissible disclosure before recipient selection',
+          ? 'Request forwarding shows the hint without a confirmation attribution choice after recipient selection'
+          : 'Request forwarding shows the hint without a confirmation attribution choice before recipient selection',
       (tester) async {
         await pumpForwardTransparencyPage(tester);
         expect(checked(tester), CheckedState.isFalse);
@@ -30,17 +30,23 @@ void main() {
           expect(checked(tester), CheckedState.isTrue);
         }
         expectPersistentVisibilityDisclosure(tester, forwardVisibilityCopy);
+        for (final copy in confirmationAttributionOptions) {
+          expect(find.text(copy), findsNothing);
+        }
       },
     );
   }
 
   group('person forward', () {
-    testWidgets('shows a persistent disclosure and visibility link', (
+    testWidgets('shows the hint without a confirmation attribution choice', (
       tester,
     ) async {
       await pumpPersonForwardTransparencyPage(tester);
       expect(find.text('Bring a ladder'), findsOneWidget);
       expectPersistentVisibilityDisclosure(tester, forwardVisibilityCopy);
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsNothing);
+      }
     });
   });
 
