@@ -211,6 +211,7 @@ Future<RoomCubit> pumpPostChatScreen(
   List<RoomMessage>? messages,
   FakeBeaconThreadsRepository? roomRepository,
   PostsRepositoryPort? postsRepository,
+  BeaconRepository? beaconRepository,
   BeaconStatus postStatus = BeaconStatus.open,
   DateTime? postExpiresAt,
   Profile viewer = _viewer,
@@ -247,7 +248,7 @@ Future<RoomCubit> pumpPostChatScreen(
   final postCubit = PostViewCubit(
     id: postChatHarnessId,
     myProfile: viewer,
-    beaconRepository: _PostRepository(post),
+    beaconRepository: beaconRepository ?? _PostRepository(post),
     effects: screenEffects,
     clock: () => _now,
   );

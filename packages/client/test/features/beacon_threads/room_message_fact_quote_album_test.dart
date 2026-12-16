@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/components/tentura_photo.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/quoted_fact.dart';
@@ -87,10 +88,8 @@ Future<void> _pump(WidgetTester tester, int images) async {
   await tester.pump();
 }
 
-Future<void> _tapPhoto(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(of: _album, matching: find.byType(Image)).first,
-  );
+Future<void> _tapPhoto(WidgetTester tester, {int index = 0}) async {
+  await tester.tapAt(tester.getCenter(_photos().at(index)));
   await tester.pumpAndSettle();
 }
 
@@ -102,22 +101,8 @@ Finder get _excerpt => find.descendant(
 Finder get _fullText =>
     find.descendant(of: _quoteFinder, matching: find.text(_kText));
 
-/// Page-dot count the chat album draws for [n] photos when it is shown on its
-/// own (a direct album message), measured with the same finder the quote's
-/// album is measured with.
-Future<int> _directAlbumDots(WidgetTester tester, int n) async {
-  await tester.pumpWidget(
-    _harness(RoomMessageInlineImageAlbum(attachments: _images(n))),
-  );
-  await tester.pump();
-  return _dots.evaluate().length;
-}
-
-Finder get _dots =>
-    find.descendant(of: _album, matching: find.byType(AnimatedContainer));
-
-Finder _counter(String text) =>
-    find.descendant(of: _album, matching: find.text(text));
+Finder _photos() =>
+    find.descendant(of: _album, matching: find.byType(TenturaPhoto));
 
 /// The collapsed quote is one line: excerpt visible, full text and "Open" not.
 void _expectCollapsed() {
@@ -127,13 +112,13 @@ void _expectCollapsed() {
 }
 
 void main() {
-  testWidgets('collapsed 3-image quote shows the chat album with counter 1/3, '
-      '3 dots and no other image', (tester) async {
+  testWidgets('collapsed quote shows all three photos in the shared collage', (
+    tester,
+  ) async {
     await _pump(tester, 3);
     expect(_album, findsOneWidget);
-    expect(_counter('1/3'), findsOneWidget);
-    final quoteDots = _dots.evaluate().length;
-    expect(quoteDots, greaterThanOrEqualTo(3));
+    expect(_photos(), findsNWidgets(3));
+    expect(find.byType(PageView), findsNothing);
     expect(
       find.descendant(
         of: _quoteFinder,
@@ -157,44 +142,34 @@ void main() {
       );
     }
     _expectCollapsed();
-    // Same dots as a direct album of the same size (replaces the quote).
-    expect(await _directAlbumDots(tester, 3), quoteDots);
   });
 
-  testWidgets('tapping the text expands then collapses the quote around the single '
-      'album', (tester) async {
-    await _pump(tester, 3);
-    await tester.tap(_excerpt);
-    await tester.pump();
-    expect(_fullText, findsOneWidget);
-    expect(_open, findsOneWidget);
-    expect(_album, findsOneWidget);
-    expect(_counter('1/3'), findsOneWidget);
-    expect(_gallery, findsNothing);
+  testWidgets(
+    'tapping the text expands then collapses the quote around the single '
+    'album',
+    (tester) async {
+      await _pump(tester, 3);
+      await tester.tap(_excerpt);
+      await tester.pump();
+      expect(_fullText, findsOneWidget);
+      expect(_open, findsOneWidget);
+      expect(_album, findsOneWidget);
+      expect(_photos(), findsNWidgets(3));
+      expect(_gallery, findsNothing);
 
-    await tester.tap(_fullText);
-    await tester.pump();
-    _expectCollapsed();
-    expect(_album, findsOneWidget);
-    expect(_gallery, findsNothing);
-  });
-
-  testWidgets('next-page button pages the quote album and leaves the quote '
-      'collapsed', (tester) async {
-    await _pump(tester, 3);
-    await tester.tap(find.byIcon(Icons.chevron_right));
-    await tester.pumpAndSettle();
-    expect(_counter('2/3'), findsOneWidget);
-    expect(_gallery, findsNothing);
-    _expectCollapsed();
-  });
+      await tester.tap(_fullText);
+      await tester.pump();
+      _expectCollapsed();
+      expect(_album, findsOneWidget);
+      expect(_gallery, findsNothing);
+    },
+  );
 
   testWidgets('tapping the second photo opens the viewer with top-bar counter '
       '2 / 3', (tester) async {
     await _pump(tester, 3);
-    await tester.tap(find.byIcon(Icons.chevron_right));
-    await tester.pumpAndSettle();
-    await _tapPhoto(tester);
+    _expectCollapsed();
+    await _tapPhoto(tester, index: 1);
     expectOnlySharedFullscreenPhotoViewer();
     expect(_galleryTitle('2 / 3'), findsOneWidget);
     await _closeGallery(tester);
@@ -218,12 +193,12 @@ void main() {
     _expectCollapsed();
   });
 
-  testWidgets('single-image quote has no counter and no dots and opens the '
+  testWidgets('single-image quote has one preview and opens the '
       'viewer with one photo', (tester) async {
     await _pump(tester, 1);
     expect(_album, findsOneWidget);
     expect(find.textContaining(RegExp(r'^\d+/\d+$')), findsNothing);
-    expect(_dots, findsNothing);
+    expect(_photos(), findsOneWidget);
     await _tapPhoto(tester);
     expect(_gallery, findsOneWidget);
     expect(

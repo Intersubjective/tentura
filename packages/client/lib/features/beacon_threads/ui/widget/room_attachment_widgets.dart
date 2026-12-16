@@ -13,14 +13,6 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_image.dart';
 import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 
-/// Inline PageView height for multi-image room messages, keyed to window class.
-double roomMessageInlineImageAlbumHeight(BuildContext context) =>
-    switch (context.windowClass) {
-      WindowClass.compact => 180,
-      WindowClass.regular => 220,
-      WindowClass.expanded => 280,
-    };
-
 String roomAttachmentImageUrl(RoomMessageAttachment a) =>
     serverImageUrl(authorId: a.imageAuthorId, imageId: a.imageId);
 
@@ -42,7 +34,7 @@ Widget roomAttachmentPhoto(
   ),
 );
 
-/// Letterboxed thumbnail for the inline image album (BoxFit.contain, no crop).
+/// Letterboxed thumbnail for the composer’s quoted fact.
 Widget roomAttachmentAlbumThumbnail(
   BuildContext context,
   RoomMessageAttachment a,
@@ -106,8 +98,8 @@ String roomAttachmentImageAlt(L10n l10n, RoomMessageAttachment attachment) {
   return l10n.beaconRoomPhotoAltNamed(name);
 }
 
-/// Inline image strip (fixed height): one or more thumbnails, BoxFit.contain.
-class RoomMessageInlineImageAlbum extends StatefulWidget {
+/// Shared preview and fullscreen entry point for room attachments.
+class RoomMessageInlineImageAlbum extends StatelessWidget {
   const RoomMessageInlineImageAlbum({
     required this.attachments,
     super.key,
@@ -116,200 +108,20 @@ class RoomMessageInlineImageAlbum extends StatefulWidget {
   final List<RoomMessageAttachment> attachments;
 
   @override
-  State<RoomMessageInlineImageAlbum> createState() =>
-      _RoomMessageInlineImageAlbumState();
-}
-
-class _RoomMessageInlineImageAlbumState
-    extends State<RoomMessageInlineImageAlbum> {
-  late final PageController _pageController;
-  var _currentPage = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _pageController = PageController();
-  }
-
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
-
-  void _goTo(int index) {
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeInOut,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final items = widget.attachments;
-    final albumHeight = roomMessageInlineImageAlbumHeight(context);
-
     final l10n = L10n.of(context)!;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(context.tt.cardRadius),
-          child: SizedBox(
-            height: albumHeight,
-            width: double.infinity,
-            child: items.length == 1
-                ? Semantics(
-                    image: true,
-                    label: roomAttachmentImageAlt(l10n, items.first),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => unawaited(
-                        openRoomAttachmentImageAlbum(context, items, 0),
-                      ),
-                      child: roomAttachmentAlbumThumbnail(
-                        context,
-                        items.first,
-                      ),
-                    ),
-                  )
-                : Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      PageView.builder(
-                        controller: _pageController,
-                        itemCount: items.length,
-                        onPageChanged: (i) => setState(() => _currentPage = i),
-                        itemBuilder: (ctx, index) {
-                          final a = items[index];
-                          return Semantics(
-                            image: true,
-                            label: roomAttachmentImageAlt(l10n, a),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => unawaited(
-                                openRoomAttachmentImageAlbum(
-                                  context,
-                                  items,
-                                  index,
-                                ),
-                              ),
-                              child: roomAttachmentAlbumThumbnail(ctx, a),
-                            ),
-                          );
-                        },
-                      ),
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _RoomInlineImageNavButton(
-                          icon: Icons.chevron_left,
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).previousPageTooltip,
-                          enabled: _currentPage > 0,
-                          onPressed: () => _goTo(_currentPage - 1),
-                          scheme: scheme,
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        bottom: 0,
-                        child: _RoomInlineImageNavButton(
-                          icon: Icons.chevron_right,
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).nextPageTooltip,
-                          enabled: _currentPage < items.length - 1,
-                          onPressed: () => _goTo(_currentPage + 1),
-                          scheme: scheme,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ),
-        if (items.length > 1)
-          Padding(
-            padding: const EdgeInsets.only(top: kSpacingSmall),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '${_currentPage + 1}/${items.length}',
-                  style: theme.textTheme.labelSmall,
-                ),
-                const SizedBox(width: kSpacingSmall),
-                ...List.generate(
-                  items.length,
-                  (index) => Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.tt.albumGridGap,
-                      vertical: context.tt.rowGap,
-                    ),
-                    child: GestureDetector(
-                      onTap: () => _goTo(index),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        width: _currentPage == index ? 10 : 7,
-                        height: _currentPage == index ? 10 : 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _currentPage == index
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    return TenturaPhotoCollage.attachments(
+      images: [
+        for (final attachment in attachments)
+          serverImageProvider(roomAttachmentImageUrl(attachment)),
       ],
-    );
-  }
-}
-
-class _RoomInlineImageNavButton extends StatelessWidget {
-  const _RoomInlineImageNavButton({
-    required this.icon,
-    required this.tooltip,
-    required this.enabled,
-    required this.onPressed,
-    required this.scheme,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final bool enabled;
-  final VoidCallback onPressed;
-  final ColorScheme scheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Material(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.88),
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: IconButton(
-          tooltip: tooltip,
-          icon: Icon(icon, size: 22),
-          color: scheme.onSurfaceVariant,
-          disabledColor: scheme.outlineVariant,
-          onPressed: enabled ? onPressed : null,
-          visualDensity: VisualDensity.compact,
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          padding: EdgeInsets.zero,
-        ),
+      backgroundFor: (index) {
+        final hash = attachments[index].blurHash;
+        return hash.isEmpty ? null : BlurHash(hash);
+      },
+      labelFor: (index) => roomAttachmentImageAlt(l10n, attachments[index]),
+      onOpenGallery: (index) => unawaited(
+        openRoomAttachmentImageAlbum(context, attachments, index),
       ),
     );
   }
