@@ -12,6 +12,7 @@ import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../support/pg_test_public_keys.dart';
+import '../../support/tag_evidence_cursor_expectations.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
@@ -379,6 +380,100 @@ VALUES (@request, 1, @subject, 1, 3, @impact)
       await add(1, viewer, beacon: request);
       await add(1, viewer, tag: 'unknown_tag');
       await expectEmptyPage(tag: 'unknown_tag');
+    });
+
+    group('Private evidence pagination', () {
+      Future<void> expectRejectedCursor(String cursor) async {
+        final response = await callPeopleReadTool(harness, token, _tool, {
+          'person_id': subject,
+          'tag': _tag,
+          'cursor': cursor,
+        });
+        expect(response.statusCode, 200, reason: response.body);
+        final body = jsonDecode(response.body) as JsonObject;
+        final result = body['result'] as JsonObject?;
+        if (body['error'] case final JsonObject error) {
+          expect(error['code'], -32602, reason: response.body);
+          expect(error['message'], isNot('Unknown tool'));
+        } else {
+          expect(result?['isError'], isTrue, reason: response.body);
+        }
+        final structured = result?['structuredContent'] as JsonObject?;
+        expect(structured?.containsKey('events'), isNot(isTrue));
+      }
+
+      for (final tied in [false, true]) {
+        test(
+          tied
+              ? 'pages timestamp ties exactly once without revealing the boundary row'
+              : 'pages same-day confirmations without revealing or accepting a readable position',
+          () async {
+            final day = DateTime.utc(
+              occurredAt.year,
+              occurredAt.month,
+              occurredAt.day - 4,
+            );
+            final noon = day.add(const Duration(hours: 12));
+            final ids = <String>[];
+            for (var i = 0; i < 21; i++) {
+              final id = await data.createRequest(viewer, 'Delivery $i');
+              await add(
+                3,
+                actor,
+                beacon: id,
+                at: tied
+                    ? noon.add(const Duration(microseconds: 123456))
+                    : noon.subtract(Duration(minutes: i)),
+              );
+              ids.add(id);
+            }
+
+            final first = await page();
+            final firstEvents = jsonRows(first['events']);
+            expect(firstEvents, hasLength(20));
+            expect(first['nextCursor'], isNotEmpty);
+            final cursor = first['nextCursor']! as String;
+            final second = await page(cursor: cursor);
+            final secondEvents = jsonRows(second['events']);
+            expect(secondEvents, hasLength(1));
+            expect(second['nextCursor'], isNull);
+            final events = [...firstEvents, ...secondEvents];
+            final returned = events
+                .map((e) => (e['beacon']! as JsonObject)['id']! as String)
+                .toList();
+            expect(returned, tied ? unorderedEquals(ids) : orderedEquals(ids));
+            expect(
+              events.map((e) => e['occurredAt']),
+              everyElement(day.toIso8601String()),
+            );
+
+            final rows = await harness.oauth.query(
+              '''
+SELECT id, created_at FROM public.person_capability_event
+WHERE subject_user_id = @subject AND tag_slug = @tag AND beacon_id = @request
+''',
+              {'subject': subject, 'tag': _tag, 'request': returned[19]},
+            );
+            final (:id, :at) = switch (rows.single) {
+              [final String id, final DateTime at] => (id: id, at: at.toUtc()),
+              _ => fail('Expected a ledger row with an ID and timestamp'),
+            };
+            if (!tied) {
+              final readable = base64Url.encode(
+                utf8.encode(jsonEncode([at.toIso8601String(), id])),
+              );
+              await expectRejectedCursor(readable);
+              await expectRejectedCursor('$readable.sig');
+            }
+            expectOpaqueTagEvidenceCursor(
+              cursor: cursor,
+              encodedPayload: cursor.split('.').first,
+              occurredAt: at,
+              ledgerId: id,
+            );
+          },
+        );
+      }
     });
 
     test(

@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/forward_band_case.dart';
+import 'package:tentura_server/env.dart';
 
 import '../../tag_evidence_json.dart';
 import '../custom_types.dart';
@@ -24,6 +23,11 @@ final class QueryCapabilityProjection extends GqlNodeBase {
   final CapabilityProjectionCase _capabilityProjectionCase;
   final ForwardBandCase _forwardBandCase;
   final CapabilityRoutingCase _capabilityRoutingCase;
+
+  late final _tagEvidenceCursor = TagEvidenceCursorCodec(
+    GetIt.I<Env>().privateKey.seed,
+  );
+  static const _tagEvidenceScope = 'graphql';
 
   static final _targetId = InputFieldString(fieldName: 'targetId');
   static final _beaconId = InputFieldString(fieldName: 'beaconId');
@@ -96,15 +100,16 @@ final class QueryCapabilityProjection extends GqlNodeBase {
             actorId: getCredentials(args).sub,
             targetId: _targetId.fromArgsNonNullable(args),
             slug: _slug.fromArgsNonNullable(args),
-            cursor: parseTagEvidenceCursor(
-              cursor == null ? null : utf8.decode(base64Url.decode(cursor)),
-            ),
+            cursor: cursor == null
+                ? null
+                : _tagEvidenceCursor.decode(cursor, scope: _tagEvidenceScope),
           );
           return {
             'events': page.events.map(tagEvidenceEventJson).toList(),
             'nextCursor': switch (page.nextCursor) {
-              final c? => base64Url.encode(
-                utf8.encode(tagEvidenceCursorPayload(c)),
+              final c? => _tagEvidenceCursor.encode(
+                c,
+                scope: _tagEvidenceScope,
               ),
               null => null,
             },
