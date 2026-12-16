@@ -124,15 +124,23 @@ turns these red, and a landing gate runs many suites at once.
   `rss-isolated` reruns and the gate retry all go through the same functions;
   `scripts/affected_tests.py` still reports what a change reaches.
 - **Direct runs too.** `scripts/run_with_test_cleanup.sh` merges `timing`
-  into the exclusion of every `dart test` / `flutter test` / `dart run test`
-  it runs and refuses a timing selection, unless `timing-sweep` launched it
-  (`TENTURA_TEST_TIMING_SWEEP=1`). Nested runners are covered too: the
-  wrapper puts `scripts/test_runner_shims` (`dart`, `flutter`) first on
-  `PATH`, so `env X=1 dart test`, `bash -c 'flutter test ...'` and scripts
-  that call a runner get the same rewrite. A runner started without the
-  wrapper is not covered: AGENTS.md forbids it, but nothing here refuses it.
-  `scripts/composer_autopilot` runs its test gates through the `-files`
-  profiles.
+  into the exclusion of every test-runner command it runs and refuses a
+  timing selection, unless `timing-sweep` launched it
+  (`TENTURA_TEST_TIMING_SWEEP=1`). A runner is `dart` / `flutter` by basename
+  (any path), after optional global options (`flutter --no-version-check`),
+  running `test`, `run test`, `run test:test` or `pub run test`, optionally
+  after `env` with options and assignments (`env PATH=... dart test`).
+  Nested runners are covered too: the wrapper puts `scripts/test_runner_shims`
+  (`dart`, `flutter`, `env`) first on `PATH`, so `bash -c 'flutter test ...'`,
+  `bash -c 'env PATH=... dart test'` and scripts that call a runner get the
+  same rewrite. `scripts/composer_autopilot` runs its test gates through the
+  `-files` profiles.
+- **The boundary.** This is a guard against accidents, not a sandbox:
+  accidental and common spellings are refused or rewritten; a deliberately
+  crafted command line is out of scope (an absolute SDK path inside a nested
+  shell, `env -S`, an alias, a copied binary, a runner started without the
+  wrapper, which AGENTS.md forbids). The daily CI audit runs the timing tests
+  on its own runner and is the backstop.
 - **One parser.** `scripts/test_tags.py` decides which files carry a tag for
   all of the above and for the CI audit: it reads code, not text (comments
   ignored, strings never read as code), and understands typed lists

@@ -279,22 +279,53 @@ def _top_level_alternatives(expression: str) -> list[str]:
     return parts
 
 
+# Global dart/flutter options that take a separate value (before the command).
+_GLOBAL_VALUE_FLAGS = ("-d", "--device-id", "--local-engine", "--local-engine-host",
+                       "--local-engine-src-path", "--local-web-sdk")
+_ENV_VALUE_FLAGS = ("-u", "--unset", "-C", "--chdir")
+_TEST_COMMANDS = (["test"], ["run", "test"], ["run", "test:test"],
+                  ["pub", "run", "test"], ["pub", "run", "test:test"])
+
+
 def _runner_head(command: list[str]) -> int:
-    """Length of the `dart test` / `flutter test` / `dart run test` head of
-    [command], 0 when it runs something else."""
-    if not command or Path(command[0]).name not in ("dart", "flutter"):
+    """Length of the head of [command] that starts a test runner, 0 when it
+    runs something else.
+
+    Best effort, for the common and accidental spellings: dart/flutter by
+    basename (any path), global options before the command
+    (`flutter --no-version-check test`), `test`, `run test`, `run test:test`,
+    `pub run test`, all optionally after `env` with its options and
+    assignments (`env PATH=... dart test`). A deliberately crafted command
+    line (`env -S`, an alias, a copied binary) is out of scope."""
+    i = 0
+    if command and Path(command[0]).name == "env":
+        i = 1
+        while i < len(command):
+            arg = command[i]
+            if arg == "--":
+                i += 1
+                break
+            if arg in _ENV_VALUE_FLAGS:
+                i += 2
+            elif arg.startswith("-") or ("=" in arg and not arg.startswith("=")):
+                i += 1
+            else:
+                break
+    if i >= len(command) or Path(command[i]).name not in ("dart", "flutter"):
         return 0
-    if command[1:2] == ["test"]:
-        return 2
-    if command[1:3] == ["run", "test"]:
-        return 3
+    i += 1
+    while i < len(command) and command[i].startswith("-"):
+        i += 2 if command[i] in _GLOBAL_VALUE_FLAGS else 1
+    for head in _TEST_COMMANDS:
+        if command[i:i + len(head)] == head:
+            return i + len(head)
     return 0
 
 
 def exclude(tag: str, command: list[str]) -> list[str]:
     """[command] with one `--exclude-tags` that also excludes [tag].
 
-    Only `dart test` / `flutter test` / `dart run test` change. Flutter keeps
+    Only test-runner commands change (see [_runner_head]). Flutter keeps
     only the last `--exclude-tags`, so every exclusion is merged into one
     selector placed right after the head. A command whose single exclusion
     already ORs [tag] at the top level is returned unchanged. Raises

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Test-runner shim that scripts/run_with_test_cleanup.sh puts first on PATH
-# for the command it runs. Every `dart test` / `flutter test` / `dart run test`
-# started inside that command -- directly, after `env VAR=1`, inside
+# Test-runner shim (also installed as `flutter` and `env`) that
+# scripts/run_with_test_cleanup.sh puts first on PATH for the command it runs.
+# A test runner started inside that command -- `dart test`, `dart run test`,
+# `flutter --no-version-check test`, `env PATH=... dart test`, inside
 # `bash -c '...'` or from a script -- excludes the `timing` tag (merged into
-# its one --exclude-tags selector) and refuses `--tags timing`, unless
+# its one --exclude-tags selector) and refuses a timing selection, unless
 # scripts/run_tests.sh timing-sweep launched it (TENTURA_TEST_TIMING_SWEEP=1).
-# See docs/testing-resource-profile.md, "Timing-sensitive tests".
+# Best effort: scripts/test_tags.py (_runner_head) decides what is a runner;
+# an absolute path to the SDK inside a nested command bypasses PATH and is
+# out of scope. See docs/testing-resource-profile.md, "Timing-sensitive tests".
 set -u
 shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 name="${0##*/}"
@@ -21,8 +24,18 @@ if [[ -z "$real" ]]; then
   printf '%s: command not found (test-runner shim)\n' "$name" >&2
   exit 127
 fi
-if [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]] &&
-   [[ "${1:-}" == test || ( "$name" == dart && "${1:-}" == run && "${2:-}" == test ) ]]; then
+# Cheap prefilter before Python: a runner needs a `test` word (dart, flutter)
+# or a dart/flutter word (env).
+candidate=0
+if [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]]; then
+  for arg in "$@"; do
+    case "$name:$arg" in
+      dart:test|dart:test:test|flutter:test|flutter:test:test) candidate=1; break ;;
+      env:dart|env:flutter|env:*/dart|env:*/flutter) candidate=1; break ;;
+    esac
+  done
+fi
+if (( candidate )); then
   rewritten="$(python3 "$shim_dir/../test_tags.py" exclude timing -- "$name" "$@" | base64 -w0; exit "${PIPESTATUS[0]}")"
   case $? in
     0) ;;

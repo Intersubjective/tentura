@@ -836,14 +836,15 @@ select_multi_connection_pg_tests() {
 
 # Timing-sensitive tests (tag `timing`) run only in scripts/run_tests.sh
 # timing-sweep, which marks its runs with TENTURA_TEST_TIMING_SWEEP=1. Every
-# other `dart test` / `flutter test` gets `timing` merged into its one
-# --exclude-tags selector (Flutter keeps only the last one); selecting the tag
-# with --tags is refused. scripts/test_tags.py does the rewrite.
+# other test-runner command (`dart test`, `/sdk/bin/dart run test`,
+# `flutter --no-version-check test`, `env PATH=... dart test`, ...) gets
+# `timing` merged into its one --exclude-tags selector (Flutter keeps only the
+# last one); selecting the tag is refused. scripts/test_tags.py decides what
+# is a runner and does the rewrite.
 exclude_timing_tests() {
   local -n command_args="$1"
   [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]] || return 0
-  [[ "${#command_args[@]}" -ge 2 && "${command_args[1]}" == test ]] || return 0
-  [[ "${command_args[0]##*/}" == dart || "${command_args[0]##*/}" == flutter ]] || return 0
+  case "${command_args[0]##*/}" in dart|flutter|env) ;; *) return 0 ;; esac
   local rewritten rc=0
   rewritten="$(python3 "${SELF%/*}/test_tags.py" exclude timing -- "${command_args[@]}" | base64 -w0; exit "${PIPESTATUS[0]}")" || rc=$?
   if (( rc == 3 )); then
