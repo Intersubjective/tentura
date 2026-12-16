@@ -213,6 +213,9 @@ class _CredentialsScreenState extends State<CredentialsScreen>
   ) {
     final active = grants.where((grant) => !grant.revoked).toList();
     final revoked = grants.where((grant) => grant.revoked).toList();
+    final connectorUrl = serverAbsoluteUri('/mcp').toString();
+    final guide = assistantConnectionHelpUri;
+    final cubit = context.read<CredentialsCubit>();
     return TenturaMenuGroup(
       title: l10n.connectedAssistants,
       children: [
@@ -220,9 +223,16 @@ class _CredentialsScreenState extends State<CredentialsScreen>
           TenturaEmptyState(
             icon: Icons.link,
             title: l10n.assistantGrantEmpty,
-            body: l10n.assistantGrantConnect(
-              serverAbsoluteUri('/mcp').toString(),
-            ),
+            body: l10n.assistantGrantConnect(connectorUrl),
+            actionLabel: l10n.copyToClipboard,
+            onAction: () =>
+                unawaited(cubit.copyAssistantConnector(connectorUrl)),
+            secondaryActionLabel: guide == null
+                ? null
+                : l10n.assistantConnectionGuide,
+            onSecondaryAction: guide == null
+                ? null
+                : () => unawaited(cubit.openAssistantGuide(guide)),
           ),
         for (final grant in active) _assistantTile(context, l10n, grant),
         if (revoked.isNotEmpty)

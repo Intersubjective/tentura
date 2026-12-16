@@ -219,6 +219,64 @@ Future<_Harness> _pump(
 }
 
 void main() {
+  group('Post Details:', () {
+    testWidgets(
+      'People hides the group eyebrow only when everyone has opened the Post',
+      (tester) async {
+        await _pump(tester, locale: const Locale('en'));
+        expect(find.text('IN THE POST · 5'), findsOneWidget);
+        expect(find.text('NOT OPENED YET · 2'), findsOneWidget);
+        expect(find.text('Катя'), findsOneWidget);
+        await _pump(
+          tester,
+          locale: const Locale('en'),
+          participants: [
+            for (final p in _participants()) p.copyWith(opened: true),
+          ],
+        );
+        expect(find.text('Катя'), findsOneWidget);
+        expect(find.textContaining('NOT OPENED YET'), findsNothing);
+        expect(find.textContaining('IN THE POST'), findsNothing);
+      },
+    );
+
+    for (final (code, you, author) in [
+      ('en', 'You', 'Author'),
+      ('ru', 'Вы', 'Автор'),
+    ]) {
+      testWidgets(
+        'People rows are at least 56 px tall and capitalize the author role ($code)',
+        (tester) async {
+          await _pump(tester, locale: Locale(code));
+          expect(
+            find.descendant(
+              of: find.widgetWithText(TenturaListRow, 'Олег'),
+              matching: find.text(author),
+            ),
+            findsOneWidget,
+          );
+          for (final name in [
+            'Олег',
+            'Мария',
+            'Дима',
+            'Света',
+            you,
+            'Катя',
+            'Павел',
+          ]) {
+            final row = find.widgetWithText(TenturaListRow, name);
+            expect(row, findsOneWidget);
+            expect(
+              tester.getSize(row).height,
+              greaterThanOrEqualTo(56),
+              reason: name,
+            );
+          }
+        },
+      );
+    }
+  });
+
   testWidgets('person list row fits a scaled compact Post and keeps its menu', (
     tester,
   ) async {
@@ -302,7 +360,8 @@ void main() {
     ) async {
       await _pump(tester);
 
-      expect(find.text('Участники · 7'), findsOneWidget);
+      expect(find.widgetWithText(TenturaSectionHeader, 'Люди'), findsOneWidget);
+      expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
     });
 
     testWidgets('counts and lists the members in the conversation', (
@@ -321,7 +380,7 @@ void main() {
     ) async {
       final h = await _pump(tester);
 
-      expect(h.hasSubtitleFor('Олег', find.text('автор')), isTrue);
+      expect(h.hasSubtitleFor('Олег', find.text('Автор')), isTrue);
       expect(find.text('Вы'), findsOneWidget);
       expect(find.text(_viewer.displayName), findsNothing);
     });
@@ -410,7 +469,8 @@ void main() {
         ],
       );
 
-      expect(find.text('В ПОСТЕ · 2'), findsOneWidget);
+      expect(find.textContaining('В ПОСТЕ'), findsNothing);
+      expect(find.widgetWithText(TenturaCountBadge, '2'), findsOneWidget);
       expect(find.textContaining('ЕЩЁ НЕ ОТКРЫЛИ'), findsNothing);
     });
 
@@ -513,7 +573,11 @@ void main() {
         final h = await _pump(tester, surface: kPhoneSurface);
 
         expect(tester.takeException(), isNull);
-        expect(find.text('Участники · 7'), findsOneWidget);
+        expect(
+          find.widgetWithText(TenturaSectionHeader, 'Люди'),
+          findsOneWidget,
+        );
+        expect(find.widgetWithText(TenturaCountBadge, '7'), findsOneWidget);
         expect(find.text('В ПОСТЕ · 5'), findsOneWidget);
         expect(h.hasSubtitleFor('Света', find.text('через Мария')), isTrue);
         expect(find.byType(Switch), findsNothing);

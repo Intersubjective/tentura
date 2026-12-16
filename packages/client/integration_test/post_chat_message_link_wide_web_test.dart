@@ -6,6 +6,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
+import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/widget/basic_chat_body.dart';
@@ -17,11 +18,11 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'an opening-message URL retargets the already-open conversation pane',
+    'an opening-message URL retargets the already-open Post route',
     (tester) async {
       await launchApp(app.main);
       final fixture = await bootstrapFixture(
-        runId: uniqueRunId('post-opening-pane'),
+        runId: uniqueRunId('post-opening-route'),
       );
       await logout(tester);
       await loginAs(tester, fixture.authorEmail);
@@ -43,12 +44,13 @@ void main() {
       }
 
       await goToPath(tester, kPathConversations);
-      final listPane = find.byKey(TenturaListDetailLayout.listPaneKey);
+      final feed = find.byType(PostsTabView);
       final postRow = find.descendant(
-        of: listPane,
+        of: feed,
         matching: find.byKey(ValueKey(postId)),
       );
       await pumpUntilVisible(tester, postRow);
+      expect(find.byKey(TenturaListDetailLayout.listPaneKey), findsNothing);
       await tapAndSettle(tester, postRow);
 
       final screen = find.byType(PostViewScreen);
@@ -64,9 +66,11 @@ void main() {
         () =>
             collapsed.evaluate().isNotEmpty &&
             tester.state<BasicChatBodyState>(chatBody).isViewportScrollDone,
-        label: 'the open conversation pane to collapse its opening card',
+        label: 'the open Post to collapse its opening card',
       );
-      expect(tester.widget<PostViewScreen>(screen).inPane, isTrue);
+      expect(tester.widget<PostViewScreen>(screen).id, postId);
+      expect(feed, findsNothing);
+      expect(find.byType(PostsTabView, skipOffstage: false), findsOneWidget);
       final before = tester.state(screen);
       final scrolling = tester.widget<ListView>(replyList).controller;
       expect(scrolling, isNotNull);
@@ -86,10 +90,11 @@ void main() {
                 opening.id,
         step: const Duration(milliseconds: 25),
         timeout: const Duration(seconds: 15),
-        label: 'the open pane to expand and highlight its opening card',
+        label: 'the open Post to expand and highlight its opening card',
       );
 
-      expect(listPane.hitTestable(), findsOneWidget);
+      expect(feed, findsNothing);
+      expect(find.byType(PostViewScreen, skipOffstage: false), findsOneWidget);
       expect(tester.state(screen), same(before));
       expect(
         tester

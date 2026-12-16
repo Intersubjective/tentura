@@ -80,8 +80,6 @@ Map<String, dynamic> _beacon({
 
 class PostDraftWire {
   final sent = <WireSent>[];
-  final clock = Stopwatch()..start();
-  final receivedAt = <WireSent, Duration>{};
   final multipartBodies = <String>[];
   bool refusePublication = false;
   String body = 'hello';
@@ -129,7 +127,6 @@ class PostDraftWire {
         variables: (payload['variables'] as Map).cast<String, dynamic>(),
       );
       sent.add(call);
-      receivedAt[call] = clock.elapsed;
       if (refusePublication && call.operationName == 'PostPublish') {
         return http.Response(
           jsonEncode({

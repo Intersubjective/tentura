@@ -21,6 +21,9 @@ const sentOnWireId = 'Mcreated00001';
 /// The HTTP fixture handles the same JSON and multipart requests as the
 /// server. The real Ferry links and repository handle all client mapping.
 final class RoomSendWire {
+  RoomSendWire({List<Map<String, dynamic>> initialRows = const []})
+    : _savedRows = [...initialRows];
+
   final writes = <WireSent>[];
   final committedIds = <String>[];
   final abortedUploads = <String>[];
@@ -32,7 +35,7 @@ final class RoomSendWire {
   bool refuseClosedRoom = false;
   bool failMessageReads = false;
   int failedMessageReads = 0;
-  final _savedRows = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> _savedRows;
   final _idsBySendKey = <String, String>{};
 
   Future<void> run(

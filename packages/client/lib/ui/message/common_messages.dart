@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:tentura_root/domain/entity/localizable.dart';
+
+import '../l10n/l10n.dart';
 
 final class OkMessage extends LocalizableMessage {
   const OkMessage();
@@ -28,6 +31,16 @@ final class NoValidCodeMessage extends LocalizableMessage {
 
   @override
   String get toRu => 'В буфере обмена нет подходящего кода';
+}
+
+final class ClipboardCopiedMessage extends LocalizableMessage {
+  const ClipboardCopiedMessage();
+
+  @override
+  String get toEn => lookupL10n(const Locale('en')).beaconRoomCopiedToClipboard;
+
+  @override
+  String get toRu => lookupL10n(const Locale('ru')).beaconRoomCopiedToClipboard;
 }
 
 final class LinkCopiedToClipboardMessage extends LocalizableMessage {

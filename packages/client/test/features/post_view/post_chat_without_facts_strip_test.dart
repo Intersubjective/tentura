@@ -441,7 +441,6 @@ void main() {
       expect(find.text(_glovesFact), findsNothing);
       expect(find.text('Facts'), findsNothing);
 
-      final l10n = await L10n.delegate.load(const Locale('en'));
       await tester.tap(
         find.descendant(
           of: find.byType(AppBar),
@@ -449,7 +448,9 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.text(l10n.postMenuInfo));
+      final details = find.text('Post details');
+      expect(details, findsOneWidget);
+      await tester.tap(details);
       await _settle(tester);
 
       expect(find.byType(PostInfoSheet), findsOneWidget);

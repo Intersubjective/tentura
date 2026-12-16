@@ -22,6 +22,7 @@ abstract class SettingsState extends StateBase with _$SettingsState {
     String? visibleVersion,
     @Default(kLocalePreferenceSystem) String localePreference,
     @Default(true) bool introEnabled,
+    @Default(false) bool assistantConnectionHintDismissed,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default(StateIsSuccess()) StateStatus status,
   }) = _SettingsState;

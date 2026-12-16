@@ -15,6 +15,8 @@ Map<String, dynamic> _row(String? expiresAt) => {
   'authorName': 'Author',
   'authorAvatar': '',
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': 'Who has a ladder?',
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': false,

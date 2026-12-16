@@ -1,9 +1,15 @@
-import 'package:flutter/widgets.dart' show Locale, Text;
+import 'package:flutter/material.dart' show Icons, Locale, Navigator, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/features/beacon_threads/data/gql/_g/room_message_list.req.gql.dart';
+import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
+import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
+import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/inbox/ui/widget/post_attention_row.dart';
+import 'package:tentura/features/profile/data/gql/_g/profile_update.req.gql.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -30,6 +36,7 @@ void main() {
       final aliceUserId = fixture.authorUserId;
       final bobEmail = fixture.helperEmails[0];
       final bobUserId = fixture.helperUserIds[0];
+      final carolEmail = fixture.helperEmails[1];
       final carolUserId = fixture.helperUserIds[1];
       final postBody = uniqueRequestTitle('IT post forward reply');
       final replyText = uniqueRequestTitle('IT post reply');
@@ -63,6 +70,160 @@ void main() {
         );
       });
 
+      await runE2eStep(
+        'author Details and Posts agree after a recipient opens in another session',
+        () async {
+          // Fresh QA accounts share the default display name. Name the two
+          // recipients through the normal profile API so their rows can be
+          // followed by visible identity, not merely by their count.
+          const bobName = 'Bob recipient';
+          const carolName = 'Carol recipient';
+          for (final (email, id, name) in [
+            (bobEmail, bobUserId, bobName),
+            (carolEmail, carolUserId, carolName),
+          ]) {
+            final update = await postGraphQlAsUser(
+              email: email,
+              restoreEmail: aliceEmail,
+              request: GProfileUpdateReq((b) => b.vars.displayName = name),
+            );
+            expect(((update['data'] as Map)['userUpdate'] as Map)['id'], id);
+          }
+          await goToDeepLink(tester, '$kPathBeaconView/$beaconId');
+          final screen = find.byType(PostViewScreen);
+          await pumpUntilVisible(tester, screen);
+          final l10n = L10n.of(tester.element(screen))!;
+          final details = find.byType(PostInfoSheet);
+          Finder inDetails(Finder matching) =>
+              find.descendant(of: details, matching: matching);
+          Future<void> openDetails() async {
+            await tapAndSettle(
+              tester,
+              find.descendant(
+                of: screen,
+                matching: find.byIcon(Icons.more_vert),
+              ),
+            );
+            await tapAndSettle(tester, find.text(l10n.postMenuDetails));
+            await pumpUntilVisible(tester, details);
+          }
+
+          final bob = inDetails(find.text(bobName));
+          final carol = inDetails(find.text(carolName));
+          await openDetails();
+          final mounted = tester.element(details);
+          final twoUnopened = inDetails(
+            find.text(l10n.postParticipantsUnopened(2)),
+          );
+          final oneUnopened = inDetails(
+            find.text(l10n.postParticipantsUnopened(1)),
+          );
+          await pumpUntilVisible(tester, twoUnopened);
+          final beforeInPost = inDetails(
+            find.text(l10n.postParticipantsInConversation(1)),
+          );
+          expect(
+            beforeInPost,
+            findsOneWidget,
+            reason: 'only the author is in the Post initially',
+          );
+          expect(
+            tester.getTopLeft(bob).dy,
+            greaterThan(tester.getBottomLeft(twoUnopened).dy),
+          );
+          expect(
+            tester.getTopLeft(carol).dy,
+            greaterThan(tester.getBottomLeft(twoUnopened).dy),
+          );
+
+          // The group includes the author, so Bob's first open grows it from
+          // one to two; Carol remains under the unopened heading.
+          final afterInPost = inDetails(
+            find.text(l10n.postParticipantsInConversation(2)),
+          );
+          void expectRecipientGroups() {
+            expect(afterInPost, findsOneWidget);
+            expect(oneUnopened, findsOneWidget);
+            expect(
+              tester.getTopLeft(bob).dy,
+              greaterThan(tester.getBottomLeft(afterInPost).dy),
+            );
+            expect(
+              tester.getBottomLeft(bob).dy,
+              lessThanOrEqualTo(tester.getTopLeft(oneUnopened).dy),
+            );
+            expect(
+              tester.getTopLeft(carol).dy,
+              greaterThan(tester.getBottomLeft(oneUnopened).dy),
+            );
+          }
+
+          // The recipient makes the same first-page request as their Post room.
+          // The author stays mounted and receives the real server invalidation.
+          final opened = await postGraphQlAsUser(
+            email: bobEmail,
+            restoreEmail: aliceEmail,
+            request: GRoomMessageListReq((b) => b.vars.beaconId = beaconId),
+          );
+          expect((opened['data'] as Map)['RoomMessageList'], isNotEmpty);
+          await pumpUntilVisible(
+            tester,
+            oneUnopened,
+            label: 'one unopened recipient after Bob opens',
+          );
+          expect(tester.element(details), same(mounted));
+          expect(twoUnopened, findsNothing);
+          expectRecipientGroups();
+
+          Navigator.of(mounted).pop();
+          await pumpSettleBounded(tester);
+          await openDetails();
+          await pumpUntilVisible(tester, oneUnopened);
+          expect(twoUnopened, findsNothing);
+          expectRecipientGroups();
+          final reopened = tester.element(details);
+          expect(reopened, isNot(same(mounted)));
+          final titled = inDetails(
+            find.text(l10n.postMenuDetails),
+          ).evaluate().isNotEmpty;
+          Navigator.of(reopened).pop();
+          await pumpSettleBounded(tester);
+
+          await goToPath(tester, kPathConversations);
+          final card = find.byWidgetPredicate(
+            (w) => w is PostFeedCard && w.post.id == beaconId,
+          );
+          final listCount = find.descendant(
+            of: card,
+            matching: find.textContaining(
+              l10n.postConversationNotOpened(1),
+              findRichText: true,
+            ),
+          );
+          await pumpUntilVisible(
+            tester,
+            listCount,
+            label: 'the matching Posts card shows one unopened recipient',
+          );
+          expect(
+            find.descendant(
+              of: card,
+              matching: find.textContaining(
+                l10n.postConversationNotOpened(2),
+                findRichText: true,
+              ),
+            ),
+            findsNothing,
+          );
+          expect(
+            titled,
+            isTrue,
+            reason:
+                'the refreshed projection is shown in the titled Details surface',
+          );
+        },
+      );
+
       await logout(tester);
       await loginAs(tester, bobEmail);
       await goToDeepLink(tester, '$kPathBeaconView/$beaconId');
@@ -84,7 +245,7 @@ void main() {
         await pumpUntilVisible(
           tester,
           find.byWidgetPredicate(
-            (w) => w is RoomMessageTile && w.message.body == postBody,
+            (w) => w is PostRootPinCard && w.rootMessage?.body == postBody,
           ),
         );
         await sendRoomMessage(tester, replyText);

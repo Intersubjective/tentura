@@ -1,67 +1,42 @@
-// The Post screen is the room under an app bar «<root excerpt>» over
-// «<author> · N участников» (🔕 when muted) that opens «О посте» on tap, with ↗ for a
-// member who may forward and a short ⋮ menu («О посте», mute, pin, complain /
-// delete). «О посте» holds the participants, the forwarding graph, show on
-// field, forward, allow forwarding and the author's actions. A pinned strip
-// shows the root excerpt (tap scrolls to the root; «‹X› переслал(а) вам:
-// «‹note›»» for a forwarded recipient), and a Post-specific «Удалить пост?»
-// confirm comes before the root message is deleted. No tabs and no Request
-// HUD.
-// UI copy is asserted verbatim in Russian (docs/plans/post-ux-mockups.md).
+// Post reading, details, recovery, forwarding, and room actions.
 
-import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/mockito.dart';
+import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/data/repository/clipboard_image_repository.dart';
-import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/beacon_room_state.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
-import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/entity/room_message.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
-import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
-import 'package:tentura/features/beacon_threads/domain/room_host.dart';
-import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
-import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
-import 'package:tentura/features/beacon_threads/ui/bloc/threads_state.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart';
+import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_text_body.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_operational_header_card.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
-import 'package:tentura/features/block/domain/entity/user_block.dart';
-import 'package:tentura/features/block/domain/use_case/block_case.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_unavailable_body.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_focus_request.dart';
-import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/forward_edge.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/post_view/data/repository/post_membership_repository.dart';
-import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
 import 'package:tentura/features/post_view/ui/widget/post_action.dart';
 import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
-import 'package:tentura/ui/bloc/presence_cubit.dart';
-import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
-import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 import 'package:tentura/ui/widget/hud_labeled_multiline.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/confirm_flow.dart';
 import '../../support/shared_confirm_expectations.dart';
@@ -70,69 +45,23 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
-import '../../support/fake_app_navigator.dart';
-import '../../support/graph_trust_write_fixture.dart';
-import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/support/post_root_presentation_matcher.dart';
 import '../beacon_threads/support/room_body_harness.dart';
-import '../beacon_view/beacon_view_screen_harness.dart'
-    show BeaconViewHarnessRouter;
+import 'support/post_screen_harness.dart';
 
-const _postId = 'Bpostscreen001';
-const _rootId = 'Mpostroot001';
-const _rootText = 'Кто в субботу на велопрогулку?';
-const _author = Profile(id: 'Uauthor', displayName: 'Олег');
-const _reader = Profile(id: 'Ureader', displayName: 'Мария');
-const _other = Profile(id: 'Uother', displayName: 'Дима');
-
-final _createdAt = DateTime.utc(2026, 10, 2, 12);
-
-Beacon _post({
-  bool viewerCanForward = false,
-  BeaconForwardPolicyValue forwardPolicy = BeaconForwardPolicyValue.open,
-}) => Beacon(
-  id: _postId,
-  kind: BeaconKind.post,
-  createdAt: _createdAt,
-  updatedAt: _createdAt,
-  status: BeaconStatus.open,
-  canReadContent: true,
-  author: _author,
-  postRootMessageId: _rootId,
-  viewerCanForward: viewerCanForward,
-  forwardPolicy: forwardPolicy,
-);
-
-RoomMessage _rootMessage() => RoomMessage(
-  id: _rootId,
-  beaconId: _postId,
-  authorId: _author.id,
-  author: _author,
-  body: _rootText,
-  createdAt: _createdAt,
-);
-
-/// [count] short replies after the root, enough to push the root out of view.
+/// Short replies after the root, enough to scroll it off screen.
 List<RoomMessage> _longConversation(int count) => [
-  _rootMessage(),
+  fixturePostRootMessage(),
   for (var i = 0; i < count; i++)
     RoomMessage(
       id: 'Mreply$i',
-      beaconId: _postId,
-      authorId: _other.id,
-      author: _other,
+      beaconId: postFixtureId,
+      authorId: postFixtureOther.id,
+      author: postFixtureOther,
       body: 'Ответ номер $i',
-      createdAt: _createdAt.add(Duration(minutes: i + 1)),
+      createdAt: postFixtureCreatedAt.add(Duration(minutes: i + 1)),
     ),
 ];
-
-PostSummary _summary({DateTime? mutedUntil}) => PostSummary(
-  id: _postId,
-  authorId: _author.id,
-  authorName: _author.displayName,
-  rootExcerpt: _rootText,
-  lastActivityAt: _createdAt,
-  mutedUntil: mutedUntil,
-);
 
 ForwardEdge _edge({
   required Profile sender,
@@ -140,41 +69,12 @@ ForwardEdge _edge({
   required String note,
 }) => ForwardEdge(
   id: 'E-${sender.id}-${recipient.id}',
-  beaconId: _postId,
-  createdAt: _createdAt,
+  beaconId: postFixtureId,
+  createdAt: postFixtureCreatedAt,
   note: note,
   sender: sender,
   recipient: recipient,
 );
-
-/// Serves the Post and records every other repository call by member name, so
-/// the forwarding mutation can be observed without a network.
-class _PostRepository implements BeaconRepository {
-  _PostRepository(this.beacon);
-
-  Beacon beacon;
-  final List<String> fetched = [];
-  final List<String> openForwardingCalls = [];
-
-  @override
-  Stream<RepositoryEvent<Beacon>> get changes => const Stream.empty();
-
-  @override
-  Future<Beacon> fetchBeaconById(String id) async {
-    fetched.add(id);
-    return beacon;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) {
-    if (invocation.memberName == #openForwarding) {
-      openForwardingCalls.add(invocation.positionalArguments.first as String);
-      beacon = beacon.copyWith(forwardPolicy: BeaconForwardPolicyValue.open);
-      return Future<void>.value();
-    }
-    return super.noSuchMethod(invocation);
-  }
-}
 
 class _PostMembership extends Fake implements PostMembershipRepository {
   final calls = <(PostAction, String)>[];
@@ -186,136 +86,6 @@ class _PostMembership extends Fake implements PostMembershipRepository {
   @override
   Future<void> postLeave(String beaconId) async =>
       calls.add((PostAction.leave, beaconId));
-}
-
-/// Forward edges of the Post as the viewer may read them.
-class _FakeForwardRepository implements ForwardRepository {
-  _FakeForwardRepository(this.edges);
-
-  final List<ForwardEdge> edges;
-
-  @override
-  Future<List<ForwardEdge>> fetchEdges({required String beaconId}) async =>
-      edges;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-/// The viewer's Posts (carries the mute expiry and root excerpt).
-class _FakePostsRepository implements PostsRepositoryPort {
-  _FakePostsRepository(this.posts);
-
-  final List<PostSummary> posts;
-
-  @override
-  Future<List<PostSummary>> myPosts() async => posts;
-
-  @override
-  Future<PostSummary?> postSummary(String id) async =>
-      posts.where((p) => p.id == id).firstOrNull;
-}
-
-/// The author's row in «О посте» carries a contact toggle backed by a
-/// profile cubit; this keeps its block lookups idle (#417).
-class _IdleBlockCase extends Mock implements BlockCase {
-  @override
-  Stream<RepositoryEvent<BlockIntent>> get changes => const Stream.empty();
-}
-
-class _ProfileCubit extends Mock implements ProfileCubit {
-  _ProfileCubit(this.profile);
-
-  final Profile profile;
-
-  @override
-  ProfileState get state => ProfileState(profile: profile);
-
-  @override
-  Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
-}
-
-class _MockThreadsCubit extends Mock implements ThreadsCubit {
-  _MockThreadsCubit(this._state);
-
-  final ThreadsState _state;
-
-  @override
-  ThreadsState get state => _state;
-
-  @override
-  Stream<ThreadsState> get stream => Stream.value(_state);
-
-  @override
-  Future<void> fetch({bool silent = false}) async {}
-}
-
-/// Seeded room cubit that records message deletions; no I/O. Scroll requests
-/// behave like the real cubit: they publish `scrollToMessageId` in the state.
-class _RoomCubit extends RoomBodyHarnessCubit {
-  _RoomCubit(super.initial);
-
-  final List<String> deletedMessageIds = [];
-  var _closed = false;
-
-  @override
-  bool get isClosed => _closed;
-
-  @override
-  Future<void> close() async => _closed = true;
-
-  @override
-  Future<void> load() async {}
-
-  @override
-  void prepareThreadScroll({String? messageId, String? coordinationItemId}) {}
-
-  @override
-  void requestScrollToMessage(String messageId) =>
-      emitHarnessState(state.copyWith(scrollToMessageId: messageId));
-
-  @override
-  Future<void> deleteMessage({required String messageId}) async {
-    deletedMessageIds.add(messageId);
-  }
-}
-
-class _PushObserver extends NavigatorObserver {
-  int pushes = 0;
-
-  @override
-  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    pushes++;
-  }
-}
-
-class _Harness {
-  _Harness({
-    required this.repository,
-    required this.cubit,
-    required this.room,
-    required this.effects,
-    required this.router,
-    required this.navigator,
-    required this.observer,
-  });
-
-  final _PostRepository repository;
-  final PostViewCubit cubit;
-  final _RoomCubit room;
-  final FakeUiEffectPort effects;
-  final BeaconViewHarnessRouter router;
-  final FakeAppNavigator navigator;
-  final _PushObserver observer;
-
-  /// Anything that takes the user somewhere: a router push, an AppNavigator
-  /// intent, a navigation effect, or a pushed route (dialog / sheet).
-  int get navigations =>
-      router.pushCount +
-      navigator.intents.length +
-      router.replacedPaths.length +
-      effects.emitted.whereType<NavigatePush>().length +
-      observer.pushes;
 }
 
 /// Mints post invites in memory and records the ones dropped again (#715).
@@ -335,8 +105,8 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
     return InvitationEntity(
       id: 'Ipostinvite01',
       beaconId: beaconId,
-      createdAt: _createdAt,
-      updatedAt: _createdAt,
+      createdAt: postFixtureCreatedAt,
+      updatedAt: postFixtureCreatedAt,
     );
   }
 
@@ -344,180 +114,10 @@ class _FakeInvitationRepository extends Fake implements InvitationRepository {
   Future<void> deleteById(String id) async => deleted.add(id);
 }
 
-/// Pumps [PostViewScreen] for a Post whose room holds [messages].
-Future<_Harness> _pumpPost(
-  WidgetTester tester, {
-  required Beacon beacon,
-  required Profile viewer,
-  List<RoomMessage>? messages,
-  int? viewerRole,
-  BeaconRoomState? roomState,
-  List<ForwardEdge> forwardEdges = const [],
-  PostSummary? summary,
-  Size surface = const Size(700, 900),
-  double textScale = 1,
-  BeaconRepository? wireRepository,
-  PostMembershipRepository? membershipRepository,
-  bool expectRoom = true,
-  Locale locale = const Locale('ru'),
-}) async {
-  final getIt = GetIt.I;
-  await getIt.reset();
-  addTearDown(getIt.reset);
-  final navigator = registerFakeAppNavigator();
-  final profileCubit = _ProfileCubit(viewer);
-  final profiles = GraphTrustWriteFixture();
-  addTearDown(profiles.dispose);
-  getIt
-    ..registerSingleton<ProfileCubit>(profileCubit)
-    ..registerSingleton<ProfileViewCase>(profiles.profileViewCase)
-    ..registerSingleton<BlockCase>(_IdleBlockCase())
-    ..registerSingleton<UiEffectPort>(FakeUiEffectPort())
-    ..registerSingleton<ImageRepository>(ImageRepository())
-    ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository())
-    ..registerSingleton<ForwardRepository>(_FakeForwardRepository(forwardEdges))
-    ..registerSingleton<PostsRepositoryPort>(
-      _FakePostsRepository([summary ?? _summary()]),
-    );
-
-  final repository = _PostRepository(beacon);
-  final effects = FakeUiEffectPort();
-  final cubit = PostViewCubit(
-    id: _postId,
-    myProfile: viewer,
-    beaconRepository: wireRepository ?? repository,
-    membershipRepository: membershipRepository,
-    effects: effects,
-  );
-  addTearDown(cubit.close);
-  await cubit.fetch();
-
-  final room = _RoomCubit(
-    roomBodyState(
-      beaconId: _postId,
-      myUserId: viewer.id,
-      messages: messages ?? [_rootMessage()],
-    ).copyWith(
-      roomState: roomState,
-      participants: [
-        roomBodyAdmittedParticipant(
-          beaconId: _postId,
-          profile: viewer,
-          role:
-              viewerRole ??
-              (viewer.id == _author.id
-                  ? BeaconParticipantRoleBits.author
-                  : BeaconParticipantRoleBits.helper),
-        ),
-      ],
-      participantsLoaded: true,
-    ),
-  );
-  final threadHost = ThreadHostCubit(
-    beaconId: _postId,
-    capabilities: const RoomCapabilities.post(),
-    roomCubitFactory:
-        ({
-          required String beaconId,
-          String? threadItemId,
-          DateTime? initialUnreadAnchorAt,
-          RoomCapabilities capabilities = const RoomCapabilities.request(),
-        }) => room,
-  );
-  // Unmount first: disposing the room lease schedules a deferred drop that
-  // chains onto the host's internal future (see room_capabilities_widget_test).
-  addTearDown(() async {
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump();
-    // close() needs the fake-async microtask queue pumped to complete;
-    // awaiting it bare hangs (it used to be masked by a 5 s timeout per test).
-    final closing = threadHost.close();
-    await tester.pump();
-    await closing;
-  });
-
-  final general = RequestThread(
-    threadId: RequestThread.generalId,
-    kind: RequestThreadKind.general,
-    lastSeenAt: _createdAt,
-  );
-  final router = BeaconViewHarnessRouter();
-  final observer = _PushObserver();
-
-  await tester.binding.setSurfaceSize(surface);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
-
-  await tester.pumpWidget(
-    StackRouterScope(
-      controller: router,
-      stateHash: 0,
-      child: MaterialApp(
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        locale: locale,
-        navigatorObservers: [observer],
-        home: MediaQuery(
-          data: MediaQueryData(
-            size: surface,
-            textScaler: TextScaler.linear(textScale),
-          ),
-          child: TenturaResponsiveScope(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<PostViewCubit>.value(value: cubit),
-                BlocProvider<ThreadsCubit>.value(
-                  value: _MockThreadsCubit(
-                    ThreadsState(
-                      threads: [general],
-                      myUserId: viewer.id,
-                      status: const StateIsSuccess(),
-                    ),
-                  ),
-                ),
-                BlocProvider<ThreadHostCubit>.value(value: threadHost),
-                BlocProvider<ProfileCubit>.value(value: profileCubit),
-                BlocProvider<PresenceCubit>.value(
-                  value: RoomBodyHarnessPresenceCubit(),
-                ),
-                BlocProvider<ScreenCubit>(
-                  create: (_) => ScreenCubit(effects),
-                ),
-              ],
-              child: const PostViewScreen(id: _postId),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  if (expectRoom) {
-    for (var i = 0; i < 60; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
-    }
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(BeaconRoomBody), findsOneWidget);
-  } else {
-    await tester.pump(const Duration(milliseconds: 100));
-  }
-
-  return _Harness(
-    repository: repository,
-    cubit: cubit,
-    room: room,
-    effects: effects,
-    router: router,
-    navigator: navigator,
-    observer: observer,
-  );
-}
-
 Finder _inAppBar(Finder f) =>
     find.descendant(of: find.byType(AppBar), matching: f);
 
-/// The app bar title: the root excerpt alone (#667).
-Finder _titleText() => _inAppBar(find.text(_rootText));
+Finder _titleText([String label = 'Пост']) => _inAppBar(find.text(label));
 
 Future<void> _openOverflow(WidgetTester tester) async {
   final button = _inAppBar(find.byIcon(Icons.more_vert));
@@ -584,69 +184,21 @@ Finder _mutedIndicator() => _inAppBar(
 
 Finder _stripExcerptText() => find.descendant(
   of: find.byType(BasicChatBody),
-  matching: find.textContaining(_rootText, findRichText: true),
+  matching: find.textContaining(postFixtureBody, findRichText: true),
 );
 
 Finder _rootBubbleText() => find.descendant(
   of: find.byType(ListView),
   matching: find.descendant(
     of: find.byType(RoomMessageTextBody),
-    matching: find.textContaining(_rootText, findRichText: true),
+    matching: find.textContaining(postFixtureBody, findRichText: true),
   ),
 );
 
-Map<String, dynamic> _readablePostWire(String author) {
-  const emptyOffers = {
-    '__typename': 'beacon_help_offer_aggregate',
-    'aggregate': null,
-  };
-  return {
-    '__typename': 'beacon',
-    'id': _postId,
-    'title': '',
-    'description': _rootText,
-    'needs': '',
-    'tags': '',
-    'kind': 1,
-    'status': BeaconStatus.open.smallintValue,
-    'forward_policy': 1,
-    'cover_source': 0,
-    'created_at': _createdAt.toIso8601String(),
-    'updated_at': _createdAt.toIso8601String(),
-    'post_root_message_id': _rootId,
-    'is_discoverable': false,
-    'author': {
-      '__typename': 'user',
-      'id': _author.id,
-      'display_name': author,
-      'description': '',
-      'scores': <Object>[],
-    },
-    'beacon_images': <Object>[],
-    'post_draft_attachments': <Object>[],
-    'active_help_offers': <Object>[],
-    'participant_help_offers': <Object>[],
-    'admitted_helpers': <Object>[],
-    'help_offers_aggregate': emptyOffers,
-    'unanswered_help_offers': emptyOffers,
-    'admitted_helpers_aggregate': emptyOffers,
-  };
-}
-
-// Resolve the Post translations once the unavailable surface exists.
-(String, String) _unavailablePostCopy(dynamic l10n) {
-  try {
-    return (
-      l10n.postViewUnavailableTitle as String,
-      l10n.postViewUnavailableBody as String,
-    );
-  } on NoSuchMethodError {
-    fail('Post unavailable title and body are missing from the locale.');
-  }
-}
-
 void main() {
   final l10n = lookupL10n(const Locale('ru'));
+
+  _postReadingTests();
 
   for (final language in ['en', 'ru']) {
     for (final author in ['Ann', null]) {
@@ -669,7 +221,7 @@ void main() {
               await tester.pump(const Duration(milliseconds: 20));
             }
             await tester.pumpAndSettle();
-            expect(requestedPosts(), List.filled(count, _postId));
+            expect(requestedPosts(), List.filled(count, postFixtureId));
           }
 
           await tester.runAsync(() async {
@@ -681,16 +233,16 @@ void main() {
                 final repository = BeaconRepository(remote, realtime);
                 addTearDown(realtime.dispose);
                 addTearDown(repository.dispose);
-                final post = await _pumpPost(
+                final post = await pumpPostScreen(
                   tester,
-                  beacon: _post(),
-                  viewer: _reader,
+                  beacon: fixturePost(),
+                  viewer: postFixtureReader,
                   surface: kPhoneSurface,
                   locale: locale,
                   wireRepository: repository,
                   expectRoom: readable,
                 );
-                expect(requestedPosts(), [_postId]);
+                expect(requestedPosts(), [postFixtureId]);
                 var reads = 1;
                 if (author != null) {
                   expect(post.cubit.state.beacon.author.shownName, author);
@@ -700,7 +252,7 @@ void main() {
                   realtime.emitChange(
                     const RealtimeEntityChange(
                       kind: RealtimeEntityKind.beacon,
-                      aggregateId: _postId,
+                      aggregateId: postFixtureId,
                       operation: RealtimeOperation.update,
                       source: RealtimeChangeSource.serverInvalidation,
                     ),
@@ -709,15 +261,36 @@ void main() {
                 }
                 expect(tester.takeException(), isNull);
 
-                final empty = find.byType(TenturaEmptyState);
+                final empty = find.byType(BeaconUnavailableBody);
                 expect(empty, findsOneWidget);
                 Finder inside(Finder matching) =>
                     find.descendant(of: empty, matching: matching);
-                final (title, body) = _unavailablePostCopy(translations);
-                expect(title, isNot(translations.beaconHudBeaconUnavailable));
-                expect(body, isNot(translations.beaconViewUnavailableBody));
-                expect(inside(find.text(title)), findsOneWidget);
-                expect(inside(find.text(body)), findsOneWidget);
+                expect(
+                  inside(
+                    find.text(
+                      language == 'ru' ? 'Пост недоступен' : 'Post unavailable',
+                    ),
+                  ),
+                  findsOneWidget,
+                );
+                expect(
+                  inside(find.text(translations.postViewUnavailableBody)),
+                  findsOneWidget,
+                );
+                expect(
+                  find.text(translations.beaconHudBeaconUnavailable),
+                  findsNothing,
+                );
+                expect(
+                  find.text(translations.beaconViewUnavailableBody),
+                  findsNothing,
+                );
+                expect(
+                  _titleText(language == 'ru' ? 'Пост' : 'Post'),
+                  findsNothing,
+                );
+                expect(find.byIcon(Icons.north_east), findsNothing);
+                expect(find.byIcon(Icons.more_vert), findsNothing);
                 final authorLine = find.descendant(
                   of: find.byType(PostViewScreen),
                   matching: find.byType(TenturaMetaText),
@@ -766,13 +339,13 @@ void main() {
                 await tester.tap(back);
                 await tester.pumpAndSettle();
                 expect(post.navigator.named('leavePostDetail'), hasLength(1));
-                expect(requestedPosts(), List.filled(reads, _postId));
+                expect(requestedPosts(), List.filled(reads, postFixtureId));
               },
               responseFor: (call) async {
                 expect(call.operationName, readOperation);
                 return {
                   '__typename': 'query_root',
-                  'beacon_by_pk': readable ? _readablePostWire(author!) : null,
+                  'beacon_by_pk': readable ? readablePostWire(author!) : null,
                   'blocked_request_author': <Object>[],
                 };
               },
@@ -783,20 +356,33 @@ void main() {
     }
   }
 
-  group('Post app bar', () {
-    testWidgets('title is the root excerpt, without the author', (
+  group('Post bar keeps Request UI out', () {
+    testWidgets('the title names the Post screen, not its contents', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
 
+      expect(_titleText(), findsOneWidget);
       expect(
-        _titleText(),
-        findsOneWidget,
+        _inAppBar(find.textContaining(postFixtureBody, findRichText: true)),
+        findsNothing,
+      );
+      expect(
+        _inAppBar(find.textContaining(postFixtureAuthor.shownName)),
+        findsNothing,
       );
     });
 
     testWidgets('has no tabs and none of the Request HUD', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
 
       // Positive anchor: the screen has its Post app bar.
       expect(
@@ -815,13 +401,13 @@ void main() {
     testWidgets('does not pin a NOW line even if the room has a plan line', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         roomState: BeaconRoomState(
-          beaconId: _postId,
-          updatedAt: _createdAt,
+          beaconId: postFixtureId,
+          updatedAt: postFixtureCreatedAt,
           currentLine: 'Встречаемся у моста в 10',
         ),
       );
@@ -835,37 +421,14 @@ void main() {
       expect(find.textContaining('Встречаемся у моста в 10'), findsNothing);
     });
 
-    testWidgets('shows 🔕 while the Post is muted', (tester) async {
-      await _pumpPost(
+    testWidgets('the bar stays clear while the menu offers to unmute', (
+      tester,
+    ) async {
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
-        summary: _summary(mutedUntil: DateTime.utc(2999)),
-      );
-
-      expect(
-        _titleText(),
-        findsOneWidget,
-      );
-      expect(_mutedIndicator(), findsOneWidget);
-    });
-
-    testWidgets('shows no 🔕 when the Post is not muted', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
-
-      expect(
-        _titleText(),
-        findsOneWidget,
-      );
-      expect(_mutedIndicator(), findsNothing);
-    });
-
-    testWidgets('shows no 🔕 once the mute has expired', (tester) async {
-      await _pumpPost(
-        tester,
-        beacon: _post(),
-        viewer: _reader,
-        summary: _summary(mutedUntil: DateTime.utc(2000)),
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+        summary: fixturePostSummary(mutedUntil: DateTime.utc(2999)),
       );
 
       expect(
@@ -873,302 +436,250 @@ void main() {
         findsOneWidget,
       );
       expect(_mutedIndicator(), findsNothing);
+      await _openOverflow(tester);
+      expect(find.textContaining('Включить звук'), findsOneWidget);
+    });
+
+    testWidgets('the bar stays clear while the menu offers to mute', (
+      tester,
+    ) async {
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
+
+      expect(
+        _titleText(),
+        findsOneWidget,
+      );
+      expect(_mutedIndicator(), findsNothing);
+      await _openOverflow(tester);
+      expect(find.text('${l10n.postMenuMute} ›'), findsOneWidget);
+    });
+
+    testWidgets('the bar stays clear after the mute expires', (tester) async {
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+        summary: fixturePostSummary(mutedUntil: DateTime.utc(2000)),
+      );
+
+      expect(
+        _titleText(),
+        findsOneWidget,
+      );
+      expect(_mutedIndicator(), findsNothing);
+      await _openOverflow(tester);
+      expect(find.text('${l10n.postMenuMute} ›'), findsOneWidget);
     });
   });
 
-  // #667: «QA Alice: GQ1024: planning…» left the subject unreadable; the
-  // title is the excerpt and the author moves to the line under it.
-  group('#667 Post app bar title', () {
-    Text titleWidget(WidgetTester tester) => tester.widget<Text>(_titleText());
-
-    testWidgets('desktop: the excerpt gets two lines, author on line two', (
-      tester,
-    ) async {
-      await _pumpPost(
-        tester,
-        beacon: _post(),
-        viewer: _reader,
-        surface: const Size(1280, 800),
+  group('Post bar title leaves room for actions', () {
+    for (final (label, surface) in [
+      ('desktop', const Size(1280, 800)),
+      ('phone', const Size(390, 844)),
+    ]) {
+      testWidgets(
+        '$label: the author and excerpt belong to the root, not the bar',
+        (tester) async {
+          await pumpPostScreen(
+            tester,
+            beacon: fixturePost(),
+            viewer: postFixtureReader,
+            surface: surface,
+          );
+          expect(_titleText(), findsOneWidget);
+          for (final text in [postFixtureAuthor.shownName, postFixtureBody]) {
+            expect(
+              _inAppBar(find.textContaining(text, findRichText: true)),
+              findsNothing,
+            );
+            expect(
+              find.descendant(
+                of: find.byType(PostRootPinCard),
+                matching: find.text(text, findRichText: true),
+              ),
+              findsOneWidget,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
       );
-
-      expect(_titleText(), findsOneWidget);
-      expect(titleWidget(tester).maxLines, 2);
-      expect(_inAppBar(find.textContaining('Олег:')), findsNothing);
-      expect(_inAppBar(find.text('Олег · 2 участника')), findsOneWidget);
-      expect(
-        tester.getTopLeft(_inAppBar(find.text('Олег · 2 участника'))).dy,
-        greaterThan(tester.getTopLeft(_titleText()).dy),
-      );
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('phone: the excerpt keeps one line, author on line two', (
-      tester,
-    ) async {
-      await _pumpPost(
-        tester,
-        beacon: _post(),
-        viewer: _reader,
-        surface: const Size(390, 844),
-      );
-
-      expect(_titleText(), findsOneWidget);
-      expect(titleWidget(tester).maxLines, 1);
-      expect(_inAppBar(find.textContaining('Олег:')), findsNothing);
-      expect(_inAppBar(find.text('Олег · 2 участника')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    }
 
     testWidgets('desktop: a muted, pinned Post still fits the bar', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         surface: const Size(1280, 800),
         summary: PostSummary(
-          id: _postId,
-          authorId: _author.id,
-          authorName: _author.displayName,
-          rootExcerpt: _rootText * 6,
-          lastActivityAt: _createdAt,
+          id: postFixtureId,
+          authorId: postFixtureAuthor.id,
+          authorName: postFixtureAuthor.displayName,
+          rootExcerpt: postFixtureBody * 6,
+          lastActivityAt: postFixtureCreatedAt,
           mutedForever: true,
-          pinnedAt: _createdAt,
+          pinnedAt: postFixtureCreatedAt,
         ),
       );
-
       expect(tester.takeException(), isNull);
-      expect(_mutedIndicator(), findsOneWidget);
-    });
-
-    testWidgets('in English: «Oleg · 2 participants» under the excerpt', (
-      tester,
-    ) async {
-      await _pumpPost(
-        tester,
-        beacon: _post(),
-        viewer: _reader,
-        surface: const Size(1280, 800),
-        locale: const Locale('en'),
-      );
-
       expect(_titleText(), findsOneWidget);
-      expect(_inAppBar(find.text('Олег · 2 participants')), findsOneWidget);
+      expect(_mutedIndicator(), findsNothing);
+      expect(_inAppBar(find.byIcon(Icons.push_pin_outlined)), findsNothing);
+      expect(_inAppBar(find.byIcon(Icons.push_pin)), findsNothing);
     });
+
+    testWidgets(
+      'in English the participant count belongs to the root, not the bar',
+      (tester) async {
+        await pumpPostScreen(
+          tester,
+          beacon: fixturePost(),
+          viewer: postFixtureReader,
+          surface: const Size(1280, 800),
+          locale: const Locale('en'),
+        );
+        expect(_titleText('Post'), findsOneWidget);
+        expect(_inAppBar(find.textContaining('2 participants')), findsNothing);
+        expect(
+          find.descendant(
+            of: find.byType(PostRootPinCard),
+            matching: find.text('2 people · Can be forwarded'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
-  group('Post header lifetime visibility', () {
-    // Ahem's fixed-width glyphs make the Russian label wider than the entire
-    // 320 px header slot; measure the real app font for these layout checks.
+  group('Post root keeps the whole lifetime label visible', () {
     setUpAll(loadBundledBodyFont);
-
+    final now = postFixtureCreatedAt;
+    setUp(() => RelativeTimestampTicker.debugClock = () => now);
+    tearDown(() => RelativeTimestampTicker.debugClock = null);
     const longAuthor = Profile(
       id: 'Uauthor',
       displayName: 'Alexandria Catherine Montgomery-Wellington',
     );
 
-    Future<void> pumpHeader(
+    Future<void> checkLifetime(
       WidgetTester tester, {
       required double width,
       required bool archived,
-      Profile author = longAuthor,
-      Locale locale = const Locale('en'),
+      required Locale locale,
+      required Profile author,
     }) async {
-      final post = _post(viewerCanForward: true).copyWith(
-        author: author,
-        expiresAt: DateTime.now().add(const Duration(days: 2)),
-        status: archived ? BeaconStatus.closed : BeaconStatus.open,
-      );
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: post,
-        viewer: _reader,
+        beacon: fixturePost(viewerCanForward: true).copyWith(
+          author: author,
+          expiresAt: now.add(const Duration(days: 2)),
+          status: archived ? BeaconStatus.closed : BeaconStatus.open,
+        ),
+        viewer: postFixtureReader,
         surface: Size(width, 667),
         locale: locale,
+        clock: () => now,
       );
-    }
-
-    RenderParagraph paragraph(WidgetTester tester, String text) {
-      final matching = _inAppBar(find.textContaining(text));
-      expect(matching, findsOneWidget);
-      return tester.renderObject<RenderParagraph>(matching);
-    }
-
-    void expectEntireLabelVisible(
-      WidgetTester tester,
-      String label, {
-      double? lineTop,
-    }) {
-      final render = paragraph(tester, label);
-      final text = render.text.toPlainText();
-      final start = text.indexOf(label);
-      for (var index = start; index < start + label.length; index++) {
-        final boxes = render.getBoxesForSelection(
-          TextSelection(baseOffset: index, extentOffset: index + 1),
-        );
-        expect(
-          boxes,
-          isNotEmpty,
-          reason: 'Character $index of $label is hidden',
-        );
-        if (lineTop != null) {
-          expect(
-            render.localToGlobal(boxes.single.toRect().topLeft).dy,
-            closeTo(lineTop, 0.01),
-            reason: 'Character $index of $label must stay on the subtitle line',
-          );
-        }
-      }
-    }
-
-    void expectLifetimeAdjacent(
-      RenderParagraph who,
-      RenderParagraph lifetime,
-      String label,
-    ) {
-      final whoText = who.text.toPlainText();
-      Rect? lastVisible;
-      for (var index = whoText.length - 1; index >= 0; index--) {
-        final boxes = who.getBoxesForSelection(
-          TextSelection(baseOffset: index, extentOffset: index + 1),
-        );
-        if (boxes.isNotEmpty) {
-          lastVisible = boxes.last.toRect();
-          break;
-        }
-      }
-      expect(lastVisible, isNotNull);
-      final labelStart = lifetime.text.toPlainText().indexOf(label);
-      final labelBox = lifetime.getBoxesForSelection(
-        TextSelection(baseOffset: labelStart, extentOffset: labelStart + 1),
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final copy = lookupL10n(locale);
+      final label = archived
+          ? copy.postArchivedMarker
+          : copy.postRemainingDays(2);
+      expect(_inAppBar(find.text(label)), findsNothing);
+      final root = find.byType(PostRootPinCard);
+      final pill = find.descendant(
+        of: root,
+        matching: find.byType(TenturaLifetimePill),
       );
-      expect(labelBox, isNotEmpty);
-      final gap =
-          lifetime.localToGlobal(labelBox.first.toRect().topLeft).dx -
-          who.localToGlobal(lastVisible!.topRight).dx;
-      final separator = TextPainter(
-        text: TextSpan(
-          text: who.didExceedMaxLines ? '… · ' : ' · ',
-          style: who.text.style,
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      expect(gap, greaterThanOrEqualTo(0));
-      expect(gap, lessThanOrEqualTo(separator.width + 4));
-      separator.dispose();
-    }
-
-    /// Compact header stacks «author · members» then lifetime on the next line
-    /// (`wrapMemberAndLifetime`, #1083).
-    void expectCompactLifetimeBelowWho(
-      RenderParagraph who,
-      RenderParagraph lifetime,
-    ) {
+      final text = find.descendant(of: pill, matching: find.text(label));
+      expect(text, findsOneWidget);
       expect(
-        lifetime.localToGlobal(Offset.zero).dy,
-        greaterThan(who.localToGlobal(Offset.zero).dy),
-        reason: 'Lifetime must sit on the row below the author · members block',
+        tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+        isFalse,
       );
+      final name = find.descendant(
+        of: root,
+        matching: find.text(author.shownName),
+      );
+      expect(name, findsOneWidget);
+      expect(
+        tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.getRect(name).overlaps(tester.getRect(pill)), isFalse);
     }
 
     for (final width in [320.0, 375.0]) {
       for (final locale in [const Locale('en'), const Locale('ru')]) {
         for (final archived in [false, true]) {
-          final label = locale.languageCode == 'ru'
-              ? (archived ? 'в архиве' : 'осталось 2 д')
-              : (archived ? 'archived' : '2 d left');
-          final membersLabel = locale.languageCode == 'ru'
-              ? '2 участника'
-              : '2 participants';
-          testWidgets('at ${width.toInt()} px the $label label stays on the '
-              'line below author · members while those ellipsise', (
-            tester,
-          ) async {
-            await pumpHeader(
+          testWidgets(
+            'at ${width.toInt()} px in ${locale.languageCode} the '
+            '${archived ? 'archived' : 'active'} lifetime fits with a long author name',
+            (tester) => checkLifetime(
               tester,
               width: width,
               archived: archived,
               locale: locale,
-            );
-
-            final author = paragraph(tester, longAuthor.displayName);
-            final members = paragraph(tester, membersLabel);
-            final lifetime = paragraph(tester, label);
-            expect(
-              (author.didExceedMaxLines &&
-                      author.overflow == TextOverflow.ellipsis) ||
-                  (members.didExceedMaxLines &&
-                      members.overflow == TextOverflow.ellipsis),
-              isTrue,
-              reason: 'The author or members text must display an ellipsis',
-            );
-            expect(
-              author.localToGlobal(Offset.zero).dy,
-              closeTo(members.localToGlobal(Offset.zero).dy, 0.01),
-            );
-            expectCompactLifetimeBelowWho(author, lifetime);
-            expectEntireLabelVisible(tester, label);
-            expect(tester.takeException(), isNull);
-          });
+              author: longAuthor,
+            ),
+          );
         }
       }
     }
 
-    testWidgets('desktop shows the complete author, participant count and '
-        'remaining time on one line', (tester) async {
-      await pumpHeader(tester, width: 1280, archived: false, author: _author);
-
-      final author = paragraph(tester, _author.displayName);
-      final members = paragraph(tester, '2 participants');
-      final lifetime = paragraph(tester, '2 d left');
-      expect(author.didExceedMaxLines, isFalse);
-      expect(members.didExceedMaxLines, isFalse);
-      expectEntireLabelVisible(tester, _author.displayName);
-      expectEntireLabelVisible(tester, '2 participants');
-      expectEntireLabelVisible(tester, '2 d left');
-      expectLifetimeAdjacent(members, lifetime, '2 d left');
-      expect(
-        author.localToGlobal(Offset.zero).dy,
-        members.localToGlobal(Offset.zero).dy,
-      );
-      expect(
-        members.localToGlobal(Offset.zero).dy,
-        lifetime.localToGlobal(Offset.zero).dy,
-      );
-      final headerText = tester
-          .widgetList<RichText>(
-            _inAppBar(find.byType(RichText)),
-          )
-          .map((text) => text.text.toPlainText())
-          .join();
-      expect(
-        headerText,
-        contains('${_author.displayName} · 2 participants · 2 d left'),
-      );
-      expect(tester.takeException(), isNull);
-    });
+    testWidgets(
+      'desktop displays the full author and countdown in the root',
+      (tester) => checkLifetime(
+        tester,
+        width: 1280,
+        archived: false,
+        locale: const Locale('en'),
+        author: postFixtureAuthor,
+      ),
+    );
   });
 
-  group('Post app bar actions', () {
+  group('Post entry points and participant count', () {
     // The author has no participant row of their own (#417).
-    testWidgets('counts the participants under the title, author included', (
+    testWidgets('the root counts the author even without a participant row', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+        locale: const Locale('en'),
+      );
 
-      expect(_inAppBar(find.text('Олег · 2 участника')), findsOneWidget);
+      expect(find.text('2 people · Can be forwarded'), findsOneWidget);
     });
 
     testWidgets('does not count the author twice', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _author);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+        locale: const Locale('en'),
+      );
 
-      expect(_inAppBar(find.text('Олег · 1 участник')), findsOneWidget);
+      expect(find.text('1 person · Can be forwarded'), findsOneWidget);
     });
 
     testWidgets('tapping the title opens «О посте»', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
 
+      expect(_titleText(), findsOneWidget);
       await tester.tap(_titleText());
       await _settle(tester);
 
@@ -1176,10 +687,10 @@ void main() {
     });
 
     testWidgets('↗ forwards when the viewer can forward', (tester) async {
-      final h = await _pumpPost(
+      final h = await pumpPostScreen(
         tester,
-        beacon: _post(viewerCanForward: true),
-        viewer: _reader,
+        beacon: fixturePost(viewerCanForward: true),
+        viewer: postFixtureReader,
       );
       final before = h.navigations;
 
@@ -1190,7 +701,11 @@ void main() {
     });
 
     testWidgets('has no ↗ when the viewer cannot forward', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
 
       expect(_inAppBar(find.byIcon(Icons.north_east)), findsNothing);
     });
@@ -1200,14 +715,14 @@ void main() {
     void expectMenuTones(WidgetTester tester, String destructiveLabel) {
       final rows = <(Widget?, String, bool)>[];
       for (final (label, destructive) in [
-        (l10n.postMenuInfo, false),
+        ('О посте', false),
         (destructiveLabel, true),
       ]) {
         final text = find.text(label);
         final item = find.ancestor(
           of: text,
           matching: find.byWidgetPredicate(
-            (widget) => widget is PopupMenuItem,
+            (widget) => widget is PopupMenuItem<PostAction>,
           ),
         );
         expect(text, findsOneWidget);
@@ -1248,14 +763,14 @@ void main() {
               final repository = BeaconRepository(remote, realtime);
               addTearDown(realtime.dispose);
               addTearDown(repository.dispose);
-              final harness = await _pumpPost(
+              final harness = await pumpPostScreen(
                 tester,
-                beacon: _post(),
-                viewer: _author,
+                beacon: fixturePost(),
+                viewer: postFixtureAuthor,
                 surface: kPhoneSurface,
                 wireRepository: repository,
               );
-              expect(sent.map((call) => call.variables['id']), [_postId]);
+              expect(sent.map((call) => call.variables['id']), [postFixtureId]);
               await _openOverflow(tester);
               expectMenuTones(tester, l10n.postMenuDelete);
               for (final confirm in [false, true]) {
@@ -1292,7 +807,7 @@ void main() {
             },
             responseFor: (call) async {
               if (call.operationName == 'BeaconDeleteById') {
-                expect(call.variables['id'], _postId);
+                expect(call.variables['id'], postFixtureId);
                 return {
                   '__typename': 'mutation_root',
                   'beaconDeleteById': true,
@@ -1301,7 +816,7 @@ void main() {
               expect(call.operationName, 'BeaconFetchById');
               return {
                 '__typename': 'query_root',
-                'beacon_by_pk': _readablePostWire(_author.displayName),
+                'beacon_by_pk': readablePostWire(postFixtureAuthor.displayName),
                 'blocked_request_author': <Object>[],
               };
             },
@@ -1315,10 +830,10 @@ void main() {
       (
         tester,
       ) async {
-        await _pumpPost(
+        await pumpPostScreen(
           tester,
-          beacon: _post(),
-          viewer: _reader,
+          beacon: fixturePost(),
+          viewer: postFixtureReader,
           viewerRole: BeaconParticipantRoleBits.addressee,
           surface: kPhoneSurface,
         );
@@ -1334,7 +849,7 @@ void main() {
             l10n.postActionCloseNow,
             l10n.postCloseNowConfirmTitle,
             l10n.postActionCloseNow,
-            _author,
+            postFixtureAuthor,
             true,
           ),
           (
@@ -1342,7 +857,7 @@ void main() {
             l10n.postMenuLeave,
             l10n.postLeaveConfirmTitle,
             l10n.postLeaveConfirmAction,
-            _reader,
+            postFixtureReader,
             false,
           ),
         ]) {
@@ -1350,11 +865,11 @@ void main() {
         tester,
       ) async {
         final membership = _PostMembership();
-        await _pumpPost(
+        await pumpPostScreen(
           tester,
-          beacon: _post(),
+          beacon: fixturePost(),
           viewer: viewer,
-          viewerRole: viewer == _reader
+          viewerRole: viewer == postFixtureReader
               ? BeaconParticipantRoleBits.addressee
               : null,
           surface: kPhoneSurface,
@@ -1385,7 +900,7 @@ void main() {
           );
           expect(
             membership.calls,
-            confirm ? [(action, _postId)] : isEmpty,
+            confirm ? [(action, postFixtureId)] : isEmpty,
             reason: 'after tapping $tapped',
           );
         }
@@ -1395,7 +910,11 @@ void main() {
     testWidgets('keeps «О посте», mute, pin and «Жалоба» for a member', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openOverflow(tester);
 
       expect(find.text('О посте'), findsOneWidget);
@@ -1417,7 +936,11 @@ void main() {
     testWidgets('#715 «Участники» opens «О посте» at the participants', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openOverflow(tester);
 
       await tester.tap(find.text('Участники'));
@@ -1427,19 +950,28 @@ void main() {
       final participants = find.byKey(PostInfoSheet.participantsKey);
       expect(participants, findsOneWidget);
       expect(
-        find.descendant(of: participants, matching: find.text('Участники · 2')),
+        find.descendant(
+          of: participants,
+          matching: find.widgetWithText(TenturaSectionHeader, 'Люди'),
+        ),
         findsOneWidget,
       );
       // Scrolled into view, not just built below the fold.
       final sheet = tester.getRect(find.byType(PostInfoSheet));
-      final heading = tester.getRect(find.text('Участники · 2'));
+      final heading = tester.getRect(
+        find.widgetWithText(TenturaSectionHeader, 'Люди'),
+      );
       expect(sheet.contains(heading.center), isTrue);
     });
 
     testWidgets('«Жалоба» opens the complaint form for the Post', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openOverflow(tester);
 
       await tester.tap(find.text('Жалоба'));
@@ -1449,12 +981,16 @@ void main() {
         h.effects.emitted.whereType<NavigatePush>().map(
           (e) => Uri.parse(e.path).path,
         ),
-        contains('/complaint/$_postId'),
+        contains('/complaint/$postFixtureId'),
       );
     });
 
     testWidgets('author sees «Удалить пост» and no «Жалоба»', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _author);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await _openOverflow(tester);
 
       expect(find.text('Удалить пост'), findsOneWidget);
@@ -1462,7 +998,11 @@ void main() {
     });
 
     testWidgets('«Удалить пост» asks «Удалить пост?» first', (tester) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await _openOverflow(tester);
 
       await tester.tap(find.text('Удалить пост'));
@@ -1477,10 +1017,10 @@ void main() {
     testWidgets('the shortcuts fit a narrow phone with large text', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         surface: const Size(320, 700),
         textScale: 1.6,
       );
@@ -1494,15 +1034,19 @@ void main() {
     testWidgets('lists the participants and links the forwarding graph', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openInfo(tester);
 
-      expect(find.text('Участники · 2'), findsOneWidget);
+      expect(find.widgetWithText(TenturaSectionHeader, 'Люди'), findsOneWidget);
       // The author's row carries the «автор» note.
-      expect(find.text('автор'), findsOneWidget);
+      expect(find.text('Автор'), findsOneWidget);
       expect(find.text('Как пост дошёл до людей'), findsOneWidget);
       expect(
-        find.text('Можно пересылать: любой участник может позвать других'),
+        find.text('Участники могут пересылать этот пост другим людям.'),
         findsOneWidget,
       );
     });
@@ -1510,7 +1054,11 @@ void main() {
     testWidgets('«О посте» participant rows have no inline trust switch', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openInfo(tester);
 
       expect(find.byType(Switch), findsNothing);
@@ -1519,21 +1067,29 @@ void main() {
     testWidgets('«Как пост дошёл до людей» opens the forwarding graph', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openInfo(tester);
 
       await _tapInSheet(tester, find.text('Как пост дошёл до людей'));
 
       expect(
         h.effects.emitted.whereType<NavigatePush>().map((e) => e.path),
-        contains('/graph/forwards/$_postId?kind=post'),
+        contains('/graph/forwards/$postFixtureId?kind=post'),
       );
     });
 
     testWidgets('«На поле» opens the field focused on the Post', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       addTearDown(ConstellationFocusRequest.instance.take);
       await _openInfo(tester);
 
@@ -1543,13 +1099,17 @@ void main() {
         h.effects.emitted.whereType<NavigatePush>().map((e) => e.path),
         contains('/home/constellation'),
       );
-      expect(ConstellationFocusRequest.instance.pending.value, _postId);
+      expect(ConstellationFocusRequest.instance.pending.value, postFixtureId);
     });
 
     testWidgets('offers «Переслать» only when the viewer can forward', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
       await _openInfo(tester);
 
       expect(find.text('Переслать'), findsNothing);
@@ -1557,10 +1117,10 @@ void main() {
     });
 
     testWidgets('«Переслать» opens the forward flow', (tester) async {
-      final h = await _pumpPost(
+      final h = await pumpPostScreen(
         tester,
-        beacon: _post(viewerCanForward: true),
-        viewer: _reader,
+        beacon: fixturePost(viewerCanForward: true),
+        viewer: postFixtureReader,
       );
       await _openInfo(tester);
       final before = h.navigations;
@@ -1573,12 +1133,12 @@ void main() {
     testWidgets('#715 «Позвать» opens the post invite dialog itself', (
       tester,
     ) async {
-      final h = await _pumpPost(
+      final h = await pumpPostScreen(
         tester,
-        beacon: _post(viewerCanForward: true),
-        viewer: _reader,
+        beacon: fixturePost(viewerCanForward: true),
+        viewer: postFixtureReader,
       );
-      // _pumpPost resets the locator; the invite flow resolves this lazily.
+      // pumpPostScreen resets the locator; the invite flow resolves this lazily.
       final invitations = _FakeInvitationRepository();
       GetIt.I.registerSingleton<InvitationRepository>(invitations);
       await _openInfo(tester);
@@ -1598,7 +1158,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(invitations.createdFor, [_postId]);
+      expect(invitations.createdFor, [postFixtureId]);
       expect(
         h.router.pushCount,
         before,
@@ -1638,7 +1198,11 @@ void main() {
     testWidgets('author sees «Удалить пост» and no in-place conversion', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _author);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await _openInfo(tester);
 
       // The in-place Post→Request conversion is gone (budding E1).
@@ -1649,7 +1213,7 @@ void main() {
   });
 
   group('allowing forwarding of a closed Post', () {
-    final closed = _post(forwardPolicy: BeaconForwardPolicyValue.closed);
+    final closed = fixturePost(forwardPolicy: BeaconForwardPolicyValue.closed);
 
     Future<void> openAllowForwardingConfirm(WidgetTester tester) async {
       await _openInfo(tester);
@@ -1659,23 +1223,27 @@ void main() {
     testWidgets('author of a closed Post sees «Разрешить пересылку»', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: closed, viewer: _author);
+      await pumpPostScreen(tester, beacon: closed, viewer: postFixtureAuthor);
       await _openInfo(tester);
 
-      expect(find.text('Пересылать может только автор'), findsOneWidget);
+      expect(find.text('Только автор может позвать людей.'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsOneWidget);
     });
 
     testWidgets('a non-author of a closed Post does not', (tester) async {
-      await _pumpPost(tester, beacon: closed, viewer: _reader);
+      await pumpPostScreen(tester, beacon: closed, viewer: postFixtureReader);
       await _openInfo(tester);
 
-      expect(find.text('Пересылать может только автор'), findsOneWidget);
+      expect(find.text('Только автор может позвать людей.'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
 
     testWidgets('the author of an open Post does not see it', (tester) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _author);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await _openInfo(tester);
 
       expect(find.text('Как пост дошёл до людей'), findsOneWidget);
@@ -1685,10 +1253,10 @@ void main() {
     testWidgets(
       'shared confirmation explains irreversible forwarding and sends only on confirm',
       (tester) async {
-        final h = await _pumpPost(
+        final h = await pumpPostScreen(
           tester,
           beacon: closed,
-          viewer: _author,
+          viewer: postFixtureAuthor,
         );
         await openAllowForwardingConfirm(tester);
 
@@ -1717,14 +1285,18 @@ void main() {
         expect(h.repository.openForwardingCalls, isEmpty);
         await openAllowForwardingConfirm(tester);
         await _tapDialogConfirm(tester);
-        expect(h.repository.openForwardingCalls, [_postId]);
+        expect(h.repository.openForwardingCalls, [postFixtureId]);
       },
     );
 
     testWidgets('opens forwarding only after the author confirms', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: closed, viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: closed,
+        viewer: postFixtureAuthor,
+      );
       await openAllowForwardingConfirm(tester);
 
       expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
@@ -1732,13 +1304,17 @@ void main() {
 
       await _tapDialogConfirm(tester);
 
-      expect(h.repository.openForwardingCalls, [_postId]);
+      expect(h.repository.openForwardingCalls, [postFixtureId]);
     });
 
     testWidgets('cancelling the confirm leaves forwarding closed', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: closed, viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: closed,
+        viewer: postFixtureAuthor,
+      );
       await openAllowForwardingConfirm(tester);
       expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
 
@@ -1750,7 +1326,7 @@ void main() {
     testWidgets('once forwarding is open the action goes away (one-way)', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: closed, viewer: _author);
+      await pumpPostScreen(tester, beacon: closed, viewer: postFixtureAuthor);
       await openAllowForwardingConfirm(tester);
       expect(_inDialog(find.text('Разрешить пересылку?')), findsOneWidget);
       await _tapDialogConfirm(tester);
@@ -1767,7 +1343,11 @@ void main() {
     testWidgets('shows the root excerpt in the card, not as a bubble', (
       tester,
     ) async {
-      await _pumpPost(tester, beacon: _post(), viewer: _reader);
+      await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
+      );
 
       expect(_stripExcerptText(), findsOneWidget);
       expect(_rootBubbleText(), findsNothing);
@@ -1776,10 +1356,10 @@ void main() {
     testWidgets('tapping the collapsed strip expands the card at the top', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         messages: _longConversation(40),
       );
 
@@ -1810,15 +1390,19 @@ void main() {
     testWidgets('names who forwarded the Post to the viewer and their note', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         forwardEdges: [
-          _edge(sender: _other, recipient: _author, note: 'совсем другое'),
+          _edge(
+            sender: postFixtureOther,
+            recipient: postFixtureAuthor,
+            note: 'совсем другое',
+          ),
           _edge(
             sender: const Profile(id: 'Umaria', displayName: 'Мария'),
-            recipient: _reader,
+            recipient: postFixtureReader,
             note: 'ты же хотел',
           ),
         ],
@@ -1839,12 +1423,16 @@ void main() {
 
     testWidgets('has no forwarded line when nobody forwarded it to the '
         'viewer', (tester) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         forwardEdges: [
-          _edge(sender: _reader, recipient: _other, note: 'посмотри'),
+          _edge(
+            sender: postFixtureReader,
+            recipient: postFixtureOther,
+            note: 'посмотри',
+          ),
         ],
       );
 
@@ -1853,12 +1441,16 @@ void main() {
     });
 
     testWidgets('has no forwarded line for the author', (tester) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _author,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
         forwardEdges: [
-          _edge(sender: _author, recipient: _reader, note: 'ты же хотел'),
+          _edge(
+            sender: postFixtureAuthor,
+            recipient: postFixtureReader,
+            note: 'ты же хотел',
+          ),
         ],
       );
 
@@ -1870,12 +1462,16 @@ void main() {
     // a forward, and the strip does not repeat the root bubble.
     testWidgets('says the author started the chat when the author sent it '
         'to the viewer', (tester) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         forwardEdges: [
-          _edge(sender: _author, recipient: _reader, note: ''),
+          _edge(
+            sender: postFixtureAuthor,
+            recipient: postFixtureReader,
+            note: '',
+          ),
         ],
       );
 
@@ -1898,13 +1494,13 @@ void main() {
       tester,
     ) async {
       const theo = Profile(id: 'Uauthor', displayName: 'Theo');
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post().copyWith(author: theo),
-        viewer: _reader,
+        beacon: fixturePost().copyWith(author: theo),
+        viewer: postFixtureReader,
         locale: const Locale('en'),
         forwardEdges: [
-          _edge(sender: theo, recipient: _reader, note: ''),
+          _edge(sender: theo, recipient: postFixtureReader, note: ''),
         ],
       );
 
@@ -1918,7 +1514,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('forwarded'), findsNothing);
+      expect(find.textContaining('forwarded this to you'), findsNothing);
       expect(_stripExcerptText(), findsOneWidget);
     });
 
@@ -1926,12 +1522,16 @@ void main() {
     testWidgets('keeps the author note next to sent you this post', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         forwardEdges: [
-          _edge(sender: _author, recipient: _reader, note: 'ты же хотел'),
+          _edge(
+            sender: postFixtureAuthor,
+            recipient: postFixtureReader,
+            note: 'ты же хотел',
+          ),
         ],
       );
 
@@ -1953,13 +1553,17 @@ void main() {
       tester,
     ) async {
       const theo = Profile(id: 'Uauthor', displayName: 'Theo');
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post().copyWith(author: theo),
-        viewer: _reader,
+        beacon: fixturePost().copyWith(author: theo),
+        viewer: postFixtureReader,
         locale: const Locale('en'),
         forwardEdges: [
-          _edge(sender: theo, recipient: _reader, note: 'thought of you'),
+          _edge(
+            sender: theo,
+            recipient: postFixtureReader,
+            note: 'thought of you',
+          ),
         ],
       );
 
@@ -1973,19 +1577,23 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('forwarded'), findsNothing);
+      expect(find.textContaining('forwarded this to you'), findsNothing);
     });
 
     testWidgets('tapping the started line expands the card at the top', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         messages: _longConversation(40),
         forwardEdges: [
-          _edge(sender: _author, recipient: _reader, note: ''),
+          _edge(
+            sender: postFixtureAuthor,
+            recipient: postFixtureReader,
+            note: '',
+          ),
         ],
       );
 
@@ -2019,13 +1627,21 @@ void main() {
     testWidgets('a real forward after the author still says who forwarded it', (
       tester,
     ) async {
-      await _pumpPost(
+      await pumpPostScreen(
         tester,
-        beacon: _post(),
-        viewer: _reader,
+        beacon: fixturePost(),
+        viewer: postFixtureReader,
         forwardEdges: [
-          _edge(sender: _author, recipient: _other, note: ''),
-          _edge(sender: _other, recipient: _reader, note: ''),
+          _edge(
+            sender: postFixtureAuthor,
+            recipient: postFixtureOther,
+            note: '',
+          ),
+          _edge(
+            sender: postFixtureOther,
+            recipient: postFixtureReader,
+            note: '',
+          ),
         ],
       );
 
@@ -2060,7 +1676,11 @@ void main() {
     testWidgets('asks «Удалить пост?» before the Post root is deleted', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await openRootActions(tester);
 
       expect(deleteAction(), findsOneWidget);
@@ -2074,7 +1694,11 @@ void main() {
     testWidgets('deletes the root only after the author confirms', (
       tester,
     ) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await openRootActions(tester);
       await tapDelete(tester);
       await _settle(tester);
@@ -2082,11 +1706,15 @@ void main() {
 
       await _tapDialogConfirm(tester);
 
-      expect(h.room.deletedMessageIds, [_rootId]);
+      expect(h.room.deletedMessageIds, [postFixtureRootId]);
     });
 
     testWidgets('cancelling keeps the Post', (tester) async {
-      final h = await _pumpPost(tester, beacon: _post(), viewer: _author);
+      final h = await pumpPostScreen(
+        tester,
+        beacon: fixturePost(),
+        viewer: postFixtureAuthor,
+      );
       await openRootActions(tester);
       await tapDelete(tester);
       await _settle(tester);
@@ -2096,5 +1724,507 @@ void main() {
 
       expect(h.room.deletedMessageIds, isEmpty);
     });
+  });
+}
+
+/// The fixed chat header is the part of the chat layout before the message
+/// list. Find it from the two rendered branches, without assuming the root
+/// card is itself the outermost header widget.
+Finder _roomHeader(Finder root, Finder messageList) {
+  final listBranches = <Element, Element>{};
+  var listBranch = messageList.evaluate().single;
+  listBranch.visitAncestorElements((ancestor) {
+    listBranches[ancestor] = listBranch;
+    listBranch = ancestor;
+    return true;
+  });
+
+  final headerBranches = <Element>{};
+  var rootBranch = root.evaluate().single;
+  rootBranch.visitAncestorElements((ancestor) {
+    final listChild = listBranches[ancestor];
+    if (listChild == null) {
+      rootBranch = ancestor;
+      return true;
+    }
+    var beforeList = true;
+    ancestor.visitChildren((child) {
+      if (child == listChild) beforeList = false;
+      if (beforeList) headerBranches.add(child);
+    });
+    return false;
+  });
+  expect(headerBranches, contains(rootBranch));
+  return find.byElementPredicate(headerBranches.contains);
+}
+
+void _postReadingTests() {
+  group('Post reading surface', () {
+    const phone = Size(390, 844);
+    const english = Locale('en');
+    final now = postFixtureCreatedAt.add(const Duration(hours: 1));
+    final active = fixturePost().copyWith(
+      expiresAt: now.add(const Duration(hours: 4)),
+    );
+    final root = find.byType(PostRootPinCard);
+    final pill = find.byType(TenturaLifetimePill);
+    final details = find.byType(PostInfoSheet);
+    Finder inRoot(Finder matching) =>
+        find.descendant(of: root, matching: matching);
+    Finder inDetails(Finder matching) =>
+        find.descendant(of: details, matching: matching);
+    Finder messageList() => find.descendant(
+      of: find.byType(BasicChatBody),
+      matching: find.byType(ListView),
+    );
+    Finder peopleButton(String label) =>
+        find.bySemanticsLabel(RegExp(RegExp.escape(label))).first;
+
+    setUpAll(loadBundledBodyFont);
+    setUp(() => RelativeTimestampTicker.debugClock = () => now);
+    tearDown(() => RelativeTimestampTicker.debugClock = null);
+
+    for (final (locale, title, menu, ownerLabel) in [
+      (english, 'Post', 'Post details', 'Your post'),
+      (const Locale('ru'), 'Пост', 'О посте', 'Ваш пост'),
+    ]) {
+      testWidgets(
+        '${locale.languageCode}: the first overflow action opens Post details',
+        (tester) async {
+          await pumpPostScreen(
+            tester,
+            beacon: active,
+            viewer: postFixtureAuthor,
+            locale: locale,
+            surface: phone,
+            clock: () => now,
+          );
+          await _openOverflow(tester);
+          final firstItem = find.byType(PopupMenuItem<PostAction>).first;
+          final firstLabel = find.descendant(
+            of: firstItem,
+            matching: find.text(menu),
+          );
+          expect(firstLabel, findsOneWidget);
+          await tester.tap(firstLabel);
+          await _settle(tester);
+          expect(details, findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        '${locale.languageCode}: the author sees the Post title and author label',
+        (tester) async {
+          await pumpPostScreen(
+            tester,
+            beacon: active,
+            viewer: postFixtureAuthor,
+            locale: locale,
+            surface: phone,
+            clock: () => now,
+          );
+          expect(_titleText(title), findsOneWidget);
+          expect(
+            _inAppBar(find.textContaining(postFixtureBody, findRichText: true)),
+            findsNothing,
+          );
+          expect(inRoot(find.text(ownerLabel)), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        '${locale.languageCode}: a reader does not see the author-only label',
+        (tester) async {
+          await pumpPostScreen(
+            tester,
+            beacon: active,
+            viewer: postFixtureReader,
+            locale: locale,
+            surface: phone,
+            clock: () => now,
+          );
+          expect(root, findsOneWidget);
+          expect(find.text(ownerLabel), findsNothing);
+          expect(_titleText(title), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('a muted, pinned Post keeps its title shortcut without '
+        'the mute and pin glyphs in the bar', (tester) async {
+      await pumpPostScreen(
+        tester,
+        beacon: active,
+        viewer: postFixtureReader,
+        summary: PostSummary(
+          id: postFixtureId,
+          authorId: postFixtureAuthor.id,
+          authorName: postFixtureAuthor.displayName,
+          rootExcerpt: postFixtureBody,
+          lastActivityAt: postFixtureCreatedAt,
+          mutedForever: true,
+          pinnedAt: postFixtureCreatedAt,
+        ),
+        locale: english,
+        surface: phone,
+        clock: () => now,
+      );
+      expect(_mutedIndicator(), findsNothing);
+      expect(_inAppBar(find.byIcon(Icons.push_pin)), findsNothing);
+      expect(_inAppBar(find.byIcon(Icons.push_pin_outlined)), findsNothing);
+      final title = _inAppBar(find.text('Post'));
+      expect(title, findsOneWidget);
+      expect(inRoot(find.text('Your post')), findsNothing);
+      await tester.tap(title);
+      await _settle(tester);
+      expect(details, findsOneWidget);
+    });
+
+    testWidgets('the room root is unframed, with a full-width divider '
+        'before Replies', (tester) async {
+      await pumpPostScreen(
+        tester,
+        beacon: active,
+        viewer: postFixtureReader,
+        messages: _longConversation(1),
+        locale: english,
+        surface: phone,
+        clock: () => now,
+      );
+      await tester.pumpAndSettle();
+      final room = find.byType(BeaconRoomBody);
+      final roomRoot = find.descendant(of: room, matching: root);
+      expect(roomRoot, findsOneWidget);
+      final list = messageList();
+      expect(list, findsOneWidget);
+      expect(
+        find.descendant(
+          of: _roomHeader(roomRoot, list),
+          matchRoot: true,
+          matching: find.byWidgetPredicate((w) {
+            if (w is! Material) return false;
+            return switch (w.shape) {
+              OutlinedBorder(:final side) => side.style != BorderStyle.none,
+              final shape? => shape.dimensions != EdgeInsets.zero,
+              null => false,
+            };
+          }),
+        ),
+        findsNothing,
+        reason: 'Neither the root nor a wrapper in the chat header is framed.',
+      );
+      expect(tester.widget(roomRoot), hasPostRootPresentation('page'));
+      final rootRect = tester.getRect(roomRoot);
+      final replies = find.descendant(of: room, matching: find.text('Replies'));
+      expect(replies, findsOneWidget);
+      final repliesTop = tester.getTopLeft(replies).dy;
+      final divider = find
+          .descendant(
+            of: room,
+            matching: find.byType(Divider),
+          )
+          .evaluate()
+          .map((element) => element.findRenderObject())
+          .whereType<RenderBox>()
+          .map((box) => box.localToGlobal(Offset.zero) & box.size)
+          .where(
+            (rect) => rect.top >= rootRect.bottom && rect.bottom <= repliesTop,
+          );
+      expect(divider, hasLength(1));
+      final roomRect = tester.getRect(room);
+      expect(divider.single.left, closeTo(roomRect.left, 0.1));
+      expect(divider.single.right, closeTo(roomRect.right, 0.1));
+    });
+
+    for (final (label, remaining, warn) in [
+      ('neutral at exactly three hours', const Duration(hours: 3), false),
+      (
+        'warns just below three hours',
+        const Duration(hours: 2, minutes: 59),
+        true,
+      ),
+      ('reads Archived after expiration', const Duration(minutes: -1), false),
+    ]) {
+      testWidgets('the single lifetime pill $label', (tester) async {
+        await pumpPostScreen(
+          tester,
+          beacon: active.copyWith(expiresAt: now.add(remaining)),
+          viewer: postFixtureReader,
+          surface: phone,
+          clock: () => now,
+        );
+        expect(pill, findsOneWidget);
+        expect(inRoot(pill), findsOneWidget);
+        final tokens = tester.element(pill).tt;
+        final state = tester.widget<TenturaLifetimePill>(pill).state;
+        expect(state.warn, warn);
+        if (remaining.isNegative) {
+          final copy = lookupL10n(const Locale('ru'));
+          expect(
+            find.descendant(
+              of: pill,
+              matching: find.text(copy.postArchivedMarker),
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(state.remaining, remaining);
+          final glyph = find.descendant(
+            of: pill,
+            matching: find.byIcon(Icons.hourglass_empty),
+          );
+          expect(glyph, findsOneWidget);
+          expect(
+            tester.widget<Icon>(glyph).color,
+            warn ? tokens.warn : tokens.textMuted,
+          );
+        }
+      });
+    }
+
+    for (final (policy, label) in [
+      (BeaconForwardPolicyValue.open, '6 people · Can be forwarded'),
+      (BeaconForwardPolicyValue.closed, '6 people · Invite only'),
+    ]) {
+      testWidgets(
+        'the people button says "$label" and opens details at People',
+        (
+          tester,
+        ) async {
+          await pumpPostScreen(
+            tester,
+            beacon: active.copyWith(forwardPolicy: policy),
+            viewer: postFixtureReader,
+            messages: [
+              fixturePostRootMessage().copyWith(body: 'Bike ride?'),
+              ..._longConversation(1).skip(1),
+            ],
+            // The room already includes the author. Do not count them again.
+            participants: [
+              roomBodyAdmittedParticipant(
+                beaconId: postFixtureId,
+                profile: postFixtureAuthor,
+                role: BeaconParticipantRoleBits.author,
+              ),
+              for (final profile in [
+                postFixtureReader,
+                postFixtureOther,
+                const Profile(id: 'Uann', displayName: 'Ann'),
+                const Profile(id: 'Ujo', displayName: 'Jo'),
+                const Profile(id: 'Ual', displayName: 'Al'),
+              ])
+                roomBodyAdmittedParticipant(
+                  beaconId: postFixtureId,
+                  profile: profile,
+                ),
+            ],
+            locale: english,
+            surface: phone,
+            clock: () => now,
+          );
+          await tester.pumpAndSettle();
+          expect(inRoot(find.text(label)), findsOneWidget);
+          final row = peopleButton(label);
+          expect(row, findsOneWidget);
+          final node = tester.getSemantics(row);
+          expect(node.flagsCollection.isButton, isTrue);
+          expect(
+            node.getSemanticsData().hasAction(SemanticsAction.tap),
+            isTrue,
+          );
+          final replies = RegExp(
+            r'\b\d+ repl(?:y|ies)\b',
+            caseSensitive: false,
+          );
+          expect(node.label, isNot(matches(replies)));
+          expect(
+            find.descendant(
+              of: row,
+              matching: find.textContaining(replies, findRichText: true),
+            ),
+            findsNothing,
+          );
+          final stack = inRoot(find.byType(TenturaAvatarStack));
+          expect(stack, findsOneWidget);
+          expect(
+            find.descendant(of: stack, matching: find.byType(TenturaAvatar)),
+            findsNWidgets(4),
+            reason:
+                'Six participants fill all four face slots without adding a fifth.',
+          );
+          final rowRect = tester.getRect(row);
+          expect(rowRect.height, greaterThanOrEqualTo(48));
+          final body = inRoot(find.text('Bike ride?', findRichText: true));
+          expect(body, findsOneWidget);
+          expect(
+            rowRect.top - tester.getBottomLeft(body).dy,
+            inInclusiveRange(0, 16),
+          );
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(details, findsOneWidget);
+          final people = inDetails(find.byType(PostParticipantsList));
+          expect(people, findsOneWidget);
+          expect(
+            tester.getTopLeft(people).dy,
+            inInclusiveRange(0, phone.height - 1),
+          );
+          final heading = find
+              .descendant(
+                of: people,
+                matching: find.textContaining(
+                  RegExp(r'^(?:People|Participants)\b'),
+                ),
+              )
+              .first;
+          expect(heading.hitTestable(), findsOneWidget);
+        },
+      );
+    }
+
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('Russian at 375×667 and $scale× shows the complete '
+          'author name without overflow', (tester) async {
+        const name = 'Александра Сергеевна Волкова';
+        await pumpPostScreen(
+          tester,
+          beacon: active.copyWith(
+            author: postFixtureAuthor.copyWith(displayName: name),
+          ),
+          viewer: postFixtureReader,
+          surface: kPhoneSurface,
+          textScale: scale,
+          clock: () => now,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final author = inRoot(find.text(name));
+        expect(author, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(author);
+        expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(pill, findsOneWidget);
+        final nameRect = tester.getRect(author);
+        final pillRect = tester.getRect(pill);
+        if (pillRect.left < nameRect.right) {
+          expect(pillRect.top, greaterThanOrEqualTo(nameRect.bottom));
+        }
+      });
+    }
+
+    testWidgets('scroll past 12 pixels collapses the root to one line; '
+        'tapping restores the full root', (tester) async {
+      const text =
+          'Join us for a Saturday morning ride along the river '
+          'before we stop for lunch together in the park.';
+      await pumpPostScreen(
+        tester,
+        beacon: active,
+        viewer: postFixtureReader,
+        summary: fixturePostSummary(rootExcerpt: text),
+        messages: [
+          fixturePostRootMessage().copyWith(body: text),
+          ..._longConversation(40).skip(1),
+        ],
+        locale: english,
+        surface: phone,
+        clock: () => now,
+      );
+      await tester.pumpAndSettle();
+      final list = messageList();
+      final controller = tester.widget<ListView>(list).controller!;
+      controller.jumpTo(12);
+      await tester.pumpAndSettle();
+      final expanded = find.byKey(const Key('PostRootPinCard.expanded'));
+      expect(expanded, findsOneWidget);
+      final drag = await tester.startGesture(tester.getCenter(list));
+      // Win the vertical drag arena before measuring the 20 px of scroll.
+      for (var step = 0; step < 2; step++) {
+        await drag.moveBy(const Offset(0, -20));
+      }
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(controller.offset, greaterThan(12));
+      final strip = find.byKey(const Key('PostRootPinCard.collapsed'));
+      expect(strip, findsOneWidget);
+      final excerpt = find.descendant(of: strip, matching: find.text(text));
+      expect(excerpt, findsOneWidget);
+      expect(tester.widget<Text>(excerpt).maxLines, 1);
+      final paragraph = tester.renderObject<RenderParagraph>(excerpt);
+      final lines = TextPainter(
+        text: paragraph.text,
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      addTearDown(lines.dispose);
+      expect(
+        tester.getSize(excerpt).height,
+        lessThan(2 * lines.preferredLineHeight),
+      );
+      await tester.tap(strip);
+      await tester.pumpAndSettle();
+      expect(controller.offset, closeTo(0, 0.1));
+      expect(strip, findsNothing);
+      expect(
+        find.descendant(
+          of: expanded,
+          matching: find.text(text, findRichText: true),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets(
+      'the lifetime fact in details uses the pill hourglass, not a clock',
+      (
+        tester,
+      ) async {
+        await pumpPostScreen(
+          tester,
+          beacon: active,
+          viewer: postFixtureReader,
+          surface: phone,
+          clock: () => now,
+        );
+        await _openInfo(tester);
+        expect(inDetails(find.byIcon(Icons.schedule)), findsNothing);
+        final hourglass = find.descendant(
+          of: pill,
+          matching: find.byIcon(Icons.hourglass_empty),
+        );
+        expect(hourglass, findsOneWidget);
+        expect(
+          inDetails(find.byIcon(tester.widget<Icon>(hourglass).icon!)),
+          findsOneWidget,
+        );
+      },
+    );
+
+    for (final surface in [phone, const Size(1440, 900)]) {
+      for (final brightness in Brightness.values) {
+        testWidgets('${surface.width.toInt()}×${surface.height.toInt()} '
+            '${brightness.name}: the Post, lifetime and people fit', (
+          tester,
+        ) async {
+          await pumpPostScreen(
+            tester,
+            beacon: active,
+            viewer: postFixtureReader,
+            locale: english,
+            surface: surface,
+            brightness: brightness,
+            clock: () => now,
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(_inAppBar(find.text('Post')), findsOneWidget);
+          expect(pill, findsOneWidget);
+          expect(
+            inRoot(find.text('2 people · Can be forwarded')),
+            findsOneWidget,
+          );
+        });
+      }
+    }
   });
 }

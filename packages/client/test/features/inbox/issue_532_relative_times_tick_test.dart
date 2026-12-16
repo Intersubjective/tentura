@@ -12,11 +12,14 @@ import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_provenance.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/inbox/ui/widget/request_attention_card.dart';
 import 'package:tentura/features/inbox/ui/widget/tombstone_row.dart';
+import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+
+import '../../support/post_feed_finders.dart';
+import 'post_feed_card_test_support.dart';
 
 /// #532 — relative times froze: the Requests card said «Time to sum up · 2m
 /// ago» for four minutes, because its age was read off the clock once, when
@@ -145,8 +148,8 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _host(
-        PostConversationRow(
-          post: PostSummary(
+        postCardList(
+          PostSummary(
             id: 'P1',
             authorId: 'U1',
             authorName: 'Anna',
@@ -168,6 +171,48 @@ void main() {
     expect(find.text('now'), findsNothing);
     expect(find.text('2m'), findsOneWidget);
   });
+
+  testWidgets(
+    'Post feed card uses the shared lifetime ticker and warns below three hours',
+    (
+      tester,
+    ) async {
+      final expiresAt = clock.add(const Duration(hours: 3, minutes: 1));
+      await tester.pumpWidget(
+        postCardHost(
+          PostSummary(
+            id: 'P2',
+            authorId: 'U1',
+            authorName: 'Anna',
+            rootExcerpt: 'Who is in on Saturday?',
+            lastActivityAt: clock,
+            expiresAt: expiresAt,
+          ),
+          now: clock,
+        ),
+      );
+      final ticker = find.descendant(
+        of: postFeedEntry('P2'),
+        matching: find.byType(PostLifetimeTicker),
+      );
+      expect(ticker, findsOneWidget);
+      final pill = find.descendant(
+        of: ticker,
+        matching: find.byType(TenturaLifetimePill),
+      );
+      expect(pill, findsOneWidget);
+      final tt = tester.element(pill).tt;
+      final label = find.descendant(of: pill, matching: find.byType(Text));
+      expect(tester.widget<Text>(label).data, '4 h left');
+      expect(tester.widget<Text>(label).style?.color, tt.textMuted);
+
+      // No second pumpWidget, cubit event, or changed PostSummary.
+      await advance(tester, const Duration(minutes: 2));
+      expect(pill, findsOneWidget);
+      expect(tester.widget<Text>(label).data, '3 h left');
+      expect(tester.widget<Text>(label).style?.color, tt.warn);
+    },
+  );
 
   testWidgets('a tombstone age keeps counting while open', (tester) async {
     await tester.pumpWidget(

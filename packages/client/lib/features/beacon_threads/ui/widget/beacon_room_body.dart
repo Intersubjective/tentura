@@ -67,6 +67,9 @@ class BeaconRoomBody extends StatefulWidget {
     this.postExpiresAt,
     this.postForwardPolicyOpen = true,
     this.postNow,
+    this.postMuted = false,
+    this.postPinned = false,
+    this.onOpenPostPeople,
     this.header,
     this.readOnlyHint,
     this.onRemoveAuthor,
@@ -99,6 +102,9 @@ class BeaconRoomBody extends StatefulWidget {
 
   /// Wall clock for the Post card lifetime; defaults to [DateTime.now].
   final DateTime Function()? postNow;
+  final bool postMuted;
+  final bool postPinned;
+  final VoidCallback? onOpenPostPeople;
 
   /// Offers «Оформить запрос» on the viewer's own messages in a room whose
   /// capabilities allow own-message promotion; defaults to
@@ -182,34 +188,31 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return base.where((m) => m.id != rootId).toList();
   }
 
-  int _postPeopleCount(RoomState state) {
-    if (!state.participantsLoaded) return 0;
-    final ids = <String>{};
-    if (widget.beaconAuthorId.isNotEmpty) ids.add(widget.beaconAuthorId);
+  List<Profile>? _postParticipants(RoomState state, Profile viewer) {
+    if (!state.participantsLoaded) return null;
+    final author = widget.beaconAuthor;
+    final profiles = <String, Profile>{
+      if (widget.beaconAuthorId.isNotEmpty)
+        widget.beaconAuthorId: author ?? Profile(id: widget.beaconAuthorId),
+    };
     for (final p in state.participants) {
-      if (p.roomAccess == RoomAccessBits.admitted) ids.add(p.userId);
+      if (p.roomAccess != RoomAccessBits.admitted) continue;
+      profiles.putIfAbsent(
+        p.userId,
+        () => profileForBeaconParticipant(p, viewerProfile: viewer),
+      );
     }
-    return ids.length;
+    return profiles.values.toList();
   }
 
-  int _postReplyCount(RoomState state) =>
-      _visibleDiscussionMessages(state).length;
-
-  Widget? _postRepliesHeader(L10n l10n) {
+  Widget? _postRepliesHeader(L10n l10n, int replyCount) {
     if (!_isPostRoom || widget.postRoot?.hasStrip != true) return null;
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.tightGap,
-      ),
-      child: Text(
-        l10n.postRepliesSection,
-        key: const Key('PostRoom.RepliesHeader'),
-        style: TenturaText.labelLarge(context.tt.textMuted),
-      ),
+    return TenturaSectionHeader(
+      key: const Key('PostRoom.RepliesHeader'),
+      label: l10n.postRepliesSection,
+      uppercase: false,
+      count: replyCount == 0 ? null : replyCount,
+      inset: true,
     );
   }
 
@@ -226,6 +229,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return PostRootPinCard(
       pin: pin,
       collapsed: _postRootCollapsed,
+      presentation: PostRootPresentation.page,
       onTap: _expandPostRootCard,
       now: _postClock(),
       rootMessage: root,
@@ -233,8 +237,14 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
       author: widget.beaconAuthor ?? root?.author,
       expiresAt: widget.postExpiresAt,
       archived: widget.postArchived,
-      peopleCount: state.participantsLoaded ? _postPeopleCount(state) : null,
-      replyCount: _postReplyCount(state),
+      participants: _postParticipants(state, myProfile),
+      isAuthor:
+          widget.beaconAuthorId.isNotEmpty &&
+          widget.beaconAuthorId == myProfile.id,
+      muted: widget.postMuted,
+      pinned: widget.postPinned,
+      onOpenPeople: widget.onOpenPostPeople,
+      clock: widget.postNow,
       forwardPolicyOpen: widget.postForwardPolicyOpen,
       onRootMessageActions: root == null
           ? null
@@ -593,6 +603,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
               state,
             ),
           );
+          final messages = _visibleDiscussionMessages(state);
           return BasicChatBody(
             key: _basicChatKey,
             receiptIndex: receiptIndex,
@@ -602,14 +613,21 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             headerBuilder: showPostRoot
                 ? (highlightedMessageId) => ValueListenableBuilder<String?>(
                     valueListenable: highlightedMessageId,
-                    builder: (context, highlightedId, _) => _postRootHeader(
-                      context,
-                      cubit,
-                      l10n,
-                      myProfile,
-                      state,
-                      postRoot,
-                      highlightedMessageId: highlightedId,
+                    builder: (context, highlightedId, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _postRootHeader(
+                          context,
+                          cubit,
+                          l10n,
+                          myProfile,
+                          state,
+                          postRoot,
+                          highlightedMessageId: highlightedId,
+                        ),
+                        if (!_postRootCollapsed) const Divider(),
+                      ],
                     ),
                   )
                 : null,
@@ -627,17 +645,30 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 : Center(
                     child: Padding(
                       padding: EdgeInsets.all(context.tt.screenHPadding),
-                      child: Text(
-                        l10n.postRoomEmptyReplies,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.postRoomEmptyReplies,
+                            textAlign: TextAlign.center,
+                            style: TenturaText.bodyMedium(context.tt.textMuted),
+                          ),
+                          if (canWrite) ...[
+                            SizedBox(height: context.tt.tightGap),
+                            Text(
+                              l10n.postRoomEmptyRepliesHint,
+                              textAlign: TextAlign.center,
+                              style: TenturaText.bodySmall(
+                                context.tt.textMuted,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-            messages: _visibleDiscussionMessages(state),
-            messageListHeader: _postRepliesHeader(l10n),
+            messages: messages,
+            messageListHeader: _postRepliesHeader(l10n, messages.length),
             onListScrollPixelsChanged: showPostRoot ? _onPostListScroll : null,
             composerWriteHint: showPostRoot && canWrite
                 ? l10n.postComposerReplyHint
@@ -735,6 +766,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 : _typingLine(context, state, l10n),
             composerReplacement: archivedPost
                 ? _ArchivedPostComposerBar(
+                    expired: state.beaconStatus != BeaconStatus.closed,
                     onBudRequest: widget.postBuddingEnabled
                         ? () =>
                               _openChildRequestComposerFromPost(context, state)
@@ -2024,7 +2056,9 @@ class _PinnedBlockerRow extends StatelessWidget {
 /// An archived Post's room in place of the composer: why nothing can be
 /// written, and «Оформить запрос» to carry the conversation on in a Request.
 class _ArchivedPostComposerBar extends StatelessWidget {
-  const _ArchivedPostComposerBar({this.onBudRequest});
+  const _ArchivedPostComposerBar({required this.expired, this.onBudRequest});
+
+  final bool expired;
 
   /// Null when budding is off.
   final VoidCallback? onBudRequest;
@@ -2044,11 +2078,15 @@ class _ArchivedPostComposerBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              l10n.postArchivedComposerHint,
-              key: const Key('Room.PostArchivedHint'),
-              textAlign: TextAlign.center,
-              style: TenturaText.bodySmall(tt.textMuted),
+            TenturaInsetBox(
+              child: Text(
+                expired
+                    ? l10n.postExpiredComposerNotice
+                    : l10n.postArchivedComposerHint,
+                key: const Key('Room.PostArchivedHint'),
+                textAlign: TextAlign.center,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
             ),
             if (onBud != null) ...[
               SizedBox(height: tt.tightGap),

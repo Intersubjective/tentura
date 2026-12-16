@@ -645,6 +645,8 @@ Object? _fieldData(FieldNode field) => switch (field.name.value) {
       'authorId': 'u1',
       'authorName': 'Workshop author',
       'authorAvatar': '',
+      'rootImageUrls': <String>[],
+      'rootImageCount': 0,
       'rootExcerpt': 'Workshop conversation',
       'lastMessageIsRoot': true,
       'mutedForever': false,

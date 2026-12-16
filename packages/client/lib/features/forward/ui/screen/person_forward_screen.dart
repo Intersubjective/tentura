@@ -14,6 +14,7 @@ import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/focus_flash_highlight.dart';
+import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 
 import '../../domain/entity/person_forward_row.dart';
 import '../bloc/person_forward_cubit.dart';
@@ -124,6 +125,10 @@ class _PersonForwardBody extends StatelessWidget {
         tt.sectionGap,
       ),
       children: [
+        helpTagVisibilityNotice(
+          context,
+          message: l10n.helpTagVisibilityForward,
+        ),
         if (!state.isPersonReachable) ...[
           TenturaNotice.inset(
             message: l10n.beaconForwardPersonUnreachable(person.shownName),

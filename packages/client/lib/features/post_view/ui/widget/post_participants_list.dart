@@ -42,7 +42,6 @@ class PostParticipantsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final tt = context.tt;
     final admitted = participants
         .where((p) => p.roomAccess == RoomAccessBits.admitted)
         .toList();
@@ -53,36 +52,28 @@ class PostParticipantsList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.postParticipantsTitle(admitted.length),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              if (onInvite != null)
-                TextButton.icon(
+        TenturaSectionHeader(
+          label: l10n.labelBeaconTabPeople,
+          uppercase: false,
+          inset: true,
+          count: admitted.length,
+          trailing: onInvite == null
+              ? null
+              : TextButton.icon(
                   onPressed: onInvite,
-                  icon: const Icon(Icons.person_add_alt_outlined),
-                  // A distinct name for screen readers: rows read «invited
-                  // by …», so a bare «Invite» matched both (#723).
+                  icon: const Icon(Icons.person_add),
                   label: Text(
                     l10n.postParticipantsInvite,
                     semanticsLabel: l10n.postParticipantsInviteSemantics,
                   ),
                 ),
-            ],
-          ),
         ),
-        _Heading(l10n.postParticipantsInConversation(inConversation.length)),
+        if (unopened.isNotEmpty && inConversation.isNotEmpty)
+          _Heading(l10n.postParticipantsInConversation(inConversation.length)),
         for (final p in inConversation) _row(context, p),
-        if (unopened.isNotEmpty) ...[
+        if (unopened.isNotEmpty && inConversation.isNotEmpty)
           _Heading(l10n.postParticipantsUnopened(unopened.length)),
-          for (final p in unopened) _row(context, p),
-        ],
+        for (final p in unopened) _row(context, p),
         ListTile(
           leading: const Icon(Icons.account_tree_outlined),
           title: Text(l10n.postParticipantsForwardsGraph),
@@ -172,7 +163,10 @@ class _PersonRow extends StatelessWidget {
       enabled: hasPersonMenu,
       personId: participant.userId,
       child: TenturaListRow(
-        leading: ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
+        leading: ExcludeSemantics(
+          child: TenturaAvatar.medium(profile: profile),
+        ),
+        verticalPadding: tt.rowGap,
         title: Text(
           isViewer
               ? l10n.labelYou

@@ -85,7 +85,6 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     this.membershipRepository,
     this.favoritesRepository,
     DateTime Function()? clock,
-    this.onClose,
   }) : _beaconRepository = beaconRepository ?? GetIt.I<BeaconRepository>(),
        _clock = clock ?? DateTime.now,
        _effects = effects ?? GetIt.I<UiEffectPort>(),
@@ -121,19 +120,6 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
   FavoritesRemoteRepository? favoritesRepository;
 
   final DateTime Function() _clock;
-
-  /// Closes the Post's screen after delete / leave. Null for the Post's own
-  /// route (it pops); a list-detail pane passes one that clears its selection.
-  final void Function()? onClose;
-
-  void _close() {
-    final onClose = this.onClose;
-    if (onClose == null) {
-      _effects.emit(const NavigateBack());
-    } else {
-      onClose();
-    }
-  }
 
   @override
   String get beaconId => state.beacon.id;
@@ -224,7 +210,7 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
       if (!isClosed) _effects.emit(ShowError(e));
       return;
     }
-    _close();
+    _effects.emit(const NavigateBack());
   }
 
   /// Mutes the Post for [duration] from now; `null` mutes it for good.
@@ -269,7 +255,7 @@ class PostViewCubit extends Cubit<PostViewState> implements RoomHost {
     await membership.postLeave(beaconId);
     final id = beaconId;
     final effects = _effects;
-    _close();
+    _effects.emit(const NavigateBack());
     _effects.emit(
       ShowMessage(
         PostLeftMessage(

@@ -4,11 +4,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura/ui/util/relative_time.dart';
+
+import 'post_feed_card_test_support.dart';
 
 void main() {
   final now = DateTime(2030, 10, 14, 12);
@@ -29,8 +32,8 @@ void main() {
         locale: locale,
         home: Scaffold(
           body: TenturaResponsiveScope(
-            child: PostConversationRow(
-              post: PostSummary(
+            child: postCardList(
+              PostSummary(
                 id: 'P1',
                 authorId: 'U1',
                 authorName: 'Theo',
@@ -48,7 +51,34 @@ void main() {
     await tester.pump();
   }
 
-  group('#476 Post thread row age', () {
+  group('Draft edit timestamp', () {
+    testWidgets('a draft labels the age of its last edit', (tester) async {
+      final editedAt = now.subtract(const Duration(hours: 2));
+      await tester.pumpWidget(
+        postCardHost(
+          PostSummary(
+            id: 'Bdraft000001',
+            authorId: 'Uauthor000001',
+            authorName: 'Theo',
+            rootExcerpt: 'Saved text',
+            lastActivityAt: editedAt,
+            isAuthor: true,
+            status: BeaconStatus.draft,
+          ),
+          now: now,
+        ),
+      );
+      final age = relativeOrDate(
+        when: editedAt,
+        now: now,
+        l10n: lookupL10n(const Locale('en')),
+        style: RelativeTimeStyle.ago,
+      );
+      expect(cardCopy(find.byType(TenturaTechCard)), contains('edited $age'));
+    });
+  });
+
+  group('Post feed card compact activity age', () {
     testWidgets('reads the short card age, not «… ago»', (tester) async {
       await pumpRow(
         tester,

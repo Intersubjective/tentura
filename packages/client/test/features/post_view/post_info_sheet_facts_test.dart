@@ -102,7 +102,8 @@ class _PostRepository implements BeaconRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Beacon _post({required bool archived}) => Beacon(
+Beacon _post({required bool archived, required BeaconStatus status}) => Beacon(
+  status: status,
   id: _postId,
   kind: BeaconKind.post,
   createdAt: _createdAt,
@@ -128,6 +129,7 @@ Future<RoomCubit> _openInfoSheet(
   WidgetTester tester, {
   required List<_Row> rows,
   bool archived = false,
+  BeaconStatus status = BeaconStatus.open,
   Locale locale = const Locale('en'),
   Size size = const Size(700, 900),
 }) async {
@@ -203,11 +205,13 @@ Future<RoomCubit> _openInfoSheet(
           initialUnreadAnchorAt,
           capabilities = const RoomCapabilities.request(),
         }) => room,
-  )..syncBeaconStatus(BeaconStatus.open, authorId: _viewer.id);
+  )..syncBeaconStatus(status, authorId: _viewer.id);
+  final post = _post(archived: archived, status: status);
+  expect(post.isPostArchivedAt(_now), archived);
   final cubit = PostViewCubit(
     id: _postId,
     myProfile: _viewer,
-    beaconRepository: _PostRepository(_post(archived: archived)),
+    beaconRepository: _PostRepository(post),
     effects: FakeUiEffectPort(),
     clock: () => _now,
   );
@@ -275,6 +279,103 @@ const _two = <_Row>[
 ];
 
 void main() {
+  group('Post Details:', () {
+    testWidgets(
+      'empty writable Facts offers a text action and explains the empty state',
+      (tester) async {
+        final room = await _openInfoSheet(tester, rows: const []);
+        expect(room.state.canWriteDiscussion, isTrue);
+        expect(_inSheet(find.text('No facts yet')), findsOneWidget);
+        expect(
+          _inSheet(find.widgetWithText(TextButton, 'Add fact')),
+          findsOneWidget,
+        );
+        expect(
+          _inSheet(find.widgetWithText(OutlinedButton, 'Add fact')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'empty read-only Facts explains the empty state without offering Add fact',
+      (tester) async {
+        final room = await _openInfoSheet(
+          tester,
+          rows: const [],
+          archived: true,
+        );
+        expect(room.state.canWriteDiscussion, isFalse);
+        expect(_inSheet(find.text('Add fact')), findsNothing);
+        expect(_inSheet(find.text('No facts yet')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'empty Facts on a cancelled, unexpired Post does not offer Add fact',
+      (tester) async {
+        final room = await _openInfoSheet(
+          tester,
+          rows: const [],
+          status: BeaconStatus.cancelled,
+        );
+        expect(room.state.canWriteDiscussion, isFalse);
+        expect(_inSheet(find.text('Add fact')), findsNothing);
+        expect(_inSheet(find.text('No facts yet')), findsOneWidget);
+      },
+    );
+
+    for (final writable in [true, false]) {
+      testWidgets(
+        'Facts counts two wire facts and gates its text action (${writable ? 'writable' : 'read-only'})',
+        (tester) async {
+          final room = await _openInfoSheet(
+            tester,
+            rows: _two,
+            archived: !writable,
+          );
+          expect(room.state.canWriteDiscussion, writable);
+          expect(_inSheet(find.text(_keyFact)), findsOneWidget);
+          expect(_inSheet(find.text(_glovesFact)), findsOneWidget);
+          expect(
+            _inSheet(find.widgetWithText(OutlinedButton, 'Add fact')),
+            findsNothing,
+          );
+          final header = _inSheet(
+            find.widgetWithText(TenturaSectionHeader, 'Facts'),
+          );
+          expect(header, findsOneWidget);
+          final badge = find.descendant(
+            of: header,
+            matching: find.widgetWithText(TenturaCountBadge, '2'),
+          );
+          expect(badge, findsOneWidget);
+          final neutral = tester.element(badge).tt.neutralCounter;
+          expect(
+            find.descendant(
+              of: badge,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is DecoratedBox &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration as BoxDecoration).color == neutral,
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: header,
+              matching: find.widgetWithText(TextButton, 'Add fact'),
+            ),
+            writable ? findsOneWidget : findsNothing,
+          );
+          if (!writable) expect(_inSheet(find.text('Add fact')), findsNothing);
+        },
+      );
+    }
+  });
+
   testWidgets(
     'phone feedback exposes an unavailable origin in Post info pinned facts',
     (tester) async {
@@ -285,6 +386,8 @@ void main() {
         rows: [(id: 'Ffact0000001', text: _keyFact, origin: 0)],
       );
       await tester.ensureVisible(find.byType(FactOriginLine));
+      await tester.pump();
+      expect(find.byType(FactOriginLine).hitTestable(), findsOneWidget);
       await tester.tap(find.byType(FactOriginLine));
       await tester.pumpAndSettle();
       expectPhoneFeedback(tester, "The original isn't available to you");
@@ -309,14 +412,16 @@ void main() {
       expect(tops[0], lessThan(tops[1]));
     });
 
-    testWidgets('is absent when an archived Post has no facts; the author header, '
+    testWidgets('shows an empty state when an archived Post has no facts; the author header, '
         'forwarding line, quick actions and participants still render', (
       tester,
     ) async {
       final l10n = await L10n.delegate.load(const Locale('en'));
       await _openInfoSheet(tester, rows: const [], archived: true);
 
-      expect(_inSheet(find.text('Facts')), findsNothing);
+      expect(_inSheet(find.text('Facts')), findsOneWidget);
+      expect(_inSheet(find.text('No facts yet')), findsOneWidget);
+      expect(_inSheet(find.text('Add fact')), findsNothing);
       expect(_inSheet(find.byType(BeaconPinnedFactCard)), findsNothing);
       expect(
         _inSheet(find.text('Maria')),
@@ -428,7 +533,10 @@ void main() {
         'actions: no public / private choice', (tester) async {
       await _openInfoSheet(tester, rows: _two);
 
-      await tester.tap(_inSheet(find.text(_glovesFact)));
+      final fact = _inSheet(find.text(_glovesFact));
+      await tester.ensureVisible(fact);
+      await tester.pump();
+      await tester.tap(fact);
       await _settle(tester);
 
       final l10n = await L10n.delegate.load(const Locale('en'));

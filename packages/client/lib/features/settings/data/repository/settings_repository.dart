@@ -181,6 +181,14 @@ class SettingsRepository implements SettingsRepositoryPort {
       _writeDeviceFlag(_kNotificationPromptDismissedKey, value);
 
   @override
+  Future<bool> getAssistantConnectionHintDismissed() =>
+      _readDeviceFlag(_kAssistantConnectionHintDismissedKey);
+
+  @override
+  Future<void> setAssistantConnectionHintDismissed(bool value) =>
+      _writeDeviceFlag(_kAssistantConnectionHintDismissedKey, value);
+
+  @override
   Future<bool> getMapsAndLocationEnabled() =>
       _readDeviceFlag('mapsAndLocationEnabled');
 
@@ -217,4 +225,6 @@ class SettingsRepository implements SettingsRepositoryPort {
   static const _kLocalePreferenceKey = 'localePreference';
   static const _kIsIntroEnabledKey = 'isIntroEnabled';
   static const _kNotificationPromptDismissedKey = 'notificationPromptDismissed';
+  static const _kAssistantConnectionHintDismissedKey =
+      'assistantConnectionHintDismissed';
 }

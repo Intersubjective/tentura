@@ -88,6 +88,8 @@ const _postSummary = {
   'authorName': 'Alice',
   'authorAvatar': '',
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': 'Garden volunteers',
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': true,

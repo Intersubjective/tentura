@@ -85,8 +85,6 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
     ),
   );
 
-  // The Post's own route keeps Home's rail beside it, like every browse
-  // route; Inbox's list-detail pane builds the same scope without it.
   Widget _postScope(Profile myProfile, {String? focusFactId}) => HomeRailFrame(
     selectedTab: HomeTab.conversations,
     child: PostViewScope(
@@ -95,6 +93,9 @@ class BeaconViewHostScreen extends StatelessWidget implements AutoRouteWrapper {
       retargetOwnerHomeTabOnLeave: isDeepLink,
       focusFactId: focusFactId,
       messageId: messageId,
+      // Each navigation supplies a new host, even for the same message URL.
+      // Rebuilding this host (e.g. on profile changes) is not another open.
+      messageLinkToken: messageId == null ? null : this,
     ),
   );
 

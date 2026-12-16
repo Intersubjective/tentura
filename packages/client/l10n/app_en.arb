@@ -2291,6 +2291,10 @@
   },
   "signInsAndAccess": "Sign-ins and access",
   "connectedAssistants": "Connected assistants",
+  "assistantConnectionGuide": "How to connect an assistant",
+  "@assistantConnectionGuide": {"description": "Link to the public guide for connecting an assistant"},
+  "assistantConnectionHint": "You can connect an assistant in Sign-ins and access.",
+  "@assistantConnectionHint": {"description": "Dismissible hint beside the Sign-ins and access entry in Settings"},
   "assistantGrantEmpty": "No active assistants",
   "assistantGrantConnect": "To connect an assistant, use this connector URL in its settings: {url}",
   "@assistantGrantConnect": {
@@ -2301,6 +2305,12 @@
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
+  "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
+  "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "helpTagVisibilityLink": "Who can see this",
+  "helpTagVisibilityPerson": "People who can see you will see your name.",
+  "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
+  "helpTagVisibilityFallback": "Otherwise, people see “someone in your network” instead of your name or “a Request you cannot see” instead of the Request.",
   "forwardPreapproveOption": "Let them in when they offer help",
   "forwardPreapproved": "Pre-approved",
   "forwardPreapprovalRevoke": "Revoke pre-approval",
@@ -7290,46 +7300,95 @@
   "@activityTabConversations": {
     "description": "Activity tab listing the Posts the viewer is in."
   },
-  "postsTabArchive": "Archive",
+  "postsTabArchive": "Archived",
   "@postsTabArchive": {
-    "description": "Section of the conversations tab: Posts that are closed or past their lifetime."
+    "description": "Posts filter for posts that are closed or past their lifetime."
   },
-  "postsTabEmpty": "Posts you started or were invited into will appear here",
-  "@postsTabEmpty": {
-    "description": "Empty state of the conversations tab."
+  "postsEmptyActiveTitle": "No active posts",
+  "postsEmptyActiveBody": "Share something with your trusted people. Posts last up to 3 days.",
+  "postsEmptyMineTitle": "You have no posts yet",
+  "postsEmptyDraftsTitle": "No drafts",
+  "postsEmptyDraftsBody": "Posts you save without publishing appear here.",
+  "postsEmptyArchivedTitle": "No archived posts",
+  "postsEmptyArchivedBody": "Posts appear here when their time ends.",
+  "postDraftEyebrow": "Draft",
+  "postDraftEdited": "edited {age}",
+  "@postDraftEdited": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
   },
-  "postsTabSelectConversation": "Choose a post to open it here",
-  "@postsTabSelectConversation": {
-    "description": "Placeholder of the chat pane beside the conversations list on a wide window, before one is chosen."
+  "postDraftUntitled": "Untitled draft",
+  "postDraftContinue": "Continue",
+  "postArchivedTag": "Archived",
+  "postCardEndedOn": "ended {date}",
+  "@postCardEndedOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
   },
+  "postCardView": "View",
   "postsTabNewPost": "New post",
   "@postsTabNewPost": {
     "description": "Empty-state action that starts a new Post."
   },
+  "postCardOpen": "Open",
+  "postCardAddressedToYou": "to you",
+  "postCardForwardedVia": "via {name}",
+  "@postCardForwardedVia": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "postCardReplies": "{count, plural, one{1 reply} other{{count} replies}}",
+  "@postCardReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postCardNewReplies": "{count} new",
+  "@postCardNewReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenDays": "{count, plural, one{1 day left} other{{count} days left}}",
+  "@postRemainingSpokenDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenHours": "{count, plural, one{1 hour left} other{{count} hours left}}",
+  "@postRemainingSpokenHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "postRemainingSpokenMinutes": "{count, plural, one{1 minute left} other{{count} minutes left}}",
+  "@postRemainingSpokenMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postConversationYours": "Your post",
   "@postConversationYours": {
     "description": "Addressing line of a conversations row for the viewer's own Post."
-  },
-  "postConversationAddressed": "{author} · to you",
-  "@postConversationAddressed": {
-    "description": "Addressing line of a conversations row for a Post addressed to the viewer.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      }
-    }
-  },
-  "postConversationForwarded": "{author} · via {sender}",
-  "@postConversationForwarded": {
-    "description": "Addressing line naming the author and forwarder of a Post.",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "sender": {
-        "type": "String"
-      }
-    }
   },
   "postConversationMuted": "Muted",
   "@postConversationMuted": {
@@ -7365,10 +7424,6 @@
         "type": "int"
       }
     }
-  },
-  "postConversationParticipantsSemantics": "Post participants",
-  "@postConversationParticipantsSemantics": {
-    "description": "Screen reader label for the tappable participants line on a Post row (#899)."
   },
   "postMenuParticipants": "Participants",
   "@postMenuParticipants": {
@@ -7444,16 +7499,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Participants · {count}",
-  "@postParticipantsTitle": {
-    "description": "Title of the Post participants sheet.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "author",
+  "postParticipantAuthor": "Author",
   "@postParticipantAuthor": {
     "description": "Label next to the Post author in the participants sheet."
   },
@@ -7558,30 +7604,6 @@
   "postRepliesSection": "Replies",
   "@postRepliesSection": {
     "description": "Divider label above reply messages in a Post room."
-  },
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · can be shared",
-  "@postCardMetaCanShare": {
-    "description": "Meta line under an expanded Post card when forwarding is allowed.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · only people invited",
-  "@postCardMetaInviteOnly": {
-    "description": "Meta line under an expanded Post card when forwarding is off.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
   },
   "postCreateSendToCount": "Send to {count}",
   "@postCreateSendToCount": {
@@ -7722,28 +7744,26 @@
       }
     }
   },
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "description": "Post screen app bar subtitle: the Post author, then the participant count (postHeaderMembers).",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} participant} other{{count} participants}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Open post details",
+  "postScreenTitle": "Post",
+  "postMenuDetails": "Post details",
+  "postYourPostLabel": "Your post",
+  "postRootPeopleCanForward": "{count, plural, one{{count} person} other{{count} people}} · Can be forwarded",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Open post details",
-  "postMenuInfo": "About this post",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} person} other{{count} people}} · Invite only",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Turn sound on · muted until {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {
@@ -7778,8 +7798,8 @@
     }
   },
   "postMenuUnmuteForever": "Turn sound on · muted for good",
-  "postInfoForwardingOpen": "Can be forwarded: any participant can bring others in",
-  "postInfoForwardingClosed": "Only the author can forward",
+  "postInfoForwardingOpen": "Participants can forward this post.",
+  "postInfoForwardingClosed": "Only the author can invite people.",
   "postInfoMutedUntil": "Muted until {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -8722,6 +8742,7 @@
     "description": "Post room notice once the author closed the Post early."
   },
   "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue the conversation in a request.",
+  "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."
   },
@@ -12229,8 +12250,13 @@
   "postsFilterActive": "Active",
   "postsFilterAuthored": "Mine",
   "postsFilterDrafts": "Drafts",
-  "postsDraftsCount": "Drafts: {count}",
-  "@postsDraftsCount": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryActive": "{count, plural, other{{count} active}} · each lasts up to 3 days",
+  "@postsSummaryActive": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryDrafts": "{count, plural, one{1 draft} other{{count} drafts}}",
+  "@postsSummaryDrafts": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryMine": "{count, plural, other{{count} by you}}",
+  "@postsSummaryMine": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryArchived": "Read-only after their time ends",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} brought a fact from another Request",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneFromPost": "{actor} brought a fact from another Post",
@@ -12594,5 +12620,28 @@
   "settingsMapsChoice": "Allow Maps and device location",
   "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
   "mapsConsentAllow": "Allow",
-  "mapsConsentDecline": "Not now"
+  "mapsConsentDecline": "Not now",
+  "postRoomEmptyRepliesHint": "Start the conversation below.",
+  "postInfoAboutHeading": "About this post",
+  "postInfoNoFacts": "No facts yet",
+  "postInfoActionFieldHint": "Show this post on the Field",
+  "postInfoLifetimeExpires": "{left} · expires {date}",
+  "postInfoLifetimeExpired": "Archived · expired {date}",
+  "@postInfoLifetimeExpires": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@postInfoLifetimeExpired": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

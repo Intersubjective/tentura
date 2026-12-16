@@ -9,11 +9,11 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
+import '../test/support/post_feed_finders.dart';
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/browser_history.dart';
 import 'support/e2e_test_helpers.dart';
@@ -54,8 +54,7 @@ void main() {
       // Request unwraps the cause and displays its server message instead.
       final saveErrorCopy = L10n.of(bodyContext)!.errorGenericAction;
       await cubit.flushPostDraft().timeout(const Duration(seconds: 15));
-      final id = cubit.state.draftId;
-      expect(id, isNotNull);
+      final id = cubit.state.draftId ?? fail('The saved draft has no ID');
       await pumpUntil(
         tester,
         () => browserRoute().queryParameters[kQueryBeaconDraftId] == id,
@@ -150,7 +149,7 @@ void main() {
         find.textContaining(RegExp(r'^Drafts\b')).first,
       );
       final draftPreview = find.descendant(
-        of: find.byType(PostConversationRow),
+        of: postFeedEntry(id),
         matching: find.text(revised),
       );
       await tapAndSettle(tester, draftPreview);

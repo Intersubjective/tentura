@@ -52,9 +52,20 @@ final _l10n = lookupL10n(_locale);
 // Only the HTTP service is faked. The same repositories and cubit that
 // serve Request detail handle both reads, the decision and the failed reads.
 class _PeopleWire {
-  _PeopleWire({this.reoffer = false}) : withdrawn = reoffer;
+  _PeopleWire({this.reoffer = false, this.holdReofferReply = false})
+    : withdrawn = reoffer;
 
   final bool reoffer;
+  final bool holdReofferReply;
+  // Create the gates lazily inside tester.runAsync, not its fake-time caller.
+  late final reofferReplyReady = Completer<void>();
+  late final _reofferReplyGate = Completer<void>();
+  late final reofferReplyDelivered = Completer<void>();
+
+  void answerReoffer() {
+    if (!_reofferReplyGate.isCompleted) _reofferReplyGate.complete();
+  }
+
   bool withdrawn;
   bool accepted = false;
   bool participantVisible = false;
@@ -172,6 +183,7 @@ class _PeopleWire {
       final operations = body is List ? body : [body];
       final failureAtSend = <bool>[];
       var holdMembership = false;
+      var isReofferRead = false;
       for (final item in operations.cast<Map<String, dynamic>>()) {
         final operation = item['operationName'] as String;
         final variables =
@@ -187,13 +199,32 @@ class _PeopleWire {
         final failed = faults.contains(operation);
         failureAtSend.add(failed);
         holdMembership |= operation == _membershipRead && failed;
+        isReofferRead |= operation == _Section.offers.read && !withdrawn;
       }
       final reply = await respond();
+      final holdThisReply =
+          holdReofferReply && isReofferRead && !reofferReplyReady.isCompleted;
+      if (holdThisReply) {
+        // The inner server has answered its round, but the client has not
+        // received the offer yet. A quiet server queue cannot distinguish this
+        // from an offer refresh that has already reached the screen.
+        reofferReplyReady.complete();
+        final release = Timer(
+          const Duration(milliseconds: 1500),
+          answerReoffer,
+        );
+        try {
+          await _reofferReplyGate.future;
+        } finally {
+          release.cancel();
+        }
+      }
       if (holdMembership) {
         waitingOnMembership = !membershipGate.isCompleted;
         await membershipGate.future;
         waitingOnMembership = false;
       }
+      if (holdThisReply) reofferReplyDelivered.complete();
       if (!failureAtSend.contains(true)) return reply;
       final result = jsonDecode(reply.body);
       final responses = result is List ? result : [result];
@@ -298,6 +329,7 @@ Future<void> _withPeopleTab(
         await exercise(cubit, realtime.port);
       } finally {
         wire.answerMembership();
+        wire.answerReoffer();
         await tester.pumpWidget(const SizedBox.shrink());
         await wire.settle(tester);
         await cubit.close();
@@ -483,65 +515,131 @@ void main() {
       );
     }
 
-    testWidgets('a re-offer remains accepted while the Helpers read is pending '
-        'and after it fails', (tester) async {
-      final wire = _PeopleWire(reoffer: true);
-      await _withPeopleTab(tester, wire, (cubit, realtime) async {
-        final name = find.text(_helper.displayName);
-        await _acceptReturningOffer(tester, wire, cubit, realtime);
-        _expectAcceptedWhileSynchronizing(tester, name);
+    for (final delayed in [false, true]) {
+      final replyTiming = delayed ? ' (delayed re-offer reply)' : '';
+      testWidgets(
+        'a re-offer remains accepted while the Helpers read is pending '
+        'and after it fails$replyTiming',
+        (tester) async {
+          final wire = _PeopleWire(reoffer: true, holdReofferReply: delayed);
+          await _withPeopleTab(tester, wire, (cubit, realtime) async {
+            final name = find.text(_helper.displayName);
+            final refreshed = await _acceptReturningOffer(
+              tester,
+              wire,
+              cubit,
+              realtime,
+            );
+            _expectAcceptedWhileSynchronizing(tester, name);
 
-        await _finishFailedMembershipRefresh(tester, wire, cubit);
-        _expectAcceptedWhileSynchronizing(tester, name);
+            await _finishFailedMembershipRefresh(tester, wire, cubit);
+            _expectAcceptedWhileSynchronizing(tester, name);
+            _expectReviewableReoffer(refreshed);
+          });
+        },
+      );
+
+      testWidgets('retrying the failed Helpers read shows the returning helper '
+          'once after the server confirms membership$replyTiming', (
+        tester,
+      ) async {
+        final wire = _PeopleWire(reoffer: true, holdReofferReply: delayed);
+        await _withPeopleTab(tester, wire, (cubit, realtime) async {
+          final refreshed = await _acceptReturningOffer(
+            tester,
+            wire,
+            cubit,
+            realtime,
+          );
+          await _finishFailedMembershipRefresh(tester, wire, cubit);
+
+          // Offers and forwards have loaded. The inline Retry must recover the
+          // membership read, not retry an unrelated People slice.
+          final retry = _inlineRetry(find.byType(TenturaNotice));
+          expect(retry, findsOneWidget, reason: 'The tab can retry membership');
+          final before = wire.reads(_membershipRead);
+          wire.participantVisible = true;
+          wire.faults.remove(_membershipRead);
+          await tester.ensureVisible(retry);
+          await tester.tap(retry);
+          await wire.settle(tester);
+          expect(wire.reads(_membershipRead), greaterThan(before));
+          expect(cubit.state.membershipRead.error, isNull);
+          expect(
+            cubit.state.roomParticipants.map((row) => row.id),
+            contains(_authoritativeHelperRowId),
+          );
+          expect(retry, findsNothing);
+          final name = find.text(_helper.displayName);
+          expect(name, findsOneWidget);
+          expect(
+            _isIn(name, _sectionBody(tester, _header('Helpers')), tester),
+            isTrue,
+          );
+          expect(find.text(_existingHelper.displayName), findsOneWidget);
+          _expectReviewableReoffer(refreshed);
+        });
       });
-    });
-
-    testWidgets('retrying the failed Helpers read shows the returning helper '
-        'once after the server confirms membership', (tester) async {
-      final wire = _PeopleWire(reoffer: true);
-      await _withPeopleTab(tester, wire, (cubit, realtime) async {
-        await _acceptReturningOffer(tester, wire, cubit, realtime);
-        await _finishFailedMembershipRefresh(tester, wire, cubit);
-
-        // Offers and forwards have loaded. The inline Retry must recover the
-        // membership read, not retry an unrelated People slice.
-        final retry = _inlineRetry(find.byType(TenturaNotice));
-        expect(retry, findsOneWidget, reason: 'The tab can retry membership');
-        final before = wire.reads(_membershipRead);
-        wire.participantVisible = true;
-        wire.faults.remove(_membershipRead);
-        await tester.ensureVisible(retry);
-        await tester.tap(retry);
-        await wire.settle(tester);
-        expect(wire.reads(_membershipRead), greaterThan(before));
-        expect(cubit.state.membershipRead.error, isNull);
-        expect(
-          cubit.state.roomParticipants.map((row) => row.id),
-          contains(_authoritativeHelperRowId),
-        );
-        expect(retry, findsNothing);
-        final name = find.text(_helper.displayName);
-        expect(name, findsOneWidget);
-        expect(
-          _isIn(name, _sectionBody(tester, _header('Helpers')), tester),
-          isTrue,
-        );
-        expect(find.text(_existingHelper.displayName), findsOneWidget);
-      });
-    });
+    }
   });
 }
 
-Future<void> _acceptReturningOffer(
+typedef _ReofferReadiness = ({bool isWithdrawn, bool canAccept});
+
+Future<_ReofferReadiness> _acceptReturningOffer(
   WidgetTester tester,
   _PeopleWire wire,
   BeaconViewCubit cubit,
   TestRealtimeSyncPort realtime,
 ) async {
+  final accept = find.text(_l10n.helpOfferAdmissionAccept);
   expect(cubit.state.helpOffers.single.isWithdrawn, isTrue);
-  expect(find.text(_l10n.helpOfferAdmissionAccept), findsNothing);
+  expect(accept, findsNothing);
 
-  // The helper re-offers from another session while the author watches.
+  await _waitForReturningOffer(tester, wire, cubit, realtime, accept);
+  final readiness = (
+    isWithdrawn: cubit.state.helpOffers.single.isWithdrawn,
+    canAccept: accept.evaluate().length == 1,
+  );
+  if (wire.holdReofferReply) {
+    // Prove the fixture delivered a usable reply before judging readiness.
+    // Continue pumping in case the readiness step returned before the
+    // outgoing request even reached the transport.
+    final deadline = Stopwatch()..start();
+    while (!wire.reofferReplyReady.isCompleted &&
+        deadline.elapsed < const Duration(seconds: 5)) {
+      await wire.settle(tester);
+    }
+    expect(wire.reofferReplyReady.isCompleted, isTrue);
+    wire.answerReoffer();
+    await wire.reofferReplyDelivered.future.timeout(const Duration(seconds: 5));
+    deadline.reset();
+    do {
+      await wire.settle(tester);
+    } while (accept.evaluate().isEmpty &&
+        deadline.elapsed < const Duration(seconds: 2));
+  }
+  await _acceptVisibleOffer(tester, wire, cubit);
+  return readiness;
+}
+
+void _expectReviewableReoffer(_ReofferReadiness readiness) {
+  expect(
+    readiness,
+    (isWithdrawn: false, canAccept: true),
+    reason:
+        'A completed realtime re-offer refresh leaves the offer active '
+        'and displays one Accept action.',
+  );
+}
+
+Future<void> _waitForReturningOffer(
+  WidgetTester tester,
+  _PeopleWire wire,
+  BeaconViewCubit cubit,
+  TestRealtimeSyncPort realtime,
+  Finder accept,
+) async {
   wire.withdrawn = false;
   realtime.emitChange(
     const RealtimeEntityChange(
@@ -552,7 +650,26 @@ Future<void> _acceptReturningOffer(
     ),
   );
   await Future<void>.delayed(BurstCoalescer.window);
-  await wire.settle(tester);
+  // An idle server queue does not mean the client has applied the reply.
+  // Keep pumping until the refreshed offer is actually ready to accept.
+  final deadline = Stopwatch()..start();
+  do {
+    await wire.settle(tester);
+    if (cubit.state.helpOffers.singleOrNull?.isWithdrawn == false &&
+        accept.evaluate().length == 1) {
+      return;
+    }
+  } while (deadline.elapsed < const Duration(seconds: 5));
+  throw TimeoutException(
+    'The realtime re-offer did not become reviewable.\n${wire.server.describe()}',
+  );
+}
+
+Future<void> _acceptVisibleOffer(
+  WidgetTester tester,
+  _PeopleWire wire,
+  BeaconViewCubit cubit,
+) async {
   expect(cubit.state.helpOffers.single.isWithdrawn, isFalse);
   expect(find.text(_helper.displayName), findsOneWidget);
   final accept = find.text(_l10n.helpOfferAdmissionAccept);

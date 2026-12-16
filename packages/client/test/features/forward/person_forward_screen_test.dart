@@ -201,7 +201,7 @@ void main() {
         ),
       );
       await pumpPhone(tester, person: person, today: resumeOn);
-      expect(findNotice(), findsNothing);
+      expect(find.ancestor(of: message, matching: findNotice()), findsNothing);
       expect(message, findsNothing);
 
       await pumpPhone(tester, person: person, today: beforeResume);
@@ -217,6 +217,11 @@ void main() {
   );
 
   group('PersonForwardScreen availability gate', () {
+    final newRequestButton = find.widgetWithText(
+      TextButton,
+      lookupL10n(const Locale('en')).beaconForwardPersonNewRequest('Ada'),
+    );
+
     testWidgets('direct deep link shows paused banner and disables actions',
         (tester) async {
       final cubit = PersonForwardCubit(
@@ -251,7 +256,7 @@ void main() {
         isNull,
       );
       expect(
-        tester.widget<TextButton>(find.byType(TextButton)).onPressed,
+        tester.widget<TextButton>(newRequestButton).onPressed,
         isNull,
       );
     });
@@ -310,9 +315,9 @@ void main() {
       final l10n = lookupL10n(const Locale('en'));
 
       expect(find.text(l10n.availabilityLimitedTitle), findsOneWidget);
-      final newRequest = tester.widget<TextButton>(find.byType(TextButton));
+      final newRequest = tester.widget<TextButton>(newRequestButton);
       expect(newRequest.onPressed, isNotNull);
-      await tester.tap(find.byType(TextButton));
+      await tester.tap(newRequestButton);
       await tester.pump();
       expect(screenCubit.lastCreateForUserId, 'U-target');
     });
@@ -373,7 +378,7 @@ void main() {
       await _pumpPersonForwardPage(tester, cubit: cubit);
 
       expect(
-        tester.widget<TextButton>(find.byType(TextButton)).onPressed,
+        tester.widget<TextButton>(newRequestButton).onPressed,
         isNull,
       );
     });
