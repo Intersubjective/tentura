@@ -717,6 +717,8 @@ Size check: PST-2 is the largest (~350 LOC incl. tests). PST-5 is server-heavy (
 
 ## Post (#1385)
 
+[Close audit](redesign-b2-post-close.md): widget reuse and localization inventory.
+
 Route `#/post/view/<id>` (`PostViewScreen`, `features/post_view/ui/screen/post_view_screen.dart`). The body is the shared room stack: `BeaconRoomSurface` → `BeaconRoomBody` → `BasicChatBody`. The root post is `PostRootPinCard` (`features/beacon_threads/ui/widget/post_root_pin_card.dart`; #248 already evolved the old `_PinnedPostRootRow` into it). Details are `PostInfoSheet` (`features/post_view/ui/widget/post_info_sheet.dart`) + `PostParticipantsList`.
 Reference mockup: `b2x-post-mobile-light` (canvas page B2x). There is no desktop or dark mockup: desktop follows the Request two-pane pattern and the `b2x-posts-desktop-light` column metrics; dark uses theme §2 values.
 Builds on theme plan `docs/plans/redesign-b2-theme-tokens-plan.md` rev 2 (units U1–U12).
