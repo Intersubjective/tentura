@@ -951,7 +951,9 @@ run_profile() (
     allow_empty=0
   fi
   # A selection the caller made must run at least one test over all its
-  # batches (run() marks a batch that ran something).
+  # batches (run() marks a batch that ran something). Empty when there is
+  # nothing to check (dry runs, automatic selections, the sweep): every rm of
+  # it below is guarded, it only ever removes the directory made here.
   local selection_ran=
   if (( ! allow_empty && ! timing_sweep && ! dry_run )); then
     selection_ran="$(mktemp -d "${TMPDIR:-/tmp}/run-tests-selection.XXXXXX")" || exit 1
@@ -969,10 +971,10 @@ run_profile() (
         local name rc=0
         for name in "${plain_names[@]}"; do
           test_options[name_index]="$name"
-          rm -f -- "$selection_ran/ran"
+          if [[ -n "$selection_ran" ]]; then rm -f -- "$selection_ran/ran"; fi
           server_files "${test_paths[@]}" && selection_ran_something "$name" || rc=1
         done
-        rm -rf -- "$selection_ran"
+        if [[ -n "$selection_ran" ]]; then rm -rf -- "$selection_ran"; fi
         exit "$rc"
       fi
       ;;

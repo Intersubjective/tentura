@@ -348,6 +348,30 @@ class EmptyBatchesTest(unittest.TestCase):
         self.assertNotEqual(rc, 0, output)
         self.assertEqual(ran, {"server/test/unit_test.dart::a"}, output)
 
+    def test_selection_cleanup_removes_only_what_it_created(self):
+        # A logging `rm` first on PATH: the selection marker's cleanup must
+        # never run with an empty directory (`rm -f -- /ran`), and only
+        # remove the run-tests-selection directory the profile made.
+        fixture = Fixture(self)
+        calls = fixture.repo / "rm.log"
+        fixture.executable("bin/rm", f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{calls}"\n'
+                                     'exec /bin/rm "$@"\n')
+        for arguments in (("--dry-run", "server-files", "-N", "a", "-N", "b", "test/unit_test.dart"),
+                          ("server-files", "-N", "a", "-N", "a", "test/unit_test.dart"),
+                          ("--dry-run", "server-files", "-N", "a", "test/unit_test.dart")):
+            with self.subTest(arguments=arguments):
+                calls.write_text("")
+                rc, output, _ = fixture.run(*arguments, env={"TMPDIR": str(fixture.repo / "tmp")})
+                self.assertEqual(rc, 0, output)
+                for line in calls.read_text().splitlines():
+                    paths = [word for word in line.split() if not word.startswith("-")]
+                    self.assertTrue(paths, line)
+                    for path in paths:
+                        self.assertTrue(path.startswith(f"{fixture.repo / 'tmp'}/run-tests-selection."),
+                                        f"rm outside the selection directory: {line}")
+                if arguments[0] == "--dry-run":
+                    self.assertEqual(calls.read_text(), "", "a dry run creates and removes nothing")
+
     def test_a_selection_spanning_batches_passes_when_one_batch_matches(self):
         fixture = Fixture(self)
         cases = [
