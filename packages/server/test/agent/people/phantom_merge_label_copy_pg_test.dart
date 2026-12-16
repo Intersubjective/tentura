@@ -24,6 +24,7 @@ import '../../support/disposable_pg_target.dart';
 import '../../support/lock_step_hook_contract.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/pg_wait.dart';
 import '../../support/session_database_di_harness.dart';
 
 const _owner = 'U000000000051';
@@ -569,7 +570,7 @@ Future<void> _expectBlockedBy(
   var completed = false;
   unlink.whenComplete(() => completed = true).ignore();
   final watch = Stopwatch()..start();
-  while (!completed && watch.elapsed < ownerGraphWriteLimit) {
+  while (!completed && watch.elapsed < kStableStateWait) {
     final blocked = await db.execute('''
 SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
   AND $pid = ANY(pg_blocking_pids(pid))

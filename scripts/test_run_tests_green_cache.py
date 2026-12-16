@@ -31,7 +31,7 @@ class GreenCacheTest(unittest.TestCase):
         self.repo = self.tmp / "repo"
         scripts = self.repo / "scripts"
         scripts.mkdir(parents=True)
-        for name in ("run_tests.sh", "affected_tests.py"):
+        for name in ("run_tests.sh", "test_tags.py", "affected_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, scripts / name)
         (scripts / "run_with_test_cleanup.sh").write_text(FAKE_WRAP)
         (scripts / "run_with_test_cleanup.sh").chmod(0o755)

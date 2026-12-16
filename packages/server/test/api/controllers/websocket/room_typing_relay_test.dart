@@ -259,6 +259,7 @@ void main() {
         });
       },
       timeout: const Timeout(Duration(seconds: 30)),
+      tags: ['timing'],
     );
 
     test(
@@ -284,6 +285,7 @@ void main() {
         expect(_typingFrames(ben).map((f) => f['typing']), [true, false]);
       },
       timeout: const Timeout(Duration(seconds: 30)),
+      tags: ['timing'],
     );
 
     test(
@@ -315,6 +317,7 @@ void main() {
         expect(_typingFrames(ben).map((f) => f['typing']), [true, true, false]);
       },
       timeout: const Timeout(Duration(seconds: 30)),
+      tags: ['timing'],
     );
 
     test(

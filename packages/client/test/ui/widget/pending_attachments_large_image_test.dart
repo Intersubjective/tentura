@@ -143,7 +143,7 @@ void main() {
     expect(sample.outcome, AttachmentPickOutcome.added);
     expect(_names(host), ['big.jpg']);
     expect(_invalidImageMessage, findsNothing);
-  });
+  }, tags: ['timing']);
 
   testWidgets('pasting a large JPEG adds it without stalling the UI isolate', (
     tester,
@@ -160,7 +160,7 @@ void main() {
     );
     expect(sample.outcome, AttachmentPickOutcome.added);
     expect(_names(host), ['big.jpg']);
-  });
+  }, tags: ['timing']);
 
   testWidgets('the file picker keeps a large JPEG with its image MIME type', (
     tester,

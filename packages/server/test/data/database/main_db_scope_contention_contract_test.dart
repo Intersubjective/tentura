@@ -232,12 +232,14 @@ Future<void> main() async {
         ''');
           expect(anchorRows, hasLength(1));
         },
+        tags: ['timing'],
       );
 
       test(
         'a mixed FULL and mutation burst has bounded waiting and RSS, '
         'fast retry refusals, and stable auth latency',
         () => _runIsolatedBurst(target),
+        tags: ['timing'],
       );
 
       test(
@@ -298,6 +300,7 @@ Future<void> main() async {
             }
           }
         },
+        tags: ['timing'],
       );
 
       test(
@@ -343,6 +346,7 @@ Future<void> main() async {
             isEmpty,
           );
         },
+        tags: ['timing'],
       );
 
       test('one actor cannot monopolize the shared waiting budget', () async {
@@ -481,6 +485,7 @@ Future<void> main() async {
             lessThanOrEqualTo(_slots),
           );
         },
+        tags: ['timing'],
       );
     },
     tags: ['pg', 'multi-connection'],

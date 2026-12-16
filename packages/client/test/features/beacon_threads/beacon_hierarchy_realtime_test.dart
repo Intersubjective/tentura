@@ -141,8 +141,9 @@ void main() {
       ),
     );
 
+    // Hang guard only: every wait ends as soon as its condition holds.
     Future<void> waitFor(bool Function() condition) async {
-      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
       while (DateTime.now().isBefore(deadline)) {
         if (condition()) return;
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -258,6 +259,9 @@ void main() {
             source: RealtimeChangeSource.serverInvalidation,
           ),
         );
+        // The hint's silent refresh reaches the (pending) capabilities read.
+        await waitFor(() => port.capabilitiesCalls >= 1);
+        // Room for a duplicate read to show up while the first is pending.
         await Future<void>.delayed(const Duration(milliseconds: 150));
         expect(port.capabilitiesCalls, 1);
 

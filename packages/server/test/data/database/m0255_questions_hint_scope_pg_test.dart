@@ -163,7 +163,7 @@ Future<void> main() async {
               (messageId == null || n['message_id'] == messageId))
             ...(n['user_ids'] as List).cast<String>(),
       };
-      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
       while (DateTime.now().isBefore(deadline) &&
           !current().containsAll(waitFor)) {
         await Future<void>.delayed(const Duration(milliseconds: 50));

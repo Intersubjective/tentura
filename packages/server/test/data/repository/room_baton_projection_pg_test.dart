@@ -549,6 +549,32 @@ Future<void> main() async {
     late StreamSubscription<String> subscription;
     final notifications = <Map<String, dynamic>>[];
 
+    // Explicit synchronization instead of a fixed pause: PostgreSQL delivers
+    // notifications in commit order, so once a sentinel committed after the
+    // writes so far arrives, every notification they made has arrived too
+    // (the baton triggers notify inside the writing transaction). The cap is
+    // only a hang guard.
+    var sentinels = 0;
+    Future<void> awaitEarlierNotifications() async {
+      final sentinel = 'sentinel-${sentinels++}';
+      await writer.execute(
+        Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+        parameters: {'payload': jsonEncode({'sentinel': sentinel})},
+      );
+      final waited = Stopwatch()..start();
+      while (!notifications.any((n) => n['sentinel'] == sentinel)) {
+        if (waited.elapsed > const Duration(seconds: 30)) {
+          fail('the sentinel notification never arrived');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    Future<void> drainNotifications() async {
+      await awaitEarlierNotifications();
+      notifications.clear();
+    }
+
     setUpAll(() async {
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
@@ -574,8 +600,7 @@ Future<void> main() async {
         authorId: _author,
         candidates: [(userId: _a, tier: 1)],
       );
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      notifications.clear();
+      await drainNotifications();
     });
 
     tearDownAll(() async {
@@ -588,13 +613,10 @@ Future<void> main() async {
       (n) => n['entity'] == 'room_message' && n['message_id'] == _message,
     );
 
+    // Every touch the committed cancel made, a stray second one included:
+    // no grace period, the sentinel orders them.
     Future<List<Map<String, dynamic>>> touchesAfterSettling() async {
-      final deadline = DateTime.now().add(const Duration(seconds: 3));
-      while (messageTouches().isEmpty && DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      // Grace period so a stray second touch would also be seen.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await awaitEarlierNotifications();
       return messageTouches().toList();
     }
 
@@ -624,8 +646,7 @@ Future<void> main() async {
 UPDATE public.beacon SET status = ${BeaconStatus.closed.smallintValue}
 WHERE id = '$_request'
 ''');
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      notifications.clear();
+      await drainNotifications();
 
       await batons.cancel(
         batonId: _batonId,

@@ -31,9 +31,11 @@ void main() {
       pausedDelay: _pausedDelay,
     );
 
-    realtime.port.emitStatus(_status(RealtimeConnectionPhase.disconnected));
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    realtime.port.emitStatus(_status(RealtimeConnectionPhase.authenticated));
+    // Back before the paused delay, with no real wait in between: a sleep
+    // here could outlast the delay on a busy machine and show the banner.
+    realtime.port
+      ..emitStatus(_status(RealtimeConnectionPhase.disconnected))
+      ..emitStatus(_status(RealtimeConnectionPhase.authenticated));
     await Future<void>.delayed(_pausedDelay);
 
     expect(cubit.state.showPausedBanner, isFalse);

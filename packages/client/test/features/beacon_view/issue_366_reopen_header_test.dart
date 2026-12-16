@@ -21,6 +21,7 @@ import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/eventually.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_initial_load_test.dart';
@@ -180,7 +181,9 @@ void main() {
         );
 
         await cubit.reopenBeacon();
-        await pumpEventQueue();
+        // The failed refresh read and its one retry, however long the retry
+        // timer takes on a busy machine; then room for a stray extra read.
+        await eventually(() => readsAfterReopen >= 2);
         await Future<void>.delayed(_retrySettle);
 
         expect(closureRepo.reopenCalls, 1);

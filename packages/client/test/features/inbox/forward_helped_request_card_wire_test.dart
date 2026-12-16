@@ -28,6 +28,7 @@ import 'package:tentura/features/constellation/ui/util/constellation_forward_tre
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/attention_case_factory.dart';
+import '../../support/eventually.dart';
 import '../../support/remote_wire_harness.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/inbox_item.dart';
@@ -563,7 +564,7 @@ void main() {
                 ),
               );
               await _frames(tester);
-              await Future<void>.delayed(const Duration(milliseconds: 20));
+              await eventually(() => server.dismissedIds.isNotEmpty);
               await _frames(tester);
               expect(server.dismissedIds, ['helped-receipt']);
               expect(_helpedRow(), findsNothing);
@@ -606,7 +607,7 @@ void main() {
                 ),
               );
               await _frames(tester);
-              await Future<void>.delayed(const Duration(milliseconds: 20));
+              await eventually(() => server.dismissedIds.length >= 2);
               await reload();
               expect(server.dismissedIds, ['helped-receipt', 'helped-receipt']);
               expect(

@@ -23,6 +23,7 @@ final _testArgs = ArgParser()
   ..addMultiOption('dart-define', splitCommas: false)
   ..addMultiOption('dart-define-from-file', splitCommas: false)
   ..addOption('reporter', abbr: 'r')
+  ..addOption('platform', abbr: 'p')
   ..addOption('concurrency', abbr: 'j')
   ..addFlag('pub')
   ..addFlag('coverage');
@@ -55,7 +56,7 @@ void main() {
 
   test('the audit migrates before running every routine MeritRank suite '
       'exactly once and serially', () async {
-    final commands = await _auditCommands('dart');
+    final commands = await _auditCommands('dart', job: 'server-mr');
     final firstTest = commands.indexWhere(_isTest);
     final migration = commands.indexWhere(
       (command) =>
@@ -88,7 +89,7 @@ void main() {
 
   test('the audit selects each client PostgreSQL suite exactly once '
       'without excluding pg', () async {
-    final runs = _testRuns(await _auditCommands('flutter'));
+    final runs = _testRuns(await _auditCommands('flutter', job: 'client-pg'));
     expect(runs, isNotEmpty);
     for (final run in runs) {
       expect(run.args.multiOption('exclude-tags'), isNot(contains('pg')));
@@ -103,7 +104,7 @@ void main() {
   test(
     'the server audit does not select non-MeritRank, perf, or load suites',
     () async {
-      final runs = _testRuns(await _auditCommands('dart'));
+      final runs = _testRuns(await _auditCommands('dart', job: 'server-mr'));
       expect(runs, isNotEmpty);
       for (final suite in _suites(
         _server,
@@ -116,7 +117,9 @@ void main() {
   test(
     'the client audit does not select tests outside its PostgreSQL coverage',
     () async {
-      final runs = _testRuns(await _auditCommands('flutter'));
+      final runs = _testRuns(
+        await _auditCommands('flutter', job: 'client-pg'),
+      );
       expect(runs, isNotEmpty);
       for (final suite in _suites(
         _client,
@@ -125,6 +128,54 @@ void main() {
       }
     },
   );
+
+  for (final (tool, package) in [('dart', _server), ('flutter', _client)]) {
+    test('the timing audit runs every $tool suite that declares the timing '
+        'tag exactly once, serially, only its timing tests, and browser-only '
+        'suites in Chrome', () async {
+      final commands = await _auditCommands(tool, job: 'timing-sweep');
+      if (tool == 'dart') {
+        final migration = commands.indexWhere(
+          (command) =>
+              command.argv.firstOrNull == 'run' &&
+              command.argv.any(
+                (arg) => arg.endsWith('run_migrations_once.dart'),
+              ),
+        );
+        expect(migration, lessThan(commands.indexWhere(_isTest)));
+      }
+      // Suite -> the platform of every run that lists it (null: the VM).
+      final platforms = <String, List<String?>>{};
+      for (final run in _testRuns(commands)) {
+        expect(run.args.option('concurrency'), '1');
+        expect(run.args.multiOption('tags'), ['timing']);
+        if (tool == 'dart') {
+          expect(
+            run.args.multiOption('exclude-tags'),
+            containsAll(['perf', 'load']),
+          );
+        }
+        for (final path in run.args.rest) {
+          platforms
+              .putIfAbsent(run.cwd.resolve(path).toString(), () => [])
+              .add(run.args.option('platform'));
+        }
+      }
+      final suites = await _timingSuites(package);
+      expect(suites, isNotEmpty);
+      for (final MapEntry(key: suite, value: browserOnly) in suites.entries) {
+        // A browser-only suite on the VM is skipped, not run.
+        expect(
+          platforms[suite.toString()],
+          [if (browserOnly) 'chrome' else null],
+          reason: suite.path,
+        );
+      }
+      expect(platforms.keys.toSet(), {
+        for (final suite in suites.keys) suite.toString(),
+      });
+    });
+  }
 
   test('the documented security and visibility suites remain required '
       'on exactly one full Pipeline PostgreSQL shard', () async {
@@ -261,6 +312,35 @@ Iterable<_Suite> _suites(Uri package) sync* {
   }
 }
 
+// Test files that declare the `timing` tag at library, group or test level,
+// each with whether its @TestOn selects only browsers, as
+// scripts/test_tags.py (the one tag parser, with its own fixtures in
+// scripts/test_run_tests_timing.py) reads them.
+Future<Map<Uri, bool>> _timingSuites(Uri package) async {
+  final files = [
+    for (final file in Directory.fromUri(
+      package.resolve('test/'),
+    ).listSync(recursive: true).whereType<File>())
+      if (file.path.endsWith('_test.dart') &&
+          !file.uri.pathSegments.contains('_bundle'))
+        file.path,
+  ];
+  Future<Set<String>> tagged(List<String> arguments) async {
+    final result = await Process.run('python3', [
+      _root.resolve('scripts/test_tags.py').toFilePath(),
+      ...arguments,
+      Directory.fromUri(package).path,
+      ...files,
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    return const LineSplitter().convert(result.stdout as String).toSet();
+  }
+
+  final timing = await tagged(['declares', 'timing']);
+  final browser = await tagged(['browser']);
+  return {for (final path in timing) File(path).uri: browser.contains(path)};
+}
+
 bool _routineMeritRank(_Suite suite) =>
     suite.tags.contains('mr') &&
     !suite.tags.contains('perf') &&
@@ -308,12 +388,18 @@ String? _workingDirectory(YamlMap scope) =>
     ((scope['defaults'] as YamlMap?)?['run'] as YamlMap?)?['working-directory']
         as String?;
 
-Future<List<_Command>> _auditCommands(String tool) async {
+Future<List<_Command>> _auditCommands(
+  String tool, {
+  required String job,
+}) async {
   final workflow = _workflow('ci-audit.yml');
   final testScript = RegExp('\\b$tool\\s+test\\b');
   final migration = RegExp(r'\bdart\s+run\s+\S*run_migrations_once\.dart\b');
   final commands = <_Command>[];
-  for (final job in _jobs(workflow)) {
+  final jobs = workflow['jobs'] as YamlMap;
+  expect(jobs.containsKey(job), isTrue, reason: 'Missing audit job: $job');
+  final selected = jobs[job] as YamlMap;
+  for (final job in [selected]) {
     final steps = _steps(job).where((step) => step['run'] is String);
     if (!steps.any((step) => testScript.hasMatch(step['run'] as String))) {
       continue;

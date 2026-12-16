@@ -27,6 +27,16 @@ tags:
       whole-suite wrapper timeout of the routine `mr` run, so that run
       excludes it (`--exclude-tags load`); select it on its own with
       `--tags load` as a perf-only measurement.
+  timing:
+    description: >-
+      The verdict depends on wall-clock time: real elapsed-time upper or
+      lower bounds, latency or admission-time budgets, real sleeps that order
+      concurrent work or assert that something has not happened yet. Machine
+      load alone can turn these red, so every scripts/run_tests.sh profile a
+      bead gate uses excludes the tag (`-x timing`, and files tagged whole are
+      not passed at all). They run serially in the timing-sweep profile, in
+      scripts/prepush_ci_check.sh and in CI. Prefer a fake clock
+      (fake_async, an injected clock or timer factory) over this tag.
   toolchain:
     description: >-
       Re-runs the real analyzer gates (check-analyze-baseline.sh,
