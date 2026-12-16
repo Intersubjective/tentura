@@ -43,6 +43,9 @@ final class RoomHintWireServer {
   /// `RoomMessageList` rows, as the server's `v2_RoomMessageRow` type.
   List<Map<String, dynamic>> messageRows = [];
 
+  /// The viewer's Post row, shared by the feed and the single-Post read.
+  Map<String, dynamic>? postSummaryRow;
+
   /// A raw RoomMessageList response for a failed read. Clear it to recover.
   Map<String, dynamic>? messageListFailure;
 
@@ -69,6 +72,22 @@ final class RoomHintWireServer {
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final query = body['query'] as String? ?? '';
+    if (postSummaryRow case final row?) {
+      switch (body['operationName']) {
+        case 'MyPosts':
+          queried.add('MyPosts');
+          return _json({
+            'data': {
+              'myPosts': [row],
+            },
+          });
+        case 'PostSummary':
+          queried.add('PostSummary');
+          return _json({
+            'data': {'postSummary': row},
+          });
+      }
+    }
     if (query.contains('RoomMessageList(')) {
       queried.add('RoomMessageList');
       if (messageListFailure case final response?) return _json(response);

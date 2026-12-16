@@ -12623,7 +12623,7 @@
   "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
   "mapsConsentAllow": "Allow",
   "mapsConsentDecline": "Not now",
-  "postRoomEmptyRepliesHint": "Start the conversation below.",
+  "postRoomEmptyRepliesHint": "Write the first reply below.",
   "postInfoAboutHeading": "About this post",
   "postInfoNoFacts": "No facts yet",
   "postInfoActionFieldHint": "Show this post on the Field",

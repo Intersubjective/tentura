@@ -155,6 +155,7 @@ class RoomPostRootPin {
   const RoomPostRootPin({
     required this.messageId,
     required this.excerpt,
+    this.replyCount,
     this.forwardedBy = '',
     this.forwardNote = '',
     this.startedBy = '',
@@ -162,6 +163,9 @@ class RoomPostRootPin {
 
   final String messageId;
   final String excerpt;
+
+  /// The server total used by the Posts list, when the summary is loaded.
+  final int? replyCount;
   final String forwardedBy;
   final String forwardNote;
   final String startedBy;

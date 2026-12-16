@@ -267,6 +267,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
     return RoomPostRootPin(
       messageId: rootId,
       excerpt: state.summary?.rootExcerpt.trim() ?? '',
+      replyCount: state.summary?.replyCount,
       forwardedBy: fromAuthor ? '' : senderName,
       // The author's personal note stays next to the started line.
       forwardNote: edge?.note.trim() ?? '',
