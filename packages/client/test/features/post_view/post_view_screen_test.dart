@@ -950,12 +950,17 @@ void main() {
       final participants = find.byKey(PostInfoSheet.participantsKey);
       expect(participants, findsOneWidget);
       expect(
-        find.descendant(of: participants, matching: find.text('Участники · 2')),
+        find.descendant(
+          of: participants,
+          matching: find.widgetWithText(TenturaSectionHeader, 'Люди'),
+        ),
         findsOneWidget,
       );
       // Scrolled into view, not just built below the fold.
       final sheet = tester.getRect(find.byType(PostInfoSheet));
-      final heading = tester.getRect(find.text('Участники · 2'));
+      final heading = tester.getRect(
+        find.widgetWithText(TenturaSectionHeader, 'Люди'),
+      );
       expect(sheet.contains(heading.center), isTrue);
     });
 
@@ -1036,12 +1041,12 @@ void main() {
       );
       await _openInfo(tester);
 
-      expect(find.text('Участники · 2'), findsOneWidget);
+      expect(find.widgetWithText(TenturaSectionHeader, 'Люди'), findsOneWidget);
       // The author's row carries the «автор» note.
-      expect(find.text('автор'), findsOneWidget);
+      expect(find.text('Автор'), findsOneWidget);
       expect(find.text('Как пост дошёл до людей'), findsOneWidget);
       expect(
-        find.text('Можно пересылать: любой участник может позвать других'),
+        find.text('Участники могут пересылать этот пост другим людям.'),
         findsOneWidget,
       );
     });
@@ -1221,7 +1226,7 @@ void main() {
       await pumpPostScreen(tester, beacon: closed, viewer: postFixtureAuthor);
       await _openInfo(tester);
 
-      expect(find.text('Пересылать может только автор'), findsOneWidget);
+      expect(find.text('Только автор может позвать людей.'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsOneWidget);
     });
 
@@ -1229,7 +1234,7 @@ void main() {
       await pumpPostScreen(tester, beacon: closed, viewer: postFixtureReader);
       await _openInfo(tester);
 
-      expect(find.text('Пересылать может только автор'), findsOneWidget);
+      expect(find.text('Только автор может позвать людей.'), findsOneWidget);
       expect(find.text('Разрешить пересылку'), findsNothing);
     });
 

@@ -228,9 +228,6 @@ class _PostViewScreenState extends State<PostViewScreen> {
           scrollToParticipants: action == PostAction.participants,
         );
         if (picked != null && context.mounted) await _run(context, picked);
-      case PostAction.scrollToRoot:
-        final rootId = cubit.state.beacon.postRootMessageId;
-        if (rootId != null) room?.requestScrollToMessage(rootId);
       case PostAction.forward:
         await GetIt.I<AppNavigator>().forwardBeacon(id);
       case PostAction.invite:

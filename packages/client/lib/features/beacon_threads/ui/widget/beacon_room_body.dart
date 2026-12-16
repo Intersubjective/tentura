@@ -645,12 +645,25 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 : Center(
                     child: Padding(
                       padding: EdgeInsets.all(context.tt.screenHPadding),
-                      child: Text(
-                        l10n.postRoomEmptyReplies,
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            l10n.postRoomEmptyReplies,
+                            textAlign: TextAlign.center,
+                            style: TenturaText.bodyMedium(context.tt.textMuted),
+                          ),
+                          if (canWrite) ...[
+                            SizedBox(height: context.tt.tightGap),
+                            Text(
+                              l10n.postRoomEmptyRepliesHint,
+                              textAlign: TextAlign.center,
+                              style: TenturaText.bodySmall(
+                                context.tt.textMuted,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -753,6 +766,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 : _typingLine(context, state, l10n),
             composerReplacement: archivedPost
                 ? _ArchivedPostComposerBar(
+                    expired: state.beaconStatus != BeaconStatus.closed,
                     onBudRequest: widget.postBuddingEnabled
                         ? () =>
                               _openChildRequestComposerFromPost(context, state)
@@ -2042,7 +2056,9 @@ class _PinnedBlockerRow extends StatelessWidget {
 /// An archived Post's room in place of the composer: why nothing can be
 /// written, and «Оформить запрос» to carry the conversation on in a Request.
 class _ArchivedPostComposerBar extends StatelessWidget {
-  const _ArchivedPostComposerBar({this.onBudRequest});
+  const _ArchivedPostComposerBar({required this.expired, this.onBudRequest});
+
+  final bool expired;
 
   /// Null when budding is off.
   final VoidCallback? onBudRequest;
@@ -2062,11 +2078,15 @@ class _ArchivedPostComposerBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              l10n.postArchivedComposerHint,
-              key: const Key('Room.PostArchivedHint'),
-              textAlign: TextAlign.center,
-              style: TenturaText.bodySmall(tt.textMuted),
+            TenturaInsetBox(
+              child: Text(
+                expired
+                    ? l10n.postExpiredComposerNotice
+                    : l10n.postArchivedComposerHint,
+                key: const Key('Room.PostArchivedHint'),
+                textAlign: TextAlign.center,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
             ),
             if (onBud != null) ...[
               SizedBox(height: tt.tightGap),

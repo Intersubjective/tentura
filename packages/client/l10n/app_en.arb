@@ -7492,16 +7492,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Participants · {count}",
-  "@postParticipantsTitle": {
-    "description": "Title of the Post participants sheet.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "author",
+  "postParticipantAuthor": "Author",
   "@postParticipantAuthor": {
     "description": "Label next to the Post author in the participants sheet."
   },
@@ -7800,8 +7791,8 @@
     }
   },
   "postMenuUnmuteForever": "Turn sound on · muted for good",
-  "postInfoForwardingOpen": "Can be forwarded: any participant can bring others in",
-  "postInfoForwardingClosed": "Only the author can forward",
+  "postInfoForwardingOpen": "Participants can forward this post.",
+  "postInfoForwardingClosed": "Only the author can invite people.",
   "postInfoMutedUntil": "Muted until {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -8744,6 +8735,7 @@
     "description": "Post room notice once the author closed the Post early."
   },
   "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue the conversation in a request.",
+  "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."
   },
@@ -12621,5 +12613,28 @@
   "settingsMapsChoice": "Allow Maps and device location",
   "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
   "mapsConsentAllow": "Allow",
-  "mapsConsentDecline": "Not now"
+  "mapsConsentDecline": "Not now",
+  "postRoomEmptyRepliesHint": "Start the conversation below.",
+  "postInfoAboutHeading": "About this post",
+  "postInfoNoFacts": "No facts yet",
+  "postInfoActionFieldHint": "Show this post on the Field",
+  "postInfoLifetimeExpires": "{left} · expires {date}",
+  "postInfoLifetimeExpired": "Archived · expired {date}",
+  "@postInfoLifetimeExpires": {
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "@postInfoLifetimeExpired": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

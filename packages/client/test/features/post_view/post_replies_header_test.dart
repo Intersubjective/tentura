@@ -122,6 +122,49 @@ void _expectOneLineBubble(WidgetTester tester, String id, String text) {
 }
 
 void main() {
+  group('Post Details:', () {
+    for (final (locale, title, emptyLabel, hint) in [
+      (
+        'en',
+        'Replies',
+        'No replies yet',
+        RegExp(r'^Start the conversation below\.$'),
+      ),
+      // The plan specifies the intent, but not a literal RU translation.
+      (
+        'ru',
+        'Ответы',
+        'Ответов пока нет',
+        RegExp(
+          r'^(?=.*(?:начн|напиш|ответ|обсужден))(?=.*ниже).+$',
+          caseSensitive: false,
+        ),
+      ),
+    ]) {
+      testWidgets(
+        'an open Post invites the first reply below Replies ($locale)',
+        (tester) async {
+          await _openPost(tester, [], locale: Locale(locale));
+          expectPostRepliesHeader(tester, title: title, replyCount: 0);
+          expect(find.byType(RoomMessageTile), findsNothing);
+          final empty = find.text(emptyLabel);
+          final prompt = find.textContaining(hint);
+          expect(empty, findsOneWidget);
+          expect(prompt, findsOneWidget);
+          expect(
+            tester.getTopLeft(empty).dy,
+            greaterThan(tester.getTopLeft(find.text(title)).dy),
+          );
+          expect(
+            tester.getTopLeft(prompt).dy,
+            greaterThan(tester.getTopLeft(empty).dy),
+          );
+          expect(find.byType(TextField), findsOneWidget);
+        },
+      );
+    }
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'Three Post replies use a neutral count and compact grouped bubbles in '

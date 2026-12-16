@@ -260,6 +260,7 @@ Future<PostScreenHarness> pumpPostScreen(
   List<RoomMessage>? messages,
   int? viewerRole,
   BeaconRoomState? roomState,
+  bool roomExpired = false,
   List<ForwardEdge> forwardEdges = const [],
   PostSummary? summary,
   Size surface = const Size(700, 900),
@@ -311,6 +312,7 @@ Future<PostScreenHarness> pumpPostScreen(
       messages: messages ?? [fixturePostRootMessage().copyWith(beaconId: id)],
     ).copyWith(
       roomState: roomState,
+      beaconExpired: roomExpired,
       participants:
           participants ??
           [
@@ -374,6 +376,12 @@ Future<PostScreenHarness> pumpPostScreen(
         supportedLocales: L10n.supportedLocales,
         locale: locale,
         navigatorObservers: [observer],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+          ),
+          child: child!,
+        ),
         home: MediaQuery(
           data: MediaQueryData(
             size: surface,

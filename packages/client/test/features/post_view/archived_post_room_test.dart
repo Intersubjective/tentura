@@ -244,6 +244,7 @@ class _Router extends BeaconViewHarnessRouter {
 Future<({_Router router, FakeAppNavigator navigator})> _pump(
   WidgetTester tester, {
   required _Archive archive,
+  Locale locale = const Locale('ru'),
   Profile viewer = _reader,
   List<RoomMessage>? messages,
   _Membership? membership,
@@ -332,7 +333,7 @@ Future<({_Router router, FakeAppNavigator navigator})> _pump(
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
-        locale: const Locale('ru'),
+        locale: locale,
         home: MediaQuery(
           data: const MediaQueryData(size: surface),
           child: TenturaResponsiveScope(
@@ -448,13 +449,46 @@ final _enabledComposer = _inRoom(
 );
 
 void main() {
+  group('Post Details:', () {
+    for (final (locale, notice) in [
+      ('en', 'This post has expired. Replies are read-only.'),
+      ('ru', 'Срок действия поста истёк. Ответы доступны только для чтения.'),
+    ]) {
+      testWidgets(
+        'an expired Post replaces the composer with an inset read-only notice ($locale)',
+        (tester) async {
+          await _pump(
+            tester,
+            archive: _Archive.expired,
+            locale: Locale(locale),
+          );
+          expect(_inRoom(find.byType(TextField)), findsNothing);
+          expect(
+            _inRoom(find.widgetWithText(TenturaInsetBox, notice)),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+
   group('archived Post room', () {
     for (final archive in _Archive.values) {
       testWidgets('${archive.name}: shows the archive hint and «Оформить '
           'запрос» instead of the composer', (tester) async {
         await _pump(tester, archive: archive);
 
-        expect(_inRoom(find.text(_archivedHint)), findsOneWidget);
+        expect(
+          _inRoom(
+            find.text(
+              archive == _Archive.closed
+                  ? _archivedHint
+                  : 'Срок действия поста истёк. Ответы доступны только для чтения.',
+            ),
+          ),
+          findsOneWidget,
+        );
         expect(_inRoom(find.text(_budLabel)), findsOneWidget);
         expect(_enabledComposer, findsNothing);
         // The old generic read-only line is replaced.

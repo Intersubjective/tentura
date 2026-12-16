@@ -652,7 +652,14 @@ void main() {
             ),
           );
           await tester.pump();
-          final sheetPeople = _shownCount(l10n.postParticipantsTitle);
+          final badge = find.descendant(
+            of: find.widgetWithText(
+              TenturaSectionHeader,
+              l10n.labelBeaconTabPeople,
+            ),
+            matching: find.byType(TenturaCountBadge),
+          );
+          final sheetPeople = tester.widget<TenturaCountBadge>(badge).count;
           final sheetNotOpened = _shownCount(l10n.postParticipantsUnopened);
           expect(sheetPeople, 4, reason: 'the sheet counts the viewer');
           expect(sheetNotOpened, 1);
@@ -665,7 +672,7 @@ void main() {
           );
           expect(
             find.text(
-              '${l10n.postConversationPeople(sheetPeople!)} · '
+              '${l10n.postConversationPeople(sheetPeople)} · '
               '${sample.replies}',
               findRichText: true,
             ),

@@ -7,6 +7,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -49,6 +50,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 
 const _postId = 'Bpostlife001';
 const _rootId = 'Mpostroot001';
@@ -389,6 +392,53 @@ Future<void> _openShortenSheet(WidgetTester tester) async {
 }
 
 void main() {
+  group('Post Details:', () {
+    for (final code in ['en', 'ru']) {
+      for (final archived in [false, true]) {
+        testWidgets(
+          'lifetime explains the exact expiry with an hourglass (${archived ? 'archived' : 'active'}, $code)',
+          (tester) async {
+            final expires = _start.add(Duration(days: archived ? -2 : 2));
+            await showFixturePostDetails(
+              tester,
+              beacon: fixturePost().copyWith(expiresAt: expires),
+              clock: () => _start,
+              locale: Locale(code),
+            );
+            expect(
+              inPostDetails(find.byIcon(TenturaLifetimePill.glyph)),
+              findsOneWidget,
+            );
+            expect(inPostDetails(find.byIcon(Icons.schedule)), findsNothing);
+            final prefix = switch ((code, archived)) {
+              ('en', true) => RegExp(r'^Archived · expired'),
+              ('en', false) => RegExp(r'^2 days left · expires'),
+              // No literal RU translation is specified: require the archived
+              // and expired meanings or the two-day countdown and deadline.
+              ('ru', true) => RegExp(
+                r'^в архиве · (?:срок )?ист[её]к',
+                caseSensitive: false,
+              ),
+              _ => RegExp(
+                r'^осталось 2 (?:дня|д) · (?:истеч[её]т|до)',
+                caseSensitive: false,
+              ),
+            };
+            final line = inPostDetails(find.textContaining(prefix));
+            expect(line, findsOneWidget);
+            final copy = tester.widget<Text>(line).data!;
+            expect(
+              copy,
+              contains(
+                DateFormat('EEE d MMM, HH:mm', code).format(expires.toLocal()),
+              ),
+            );
+          },
+        );
+      }
+    }
+  });
+
   group('lifetime actions in ⋮', () {
     testWidgets('the author of an open Post sees «Сократить срок» and '
         '«Завершить сейчас»', (tester) async {
@@ -590,7 +640,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(PostInfoSheet),
-          matching: find.textContaining('в архиве'),
+          matching: find.textContaining('В архиве · срок истёк'),
         ),
         findsOneWidget,
       );

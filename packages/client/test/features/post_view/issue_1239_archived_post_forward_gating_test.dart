@@ -2,6 +2,8 @@
 // Forward / «Invite new person» when [Beacon.isPostArchivedAt] is true while
 // `viewerCanForward` stays true. Requests are unchanged.
 
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,8 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 
 const _postId = 'Bpost1239001';
 const _rootId = 'Mpostroot001';
@@ -412,6 +416,31 @@ Map<String, dynamic> _wireRow({
 };
 
 void main() {
+  testWidgets(
+    'Post Details: archived author cannot invite, add facts, or allow forwarding',
+    (tester) async {
+      final roomClock = _clockNow;
+      await showFixturePostDetails(
+        tester,
+        beacon:
+            fixturePost(
+              viewerCanForward: true,
+              forwardPolicy: BeaconForwardPolicyValue.closed,
+            ).copyWith(
+              expiresAt: roomClock.subtract(const Duration(hours: 1)),
+            ),
+        clock: () => roomClock,
+      );
+      expect(
+        inPostDetails(find.text('How the post reached people')),
+        findsOneWidget,
+      );
+      for (final label in ['Invite', 'Add fact', 'Allow forwarding']) {
+        expect(inPostDetails(find.text(label)), findsNothing, reason: label);
+      }
+    },
+  );
+
   test(
     'BeaconModel wire row with viewer_can_forward maps viewerCanForwardAt',
     () {

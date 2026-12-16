@@ -5930,15 +5930,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Участники · {count}",
-  "@postParticipantsTitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "автор",
+  "postParticipantAuthor": "Автор",
   "postParticipantsInConversation": "В ПОСТЕ · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
@@ -6058,8 +6050,8 @@
     }
   },
   "postMenuUnmuteForever": "Включить звук · заглушено навсегда",
-  "postInfoForwardingOpen": "Можно пересылать: любой участник может позвать других",
-  "postInfoForwardingClosed": "Пересылать может только автор",
+  "postInfoForwardingOpen": "Участники могут пересылать этот пост другим людям.",
+  "postInfoForwardingClosed": "Только автор может позвать людей.",
   "postInfoMutedUntil": "Звук выключен до {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -6401,6 +6393,7 @@
   "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
   "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
   "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.",
+  "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {
     "placeholders": {
@@ -7268,5 +7261,11 @@
   "settingsMapsChoice": "Разрешить карты и геолокацию",
   "mapsConsentBody": "Разрешите Тентуре загружать Карты Google и запрашивать геолокацию устройства. Это можно отключить в настройках.",
   "mapsConsentAllow": "Разрешить",
-  "mapsConsentDecline": "Не сейчас"
+  "mapsConsentDecline": "Не сейчас",
+  "postRoomEmptyRepliesHint": "Напишите первый ответ ниже.",
+  "postInfoAboutHeading": "Об этом посте",
+  "postInfoNoFacts": "Фактов пока нет",
+  "postInfoActionFieldHint": "Показать этот пост на поле",
+  "postInfoLifetimeExpires": "{left} · до {date}",
+  "postInfoLifetimeExpired": "В архиве · срок истёк {date}"
 }

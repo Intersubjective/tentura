@@ -65,7 +65,7 @@ export 'package:flutter_bloc/flutter_bloc.dart';
 export '../../domain/entity/baton_select_result.dart';
 export 'room_state.dart';
 
-enum _RoomRefreshScope { messages, facts, roomState, full }
+enum _RoomRefreshScope { messages, facts, participants, roomState, full }
 
 /// Observations that arrived after the active refresh began (and delete
 /// tombstones for that same refresh). Discarded when the refresh ends.
@@ -483,7 +483,14 @@ class RoomCubit extends Cubit<RoomState> {
     };
     if (unknown.isEmpty) return;
     _participantRefreshRequested.addAll(unknown);
-    unawaited(_refetchParticipants());
+    refreshParticipants();
+  }
+
+  /// Re-reads the shared participant projection when Post Details opens.
+  void refreshParticipants() {
+    if (state.lobbyCanPost == null) {
+      unawaited(_requestRefresh(scope: _RoomRefreshScope.participants));
+    }
   }
 
   Future<void> _refetchParticipants() async {
@@ -586,6 +593,8 @@ class RoomCubit extends Cubit<RoomState> {
           await _fetchMessagesSnapshot(silent: silent, overlay: overlay);
         case _RoomRefreshScope.facts:
           await _fetchFactCardsSnapshot(silent: silent);
+        case _RoomRefreshScope.participants:
+          await _refetchParticipants();
         case _RoomRefreshScope.roomState:
           await _fetchRoomStateSnapshot();
       }
