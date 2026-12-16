@@ -137,7 +137,7 @@ package = os.path.basename(os.getcwd())
 ran = []
 for path in files:
     lib, tests, browser = truth[f"{package}/{path}"]
-    if browser != (platform == "chrome"):
+    if browser != (platform == "chrome") or platform == os.environ.get("FAKE_EMPTY_PLATFORM"):
         continue
     for name, own in tests.items():
         tags = set(lib) | set(own)
@@ -288,6 +288,31 @@ class EmptyBatchesTest(unittest.TestCase):
                 with self.subTest(profile=profile, option=option):
                     rc, output, ran = fixture.run(profile, *option, "test/mixed_timing_test.dart")
                     self.assertEqual((rc, ran), (2, set()), output)
+
+    def test_an_explicit_selection_that_runs_nothing_fails(self):
+        fixture = Fixture(self)
+        cases = [
+            # A named test in a suite that is wholly timing (dropped).
+            ("client-files", "--plain-name", "missing", "test/web_timing_test.dart"),
+            ("server-files", "--plain-name", "a", "test/whole_timing_test.dart"),
+            # A tag selection that leaves no test.
+            ("server-files", "--tags", "pg", "test/unit_test.dart"),
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                rc, output, ran = fixture.run(*case)
+                self.assertNotEqual(rc, 0, output)
+                self.assertEqual(ran, set())
+
+    def test_an_empty_sweep_fails(self):
+        rc, output, ran = Fixture(self).run(
+            "timing-sweep", "packages/client/test/web_timing_test.dart",
+            env={"FAKE_EMPTY_PLATFORM": "chrome"})
+        self.assertNotEqual(rc, 0, output)
+        self.assertEqual(ran, set())
+        rc, output, ran = Fixture(self).run("timing-sweep", "packages/client/test/a_test.dart")
+        self.assertNotEqual(rc, 0, output)
+        self.assertIn("timing-sweep selected no timing tests", output)
 
     def test_an_automatic_batch_left_without_tests_is_skipped(self):
         rc, output, ran = Fixture(self).run("-j", "1", "server-mr", env={"TENTURA_TEST_CHUNK": "1"})

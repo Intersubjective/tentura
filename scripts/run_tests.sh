@@ -342,6 +342,17 @@ tagged_files() {
   fi
 }
 
+# A selection that ended up empty: fine for a selection the profile made by
+# itself (allow_empty), a failure when the caller named tests or tags.
+nothing_selected() {
+  if (( ${allow_empty:-0} )); then
+    log "$1"
+    return 0
+  fi
+  log "$1: the selected tests were all left out (timing-sensitive suites run in timing-sweep)"
+  return 1
+}
+
 # Removes from array $1 (paths relative to package $2) the files whose
 # library-level @Tags carry `timing`: with every test excluded a batch made
 # of them would fail with "No tests ran" (exit 79).
@@ -510,7 +521,7 @@ server_files() {
   for f in "$@"; do
     server_manual_suite "$f" || files+=("$f")
   done
-  (( ${#files[@]} > 0 )) || { log "no server test files"; return 0; }
+  (( ${#files[@]} > 0 )) || { nothing_selected "no server test files"; return; }
   # mr-tagged files must not share the run with others: split them out.
   # rss-isolated files (RSS-growth bound) run one by one, after the shared run.
   # A wide affected selection can include both suites. Use each suite's
@@ -566,7 +577,7 @@ server_unit() {
   local -a files=("$@") x
   if (( $# == 0 )); then lines_into files server_files_without_tags pg toolchain || return 1; fi
   drop_timing_suites files packages/server || return 1
-  (( ${#files[@]} > 0 )) || { log "no server unit test files"; return 0; }
+  (( ${#files[@]} > 0 )) || { nothing_selected "no server unit test files"; return; }
   exclusion_args x pg toolchain
   (cd "$ROOT/packages/server" && \
     run_chunked 25m dart test -j "$j" "${x[@]}" -- "${files[@]}")
@@ -694,8 +705,8 @@ client_run() {
   local listed=${#files[@]}
   drop_timing_suites files packages/client || return 1
   if (( listed > 0 && ${#files[@]} == 0 )); then
-    log "no client test files"
-    return 0
+    nothing_selected "no client test files"
+    return
   fi
   for f in "${files[@]}"; do
     if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
@@ -771,6 +782,7 @@ timing_sweep_server() {
   local -a files=() x
   timing_sweep_files files packages/server || return 1
   (( ${#files[@]} > 0 )) || { log "timing-sweep: no server timing tests"; return 0; }
+  sweep_selected=1
   exclusion_args x perf load
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
     run_chunked 60m dart test -j 1 --tags timing "${x[@]}" -- "${files[@]}")
@@ -782,6 +794,7 @@ timing_sweep_client() {
   local f rc=0
   timing_sweep_files files packages/client || return 1
   (( ${#files[@]} > 0 )) || { log "timing-sweep: no client timing tests"; return 0; }
+  sweep_selected=1
   # @TestOn('browser') suites are skipped on the VM: run them in Chrome.
   lines_into web tagged_files browser "" packages/client "${files[@]}" || return 1
   for f in "${web[@]}"; do is_browser["$f"]=1; done
@@ -798,9 +811,13 @@ timing_sweep_client() {
 }
 
 timing_sweep() {
-  local test_lane= rc=0
+  local test_lane= rc=0 sweep_selected=0
   timing_sweep_server || rc=1
   timing_sweep_client || rc=1
+  if (( ! sweep_selected )); then
+    log "timing-sweep selected no timing tests"
+    return 1
+  fi
   return "$rc"
 }
 
@@ -905,9 +922,12 @@ run_profile() (
       }
     done
   fi
-  # A test the caller named (--plain-name / --name) must exist: only then is
-  # a batch left without tests a failure.
-  if (( ${#plain_names[@]} )) || [[ " ${test_options[*]} " =~ \ (--name|-n|--plain-name)(\ |=) ]]; then
+  # Only a batch the profile selected by itself may come out empty (exit 79,
+  # or every file dropped as timing-only). Tests the caller selected by name
+  # or tag, and the sweep, must run something.
+  if (( timing_sweep || ${#plain_names[@]} )) ||
+     [[ " ${test_options[*]} " =~ \ (--name|-n|--plain-name|--tags?|-t)(\ |=) ||
+        " ${test_options[*]} " =~ \ -[nt][^\ ] ]]; then
     allow_empty=0
   fi
 
