@@ -595,25 +595,54 @@ PY
 # share this one dir (no per-bead worktree), and the kernels are the cache the
 # next bead reuses, so files go only when idle for TENTURA_BUILD_CACHE_MAX_AGE_MIN
 # (default 120) or, under size pressure (>70% full), oldest first until <50%.
-# Files touched in the last 5 minutes are never removed. Only reached when no
-# wrapped run is active.
+# Files touched in the last 5 minutes are never removed. Only these test
+# caches are ever removed, never other build output (benchmark results,
+# native_assets, ...). Only reached when no wrapped run is active.
 sweep_client_build_cache() {
-  local build max_age used_pct
-  build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/packages/client/build"
+  local build max_age used_pct entry f
+  build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/packages/client/build"
   [[ -d "$build" ]] || return 0
+  build="$(realpath -e -- "$build" 2>/dev/null)" || return 0
+  [[ -n "$build" && "$build" != / ]] || return 0
   max_age="${TENTURA_BUILD_CACHE_MAX_AGE_MIN:-120}"
-  find "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) -mmin +"$max_age" -delete 2>/dev/null || true
-  [[ -d "$build/test_cache" ]] && find "$build/test_cache" -type f -mmin +"$max_age" -delete 2>/dev/null || true
+  while IFS= read -r -d '' entry; do
+    remove_build_cache_file "$build" "${entry#* }"
+  done < <(build_cache_files "$build" "$max_age")
   used_pct="$(df --output=pcent "$build" 2>/dev/null | tail -1 | tr -dc '0-9')"
   [[ "$(findmnt -no FSTYPE -T "$build" 2>/dev/null)" == tmpfs ]] || return 0
   if [[ -n "${used_pct:-}" ]] && (( used_pct > 70 )); then
     log "client build tmpfs ${used_pct}% full: removing oldest cache files"
-    while IFS= read -r f; do
-      rm -f -- "$f"
+    while IFS= read -r -d '' entry; do
+      remove_build_cache_file "$build" "${entry#* }"
       used_pct="$(df --output=pcent "$build" | tail -1 | tr -dc '0-9')"
-      (( used_pct < 50 )) && break
-    done < <(find "$build" -type f -mmin +5 -printf '%T@ %p\n' 2>/dev/null | sort -n | cut -d' ' -f2-)
+      if [[ -n "$used_pct" ]] && (( used_pct < 50 )); then break; fi
+    done < <(build_cache_files "$build" 5 | sort -z -n)
   fi
+  return 0
+}
+
+# NUL-terminated "<mtime> <path>" of the flutter test caches under build $1
+# idle for more than $2 minutes: incremental kernels and test_cache files.
+build_cache_files() {
+  local build="$1" minutes="$2"
+  find "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) \
+    -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
+  if [[ -d "$build/test_cache" && ! -L "$build/test_cache" ]]; then
+    find "$build/test_cache" -type f -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
+  fi
+}
+
+# Removes file $2 only when it resolves to a regular file strictly inside
+# build dir $1 (non-empty, not the dir itself, no escape through links).
+remove_build_cache_file() {
+  local build="$1" path="$2" real
+  [[ -n "$build" && "$build" != / && -n "$path" ]] || return 0
+  real="$(realpath -e -- "$path" 2>/dev/null)" || return 0
+  if [[ -z "$real" || "$real" == "$build" || "$real" != "$build"/?* || ! -f "$real" ]]; then
+    log "not removing $path: not a test cache file inside $build"
+    return 0
+  fi
+  rm -f -- "$real"
 }
 
 sweep_run() {

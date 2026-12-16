@@ -1,0 +1,106 @@
+"""Destructive paths of scripts/run_with_test_cleanup.sh: every removal it
+makes stays inside what it owns. `rm` is intercepted (logged, never run), so
+a regression here cannot delete anything while the test detects it."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Logs its arguments (NUL after each, RS after each call); never removes
+# anything.
+LOGGING_RM = """#!/bin/bash
+{ printf '%s\\0' "$@"; printf '\\036'; } >> "$RM_LOG"
+"""
+# 81% for the client build pressure check, the real df otherwise.
+FAKE_DF = """#!/bin/bash
+for arg in "$@"; do
+  if [[ "$arg" == --output=pcent ]]; then printf 'Use%%\\n 81%%\\n'; exit 0; fi
+done
+exec /usr/bin/df "$@"
+"""
+FAKE_FINDMNT = "#!/bin/bash\nprintf 'tmpfs\\n'\n"
+
+
+class Repo:
+    def __init__(self, case):
+        temporary = tempfile.TemporaryDirectory(prefix="tentura-cleanup-paths-")
+        case.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "scripts").mkdir()
+        shutil.copy2(ROOT / "scripts/run_with_test_cleanup.sh", self.root / "scripts")
+        shutil.copytree(ROOT / "scripts/test_runner_shims", self.root / "scripts/test_runner_shims",
+                        symlinks=True)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.tmp = self.root / "tmp"
+        self.tmp.mkdir()
+        self.rm_log = self.root / "rm.log"
+        self.rm_log.write_text("")
+        for name, text in (("rm", LOGGING_RM), ("df", FAKE_DF), ("findmnt", FAKE_FINDMNT)):
+            path = self.bin / name
+            path.write_text(text)
+            path.chmod(0o755)
+        self.env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}",
+                    "RM_LOG": str(self.rm_log), "TMPDIR": str(self.tmp),
+                    "TENTURA_TEST_CLEANUP_SYSTEM_TMP": str(self.tmp), "SELFTEST_ISOLATED": "1",
+                    "TENTURA_TEST_LOCK": "off"}
+        for variable in ("TENTURA_TEST_CLEANUP_RUN", "TENTURA_TEST_LOCK_HELD", "TENTURA_TEST_LANE",
+                         "TENTURA_TEST_TIMING_SWEEP"):
+            self.env.pop(variable, None)
+
+    def file(self, path, minutes_old):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x")
+        stamp = time.time() - minutes_old * 60
+        os.utime(target, (stamp, stamp))
+        return target
+
+    def wrapper(self, *arguments, timeout=60):
+        return subprocess.run([str(self.root / "scripts/run_with_test_cleanup.sh"), *arguments],
+                              cwd=self.root, env=self.env, text=True, capture_output=True,
+                              timeout=timeout)
+
+    def removals(self):
+        """Every rm call, as its argument list."""
+        calls = self.rm_log.read_text().split("\x1e")
+        return [call.split("\0")[:-1] for call in calls if call]
+
+
+class BuildCachePressureTest(unittest.TestCase):
+    def test_pressure_cleanup_selects_only_the_test_caches(self):
+        repo = Repo(self)
+        build = "packages/client/build"
+        caches = [repo.file(f"{build}/app.cache.dill.track.dill", 10),
+                  repo.file(f"{build}/x/pack.dill", 10),
+                  repo.file(f"{build}/test_cache/build/a.dill", 10),
+                  # NUL-delimited: a newline in a name stays one exact path.
+                  repo.file(f"{build}/test_cache/odd\nname.dill", 10)]
+        kept = [repo.file(f"{build}/benchmark/results.json", 10),
+                repo.file(f"{build}/native_assets/linux/libsqlite3.so", 10),
+                repo.file(f"{build}/flutter_assets/AssetManifest.json", 10),
+                repo.file(f"{build}/name with\nnewline.dill", 10),
+                repo.file(f"{build}/fresh.cache.dill.track.dill", 1)]
+        result = repo.wrapper("--no-lock", "--inactivity", "0", "--", "true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("client build tmpfs 81% full", result.stderr)
+        targets = {Path(arg) for call in repo.removals() for arg in call if not arg.startswith("-")}
+        build_root = (repo.root / build).resolve()
+        for target in targets:
+            if build_root in target.parents:
+                self.assertTrue(target.is_absolute(), target)
+        for path in kept:
+            self.assertNotIn(path.resolve(), targets, "not a test cache: must never be selected")
+        self.assertNotIn(build_root, targets)
+        for path in caches:
+            self.assertIn(path.resolve(), targets, "old test caches are the ones to remove")
+
+
+if __name__ == "__main__":
+    unittest.main()
