@@ -1,7 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+// Fake the platform gallery rather than the production ImageRepository.
+// ignore: depend_on_referenced_packages
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -22,6 +26,30 @@ final class _ChatPhotoPicker extends AttachmentFeedbackImages {
   Future<List<ImagePicked>> pickMultipleImages() {
     requests++;
     return selection.future;
+  }
+}
+
+final class _TruncatedGallery extends ImagePickerPlatform {
+  _TruncatedGallery(this.extension, this.makeBytes);
+
+  final String extension;
+  final Uint8List Function() makeBytes;
+
+  int requests = 0;
+
+  @override
+  Future<List<XFile>> getMultiImageWithOptions({
+    MultiImagePickerOptions options = const MultiImagePickerOptions(),
+  }) async {
+    requests++;
+    return [
+      XFile.fromData(
+        makeBytes(),
+        name: 'truncated.$extension',
+        // Web needs to create a blob URL; native derives the name from path.
+        path: kIsWeb ? null : 'truncated.$extension',
+      ),
+    ];
   }
 }
 
@@ -157,6 +185,58 @@ void main() {
       });
     },
   );
+
+  for (final (format, extension, makeBytes) in [
+    ('JPEG', 'jpg', attachmentJpegWithoutScan),
+    ('PNG', 'png', truncatedAttachmentPng),
+  ]) {
+    testWidgets('Chat explains a truncated $format without showing a preview', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final gallery = _TruncatedGallery(extension, makeBytes);
+      final previous = ImagePickerPlatform.instance;
+      ImagePickerPlatform.instance = gallery;
+      addTearDown(() => ImagePickerPlatform.instance = previous);
+      final session = RoomSendHarness(RecordingRoomSendRepository());
+      await session.register(); // Use the real ImageRepository.
+      final room = session.newRoom();
+      addTearDown(room.close);
+      await session.mount(tester, room);
+
+      await tester.tap(
+        find.byTooltip(sendTestCopy.beaconRoomAttachMenuTooltip),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(sendTestCopy.beaconRoomAttachPickImages));
+      final preview = inSendComposer(find.byType(PendingAttachmentPreview));
+      final rejection = find.text(
+        sendTestCopy.beaconRoomAttachmentInvalidImage,
+        findRichText: true,
+      );
+      // Let validation finish even if it runs off the UI isolate; stop at
+      // either observable result so we don't pump past the snackbar's lifetime.
+      const frame = Duration(milliseconds: 16);
+      final elapsed = Stopwatch()..start();
+      do {
+        await tester.pump(frame);
+        if (preview.evaluate().isNotEmpty || rejection.evaluate().isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(() => Future<void>.delayed(frame));
+      } while (elapsed.elapsed < const Duration(seconds: 5));
+
+      expect(gallery.requests, 1);
+      expect(tester.takeException(), isNull);
+      expect(
+        (
+          messages: rejection.evaluate().length,
+          previews: preview.evaluate().length,
+        ),
+        (messages: 1, previews: 0),
+      );
+    });
+  }
 
   testWidgets('Chat previews a large photo without blocking the next UI event', (
     tester,

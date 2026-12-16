@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -107,47 +107,22 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     return outcome;
   }
 
-  AttachmentPickOutcome _tryAdd(RoomPendingUpload upload) {
+  Future<AttachmentPickOutcome> _tryAdd(RoomPendingUpload upload) async {
     if (!mounted) return AttachmentPickOutcome.noSelection;
     if (upload.bytes case final bytes?) {
       if (bytes.isEmpty) return AttachmentPickOutcome.emptyFile;
       if (bytes.length > kMaxRoomMessageAttachmentBytes) {
         return AttachmentPickOutcome.oversize;
       }
-      if (upload.mimeType.startsWith('image/') &&
-          !_hasSupportedImageDimensions(bytes)) {
-        return AttachmentPickOutcome.invalidImage;
+      if (upload.mimeType.startsWith('image/')) {
+        final decodable = await _isDecodableImage(bytes);
+        if (!mounted) return AttachmentPickOutcome.noSelection;
+        if (!decodable) return AttachmentPickOutcome.invalidImage;
       }
     }
+    if (remainingAttachmentSlots <= 0) return AttachmentPickOutcome.capacity;
     addPendingUpload(upload);
     return AttachmentPickOutcome.added;
-  }
-
-  bool _hasSupportedImageDimensions(Uint8List bytes) {
-    try {
-      // Even JPEG startDecode can allocate frame buffers. For JPEG, read
-      // the frame header directly; for other formats stop at decoder metadata.
-      final size = inferImageMimeFromLeadingBytes(bytes) == 'image/jpeg'
-          ? readJpegFrameSize(bytes)
-          : switch (img.findDecoderForData(bytes)?.startDecode(bytes)) {
-              img.DecodeInfo(:final width, :final height) => (
-                width: width,
-                height: height,
-              ),
-              null => null,
-            };
-      const maxPixels = 64 * 1024 * 1024;
-      return size != null &&
-          size.height > 0 &&
-          size.width > 0 &&
-          size.width <= maxPixels ~/ size.height;
-    } on Object catch (error) {
-      if (error
-          case img.ImageException() || FormatException() || RangeError()) {
-        return false;
-      }
-      rethrow;
-    }
   }
 
   /// file_picker 12 dropped `PlatformFile.extension`; derive from `name`.
@@ -178,7 +153,7 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
 
   Future<AttachmentPickOutcome> _addSelection<Selection>(
     Iterable<Selection> selection,
-    FutureOr<AttachmentPickOutcome> Function(Selection) accept,
+    Future<AttachmentPickOutcome> Function(Selection) accept,
   ) async {
     var result = AttachmentPickOutcome.noSelection;
     var slots = remainingAttachmentSlots;
@@ -255,6 +230,70 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
         ),
       );
     });
+  }
+}
+
+Future<bool> _isDecodableImage(Uint8List bytes) async {
+  try {
+    // Even JPEG startDecode can allocate frame buffers. Check the cap from
+    // the JPEG header before invoking its decoder.
+    final isJpeg = inferImageMimeFromLeadingBytes(bytes) == 'image/jpeg';
+    final decoder = isJpeg ? img.JpegDecoder() : img.findDecoderForData(bytes);
+    if (decoder == null) return false;
+    final size = switch (decoder) {
+      img.JpegDecoder() => readJpegFrameSize(bytes),
+      _ => switch (decoder.startDecode(bytes)) {
+        img.DecodeInfo(:final width, :final height) => (
+          width: width,
+          height: height,
+        ),
+        null => null,
+      },
+    };
+    const maxPixels = 64 * 1024 * 1024;
+    if (size == null ||
+        size.height <= 0 ||
+        size.width <= 0 ||
+        size.width > maxPixels ~/ size.height) {
+      return false;
+    }
+
+    final input = (bytes: bytes, decoder: decoder);
+    // Avoid starting a worker for icon-sized images. Bound both encoded
+    // bytes and pixel count; a very small file can declare a large frame.
+    if (bytes.length <= 1024 && size.width <= (64 * 64) ~/ size.height) {
+      return _decodeImageFrame(input);
+    }
+    return await (kIsWeb
+        ? _decodeBrowserImageFrame(bytes)
+        : compute(_decodeImageFrame, input));
+  } on Object catch (error) {
+    if (error case img.ImageException() || FormatException() || RangeError()) {
+      return false;
+    }
+    rethrow;
+  }
+}
+
+bool _decodeImageFrame(({Uint8List bytes, img.Decoder decoder}) input) =>
+    switch (input.decoder) {
+      final img.JpegDecoder decoder => decoder.decode(input.bytes) != null,
+      final decoder => decoder.decodeFrame(0) != null,
+    };
+
+// Web compute runs on the calling isolate. Use the async browser codec for
+// larger images rather than inflating them in Dart on the UI event loop.
+Future<bool> _decodeBrowserImageFrame(Uint8List bytes) async {
+  try {
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 1);
+    try {
+      (await codec.getNextFrame()).image.dispose();
+      return true;
+    } finally {
+      codec.dispose();
+    }
+  } on Exception {
+    return false;
   }
 }
 

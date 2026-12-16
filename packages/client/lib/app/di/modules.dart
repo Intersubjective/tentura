@@ -54,7 +54,8 @@ abstract class RegisterModule {
   BeaconWritePort beaconWritePort(BeaconRepository repository) => repository;
 
   @singleton
-  BeaconImagePort beaconImagePort(ImageRepository repository) => repository;
+  BeaconImagePort beaconImagePort(ImageRepository repository) =>
+      BeaconImageRepository(repository);
 
   @singleton
   RemoteRequestClient remoteRequestClient(RemoteApiService service) => service;
