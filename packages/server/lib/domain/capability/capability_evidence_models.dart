@@ -6,10 +6,14 @@ enum EvidenceChannel { outcome, seed }
 
 /// Declaration order is channel-first precedence (D2, architecture §5.4).
 enum ProjectionTier {
-  ownOutcome,
-  networkOutcome,
-  ownRouting,
-  networkSeed,
+  ownOutcome('own_experience'),
+  networkOutcome('network_results'),
+  ownRouting('you_forwarded'),
+  networkSeed('network_picked');
+
+  const ProjectionTier(this.explanationKey);
+
+  final String explanationKey;
 }
 
 enum ProjectionSurface { forwardBand, profile }

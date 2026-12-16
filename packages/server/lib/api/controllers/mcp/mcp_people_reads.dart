@@ -24,6 +24,7 @@ import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
@@ -32,6 +33,7 @@ import 'package:tentura_server/domain/use_case/person_note_case.dart';
 
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
 
 typedef _Json = Map<String, Object?>;
 typedef _PageRequest = ({
@@ -45,6 +47,7 @@ final class McpPeopleReads {
   McpPeopleReads({
     required this._field,
     required this._tags,
+    required this._capabilities,
     required this._notes,
     required this._contexts,
     required this._contacts,
@@ -62,6 +65,7 @@ final class McpPeopleReads {
 
   final ConstellationFieldCase _field;
   final PeopleTagsCase _tags;
+  final CapabilityProjectionCase _capabilities;
   final PersonNoteCase _notes;
   final PersonContextCase _contexts;
   final UserContactRepositoryPort _contacts;
@@ -114,7 +118,7 @@ final class McpPeopleReads {
     'tentura_person_get': _readTool(
       'Read a person on my map',
       (agent, arguments) => _person(agent.user, arguments),
-      outputFields: const ['id', 'displayName', 'ties'],
+      outputFields: const ['id', 'displayName', 'ties', 'help_tags'],
       properties: const {
         'person_id': {'type': 'string'},
       },
@@ -575,6 +579,7 @@ final class McpPeopleReads {
         'note': await _note(owner, PersonSubject.phantom(id)),
         'tagIds': phantom.ownTagIds,
         'ties': ties,
+        'help_tags': const [],
         'hasPrivateAvatar': phantom.hasPrivateAvatar,
         'inviteState': phantom.inviteState.name,
       };
@@ -589,6 +594,7 @@ final class McpPeopleReads {
           foreign.ownerDisplayName,
         ),
         'ties': ties,
+        'help_tags': const [],
         'attribution': {
           'visibleOwners': [
             {'id': foreign.ownerId, 'displayName': foreign.ownerDisplayName},
@@ -606,12 +612,24 @@ final class McpPeopleReads {
         viewerId: owner.id,
         peerId: id,
       );
+      final helpTags = await _capabilities.subjectiveTags(
+        actorId: owner.id,
+        targetId: id,
+      );
       return {
         'id': id,
         'displayName': peer.displayName,
         'note': await _note(owner, PersonSubject.user(id)),
         'tagIds': peer.ownTagIds,
         'ties': ties,
+        'help_tags': [
+          for (final tag in helpTags)
+            {
+              'tag': tag.tagSlug,
+              'tier': tag.tier.name,
+              'explanation': tag.tier.explanationKey,
+            },
+        ],
         'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
         'contactName': contactName == null
             ? null
@@ -628,7 +646,10 @@ final class McpPeopleReads {
         'trustSignals': {'myVote': await _voteToward(owner.id, id)},
       };
     }
-    throw const FormatException('Person is unavailable');
+    throw const McpPrivateWriteRefusal({
+      'code': 'person_unavailable',
+      'message': 'Person is unavailable',
+    });
   }
 
   Future<_Json?> _note(UserEntity owner, PersonSubject subject) async {

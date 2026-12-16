@@ -418,6 +418,28 @@ Future<void> main() {
 
       group('People and Field tool discovery', () {
         test(
+          'tentura.read requires help_tags alongside the person dossier fields',
+          () async {
+            final harness = fixture();
+            final token = (await harness.issue(
+              scopes: ['tentura.read'],
+            )).access;
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final tools = listedMcpTools(await listMcpTools(probe, token));
+            final tool = tools.singleWhere((t) => t['name'] == personGetTool);
+            final schema = tool['outputSchema']! as JsonObject;
+            expect(
+              schema['required'],
+              containsAll(['id', 'displayName', 'ties', 'help_tags']),
+            );
+          },
+        );
+
+        test(
           'advertises People and Field tools as private read-only operations',
           () async {
             final harness = fixture();

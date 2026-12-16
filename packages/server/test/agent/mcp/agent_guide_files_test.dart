@@ -12,6 +12,81 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Person dossier help_tags documentation', () {
+    for (final lang in languages) {
+      test(
+        '$lang explains each tier as a personal view, not a public rating',
+        () {
+          final text = File(
+            'assets/agent_guide/$lang/trust-and-visibility.md',
+          ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+          expect(text, contains('help_tags'));
+          final english = lang == 'en';
+          final prose = text.toLowerCase();
+          if (english) {
+            expect(
+              prose,
+              matches(r'personal (view|perspective)|your own view'),
+            );
+            expect(prose, contains('not a public rating'));
+          } else {
+            expect(
+              prose,
+              matches(
+                r'(личн|персональн|ваш)\S* (взгляд|видение|представление|картина|оценка)',
+              ),
+            );
+            expect(
+              prose,
+              matches('не (публичный|общий|общедоступный) рейтинг'),
+            );
+          }
+
+          // Look for prose, not just the enum and machine-readable keys.
+          final outcome = english
+              ? 'experience|result|outcome|help|confirm'
+              : 'опыт|результат|итог|помо|подтвер';
+          final meanings = {
+            'ownOutcome': outcome,
+            'networkOutcome': outcome,
+            'ownRouting': english
+                ? 'forward|sent|routed'
+                : 'пересыл|пересла|направ|отправ',
+            'networkSeed': english
+                ? 'pick|chose|select|forward|recommend'
+                : 'выб|пересыл|пересла|рекоменд',
+          };
+          final tiers = RegExp(meanings.keys.join('|'));
+          final withoutKeys = text.replaceAll(RegExp(r'\b[a-z]+_[a-z]+\b'), '');
+          for (final entry in meanings.entries) {
+            expect(text, contains(entry.key));
+            final descriptions = withoutKeys
+                .split(entry.key)
+                .skip(1)
+                .map(
+                  (part) => part.split(tiers).first.toLowerCase(),
+                );
+            expect(
+              descriptions,
+              contains(matches(entry.value)),
+              reason: 'Explain ${entry.key} in $lang',
+            );
+          }
+        },
+      );
+    }
+
+    test('the tool matrix lists help_tags for tentura_person_get', () {
+      final plan = File(
+        '${repoRoot.path}/docs/plans/superconnector-agent-mcp-plan.md',
+      );
+      final rows = plan.readAsLinesSync().where(
+        (line) => line.startsWith('| `tentura_person_get` |'),
+      );
+      expect(rows, [contains('help_tags')]);
+    });
+  });
+
   group('Field pin tool documentation', () {
     for (final tool in ['tentura_field_pin', 'tentura_field_unpin']) {
       for (final lang in languages) {

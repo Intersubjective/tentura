@@ -726,7 +726,7 @@ Conventions:
 | `tentura_overview` | read | R | profile, counts, effective caps (§7.1), tag count, open obligations, `rights_notice` | |
 | `tentura_profile_update` | profile.write | O | profile PATCH semantics | display name, bio, handle, discoverability |
 | `tentura_people_list` | read | R | people + phantoms on my map, tags, invite/merge status | filters: tag, kind, status, query |
-| `tentura_person_get` | read | R | note, tags, capabilities, ties, photo flag, contact name, invite state, shared Requests, trust signals | |
+| `tentura_person_get` | read | R | note, tags, `help_tags` (tag, tier, explanation), ties, photo flag, contact name, invite state, shared Requests, trust signals | |
 | `tentura_contacts_check` | read | R | new batch `ContactCheckCase.checkEmailsBatch` | `on_tentura` / `not_found` / `unknown` (quota, invalid); no user ids |
 | `tentura_people_add` | people.write | P | `phantomCreateBatch` + new row fields | name, emails, emoji, note, tag ids, capability slugs; **no photos, no invites** |
 | `tentura_person_update` | people.write | P | `phantomUpdate`, new `phantomContactsSet`, `personNoteUpsert`, `contactSet` (real users), avatar via guarded fetcher or base64, phantom capabilities | photo after create, one person per call |

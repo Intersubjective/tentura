@@ -52,6 +52,7 @@ import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/contact_case.dart';
@@ -572,6 +573,7 @@ class RootRouter {
     late final peopleReads = McpPeopleReads(
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
+      capabilities: GetIt.I<CapabilityProjectionCase>(),
       notes: GetIt.I<PersonNoteCase>(),
       contexts: GetIt.I<PersonContextCase>(),
       contacts: GetIt.I<UserContactRepositoryPort>(),
