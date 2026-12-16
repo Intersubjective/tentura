@@ -10,16 +10,20 @@ final class ConstellationPresentationFrameHolder {
 
 /// Returns the node for a tap at [p] (viewport px), or null for "no opinion".
 ///
-/// A label wins first (labels never overlap). Otherwise the visible bodies
-/// under [p] decide, then the tap targets: each a circle of at least
+/// On pointer down, [preferBody] lets a visible marker claim the press
+/// before an overlapping label. Otherwise labels have priority over bodies.
+/// Both precede the expanded tap targets: each a circle of at least
 /// `minTarget` on screen around the node, so a zoomed-out node stays easy to
 /// hit (#640). Among several candidates of the same pass the node whose
 /// centre is nearest to [p] wins, not the one painted last; only an exact
 /// tie goes to the later paint order.
 GraphNodeId? resolveConstellationTap(
   ConstellationPresentationFrame f,
-  Offset p,
-) {
+  Offset p, {
+  bool preferBody = false,
+}) {
+  final body = _nearestHit(f, p, (id, body) => body.contains(p));
+  if (preferBody && body != null) return body;
   for (var i = f.paintOrder.length - 1; i >= 0; i--) {
     final id = f.paintOrder[i];
     final label = f.labels[id];
@@ -28,7 +32,7 @@ GraphNodeId? resolveConstellationTap(
     }
   }
 
-  return _nearestHit(f, p, (id, body) => body.contains(p)) ??
+  return body ??
       _nearestHit(f, p, (id, body) {
         final target = f.tapTargets[id];
         return target != null && constellationTapTargetContains(target, p);

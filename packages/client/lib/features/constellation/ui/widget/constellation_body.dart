@@ -883,8 +883,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     // The click that drops an area lifted from the hull menu only drops it
     // (#1021): the node under the pointer reports its tap first, before the
     // map's own pointer-up ends the move.
-    if (ConstellationFieldBeaconMapChrome.suppressesPrimaryTap() ||
-        _tagHullMenuDragNodeId != null) {
+    if (_tagHullMenuDragNodeId != null) {
       return;
     }
     if (constellationSelectionTap(context, cubit, node)) return;
@@ -913,18 +912,32 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
   }
 
-  /// Whether the map's tap hit test (labels included) claims [local].
-  bool _hitsMapNode(ConstellationCubit cubit, Offset local) {
+  /// Use the same marker and label positions for the box and graph, even
+  /// if the camera has moved since the last frame was painted.
+  GraphNodeId? _mapNodeAt(ConstellationCubit cubit, Offset local) {
     final frame = _frameHolder.frame;
     final controller = cubit.graphController;
-    if (frame == null ||
-        (frame.snapshot as GraphSceneSnapshot<NodeDetails, EdgeDetails>)
-                .sceneRevision !=
-            controller.sceneRevision ||
-        frame.cameraRevision != controller.cameraRevision.value) {
-      return false;
+    if (frame == null) return null;
+    final snapshot = frame.snapshot;
+    if (snapshot is! GraphSceneSnapshot<NodeDetails, EdgeDetails> ||
+        snapshot.sceneRevision != controller.sceneRevision) {
+      return null;
     }
-    return resolveConstellationTap(frame, local) != null;
+    return resolveConstellationTap(
+      frame.cameraRevision == controller.cameraRevision.value
+          ? frame
+          : frame.recentredOn(
+              cameraRevision: controller.cameraRevision.value,
+              centreOf: (id) {
+                final scene = controller.getPositionOrNullForId(id);
+                return scene == null
+                    ? null
+                    : controller.sceneToViewportLocal(scene);
+              },
+            ),
+      local,
+      preferBody: true,
+    );
   }
 
   Future<void> _dismissRequestPreview(ConstellationCubit cubit) async {
@@ -2659,6 +2672,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       offerCreate(scene);
     }
 
+    final canOfferCreate = composer != null && composer.createCubit == null;
     final mapSelectionCubit = maybeConstellationSelection(context);
     final mapArranging = mapSelectionCubit?.state.arranging ?? false;
     final touchNodeDragLocked =
@@ -2725,14 +2739,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
               onCanvasTap: composer == null || composer.createCubit == null
                   ? (_) => _onEmptyMapTap(context, cubit)
                   : null,
-              onCanvasSecondaryTap:
-                  composer == null || composer.createCubit != null
-                  ? null
-                  : onCanvasSecondary,
-              onCanvasLongPress:
-                  composer == null || composer.createCubit != null
-                  ? null
-                  : offerCreate,
+              onCanvasSecondaryTap: canOfferCreate ? onCanvasSecondary : null,
+              onCanvasLongPress: canOfferCreate ? offerCreate : null,
               // Holding empty space in a tag's hull lifts the whole tag.
               onCanvasLongPressDrag:
                   !widget.peopleTagsEnabled ||
@@ -2758,6 +2766,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ? _tagViewTransitionDuration
                   : _layoutTransitionDuration,
               touchNodeDragLocked: touchNodeDragLocked,
+              cancelNodeDragOnMultiTouch: true,
               canDragNode: canDragNode,
               transformNodeDragPosition: cubit.clampClusterDragPosition,
               onNodeLongPress: mapSelectionCubit == null
@@ -2884,32 +2893,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   );
                   if (person is FieldPersonNode) return person.graphNodeId;
                 }
-                final frame = _frameHolder.frame;
-                final controller = cubit.graphController;
-                if (frame == null ||
-                    (frame.snapshot
-                                as GraphSceneSnapshot<NodeDetails, EdgeDetails>)
-                            .sceneRevision !=
-                        controller.sceneRevision) {
-                  return null;
-                }
-                // A finger that lands right after the camera moved is a frame
-                // ahead of the painted frame: resolve on the map it sees now.
-                return resolveConstellationTap(
-                  frame.cameraRevision == controller.cameraRevision.value
-                      ? frame
-                      : frame.recentredOn(
-                          cameraRevision: controller.cameraRevision.value,
-                          centreOf: (id) {
-                            final scene = controller.getPositionOrNullForId(
-                              id,
-                            );
-                            return scene == null
-                                ? null
-                                : controller.sceneToViewportLocal(scene);
-                          },
-                        ),
-                  controller.sceneToViewportLocal(scenePosition),
+                return _mapNodeAt(
+                  cubit,
+                  cubit.graphController.sceneToViewportLocal(scenePosition),
                 );
               },
               edgePainter: ConstellationEdgePainter(
@@ -3116,6 +3102,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
         ),
         Positioned.fill(
+          child: ConstellationSelectionLayers(
+            cubit: cubit,
+            hitsNode: (local) => _mapNodeAt(cubit, local) != null,
+            onCanvasSecondary: canOfferCreate ? onCanvasSecondary : null,
+            onCanvasLongPress: canOfferCreate ? offerCreate : null,
+          ),
+        ),
+        Positioned.fill(
           child: RepositoryProvider<ConstellationZoomLevelController>.value(
             value: _zoom,
             child: ConstellationViewportOverlay(
@@ -3123,12 +3117,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
               frameHolder: _frameHolder,
               peopleTags: _peopleTags,
             ),
-          ),
-        ),
-        Positioned.fill(
-          child: ConstellationSelectionLayers(
-            cubit: cubit,
-            hitsNode: (local) => _hitsMapNode(cubit, local),
           ),
         ),
         if (widget.peopleTagsEnabled &&

@@ -276,6 +276,36 @@ void main() {
     });
   }
 
+  group('Offering creation on blank map space during selection', () {
+    for (final touch in [false, true]) {
+      testWidgets('${touch ? 'Touch hold' : 'Secondary click'} offers creation '
+          'without drawing a selection box', (tester) async {
+        await pump(tester);
+        tester.constellationSelectionUnderTest().setSelecting(true);
+        await tester.pumpAndSettle();
+        final box = find.byKey(const Key('constellation.selection.box_rect'));
+        final bounds = canvas(tester);
+        final gesture = await tester.startGesture(
+          Offset(bounds.center.dx + 100, bounds.top + 180),
+          kind: touch ? PointerDeviceKind.touch : PointerDeviceKind.mouse,
+          buttons: touch ? kPrimaryButton : kSecondaryMouseButton,
+        );
+        await tester.pump(
+          touch
+              ? kLongPressTimeout + const Duration(milliseconds: 1)
+              : Duration.zero,
+        );
+        expect(tester.widget<CustomPaint>(box).painter, isNull);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.byKey(_kindMenuRequest), findsOneWidget);
+        expect(find.byKey(_kindMenuPost), findsOneWidget);
+        expect(tester.widget<CustomPaint>(box).painter, isNull);
+        expect(composer.createCubit, isNull);
+      });
+    }
+  });
+
   group('canvas entry gestures', () {
     testWidgets('secondary tap on empty canvas opens the kind menu and starts '
         'the composer at that point', (tester) async {

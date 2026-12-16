@@ -372,6 +372,36 @@ final _latin = RegExp('[A-Za-z]');
 final _cyrillic = RegExp('[А-Яа-яЁё]');
 
 void main() {
+  testWidgets(
+    'Holding empty space inside a tag lifts the group without panning, '
+    'then a second finger cancels the group without a drop',
+    (tester) async {
+      await withHullDragField(tester, (h) async {
+        expect(h.selection.state.selecting, isFalse);
+        final before = _positions(h);
+        final screen = _screenPositions(tester);
+        final camera = _camera(tester);
+        final grab = _emptyHullPoint(tester);
+        final first = await _holdThenMove(
+          tester,
+          grab,
+          PointerDeviceKind.touch,
+        );
+        _expectAreaMoved(tester, h, before, screen, _singleTagMembers);
+        expect(_camera(tester), camera);
+        final second = await tester.startGesture(grab);
+        await pumpHullDragFrames(tester);
+        await first.up();
+        await second.up();
+        await flushHullDragWrites(tester);
+        expect(h.server.applies, isEmpty);
+        for (final id in hullDragPeople) {
+          _samePoint(_positions(h)[id]!, before[id]!, reason: 'restore $id');
+        }
+      }, arranging: false);
+    },
+  );
+
   for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
     for (final arranging in [false, true]) {
       final mode = arranging ? 'while Arranging' : 'outside Arranging';

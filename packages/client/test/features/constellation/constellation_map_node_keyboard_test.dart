@@ -15,6 +15,7 @@
 // reading order; the next Tab leaves the map; an arrow key moves the stop.
 
 import 'dart:math' as math;
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -621,6 +622,80 @@ const _webShortcutsWithArrows = <ShortcutActivator, Intent>{
 };
 
 void main() {
+  group('Selecting people with the keyboard', () {
+    for (final (toggleKey, markerKey) in [
+      (LogicalKeyboardKey.enter, LogicalKeyboardKey.space),
+      (LogicalKeyboardKey.space, LogicalKeyboardKey.enter),
+    ]) {
+      testWidgets('Tab and ${toggleKey.keyLabel} enable Select several; '
+          '${markerKey.keyLabel} toggles a focused person and Escape exits', (
+        tester,
+      ) async {
+        final cubit = await _loadCubit(withPosts: false);
+        addTearDown(cubit.close);
+        final selection = constellationSelectionForFieldBodyTests();
+        addTearDown(selection.close);
+        final composer = _idleComposer();
+        addTearDown(composer.close);
+        await _pumpBody(
+          tester,
+          cubit,
+          shortcuts: webDefaultShortcuts,
+          selection: selection,
+          composer: composer,
+          outside: const ConstellationSelectionToggle(),
+        );
+        await tester.pumpAndSettle();
+        await _focusOffMap(tester);
+        final toggle = find.byKey(const Key('constellation.app_bar.select'));
+        Tristate toggled() => tester
+            .getSemantics(toggle)
+            .getSemanticsData()
+            .flagsCollection
+            .isToggled;
+        Future<void> startSelecting() async {
+          final button = tester.element(toggle);
+          bool onButton() {
+            final focus = FocusManager.instance.primaryFocus?.context;
+            return focus is Element && _isAncestorOrSelf(button, focus);
+          }
+
+          for (var i = 0; i < 60 && !onButton(); i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+          }
+          expect(onButton(), isTrue, reason: 'Tab must reach Select several');
+          expect(toggled(), Tristate.isFalse);
+          await tester.sendKeyEvent(toggleKey);
+          await tester.pumpAndSettle();
+          expect(toggled(), Tristate.isTrue);
+          expect(selection.state.selecting, isTrue);
+        }
+
+        await startSelecting();
+        expect(await _tabTo(tester, 'a', const ['ego']), isTrue);
+        expect(selection.state.targets, isEmpty);
+        for (final added in [true, false]) {
+          expect(_focusIsOnNode(tester, 'a', const ['ego']), isTrue);
+          await tester.sendKeyEvent(markerKey);
+          await tester.pumpAndSettle();
+          expect(
+            selection.state.targets,
+            added ? {ConstellationAnchorTarget.person('a')} : isEmpty,
+          );
+          expect(cubit.state.hasContextPanel, isFalse);
+        }
+        // Removing the final target may already have dismissed the tool.
+        // Exercise Escape with an active selection mode, never a no-op.
+        if (!selection.state.selecting) await startSelecting();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(selection.state.isActive, isFalse);
+        expect(toggled(), Tristate.isFalse);
+      });
+    }
+  });
+
   group('arrow keys between map markers (#615)', () {
     testWidgets('with web shortcuts, arrows move focus to the nearest marker '
         'that way', (tester) async {

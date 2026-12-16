@@ -12,6 +12,7 @@ library;
 // author edge; Esc and collapse / expand keep it that way. A Request and a
 // Post with the same participant states draw the same edge kinds.
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Anna');
@@ -567,6 +569,33 @@ void main() {
     (name: 'desktop 1200x800', size: _desktop, locale: const Locale('en')),
     (name: 'phone 375x667 ru', size: kPhoneSurface, locale: const Locale('ru')),
   ]) {
+    testWidgets('The overflow chip expands Bob’s '
+        'Posts instead of starting a box at $name', (tester) async {
+      final cubit = await _mountField(tester, size: size, locale: locale);
+      await _zoomOntoBob(tester, cubit);
+      final selection = tester.constellationSelectionUnderTest()
+        ..setSelecting(true);
+      await tester.pumpAndSettle();
+      expect(cubit.displayedRequestIds, isNot(contains(_post)));
+      final box = find.byKey(const Key('constellation.selection.box_rect'));
+      final press = await tester.startGesture(
+        tester.getCenter(_bobOverflowChip),
+        kind: size == kPhoneSurface
+            ? PointerDeviceKind.touch
+            : PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(tester.widget<CustomPaint>(box).painter, isNull);
+      await press.up();
+      await tester.pumpAndSettle();
+      expect(cubit.isSatelliteOverflowExpanded(_bob), isTrue);
+      expect(cubit.displayedRequestIds, containsAll([_post, _postDeclined]));
+      expect(find.byKey(TestIds.key(TestIds.graphNode(_post))), findsOneWidget);
+      expect(selection.state.targets, isEmpty);
+      expect(cubit.state.hasContextPanel, isFalse);
+      expect(tester.widget<CustomPaint>(box).painter, isNull);
+    });
+
     group("Post behind its author's expanded overflow chip at $name", () {
       testWidgets(
         'the Field snapshot holds both participants of the Post',

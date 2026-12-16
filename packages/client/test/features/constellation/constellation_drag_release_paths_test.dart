@@ -193,6 +193,7 @@ Future<_Harness> _mount(
   WidgetTester tester, {
   Size size = const Size(800, 700),
   Locale locale = const Locale('ru'),
+  bool arrangeV2Enabled = false,
 }) async {
   final repository = _FieldRepository(
     constellationReferenceField(
@@ -233,6 +234,7 @@ Future<_Harness> _mount(
     locale: locale,
     presentationFrameHolder: frameHolder,
     withSelectionCubit: true,
+    arrangeV2Enabled: arrangeV2Enabled,
   );
   await _settleFrames(tester);
   // The scene starts on the real layout, so every node is reachable by a
@@ -761,6 +763,115 @@ void main() {
   });
 
   group('Cancelling a held node', () {
+    for (final pinned in [false, true]) {
+      final person = pinned ? _pinnedPerson : _freePerson;
+      final nodeId = pinned ? 'fp:am' : _freeNodeId;
+      for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+        for (final interruption in [
+          'second pointer',
+          'capture loss',
+          'hidden tab',
+        ]) {
+          testWidgets(
+            '$interruption restores the node during a ${kind.name} '
+            'drag of a ${pinned ? "pinned" : "free"} person and a late release writes nothing',
+            (tester) async {
+              final harness = await _mount(tester, arrangeV2Enabled: true);
+              // Entering Arrange relayouts the field. The counting layout
+              // used by refresh tests moves markers outside the viewport.
+              final cubit = harness.cubit
+                ..testSceneLayoutAlgorithmOverride = null;
+              if (kind == PointerDeviceKind.touch) {
+                tester.constellationSelectionUnderTest().enterArranging();
+                await _settleFrames(tester);
+                expect(
+                  tester.constellationSelectionUnderTest().state.arranging,
+                  isTrue,
+                );
+              }
+              expect(cubit.isAnchored(person), pinned);
+              Offset position() =>
+                  cubit.graphController.getPositionOrNullForId(nodeId)!;
+              final committed = position();
+              final from = tester.getCenter(_nodeFinder(person));
+              expect(
+                tester
+                    .getRect(find.byType(GraphView<NodeDetails, EdgeDetails>))
+                    .contains(from),
+                isTrue,
+              );
+              const pointer = 41;
+              final drag = await tester.startGesture(
+                from,
+                pointer: pointer,
+                kind: kind,
+              );
+              const delta = Offset(88, 68);
+              for (var i = 1; i <= 8; i++) {
+                await drag.moveTo(from + delta * (i / 8));
+                await tester.pump(const Duration(milliseconds: 16));
+              }
+              expect(
+                cubit.state.placementPhase,
+                pinned
+                    ? ConstellationPlacementPhase.draggingExisting
+                    : ConstellationPlacementPhase.draggingNew,
+              );
+              expect((position() - committed).distance, greaterThan(1));
+
+              TestGesture? other;
+              switch (interruption) {
+                case 'second pointer':
+                  other = await tester.startGesture(
+                    from + const Offset(45, 0),
+                    pointer: 42,
+                  );
+                case 'capture loss':
+                  // Dispatch the platform cancel independently of the test pointer
+                  // so the device can still send a stale up for this same id.
+                  await tester.sendEventToBinding(
+                    PointerCancelEvent(
+                      pointer: pointer,
+                      kind: kind,
+                      position: from + delta,
+                    ),
+                  );
+                case 'hidden tab':
+                  _hideTabAndReturn(tester);
+              }
+              await _settleFrames(tester);
+              final phaseBeforeUp = cubit.state.placementPhase;
+              final beforeUp = position();
+              await other?.up();
+              await drag.up();
+              await _settleFrames(tester);
+
+              expect(harness.server.applyCalls, isEmpty);
+              expect(cubit.isAnchored(person), pinned);
+              expect(
+                harness.placement.current.targets[person]?.latestPending,
+                isNull,
+              );
+              if (!pinned) {
+                expect(
+                  harness.placement.current.targets,
+                  isNot(contains(person)),
+                );
+              }
+              expect(phaseBeforeUp, ConstellationPlacementPhase.idle);
+              expect(
+                cubit.state.placementPhase,
+                ConstellationPlacementPhase.idle,
+              );
+              for (final actual in [beforeUp, position()]) {
+                expect((actual - committed).distance, lessThan(0.01));
+              }
+            },
+          );
+        }
+      }
+    }
+
     for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
       testWidgets(
         'losing the ${kind.name} pointer capture writes nothing and applies '

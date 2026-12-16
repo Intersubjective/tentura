@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -97,6 +98,8 @@ class ConstellationSelectionLayers extends StatelessWidget {
   const ConstellationSelectionLayers({
     required this.cubit,
     this.hitsNode,
+    this.onCanvasSecondary,
+    this.onCanvasLongPress,
     super.key,
   });
 
@@ -105,6 +108,8 @@ class ConstellationSelectionLayers extends StatelessWidget {
   /// The map's own tap hit test (labels included): a pointer it claims is
   /// left to the map, so a label tap still toggles its node.
   final bool Function(Offset local)? hitsNode;
+  final ValueChanged<Offset>? onCanvasSecondary;
+  final ValueChanged<Offset>? onCanvasLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +141,8 @@ class ConstellationSelectionLayers extends StatelessWidget {
               cubit: cubit,
               selection: selection,
               hitsNode: hitsNode,
+              onCanvasSecondary: onCanvasSecondary,
+              onCanvasLongPress: onCanvasLongPress,
             )
           else
             _SectorEditor(cubit: cubit, selection: selection),
@@ -455,7 +462,6 @@ final class _PointersDown {
 /// way and a pinch never turns back into a box or an aim.
 final class _Session {
   final _pointers = <int>{};
-  PointerDeviceKind? kind;
 
   /// More than one pointer took part: a pan or pinch from here on.
   bool multi = false;
@@ -464,7 +470,6 @@ final class _Session {
 
   void down(PointerEvent event) {
     if (_pointers.isEmpty) {
-      kind = event.kind;
       multi = false;
     }
     _pointers.add(event.pointer);
@@ -493,6 +498,8 @@ class _BoxSelect extends StatefulWidget {
     required this.cubit,
     required this.selection,
     this.hitsNode,
+    this.onCanvasSecondary,
+    this.onCanvasLongPress,
   });
 
   final ConstellationCubit cubit;
@@ -500,6 +507,8 @@ class _BoxSelect extends StatefulWidget {
 
   /// The map's own tap hit test (labels included), when there is one.
   final bool Function(Offset local)? hitsNode;
+  final ValueChanged<Offset>? onCanvasSecondary;
+  final ValueChanged<Offset>? onCanvasLongPress;
 
   @override
   State<_BoxSelect> createState() => _BoxSelectState();
@@ -509,11 +518,15 @@ class _BoxSelectState extends State<_BoxSelect> {
   late final _camera = _Camera(widget.cubit.graphController);
   final _everywhere = _PointersDown();
   final _session = _Session();
-  Offset? _start;
-  Offset? _end;
+  PointerDownEvent? _press;
+  Timer? _hold;
+  late ConstellationBoxMerge _merge;
+  late bool _contextClick;
+  Rect? _box;
 
   @override
   void dispose() {
+    _hold?.cancel();
     _everywhere.dispose();
     super.dispose();
   }
@@ -544,116 +557,109 @@ class _BoxSelectState extends State<_BoxSelect> {
   void _down(PointerEvent event) {
     _session.down(event);
     if (_session.multi) {
-      _clearBox();
+      _reset();
       return;
     }
-    if (_accepts(event.localPosition)) {
-      widget.cubit.graphController.setCameraInteractionGated(true);
-    }
-  }
-
-  /// A cancelled pointer abandons the box.
-  void _cancel(PointerEvent event) {
-    _session
-      ..up(event)
-      ..multi = true;
-    widget.cubit.graphController.setCameraInteractionGated(false);
-    _clearBox();
-  }
-
-  void _clearBox() {
-    if (_start == null && _end == null) return;
-    setState(() {
-      _start = null;
-      _end = null;
-    });
-  }
-
-  void _onStart(ScaleStartDetails details) {
-    if (_session.multi || details.pointerCount > 1) {
-      _clearBox();
-      _camera.start(details);
-      return;
-    }
+    if (event is! PointerDownEvent) return;
+    _press = event;
+    _contextClick = isGraphContextClick(event.buttons);
+    final keyboard = HardwareKeyboard.instance;
+    final toggle = defaultTargetPlatform == TargetPlatform.macOS
+        ? keyboard.isMetaPressed
+        : keyboard.isControlPressed;
+    _merge = switch (event.kind) {
+      PointerDeviceKind.touch ||
+      PointerDeviceKind.stylus => ConstellationBoxMerge.add,
+      _ when toggle => ConstellationBoxMerge.toggle,
+      _ when keyboard.isShiftPressed => ConstellationBoxMerge.add,
+      _ => ConstellationBoxMerge.replace,
+    };
     widget.cubit.graphController.setCameraInteractionGated(true);
-    setState(() {
-      _start = details.localFocalPoint;
-      _end = details.localFocalPoint;
-    });
-  }
-
-  void _onUpdate(ScaleUpdateDetails details) {
-    if (_session.multi || details.pointerCount > 1) {
-      _camera.update(details);
-      return;
+    final hold = widget.onCanvasLongPress;
+    if (hold != null && event.kind == PointerDeviceKind.touch) {
+      _hold = Timer(kLongPressTimeout, () {
+        _reset();
+        hold(_scene(event));
+      });
     }
-    setState(() => _end = details.localFocalPoint);
   }
 
-  void _onEnd(ScaleEndDetails _) {
-    _camera.end();
+  Offset _scene(PointerDownEvent press) =>
+      widget.cubit.graphController.viewportLocalToScene(press.localPosition);
+
+  void _reset() {
+    _hold?.cancel();
+    _press = null;
     widget.cubit.graphController.setCameraInteractionGated(false);
-    final start = _start;
-    final end = _end;
-    // A finger joining or leaving ends the scale gesture, not the session:
-    // only a box drawn by one pointer from start to finish is applied.
-    if (_session.multi || _session.active) {
-      if (_session.multi) _clearBox();
+    if (_box != null) setState(() => _box = null);
+  }
+
+  void _move(PointerMoveEvent event) {
+    final press = _press;
+    if (press == null) return;
+    if (_box == null &&
+        (event.position - press.position).distance < kTouchSlop) {
       return;
     }
-    _clearBox();
-    if (start == null || end == null) return;
-    final rect = Rect.fromPoints(start, end);
-    // Use the box gesture's own tap threshold. Adding a competing tap
-    // recognizer delays scale start and loses the first part of a drag.
-    if (rect.longestSide < kTouchSlop) {
-      final selection = widget.selection;
-      final state = selection.state;
+    if (press.buttons != kPrimaryButton) {
+      _reset();
+      return;
+    }
+    _hold?.cancel();
+    setState(
+      () => _box = Rect.fromPoints(press.localPosition, event.localPosition),
+    );
+  }
+
+  void _up(PointerEvent event) {
+    _session.up(event);
+    final press = _press;
+    if (press == null) return;
+    final box = _box;
+    _reset();
+    if (event is PointerCancelEvent) return;
+    if (box != null) {
+      widget.selection.applyBox(_targetsIn(widget.cubit, box), _merge);
+    } else if (_contextClick) {
+      widget.onCanvasSecondary?.call(_scene(press));
+    } else if (press.buttons == kPrimaryButton) {
+      final state = widget.selection.state;
       if (state.mode == ConstellationSelectionMode.select &&
           state.selecting &&
           !state.isEmpty) {
-        selection.escape();
+        widget.selection.escape();
       }
-      return;
     }
-    final keyboard = HardwareKeyboard.instance;
-    final kind = _session.kind;
-    final merge = keyboard.isControlPressed || keyboard.isMetaPressed
-        ? ConstellationBoxMerge.toggle
-        : keyboard.isShiftPressed ||
-              kind == PointerDeviceKind.touch ||
-              kind == PointerDeviceKind.stylus
-        ? ConstellationBoxMerge.add
-        : ConstellationBoxMerge.replace;
-    widget.selection.applyBox(_targetsIn(widget.cubit, rect), merge);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final start = _start;
-    final end = _end;
+    final box = _box;
     return _HitTestWhen(
       enabled: _accepts,
       child: Listener(
         onPointerDown: _down,
-        onPointerUp: _session.up,
-        onPointerCancel: _cancel,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
         onPointerPanZoomStart: _down,
         onPointerPanZoomEnd: _session.up,
         onPointerSignal: _camera.wheel,
         child: GestureDetector(
           key: const Key('constellation.selection.box'),
           behavior: HitTestBehavior.opaque,
-          onScaleStart: _onStart,
-          onScaleUpdate: _onUpdate,
-          onScaleEnd: _onEnd,
+          onScaleStart: _camera.start,
+          onScaleUpdate: (details) {
+            if (_session.multi) _camera.update(details);
+          },
+          onScaleEnd: (_) => _camera.end(),
           child: CustomPaint(
             key: const Key('constellation.selection.box_rect'),
-            painter: start == null || end == null
+            painter: box == null
                 ? null
                 : _BoxPainter(
-                    rect: Rect.fromPoints(start, end),
+                    rect: box,
                     color: scheme.primary,
                     stroke: context.tt.tightGap / 2,
                   ),
