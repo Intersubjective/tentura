@@ -25,6 +25,7 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_mode.dart';
 import 'package:tentura/features/graph/ui/widget/graph_legend_panel.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
+import 'package:tentura/features/home/ui/widget/home_shell_chrome_listenable.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
@@ -1800,8 +1801,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
               cubit.selectRequest(null);
             },
           ),
-          // Select or Choose can start without a pointer press on the map.
           if (maybeConstellationSelection(context) case final selection?) ...[
+            // An account change drops the field (a reload keeps it). This
+            // belongs to the page, whether or not a bar is currently mounted.
+            BlocListener<ConstellationCubit, ConstellationState>(
+              listenWhen: (previous, current) =>
+                  previous.field != null && current.field == null,
+              listener: (_, _) => selection.clear(),
+            ),
+            // Select or Choose can start without a pointer press on the map.
             BlocListener<
               ConstellationSelectionCubit,
               ConstellationMultiSelection
@@ -1809,8 +1817,18 @@ class _ConstellationBodyState extends State<ConstellationBody>
               bloc: selection,
               listenWhen: (previous, current) =>
                   (!previous.selecting && current.selecting) ||
-                  (!previous.choosing && current.choosing),
-              listener: (_, _) => _takeMapFocus(),
+                  (!previous.choosing && current.choosing) ||
+                  (!previous.isEmpty && current.isEmpty && !previous.arranging),
+              listener: (_, state) {
+                if (state.isEmpty && !state.isActive && !state.choosing) {
+                  if (ModalRoute.isCurrentOf(context) != false &&
+                      TickerMode.valuesOf(context).enabled) {
+                    _mapFocus.requestFocus();
+                  }
+                } else {
+                  _takeMapFocus();
+                }
+              },
             ),
           ],
           BlocListener<GraphPersonContextCubit, GraphPersonContextState>(
@@ -3264,10 +3282,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!compactPanel) _buildTagLensPanel(context, cubit),
-                  ConstellationSelectionBar(
-                    cubit: cubit,
-                    peopleTagsEnabled: widget.peopleTagsEnabled,
-                  ),
+                  if (context.windowClass != WindowClass.compact ||
+                      context.read<HomeBottomSlot?>() == null)
+                    ConstellationSelectionBar(
+                      cubit: cubit,
+                      peopleTagsEnabled: widget.peopleTagsEnabled,
+                    ),
                 ],
               ),
             ),

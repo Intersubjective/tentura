@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -1606,12 +1607,38 @@ class _SectorPainter extends CustomPainter {
 class ConstellationSelectionBar extends StatelessWidget {
   const ConstellationSelectionBar({
     required this.cubit,
+    this.slot,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.arrangingEmbedded = false,
     super.key,
   });
 
   final ConstellationCubit cubit;
+
+  /// Immutable snapshot for the Home slot, outside the page's providers.
+  final ({
+    ConstellationSelectionCubit selection,
+    ConstellationMultiSelection state,
+  })?
+  slot;
+
+  // An old control must not operate on a subsequent selection, even if the
+  // same element is reused. Context is local to the rendered control only.
+  bool _isCurrent(BuildContext context) {
+    final snapshot = slot;
+    return snapshot == null ||
+        (context.mounted &&
+            identical(context.widget, this) &&
+            !cubit.isClosed &&
+            cubit.state.field != null &&
+            !cubit.state.isComposing &&
+            !snapshot.selection.isClosed &&
+            identical(snapshot.selection.state, snapshot.state));
+  }
+
+  VoidCallback _guard(BuildContext context, VoidCallback action) => () {
+    if (_isCurrent(context)) action();
+  };
 
   /// «Add to tag…» is offered for the selected people.
   final bool peopleTagsEnabled;
@@ -1687,67 +1714,73 @@ class ConstellationSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (slot case final snapshot?) {
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _guard(
+            context,
+            snapshot.selection.escape,
+          ),
+        },
+        child: _bar(context, snapshot.selection, snapshot.state),
+      );
+    }
     final selection = maybeConstellationSelection(context);
     if (selection == null) return const SizedBox.shrink();
-    // A change of account drops the field (a reload keeps it): the new
-    // account starts with nothing selected.
-    return BlocListener<ConstellationCubit, ConstellationState>(
-      bloc: cubit,
-      listenWhen: (previous, current) =>
-          previous.field != null && current.field == null,
-      listener: (_, _) => selection.clear(),
-      child:
-          BlocBuilder<ConstellationSelectionCubit, ConstellationMultiSelection>(
-            bloc: selection,
-            builder: (context, state) {
-              if (cubit.state.isComposing || state.choosing) {
-                return const SizedBox.shrink();
-              }
-              if (state.arranging && !arrangingEmbedded) {
-                return const SizedBox.shrink();
-              }
-              if (!state.isActive && !arrangingEmbedded) {
-                return const SizedBox.shrink();
-              }
-              if (arrangingEmbedded && state.isEmpty && state.sector == null) {
-                return const SizedBox.shrink();
-              }
-              final tt = context.tt;
-              final inner = state.sector == null
-                  ? _selectionRow(context, selection, state)
-                  : _sectorControls(context, selection, state);
-              if (arrangingEmbedded) {
-                return inner;
-              }
-              return Padding(
-                padding: EdgeInsets.all(tt.rowGap),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: TenturaSpacing.listPaneWidth,
-                    ),
-                    child: Material(
-                      key: const Key('constellation.selection.bar'),
-                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(tt.cardRadius),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: tt.screenHPadding,
-                          vertical: tt.tightGap,
-                        ),
-                        child: state.sector == null
-                            ? _selectionRow(context, selection, state)
-                            : _sectorControls(context, selection, state),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+    return BlocBuilder<
+      ConstellationSelectionCubit,
+      ConstellationMultiSelection
+    >(
+      bloc: selection,
+      builder: (context, state) {
+        if (cubit.state.isComposing ||
+            state.choosing ||
+            (state.arranging && !arrangingEmbedded) ||
+            (!state.isActive && !arrangingEmbedded) ||
+            (arrangingEmbedded && state.isEmpty && state.sector == null)) {
+          return const SizedBox.shrink();
+        }
+        return _bar(context, selection, state);
+      },
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    ConstellationSelectionCubit selection,
+    ConstellationMultiSelection state,
+  ) {
+    final tt = context.tt;
+    final inner = state.sector == null
+        ? _selectionRow(context, selection, state)
+        : _sectorControls(context, selection, state);
+    if (arrangingEmbedded) return inner;
+    final bar = Material(
+      key: const Key('constellation.selection.bar'),
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tt.cardRadius),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tt.screenHPadding,
+          vertical: tt.tightGap,
+        ),
+        child: inner,
+      ),
+    );
+    if (slot != null) return bar;
+    return Padding(
+      padding: EdgeInsets.all(tt.rowGap),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: TenturaSpacing.listPaneWidth,
           ),
+          child: bar,
+        ),
+      ),
     );
   }
 
@@ -1770,7 +1803,7 @@ class ConstellationSelectionBar extends StatelessWidget {
       child: FilledButton.tonalIcon(
         key: const Key('constellation.selection.arrange'),
         onPressed: reason == null
-            ? () => _beginSector(context, selection)
+            ? _guard(context, () => _beginSector(context, selection))
             : null,
         icon: const Icon(Icons.pie_chart_outline),
         label: Text(
@@ -1808,19 +1841,26 @@ class ConstellationSelectionBar extends StatelessWidget {
                 ),
               ),
             ),
-            IconButton(
-              key: const Key('constellation.selection.clear'),
-              tooltip: l10n.constellationSelectionClear,
-              onPressed: state.arranging
-                  ? selection.clearTargets
-                  : selection.clear,
-              icon: const Icon(Icons.deselect),
+            Tooltip(
+              message: l10n.constellationSelectionClear,
+              excludeFromSemantics: true,
+              child: IconButton(
+                key: const Key('constellation.selection.clear'),
+                onPressed: _guard(
+                  context,
+                  state.arranging ? selection.clearTargets : selection.clear,
+                ),
+                icon: Icon(
+                  Icons.deselect,
+                  semanticLabel: l10n.constellationSelectionClear,
+                ),
+              ),
             ),
             if (state.selecting)
               IconButton(
                 key: const Key('constellation.selection.done'),
                 tooltip: l10n.constellationSelectionDone,
-                onPressed: () => selection.setSelecting(false),
+                onPressed: _guard(context, () => selection.setSelecting(false)),
                 icon: const Icon(Icons.check),
               ),
           ],
@@ -1830,23 +1870,32 @@ class ConstellationSelectionBar extends StatelessWidget {
             alignment: WrapAlignment.end,
             children: [
               TextButton(
-                onPressed: () => cubit.gather(state.targets),
+                onPressed: _guard(context, () => cubit.gather(state.targets)),
                 child: Text(l10n.constellationGather),
               ),
               if (peopleIds.isNotEmpty && peopleTagsEnabled)
                 TextButton(
-                  onPressed: () =>
-                      showAddPeopleToTagSheet(context, personIds: peopleIds),
+                  onPressed: _guard(
+                    context,
+                    () =>
+                        showAddPeopleToTagSheet(context, personIds: peopleIds),
+                  ),
                   child: Text(l10n.peopleTagsAddToTag),
                 ),
               if (peopleIds.isNotEmpty)
                 TextButton(
-                  onPressed: () => _tidyUp(context, peopleIds.toSet()),
+                  onPressed: _guard(
+                    context,
+                    () => _tidyUp(context, peopleIds.toSet()),
+                  ),
                   child: Text(l10n.constellationTidyUp),
                 ),
               if (state.targets.any(cubit.isAnchored))
                 TextButton(
-                  onPressed: () => cubit.unpinAnchors(state.targets),
+                  onPressed: _guard(
+                    context,
+                    () => cubit.unpinAnchors(state.targets),
+                  ),
                   child: Text(l10n.constellationUnpinTarget),
                 ),
               arrange,
@@ -1902,8 +1951,11 @@ class ConstellationSelectionBar extends StatelessWidget {
             IconButton(
               key: const Key('constellation.selection.rotate_left'),
               tooltip: l10n.constellationArrangeRotateLeft,
-              onPressed: () => selection.aimSector(
-                direction: sector.direction - rotateStep,
+              onPressed: _guard(
+                context,
+                () => selection.aimSector(
+                  direction: sector.direction - rotateStep,
+                ),
               ),
               icon: const Icon(Icons.rotate_left),
             ),
@@ -1917,14 +1969,19 @@ class ConstellationSelectionBar extends StatelessWidget {
                 label: '$degrees°',
                 semanticFormatterCallback: (_) =>
                     '${l10n.constellationArrangeWidth}: $degrees°',
-                onChanged: (value) => selection.aimSector(span: value),
+                onChanged: (value) {
+                  if (_isCurrent(context)) selection.aimSector(span: value);
+                },
               ),
             ),
             IconButton(
               key: const Key('constellation.selection.rotate_right'),
               tooltip: l10n.constellationArrangeRotateRight,
-              onPressed: () => selection.aimSector(
-                direction: sector.direction + rotateStep,
+              onPressed: _guard(
+                context,
+                () => selection.aimSector(
+                  direction: sector.direction + rotateStep,
+                ),
               ),
               icon: const Icon(Icons.rotate_right),
             ),
@@ -1935,7 +1992,7 @@ class ConstellationSelectionBar extends StatelessWidget {
           children: [
             TextButton(
               key: const Key('constellation.selection.sector_cancel'),
-              onPressed: selection.cancelSector,
+              onPressed: _guard(context, selection.cancelSector),
               child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
             ),
             SizedBox(width: context.tt.rowGap),
@@ -1943,7 +2000,7 @@ class ConstellationSelectionBar extends StatelessWidget {
               key: const Key('constellation.selection.sector_apply'),
               onPressed: preview == null
                   ? null
-                  : () => _apply(context, selection),
+                  : _guard(context, () => _apply(context, selection)),
               child: Text(l10n.constellationArrangeApply),
             ),
           ],

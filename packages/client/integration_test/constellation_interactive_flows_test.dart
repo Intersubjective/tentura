@@ -1942,3 +1942,20 @@ Future<void> _nestedBack(
     isEmpty,
   );
 }
+
+/// Shared cold start for the Home group-action matrix. Both markers are
+/// contacts with real server placements, not synthetic graph nodes.
+Future<(ConstellationAnchorTarget, ConstellationAnchorTarget)>
+reloadFieldWithTwoContacts(
+  WidgetTester tester,
+  Size window,
+  String locale,
+) async {
+  final (first, second, _) = await _reloadAnchoredField(
+    tester,
+    window,
+    locale,
+    twoContacts: true,
+  );
+  return (first, second);
+}
