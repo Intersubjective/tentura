@@ -34,11 +34,14 @@ bool postLifetimeShowsWarn(Duration remaining) =>
 /// that, hours use ceiling for fractional wall time (5 h 59 min → 6 h) except the
 /// hour before the day bucket (23 h 59 min stays 23 h); minutes use
 /// [Duration.inMinutes] (at least one minute when time is left).
+/// Feed warnings round to the nearest hour, with half hours rounded down to
+/// avoid overstating the remaining time on the card.
 String postRemainingLabel(
   L10n l10n,
   Duration remaining, {
   int Function(Duration d)? ceilDays,
   bool spoken = false,
+  bool forFeed = false,
 }) {
   final minutesLabel = spoken
       ? l10n.postRemainingSpokenMinutes
@@ -53,7 +56,10 @@ String postRemainingLabel(
         ? l10n.postRemainingSpokenDays(days)
         : l10n.postRemainingDays(days);
   }
-  final hours = _displayHours(remaining);
+  final hours = _displayHours(
+    remaining,
+    roundToNearest: forFeed && postLifetimeShowsWarn(remaining),
+  );
   if (hours >= 1) {
     return spoken
         ? l10n.postRemainingSpokenHours(hours)
@@ -70,10 +76,13 @@ int _defaultCeilDays(Duration d) {
       Duration.microsecondsPerDay;
 }
 
-int _displayHours(Duration remaining) {
+int _displayHours(Duration remaining, {bool roundToNearest = false}) {
   final truncated = remaining.inHours;
   if (truncated < 1) return 0;
-  if (remaining <= Duration(hours: truncated)) return truncated;
+  if (remaining <=
+      Duration(hours: truncated, minutes: roundToNearest ? 30 : 0)) {
+    return truncated;
+  }
   final ceiled = truncated + 1;
   return ceiled >= 24 ? truncated : ceiled;
 }
@@ -162,7 +171,7 @@ PostLifetimeState _lifetimeStateAt(
   if (remaining == null) return const PostLifetimeState.inactive(label: '');
   return PostLifetimeState(
     remaining: remaining,
-    label: postRemainingLabel(l10n, remaining),
+    label: postRemainingLabel(l10n, remaining, forFeed: true),
     warn: postLifetimeShowsWarn(remaining),
   );
 }

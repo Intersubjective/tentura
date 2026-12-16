@@ -410,6 +410,7 @@ class PostsTabHarness {
 /// Pumps the real Conversations screen at [size] over the [wire] fake server,
 /// runs [body], then tears everything down. Runs on real async so the Ferry
 /// HTTP streams complete; [body] is bounded so a missing control fails fast.
+/// Use [fakeTime] for countdown tests that advance the shared ticker by pumping.
 Future<void> withPostsTab(
   WidgetTester tester, {
   required Size size,
@@ -420,13 +421,17 @@ Future<void> withPostsTab(
   double textScale = 1,
   bool withHomeRail = false,
   DateTime Function()? clock,
+  bool fakeTime = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  await tester.runAsync(() async {
+  Future<
+    ({Widget host, PostsTabHarness harness, Future<void> Function() dispose})
+  >
+  setup() async {
     final getIt = GetIt.I;
     await getIt.reset();
     final sync = buildTestRealtimeSync();
@@ -518,54 +523,42 @@ Future<void> withPostsTab(
       cubit: cubit,
     );
     const screen = ConversationsScreen(canCreatePost: true);
-    try {
-      await tester.pumpWidget(
-        StackRouterScope(
-          controller: router,
-          stateHash: 0,
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<HomeTabReselectCubit>.value(value: reselect),
-              BlocProvider<ProfileCubit>.value(value: _ProfileCubit()),
-              BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
-              BlocProvider<PostsCubit>.value(value: cubit),
-            ],
-            child: MaterialApp(
-              navigatorKey: navigatorKey,
-              locale: locale,
-              theme: brightness == Brightness.light
-                  ? TenturaTheme.light()
-                  : TenturaTheme.dark(),
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(textScale),
-                ),
-                child: child!,
-              ),
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              home: TenturaResponsiveScope(
-                child: withHomeRail
-                    ? HomeRailFrame(
-                        selectedTab: HomeTab.conversations,
-                        child: screen,
-                      )
-                    : screen,
-              ),
+    final host = StackRouterScope(
+      controller: router,
+      stateHash: 0,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<HomeTabReselectCubit>.value(value: reselect),
+          BlocProvider<ProfileCubit>.value(value: _ProfileCubit()),
+          BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
+          BlocProvider<PostsCubit>.value(value: cubit),
+        ],
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          locale: locale,
+          theme: brightness == Brightness.light
+              ? TenturaTheme.light()
+              : TenturaTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
             ),
+            child: child!,
+          ),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: withHomeRail
+                ? HomeRailFrame(
+                    selectedTab: HomeTab.conversations,
+                    child: screen,
+                  )
+                : screen,
           ),
         ),
-      );
-      await settlePostsTab(tester);
-      expect(
-        wire.calls('MyPosts'),
-        isNotEmpty,
-        reason: 'fixture sanity: the tab loads through the real MyPosts query',
-      );
-      await body(harness).timeout(const Duration(seconds: 20));
-      expect(tester.takeException(), isNull);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
+      ),
+    );
+    Future<void> dispose() async {
       await cubit.close();
       await reselect.close();
       await beacons.dispose();
@@ -574,7 +567,59 @@ Future<void> withPostsTab(
       await remote.close();
       await getIt.reset();
     }
-  });
+
+    return (host: host, harness: harness, dispose: dispose);
+  }
+
+  Future<void> verify(PostsTabHarness harness) async {
+    expect(
+      wire.calls('MyPosts'),
+      isNotEmpty,
+      reason: 'fixture sanity: the tab loads through the real MyPosts query',
+    );
+    await body(harness).timeout(const Duration(seconds: 20));
+    expect(tester.takeException(), isNull);
+  }
+
+  if (fakeTime) {
+    // Ferry runs in real async. Once its first response reaches the cubit,
+    // mount the real screen outside runAsync so widget timers use fake time.
+    final fixture = await tester.runAsync(() async {
+      final fixture = await setup();
+      final cubit = fixture.harness.cubit;
+      try {
+        if (!cubit.state.loaded) {
+          await cubit.stream
+              .firstWhere((state) => state.loaded)
+              .timeout(const Duration(seconds: 5));
+        }
+        return fixture;
+      } catch (_) {
+        await fixture.dispose();
+        rethrow;
+      }
+    });
+    if (fixture == null) return; // runAsync reports callback exceptions.
+    try {
+      await tester.pumpWidget(fixture.host);
+      await verify(fixture.harness);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(fixture.dispose);
+    }
+  } else {
+    await tester.runAsync(() async {
+      final fixture = await setup();
+      try {
+        await tester.pumpWidget(fixture.host);
+        await settlePostsTab(tester);
+        await verify(fixture.harness);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fixture.dispose();
+      }
+    });
+  }
 }
 
 /// Lets HTTP answers arrive and menus, dialogs and lists finish animating.

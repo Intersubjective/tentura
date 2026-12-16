@@ -139,6 +139,7 @@ class _PostsTabViewState extends State<PostsTabView> {
           key: ValueKey(post.id),
           post: post,
           now: now,
+          showOwnership: state.filter != PostsFilter.authored,
           onOpen: () => post.isDraft
               ? GetIt.I<AppNavigator>().createPost(draftId: post.id)
               : onOpenPost == null

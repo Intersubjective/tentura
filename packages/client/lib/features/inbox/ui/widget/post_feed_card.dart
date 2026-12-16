@@ -24,6 +24,7 @@ class PostFeedCard extends StatelessWidget {
     required this.post,
     required this.now,
     required this.onOpen,
+    this.showOwnership = true,
     this.onDeleteDraft,
     super.key,
   });
@@ -31,6 +32,9 @@ class PostFeedCard extends StatelessWidget {
   final PostSummary post;
   final DateTime now;
   final VoidCallback onOpen;
+
+  /// False in Mine, where the filter already identifies the viewer as author.
+  final bool showOwnership;
   final VoidCallback? onDeleteDraft;
 
   @override
@@ -67,6 +71,13 @@ class PostFeedCard extends StatelessWidget {
         : l10n.postCardAddressedToYou;
     final preview = postRootExcerptForPlainPreview(post.rootExcerpt);
     final excerpt = draft && preview.isEmpty ? l10n.postDraftUntitled : preview;
+    final excerptStyle = TenturaText.bodyMedium(draft ? tt.textMuted : tt.text);
+    final excerptSize = excerptStyle.fontSize;
+    // Keep the content preview readable at accessibility text sizes.
+    final expandExcerpt =
+        !draft &&
+        excerptSize != null &&
+        MediaQuery.textScalerOf(context).scale(excerptSize) >= 2 * excerptSize;
     final ended = archived
         ? l10n.postCardEndedOn(
             formatDayShortMonth(deadline, locale: l10n.localeName),
@@ -87,7 +98,7 @@ class PostFeedCard extends StatelessWidget {
         ? l10n.postArchivedTag
         : remaining == null
         ? null
-        : postRemainingLabel(l10n, remaining, spoken: true);
+        : postRemainingLabel(l10n, remaining, spoken: true, forFeed: true);
     final author = PostParticipantPreview(
       id: post.authorId,
       displayName: post.authorName,
@@ -110,7 +121,7 @@ class PostFeedCard extends StatelessWidget {
               excludeSemantics: true,
               label: [
                 if (!draft) post.authorName,
-                attribution,
+                if (draft || !post.isAuthor || showOwnership) attribution,
                 if (spokenLifetime != null && spokenLifetime.isNotEmpty)
                   spokenLifetime,
                 ?ended,
@@ -141,7 +152,7 @@ class PostFeedCard extends StatelessWidget {
                                   ? TenturaText.labelSmall(tt.textMuted)
                                   : TenturaText.titleSmall(tt.text),
                             ),
-                            if (!draft && post.isAuthor)
+                            if (!draft && post.isAuthor && showOwnership)
                               Text(
                                 attribution,
                                 style: TenturaText.labelLarge(
@@ -208,11 +219,9 @@ class PostFeedCard extends StatelessWidget {
                     SizedBox(height: tt.cardGap),
                     Text(
                       excerpt,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TenturaText.bodyMedium(
-                        draft ? tt.textMuted : tt.text,
-                      ),
+                      maxLines: expandExcerpt ? null : 3,
+                      overflow: expandExcerpt ? null : TextOverflow.ellipsis,
+                      style: excerptStyle,
                     ),
                   ],
                 ],
