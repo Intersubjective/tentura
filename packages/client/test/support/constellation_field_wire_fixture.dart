@@ -4,6 +4,8 @@ Map<String, dynamic> constellationFieldWire({
   required String viewerId,
   required List<Map<String, dynamic>> phantoms,
   Map<String, String> contacts = const {},
+  int anchorRevision = 1,
+  List<Map<String, Object?>> anchors = const [],
 }) => {
   '__typename': 'query_root',
   'constellationField': {
@@ -46,8 +48,8 @@ Map<String, dynamic> constellationFieldWire({
     'phantoms': phantoms,
     'anchorProjection': {
       '__typename': 'v2_ConstellationAnchorProjection',
-      'revision': '1',
-      'anchors': <Object?>[],
+      'revision': '$anchorRevision',
+      'anchors': <Object?>[...anchors],
       'pinnedPeers': <Object?>[],
       'pinnedRequests': <Object?>[],
       'supportPeers': <Object?>[],
