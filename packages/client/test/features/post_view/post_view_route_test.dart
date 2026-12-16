@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderBox, RenderObject;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -67,6 +68,7 @@ import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
@@ -746,6 +748,7 @@ _pumpConversationHome(
   required FakeBeaconThreadsRepository repo,
   String? rootMessageId,
   Size size = const Size(1440, 900),
+  bool animateRouteOnWeb = false,
 }) async {
   addTearDown(posts.close);
   final dispatch = _ConversationLinkDispatch();
@@ -754,12 +757,14 @@ _pumpConversationHome(
     await GetIt.I.unregister<HomeTabReselectCubit>();
     await dispatch.close();
   });
-  final router = RootRouter(
-    Logger('ConversationMessageLinks'),
-    _Auth(),
-    _Settings(),
-    PostJoinNavigationCubit(),
-  );
+  final router = animateRouteOnWeb
+      ? _AnimatedConversationRouter()
+      : RootRouter(
+          Logger('ConversationMessageLinks'),
+          _Auth(),
+          _Settings(),
+          PostJoinNavigationCubit(),
+        );
   addTearDown(router.dispose);
   await _pumpRoute(
     tester,
@@ -797,6 +802,7 @@ _pumpPostsFeed(
   WidgetTester tester,
   Size size, {
   List<String> authored = const [_postId],
+  bool animateRouteOnWeb = false,
 }) async {
   final inbox = InboxRoute.page;
   addTearDown(() => InboxRoute.page = inbox);
@@ -834,6 +840,7 @@ _pumpPostsFeed(
     posts: cubit!,
     repo: _postChat(),
     size: size,
+    animateRouteOnWeb: animateRouteOnWeb,
   );
   expect(wire.calls('MyPosts'), isNotEmpty);
   expect(find.byType(ConversationsScreen), findsOneWidget);
@@ -892,6 +899,117 @@ Future<void> _waitForConversationHighlightToClear(WidgetTester tester) async {
   expect(tester.widget<PostRootPinCard>(_openingCard).highlighted, isFalse);
 }
 
+// AutoRoute's adaptive route disables motion on web. Only the Chrome test
+// opts into the same Material transition the native regression exercises.
+class _AnimatedConversationRouter extends RootRouter {
+  _AnimatedConversationRouter()
+    : super(
+        Logger('AnimatedConversationRouter'),
+        _Auth(),
+        _Settings(),
+        PostJoinNavigationCubit(),
+      );
+
+  @override
+  RouteType get defaultRouteType => const RouteType.material();
+}
+
+/// Drives the same real Posts feed and router in the widget and Chrome tests.
+Future<void> exercisePostEmojiRouteTransition(
+  WidgetTester tester, {
+  void Function(int count, String stage)? checkBrowserSemantics,
+}) async {
+  const viewport = Size(960, 900);
+  await _pumpPostsFeed(
+    tester,
+    viewport,
+    animateRouteOnWeb: checkBrowserSemantics != null,
+  );
+  final card = postFeedEntry(_postId);
+  final button = find.byKey(TestIds.key(TestIds.roomEmojiButton));
+  final emoji = find.semantics.byPredicate(
+    (node) => node.getSemanticsData().identifier == TestIds.roomEmojiButton,
+  );
+
+  // A popping route may ignore input while its contents are still painted.
+  // Use the painted button center, not a hit test or the semantics tree itself,
+  // to decide when the control must have a semantics node.
+  bool isButtonCenterVisible() {
+    if (button.evaluate().isEmpty) return false;
+    final box = tester.renderObject<RenderBox>(button);
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    if (!(Offset.zero & viewport).contains(center)) return false;
+    RenderObject child = box;
+    for (var parent = child.parent; parent != null; parent = child.parent) {
+      final clip = parent.describeApproximatePaintClip(child);
+      if (clip != null &&
+          parent is RenderBox &&
+          !clip.contains(parent.globalToLocal(center))) {
+        return false;
+      }
+      child = parent;
+    }
+    return true;
+  }
+
+  void checkFrame(String stage, {required bool requireNode}) {
+    expect(tester.takeException(), isNull, reason: stage);
+    final nodes = emoji.evaluate();
+    if (requireNode) {
+      expect(nodes, hasLength(1), reason: 'Visible Emoji control: $stage');
+    } else {
+      expect(nodes.length, lessThanOrEqualTo(1), reason: stage);
+    }
+    for (final node in nodes) {
+      expect(node.isInvisible, isFalse, reason: stage);
+      expect(node.rect.isEmpty, isFalse, reason: stage);
+    }
+    checkBrowserSemantics?.call(nodes.length, stage);
+  }
+
+  void checkClosed(String stage) {
+    expect(_postScreen, findsNothing, reason: stage);
+    expect(card.hitTestable(), findsOneWidget, reason: stage);
+    expect(emoji.evaluate(), isEmpty, reason: stage);
+    checkBrowserSemantics?.call(0, stage);
+  }
+
+  Future<void> checkTransition(String direction) async {
+    var sawVisibleButtonDuringMotion = false;
+    // A single large pump can jump over the frame in which the composer is
+    // clipped by the viewport. Flush semantics on each frame instead.
+    for (var frame = 0; frame < 48; frame++) {
+      await tester.pump(frame == 0 ? Duration.zero : _frame);
+      final visible = isButtonCenterVisible();
+      checkFrame('$direction the Post, frame $frame', requireNode: visible);
+      if (visible &&
+          ModalRoute.of(tester.element(button))!.animation!.isAnimating) {
+        sawVisibleButtonDuringMotion = true;
+      }
+    }
+    expect(
+      sawVisibleButtonDuringMotion,
+      isTrue,
+      reason: 'The Emoji button should be visible during $direction motion',
+    );
+  }
+
+  checkClosed('before opening');
+  await tester.tap(card);
+  await checkTransition('opening');
+  expect(_postScreen, findsOneWidget);
+  expect(button.hitTestable(), findsOneWidget);
+  final label = L10n.of(tester.element(button))!.composerEmojiButtonTooltip;
+  expect(
+    emoji.evaluate().single,
+    isSemantics(label: label, isButton: true, hasTapAction: true),
+  );
+
+  await tester.pageBack();
+  await checkTransition('closing');
+  checkClosed('after closing');
+}
+
 void main() {
   group('Single-column Posts navigation', () {
     const desktop = Size(1440, 900);
@@ -931,6 +1049,18 @@ void main() {
         }
       });
     }
+
+    testWidgets(
+      'the Emoji action is accessible only when visible as a Post opens and closes',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await exercisePostEmojiRouteTransition(tester);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
 
     testWidgets('Back restores Mine and the first visible card on desktop', (
       tester,
