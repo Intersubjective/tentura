@@ -215,6 +215,13 @@ class PostScreenRoomCubit extends RoomBodyHarnessCubit {
 
 class _PushObserver extends NavigatorObserver {
   int pushes = 0;
+  int screenPops = 0;
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    // The Post is MaterialApp.home. Picker and menu pops have a route below.
+    if (previousRoute == null) screenPops++;
+  }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
@@ -241,6 +248,8 @@ class PostScreenHarness {
   final FakeAppNavigator navigator;
   final _PushObserver _observer;
 
+  int get screenPops => _observer.screenPops;
+
   /// Anything that takes the user somewhere: a router push, an AppNavigator
   /// intent, a navigation effect, or a pushed route (dialog / sheet).
   int get navigations =>
@@ -264,6 +273,7 @@ Future<PostScreenHarness> pumpPostScreen(
   List<ForwardEdge> forwardEdges = const [],
   PostSummary? summary,
   Size surface = const Size(700, 900),
+  PostsRepositoryPort? postsRepository,
   double textScale = 1,
   BeaconRepository? wireRepository,
   PostMembershipRepository? membershipRepository,
@@ -289,7 +299,8 @@ Future<PostScreenHarness> pumpPostScreen(
     ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository())
     ..registerSingleton<ForwardRepository>(_FakeForwardRepository(forwardEdges))
     ..registerSingleton<PostsRepositoryPort>(
-      _FakePostsRepository([summary ?? fixturePostSummary(id: id)]),
+      postsRepository ??
+          _FakePostsRepository([summary ?? fixturePostSummary(id: id)]),
     );
 
   final repository = PostScreenBeaconRepository(beacon);

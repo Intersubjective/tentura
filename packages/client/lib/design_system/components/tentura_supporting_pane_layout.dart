@@ -108,34 +108,55 @@ bool tenturaSupportingPanesFit(TenturaTokens tt, double width) =>
 /// A builder, not a child: the top bar must be built with a context below the
 /// widened theme (an `appBar:` built from the screen's own context would keep
 /// the narrow column).
-class TenturaSupportingPaneScope extends StatelessWidget {
+class TenturaSupportingPaneScope extends StatefulWidget {
   const TenturaSupportingPaneScope({required this.builder, super.key});
 
   final WidgetBuilder builder;
 
   @override
+  State<TenturaSupportingPaneScope> createState() =>
+      _TenturaSupportingPaneScopeState();
+}
+
+class _TenturaSupportingPaneScopeState
+    extends State<TenturaSupportingPaneScope> {
+  ThemeData? _wideTheme;
+
+  // A fresh token extension notifies every Scrollable and replaces its
+  // ScrollPosition. Only derive a new theme when the ambient theme changes.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final tt = context.tt;
+    final primary = tt.contentMaxWidth;
+    if (primary == null) {
+      _wideTheme = null;
+      return;
+    }
+    final theme = Theme.of(context);
+    _wideTheme = theme.copyWith(
+      extensions: [
+        tt.copyWith(
+          contentMaxWidth:
+              primary + TenturaSpacing.supportingPaneWidth + tt.sectionGap * 2,
+          refreshContentMaxWidth: true,
+        ),
+        ...theme.extensions.values.where((e) => e is! TenturaTokens),
+      ],
+    );
+  }
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final tt = context.tt;
-      final primary = tt.contentMaxWidth;
-      if (primary == null ||
-          !tenturaSupportingPanesFit(tt, constraints.maxWidth)) {
-        return builder(context);
+      final theme = _wideTheme;
+      if (theme == null ||
+          !tenturaSupportingPanesFit(context.tt, constraints.maxWidth)) {
+        return widget.builder(context);
       }
-      final theme = Theme.of(context);
-      final widened = tt.copyWith(
-        contentMaxWidth:
-            primary + TenturaSpacing.supportingPaneWidth + tt.sectionGap * 2,
-        refreshContentMaxWidth: true,
-      );
       return Theme(
-        data: theme.copyWith(
-          extensions: [
-            widened,
-            ...theme.extensions.values.where((e) => e is! TenturaTokens),
-          ],
-        ),
-        child: Builder(builder: builder),
+        data: theme,
+        child: Builder(builder: widget.builder),
       );
     },
   );

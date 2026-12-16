@@ -486,7 +486,7 @@ void main() {
       expect(find.text(sheetForwardRu), findsNothing);
     });
 
-    testWidgets('1280×800 EN: open Post keeps Forward in app bar and sheet', (
+    testWidgets('1280×800 EN: open Post keeps Forward in app bar and pane', (
       tester,
     ) async {
       final futureExpiry = _clockNow.add(const Duration(days: 2));
@@ -499,8 +499,17 @@ void main() {
       );
 
       expect(find.byTooltip(appBarForwardEn), findsOneWidget);
-      await openPostInfoSheet(tester, l10nEn);
-      expect(find.text(sheetForwardEn), findsOneWidget);
+      final details = find.descendant(
+        of: find.byKey(TenturaSupportingPaneLayout.supportingKey),
+        matching: find.byType(PostDetailsContent),
+      );
+      expect(details, findsOneWidget);
+      expect(
+        find
+            .descendant(of: details, matching: find.text(sheetForwardEn))
+            .hitTestable(),
+        findsOneWidget,
+      );
     });
 
     testWidgets('1280×800 EN: open Post forward picker shows invite bar', (
@@ -550,6 +559,7 @@ Future<void> pumpLivePostForForwardPermission(
   WidgetTester tester, {
   required bool canForward,
   required Locale locale,
+  required Size surface,
 }) => _pumpPostScreen(
   tester,
   beacon: _post(
@@ -557,6 +567,6 @@ Future<void> pumpLivePostForForwardPermission(
     viewerCanForward: canForward,
   ),
   locale: locale,
-  surface: const Size(1280, 800),
+  surface: surface,
   clock: () => _clockNow,
 );

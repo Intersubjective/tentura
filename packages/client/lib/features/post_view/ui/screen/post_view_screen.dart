@@ -82,6 +82,10 @@ class PostViewScreen extends StatefulWidget {
 
 class _PostViewScreenState extends State<PostViewScreen> {
   late final BeaconRoomLease _roomLease;
+  // Reparent the existing room (including its draft) when details toggle.
+  final _roomKey = GlobalKey();
+  bool _detailsVisible = true;
+  int? _participantsRequest;
 
   // Re-evaluates the countdown and the author's lifetime actions at the
   // deadline and during the last hour, with no network event.
@@ -122,7 +126,6 @@ class _PostViewScreenState extends State<PostViewScreen> {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<PostViewCubit>();
-    final l10n = L10n.of(context)!;
     return BlocConsumer<PostViewCubit, PostViewState>(
       listenWhen: (p, c) => p.beacon.expiresAt != c.beacon.expiresAt,
       listener: (_, state) => _watchDeadline(state),
@@ -136,62 +139,120 @@ class _PostViewScreenState extends State<PostViewScreen> {
             ),
           );
         }
-        final now = cubit.now();
-        return Scaffold(
-          appBar: TenturaTopBar.of(
-            context,
-            title: Semantics(
-              button: true,
-              hint: l10n.postHeaderOpenInfo,
-              child: InkWell(
-                onTap: () => unawaited(_run(context, PostAction.info)),
-                child: Text(
-                  l10n.postScreenTitle,
-                  style: TenturaText.titleLarge(context.tt.text),
-                ),
-              ),
-            ),
-            leading: BackButton(onPressed: _leave),
-            actions: [
-              if (state.beacon.viewerCanForwardAt(now))
-                IconButton(
-                  icon: const Icon(Icons.north_east),
-                  tooltip: l10n.labelForward,
-                  onPressed: () => unawaited(_run(context, PostAction.forward)),
-                ),
-              _Overflow(
-                state: state,
-                lifetimeNow: now,
-                postBuddingEnabled: widget.postBuddingEnabled,
-                onSelected: (action) => unawaited(_run(context, action)),
-              ),
-            ],
-          ),
-          // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
-          body: RepositoryProvider<RoomFactAuthoring>.value(
-            value: const PostRoomFactAuthoring(),
-            child: BeaconRoomSurface(
-              host: cubit,
-              roomLease: _roomLease,
-              // The Post identifies which message lives in the header.
-              messageId: state.isSuccess ? widget.messageId : null,
-              messageLinkToken: state.isSuccess
-                  ? widget.messageLinkToken
-                  : null,
-              postRoot: _postRoot(state),
-              postArchived: state.beacon.isPostArchivedAt(now),
-              postExpiresAt: state.beacon.expiresAt,
-              postForwardPolicyOpen:
-                  state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
-              postNow: cubit.now,
-              postMuted: state.summary?.isMutedAt(DateTime.now()) ?? false,
-              postPinned: state.summary?.isPinned ?? false,
-              onOpenPostPeople: () =>
-                  unawaited(_run(context, PostAction.participants)),
-            ),
-          ),
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final split = tenturaSupportingPanesFit(
+              context.tt,
+              constraints.maxWidth,
+            );
+            if (split && _detailsVisible) {
+              return TenturaSupportingPaneScope(
+                builder: (context) => _scaffold(context, state, split: split),
+              );
+            }
+            return _scaffold(context, state, split: split);
+          },
         );
       },
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    PostViewState state, {
+    required bool split,
+  }) {
+    final l10n = L10n.of(context)!;
+    final cubit = context.read<PostViewCubit>();
+    final now = cubit.now();
+    void run(PostAction action) {
+      if (split && action == PostAction.info) {
+        setState(() {
+          _detailsVisible = !_detailsVisible;
+          _participantsRequest = null;
+        });
+      } else if (split && action == PostAction.participants) {
+        setState(() {
+          _detailsVisible = true;
+          _participantsRequest = (_participantsRequest ?? 0) + 1;
+        });
+      } else {
+        unawaited(_run(context, action));
+      }
+    }
+
+    // The Chat's Add-fact hand-off (plan §6.6), over the room's cubit.
+    final room = RepositoryProvider<RoomFactAuthoring>.value(
+      value: const PostRoomFactAuthoring(),
+      child: BeaconRoomSurface(
+        key: _roomKey,
+        host: cubit,
+        roomLease: _roomLease,
+        // The Post identifies which message lives in the header.
+        messageId: state.isSuccess ? widget.messageId : null,
+        messageLinkToken: state.isSuccess ? widget.messageLinkToken : null,
+        postRoot: _postRoot(state),
+        postArchived: state.beacon.isPostArchivedAt(now),
+        postExpiresAt: state.beacon.expiresAt,
+        postForwardPolicyOpen:
+            state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
+        postNow: cubit.now,
+        postMuted: state.summary?.isMutedAt(DateTime.now()) ?? false,
+        postPinned: state.summary?.isPinned ?? false,
+        onOpenPostPeople: () => run(PostAction.participants),
+      ),
+    );
+    return Scaffold(
+      appBar: TenturaTopBar.of(
+        context,
+        title: Semantics(
+          button: true,
+          hint: l10n.postHeaderOpenInfo,
+          child: InkWell(
+            onTap: () => run(PostAction.info),
+            child: Text(
+              l10n.postScreenTitle,
+              style: TenturaText.titleLarge(context.tt.text),
+            ),
+          ),
+        ),
+        leading: BackButton(onPressed: _leave),
+        actions: [
+          if (state.beacon.viewerCanForwardAt(now))
+            IconButton(
+              icon: const Icon(Icons.north_east),
+              tooltip: l10n.labelForward,
+              onPressed: () => run(PostAction.forward),
+            ),
+          _Overflow(
+            state: state,
+            lifetimeNow: now,
+            postBuddingEnabled: widget.postBuddingEnabled,
+            onSelected: run,
+          ),
+        ],
+      ),
+      body: split && _detailsVisible
+          ? TenturaSupportingPaneLayout(
+              primarySlivers: [SliverFillRemaining(child: room)],
+              supportingSlivers: [
+                SliverToBoxAdapter(
+                  child: TenturaTechCard(
+                    borderOverride: context.tt.paneBorder,
+                    radius: TenturaRadii.pane,
+                    padding: EdgeInsets.zero,
+                    child: PostDetailsContent(
+                      cubit: cubit,
+                      host: context.read<ThreadHostCubit>(),
+                      showContext: false,
+                      participantsRequest: _participantsRequest,
+                      onAction: run,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : room,
     );
   }
 
