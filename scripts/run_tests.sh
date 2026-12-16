@@ -183,10 +183,20 @@ run() {
   fi
   # 79: the runner found no test to run. A batch the profile selected by
   # itself can lose every test to the tag filters (a file whose only `mr`
-  # test is `perf`, say): skip it. Tests the caller named must exist.
-  if (( rc == 79 && ${allow_empty:-0} )) && [[ "${2:-}" == test ]]; then
-    log "no tests left in this batch after the tag filters; skipped"
-    rc=0
+  # test is `perf`, say): skip it. A selection the caller made (names, tags)
+  # may span batches: one empty batch is fine as long as another ran a test
+  # (selection_ran, checked per selection by run_profile). Every sweep batch
+  # must run something.
+  if [[ "${2:-}" == test ]]; then
+    if (( rc == 79 && ${allow_empty:-0} )); then
+      log "no tests left in this batch after the tag filters; skipped"
+      rc=0
+    elif (( rc == 79 )) && [[ -n "${selection_ran:-}" ]]; then
+      log "no test in this batch matched the selection; another batch must run one"
+      rc=0
+    elif (( rc != 79 )) && [[ -n "${selection_ran:-}" ]]; then
+      : > "$selection_ran/ran"
+    fi
   fi
   if [[ -n "${LANE_ACCEPTANCE_EVENTS:-}" ]]; then
     "$LANE_ACCEPTANCE_PYTHON" "$LANE_ACCEPTANCE_SCRIPT" --observe "$profile" "$rc" "$@" || return 1
@@ -350,6 +360,14 @@ nothing_selected() {
     return 0
   fi
   log "$1: the selected tests were all left out (timing-sensitive suites run in timing-sweep)"
+  return 1
+}
+
+# The caller's selection ([$1]: which one, for the log) ran at least one test
+# in some batch; dry runs and automatic selections always pass.
+selection_ran_something() {
+  [[ -z "${selection_ran:-}" || -e "$selection_ran/ran" ]] && return 0
+  log "the selection${1:+ $1} ran no test: the selected tests were all left out or matched nothing (timing-sensitive suites run in timing-sweep)"
   return 1
 }
 
@@ -827,8 +845,10 @@ parse_file_args() {
   while (( $# )); do
     path="$1"; shift
     if [[ "$profile" == server-files ]]; then
-      if [[ "$path" == --plain-name && $# -gt 0 ]]; then
+      if [[ ( "$path" == --plain-name || "$path" == -N ) && $# -gt 0 ]]; then
         path="--plain-name=$1"; shift
+      elif [[ "$path" == -N?* ]]; then
+        path="${path#-N}"; path="--plain-name=${path#=}"
       fi
       if [[ "$path" == --plain-name=* ]]; then
         plain_names+=("$path")
@@ -855,7 +875,7 @@ parse_file_args() {
           exit 2
         fi
         ;;&
-      --plain-name|--name|--tags|--tag|-t|--platform|-p|\
+      --plain-name|-N|--name|--tags|--tag|-t|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
       --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
         test_options+=("$path")
@@ -926,9 +946,15 @@ run_profile() (
   # or every file dropped as timing-only). Tests the caller selected by name
   # or tag, and the sweep, must run something.
   if (( timing_sweep || ${#plain_names[@]} )) ||
-     [[ " ${test_options[*]} " =~ \ (--name|-n|--plain-name|--tags?|-t)(\ |=) ||
-        " ${test_options[*]} " =~ \ -[nt][^\ ] ]]; then
+     [[ " ${test_options[*]} " =~ \ (--name|-n|-N|--plain-name|--tags?|-t)(\ |=) ||
+        " ${test_options[*]} " =~ \ -[nNt][^\ ] ]]; then
     allow_empty=0
+  fi
+  # A selection the caller made must run at least one test over all its
+  # batches (run() marks a batch that ran something).
+  local selection_ran=
+  if (( ! allow_empty && ! timing_sweep && ! dry_run )); then
+    selection_ran="$(mktemp -d "${TMPDIR:-/tmp}/run-tests-selection.XXXXXX")" || exit 1
   fi
 
   if green_hit; then exit 0; fi
@@ -943,8 +969,10 @@ run_profile() (
         local name rc=0
         for name in "${plain_names[@]}"; do
           test_options[name_index]="$name"
-          server_files "${test_paths[@]}" || rc=1
+          rm -f -- "$selection_ran/ran"
+          server_files "${test_paths[@]}" && selection_ran_something "$name" || rc=1
         done
+        rm -rf -- "$selection_ran"
         exit "$rc"
       fi
       ;;
@@ -996,6 +1024,10 @@ run_profile() (
     *) log "unknown profile: $profile"; exit 2 ;;
   esac
   profile_rc=$?
+  if [[ -n "$selection_ran" ]]; then
+    (( profile_rc )) || selection_ran_something || profile_rc=1
+    rm -rf -- "$selection_ran"
+  fi
   # Cache only a profile that passed; keep the failing status otherwise.
   if (( profile_rc == 0 )); then green_store; fi
   exit "$profile_rc"

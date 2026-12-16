@@ -151,9 +151,12 @@ turns these red, and a landing gate runs many suites at once.
 - **Empty batches.** A batch a profile selected by itself can lose every test
   to the tag filters (a `mr` file whose only test is `perf`); exit 79 ("No
   tests ran") from such a batch is logged and skipped. A selection the caller
-  made by name (`--plain-name`, `--name`) or tag (`--tags`, `-t`) that runs
-  nothing fails, also when every named file was a timing-only suite, and so
-  does a sweep that runs nothing.
+  made by name (`--plain-name` / `-N`, `--name` / `-n`, any spelling) or tag
+  (`--tags`, `-t`) must run at least one test over all its batches (chunks,
+  the `mr` split): one empty batch is fine when another matched, a selection
+  that runs nothing fails, also when every named file was a timing-only suite
+  or a named directory holds no suite. Repeated `--plain-name`s are checked
+  one by one. Every timing-sweep batch must run something.
 - **They run rarely.** `scripts/run_tests.sh timing-sweep [paths]` runs only
   the tagged tests, serially (`-j 1`) in the exclusive lane (no other wrapped
   run at the same time): server first (Postgres and MeritRank required), then

@@ -123,7 +123,7 @@ for head in (["test"], ["run", "test"], ["run", "test:test"], ["pub", "run", "te
         break
 else:
     raise SystemExit(f"fake runner: not a test command: {sys.argv}")
-selections, exclusions, names, platform, files = [], [], [], "vm", []
+selections, exclusions, names, patterns, platform, files = [], [], [], [], "vm", []
 i = 0
 while i < len(args):
     arg = args[i]
@@ -134,6 +134,10 @@ while i < len(args):
     elif arg.startswith(("--exclude-tags=", "-x=")): exclusions.append(arg.split("=", 1)[1])
     elif arg in ("--plain-name", "-N"): names.append(value); i += 2; continue
     elif arg.startswith("--plain-name="): names.append(arg.split("=", 1)[1])
+    elif arg.startswith("-N"): names.append(arg[2:])
+    elif arg in ("--name", "-n"): patterns.append(value); i += 2; continue
+    elif arg.startswith("--name="): patterns.append(arg.split("=", 1)[1])
+    elif arg.startswith("-n"): patterns.append(arg[2:])
     elif arg in ("-p", "--platform"): platform = value; i += 2; continue
     elif arg in ("-j", "--concurrency", "-r", "--reporter"): i += 2; continue
     elif arg.endswith("_test.dart"): files.append(arg)
@@ -153,7 +157,9 @@ for path in files:
             continue
         if any(evaluate(x.replace(",", " || "), tags) for x in exclusions):
             continue
-        if names and name not in names:
+        if any(name != wanted for wanted in names):  # repeated names are ANDed
+            continue
+        if any(not re.search(pattern, name) for pattern in patterns):
             continue
         ran.append(f"{package}/{path}::{name}")
 with open(os.environ["FAKE_LOG"], "a") as log:
@@ -187,6 +193,9 @@ class Fixture:
                 truth[f"{package}/{path}"] = [lib, tests, browser]
         for path, source in SERVER_PARTS.items():
             self.write(f"packages/server/{path}", source)
+        # Directories without any *_test.dart.
+        self.write("packages/client/test/support/browser/runner.mjs", "")
+        self.write("packages/server/test/support/helper.dart", "")
         self.write("truth.json", json.dumps(truth))
         self.log = self.repo / "ran.log"
         for tool in ("dart", "flutter"):
@@ -305,12 +314,49 @@ class EmptyBatchesTest(unittest.TestCase):
             ("server-files", "--plain-name", "a", "test/whole_timing_test.dart"),
             # A tag selection that leaves no test.
             ("server-files", "--tags", "pg", "test/unit_test.dart"),
+            # Every spelling of a name selection.
+            ("server-files", "-Nmissing", "test/unit_test.dart"),
+            ("server-files", "-N", "missing", "test/unit_test.dart"),
+            ("server-files", "--plain-name=missing", "test/unit_test.dart"),
+            ("server-files", "--name", "missing", "test/unit_test.dart"),
+            ("server-files", "-n", "missing", "test/unit_test.dart"),
+            ("server-files", "-nmissing", "test/unit_test.dart"),
+            ("server-files", "--name=missing", "test/unit_test.dart"),
+            ("client-files", "-N", "missing", "test/a_test.dart"),
+            ("client-files", "--name", "missing", "test/a_test.dart"),
+            ("client-files", "-nmissing", "test/a_test.dart"),
+            # A directory without suites: no runner at all.
+            ("client-files", "--name", "missing", "test/support/browser"),
+            ("server-files", "-N", "missing", "test/support"),
         ]
         for case in cases:
             with self.subTest(case=case):
                 rc, output, ran = fixture.run(*case)
                 self.assertNotEqual(rc, 0, output)
                 self.assertEqual(ran, set())
+
+    def test_each_repeated_name_must_match(self):
+        rc, output, ran = Fixture(self).run("server-files", "--plain-name", "a", "-N", "missing",
+                                            "test/unit_test.dart")
+        self.assertNotEqual(rc, 0, output)
+        self.assertEqual(ran, {"server/test/unit_test.dart::a"}, output)
+
+    def test_a_selection_spanning_batches_passes_when_one_batch_matches(self):
+        fixture = Fixture(self)
+        cases = [
+            # mr files run in their own batch; the other batch matches nothing.
+            (("server-files", "--tags", "mr", "test/mr_plain_test.dart", "test/plain_pg_test.dart"), {},
+             {"server/test/mr_plain_test.dart::a"}),
+            # One file per chunk: the first chunk matches nothing.
+            (("server-files", "--tags", "pg", "test/unit_test.dart", "test/plain_pg_test.dart"),
+             {"TENTURA_TEST_CHUNK": "1"}, {"server/test/plain_pg_test.dart::a"}),
+            (("server-files", "-N", "fast", "test/unit_test.dart", "test/mixed_timing_test.dart"),
+             {"TENTURA_TEST_CHUNK": "1"}, {"server/test/mixed_timing_test.dart::fast"}),
+        ]
+        for arguments, env, expected in cases:
+            with self.subTest(arguments=arguments):
+                rc, output, ran = fixture.run("-j", "1", *arguments, env=env)
+                self.assertEqual((rc, ran), (0, expected), output)
 
     def test_an_empty_sweep_fails(self):
         rc, output, ran = Fixture(self).run(
