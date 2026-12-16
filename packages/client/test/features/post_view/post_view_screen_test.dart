@@ -734,7 +734,7 @@ void main() {
           reason: label,
         );
         rows.add((
-          tester.widget<PopupMenuItem>(item).child,
+          tester.widget<PopupMenuItem<Object?>>(item).child,
           label,
           destructive,
         ));
