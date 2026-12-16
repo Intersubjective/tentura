@@ -12,6 +12,7 @@ tests that ran, not about the arguments that were passed."""
 
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -350,6 +351,29 @@ class TimingSweepTest(unittest.TestCase):
         self.assertEqual(rc, 0, output)
         self.assertEqual(ran, {"client/test/web_timing_test.dart::a",
                                "server/test/mixed_timing_test.dart::slow"})
+
+    def test_the_ci_audit_selects_suites_whose_declaration_is_in_a_part_file(self):
+        # The nightly job's own selection commands, run in the fixture.
+        audit = (ROOT / ".github/workflows/ci-audit.yml").read_text()
+        job = audit[audit.index("  timing-sweep:\n"):audit.index("  report:\n")]
+        selections = re.findall(r"(files=\$\(find [\s\S]*?declares timing \.\))", job)
+        self.assertEqual(len(selections), 2, job)
+        fixture = Fixture(self)
+        for package, selection in zip(("server", "client"), selections):
+            script = selection.replace("../../scripts/", f"{fixture.repo}/scripts/")
+            result = subprocess.run(["bash", "-c", script + '\nprintf "%s\\n" "$files"'],
+                                    cwd=fixture.repo / "packages" / package, text=True,
+                                    capture_output=True, timeout=30, check=True)
+            selected = set(result.stdout.split())
+            expected = {path for path, (_, lib, tests, _) in
+                        (SERVER if package == "server" else CLIENT).items()
+                        if "timing" in lib or any("timing" in tags for tags in tests.values())}
+            self.assertEqual(selected, expected, package)
+            if package == "server":
+                # Declared only in its part file: a literal prefilter on the
+                # host file would miss it.
+                self.assertIn("test/part_host_test.dart", selected)
+        self.assertNotIn("ci_select_tests.py", job)
 
     def test_the_sweep_is_wired_into_pre_push_ci_audit_and_docs(self):
         self.assertRegex((ROOT / "scripts/prepush_ci_check.sh").read_text(),

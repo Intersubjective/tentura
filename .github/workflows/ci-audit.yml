@@ -107,9 +107,9 @@ jobs:
         working-directory: packages/server
         run: |
           dart run bin/utils/run_migrations_once.dart
-          # Files that declare the tag (library, group or test level), not
-          # every file quoting the word.
-          files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
+          # Files that declare the tag at library, group or test level,
+          # their `part` files included (scripts/test_tags.py decides).
+          files=$(find test -type f -name '*_test.dart' -not -path 'test/_bundle/*' | LC_ALL=C sort |
             python3 ../../scripts/test_tags.py declares timing .)
           test -n "$files"
           mapfile -t suites <<< "$files"
@@ -120,7 +120,7 @@ jobs:
         shell: bash
         working-directory: packages/client
         run: |
-          files=$(python3 ../../scripts/ci_select_tests.py test --tag timing |
+          files=$(find test -type f -name '*_test.dart' -not -path 'test/_bundle/*' | LC_ALL=C sort |
             python3 ../../scripts/test_tags.py declares timing .)
           test -n "$files"
           browser=$(python3 ../../scripts/test_tags.py browser . <<< "$files")
