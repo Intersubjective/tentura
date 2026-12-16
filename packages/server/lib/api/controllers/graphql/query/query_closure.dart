@@ -71,6 +71,8 @@ final class QueryClosure extends GqlNodeBase {
           'id': m.id,
           'displayName': m.displayName,
           'avatarId': m.avatarId,
+          'helpTypes': m.helpTypes,
+          'offerText': m.offerText,
           'notInRequest': m.notInRequest,
           'departure': m.departure,
         },
