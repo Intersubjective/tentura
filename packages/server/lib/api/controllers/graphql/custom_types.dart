@@ -142,6 +142,9 @@ List<GraphQLType<dynamic, dynamic>> get customTypes => [
   gqlTypePersonFriendContext,
   gqlTypePersonSharedContext,
   gqlTypeTagProjection,
+  gqlTypeTagEvidenceBeacon,
+  gqlTypeTagEvidenceEvent,
+  gqlTypeTagEvidencePage,
   gqlTypeForwardBandRow,
   gqlTypeInviteSeedPromptState,
   gqlTypeCoordinationItemRow,
@@ -1971,6 +1974,30 @@ final gqlTypeTagProjection = GraphQLObjectType('v2_TagProjection', null)
     field('tagSlug', graphQLString.nonNullable()),
     field('tier', graphQLString.nonNullable()),
     field('explanationKey', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidenceBeacon = GraphQLObjectType('v2_TagEvidenceBeacon', null)
+  ..fields.addAll([
+    field('id', graphQLString.nonNullable()),
+    field('title', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidenceEvent = GraphQLObjectType('v2_TagEvidenceEvent', null)
+  ..fields.addAll([
+    field('kind', graphQLString.nonNullable()),
+    field('actorUserId', graphQLString),
+    field('actorVisible', graphQLBoolean.nonNullable()),
+    field('occurredAt', graphQLString.nonNullable()),
+    field('beacon', gqlTypeTagEvidenceBeacon),
+    field('beaconVisible', graphQLBoolean.nonNullable()),
+    field('role', graphQLString.nonNullable()),
+    field('tier', graphQLString.nonNullable()),
+  ]);
+
+final gqlTypeTagEvidencePage = GraphQLObjectType('v2_TagEvidencePage', null)
+  ..fields.addAll([
+    field('events', GraphQLListType(gqlTypeTagEvidenceEvent.nonNullable())),
+    field('nextCursor', graphQLString),
   ]);
 
 final gqlTypeForwardBandRow = GraphQLObjectType('v2_ForwardBandRow', null)

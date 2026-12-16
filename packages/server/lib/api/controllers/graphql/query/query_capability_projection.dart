@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
+import 'package:tentura_server/domain/port/capability_tag_evidence_port.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/forward_band_case.dart';
@@ -26,11 +29,13 @@ final class QueryCapabilityProjection extends GqlNodeBase {
   static final _beaconId = InputFieldString(fieldName: 'beaconId');
   static final _context = InputFieldString(fieldName: 'context');
   static final _slug = InputFieldString(fieldName: 'slug');
+  static final _cursor = InputFieldString(fieldName: 'cursor');
 
   List<GraphQLObjectField<dynamic, dynamic>> get all => [
         subjectiveTags,
         forwardContext,
         tagExplanation,
+        capabilityTagEvidence,
         myRoutingTags,
       ];
 
@@ -79,6 +84,55 @@ final class QueryCapabilityProjection extends GqlNodeBase {
           );
         },
       );
+
+  GraphQLObjectField<dynamic, dynamic> get capabilityTagEvidence =>
+      GraphQLObjectField(
+        'capabilityTagEvidence',
+        gqlTypeTagEvidencePage.nonNullable(),
+        arguments: [_targetId.field, _slug.field, _cursor.fieldNullable],
+        resolve: (_, args) async {
+          final page = await _capabilityProjectionCase.tagEvidence(
+            actorId: getCredentials(args).sub,
+            targetId: _targetId.fromArgsNonNullable(args),
+            slug: _slug.fromArgsNonNullable(args),
+            cursor: _decodeCursor(_cursor.fromArgs(args)),
+          );
+          return {
+            'events': [
+              for (final event in page.events)
+                {
+                  'kind': event.kind.value,
+                  'actorUserId': event.actorUserId,
+                  'actorVisible': event.actorUserId != null,
+                  'occurredAt': event.occurredAt.toIso8601String(),
+                  'beacon': switch (event.beacon) {
+                    final b? => {'id': b.id, 'title': b.title},
+                    null => null,
+                  },
+                  'beaconVisible': event.beaconVisible,
+                  'role': event.kind.role,
+                  'tier': event.tier.name,
+                },
+            ],
+            'nextCursor': switch (page.nextCursor) {
+              final c? => base64Url.encode(
+                utf8.encode(jsonEncode([c.occurredAt.toIso8601String(), c.id])),
+              ),
+              null => null,
+            },
+          };
+        },
+      );
+
+  static TagEvidenceCursor? _decodeCursor(String? value) {
+    if (value == null) return null;
+    final decoded = jsonDecode(utf8.decode(base64Url.decode(value)));
+    if (decoded case [final String at, final String id]
+        when id.isNotEmpty && id.length <= 256) {
+      return (occurredAt: DateTime.parse(at).toUtc(), id: id);
+    }
+    throw const FormatException('Invalid tag evidence cursor');
+  }
 
   GraphQLObjectField<dynamic, dynamic> get myRoutingTags =>
       GraphQLObjectField(
