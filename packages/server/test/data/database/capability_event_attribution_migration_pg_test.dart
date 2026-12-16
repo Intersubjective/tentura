@@ -87,8 +87,9 @@ Future<void> main() async {
   });
 
   test(
-    'Confirmation attribution defaults new and existing events to named '
-    'and rejects unsupported choices',
+    'Confirmation attribution keeps existing confirmations anonymous and '
+    'forwards named, defaults new events to named and rejects unsupported '
+    'choices',
     () async {
       const column = '''
 SELECT is_nullable, column_default
@@ -106,14 +107,16 @@ INSERT INTO public."user" (id, display_name, public_key) VALUES
 INSERT INTO public.beacon (id, user_id, title, description, published_at)
 VALUES ('Bcaprepair001', 'Ucapobserver1', 'Repair', '', now())
 ''');
-      Future<Result> insert(String slug, [String? choice]) => writer.execute('''
+      Future<Result> insert(String slug, [String? choice, int source = 3]) =>
+          writer.execute('''
 INSERT INTO public.person_capability_event
   (id, subject_user_id, observer_user_id, tag_slug, source_type, beacon_id
    ${choice == null ? '' : ', attribution'})
-VALUES ('CE$slug', 'Ucaphelper001', 'Ucapobserver1', '$slug', 3, 'Bcaprepair001'
+VALUES ('CE$slug', 'Ucaphelper001', 'Ucapobserver1', '$slug', $source, 'Bcaprepair001'
         ${choice == null ? '' : ", '$choice'"})
 ''');
       await insert('plumbing');
+      await insert('forwarded', null, 1);
       // Stop at the new migration: a later upgrade must not mask a missing
       // column or a reused version in the attribution upgrade itself.
       final versions = migrationsForTesting.map((m) => m.version).toList();
@@ -150,9 +153,10 @@ SELECT tag_slug, attribution FROM public.person_capability_event
 WHERE subject_user_id = 'Ucaphelper001' ORDER BY tag_slug
 ''');
       expect(events, [
+        ['forwarded', 'named'],
         ['legal', 'named'],
         ['pets', 'anonymous'],
-        ['plumbing', 'named'],
+        ['plumbing', 'anonymous'],
         ['transport', 'named'],
       ]);
     },

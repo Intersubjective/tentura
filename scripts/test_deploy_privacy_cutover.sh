@@ -141,7 +141,7 @@ def require_anonymous(kind, payload):
 
 
 checks = [next((i for i, line in enumerate(trace) if line.startswith(prefix)), -1)
-          for prefix in ('health 200 ', 'metadata 200 ', 'smoke 200 ')]
+          for prefix in ('health 200 ', 'metadata 200 ', 'smoke 200 ', 'route 200 ')]
 stop = next((i for i, line in enumerate(trace) if line == 'stop tentura'), -1)
 require(min(checks) >= 0 and stop > max(checks), 'Missing candidate checks or previous proxy stop')
 for kind, expected_url, expected_result in [('bucket', bucket_url, bucket_result), ('cdn', cdn_url, cdn_result)]:

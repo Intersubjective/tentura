@@ -250,7 +250,7 @@ for active in legacy blue; do
   done
 done
 
-for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wrong-version proxy-untrusted; do
+for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wrong-version route-misrouted proxy-untrusted; do
   run_deploy "$mode" "$mode" "$SHA"
   case "$mode" in
     health-failure) event='^health 503 '; message='/health';;
@@ -258,6 +258,7 @@ for mode in health-failure metadata-failure smoke-non200 smoke-created smoke-wro
     smoke-non200) event='^smoke 503 '; message='smoke';;
     smoke-created) event='^smoke 201 '; message='smoke';;
     smoke-wrong-version) event='^smoke 200 '; message='smoke';;
+    route-misrouted) event='^route 404 '; message='route';;
     proxy-untrusted) event='^proxy-trust untrusted tentura-blue 172[.]25[.]0[.]5$'; message='TRUSTED_PROXY_CIDRS';;
   esac
   check 'actually reaches the injected check after starting the candidate' awk -v event="$event" -v old="$OLD_IMAGE" '
@@ -283,9 +284,10 @@ healthy_before_retirement() {
     $1 == "health" && $2 == 200 && started { health = 1 }
     $1 == "metadata" && $2 == 200 && started { metadata = 1 }
     $1 == "smoke" && $2 == 200 && started { smoke = 1 }
+    $1 == "route" && $2 == 200 && started { route = 1 }
     $1 == "retired-old" {
       retired = 1
-      if (!pulled || !started || !health || !metadata || !smoke) early = 1
+      if (!pulled || !started || !health || !metadata || !smoke || !route) early = 1
     }
     END { exit (!retired || early) }
   ' "$TRACE"

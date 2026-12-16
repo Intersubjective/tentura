@@ -9,13 +9,14 @@ import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/entity/post_participant_preview.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/ui/widget/post_conversation_participants_copy.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+
+import 'post_feed_card_test_support.dart';
 
 const _postId = 'Bpostparticipants01';
 
@@ -39,7 +40,7 @@ Future<void> _pumpRow(
   WidgetTester tester, {
   required PostSummary post,
   required Locale locale,
-  VoidCallback? onOpenParticipants,
+  VoidCallback? onOpen,
 }) async {
   await usePhoneSurface(tester);
   await tester.pumpWidget(
@@ -50,11 +51,10 @@ Future<void> _pumpRow(
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
         body: TenturaResponsiveScope(
-          child: PostConversationRow(
-            post: post,
+          child: postCardList(
+            post,
             now: DateTime.utc(2026, 11, 4),
-            onOpen: () {},
-            onOpenParticipants: onOpenParticipants,
+            onOpen: onOpen,
           ),
         ),
       ),
@@ -79,11 +79,10 @@ Future<void> _pumpRowAt(
       supportedLocales: L10n.supportedLocales,
       home: Scaffold(
         body: TenturaResponsiveScope(
-          child: PostConversationRow(
-            post: post,
+          child: postCardList(
+            post,
             now: DateTime.utc(2026, 11, 4),
             onOpen: () {},
-            onOpenParticipants: () {},
           ),
         ),
       ),
@@ -105,6 +104,8 @@ Map<String, dynamic> _wireRow({
   'authorAvatar': '',
   'forwardedByName': null,
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': 'Weekend hike',
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': true,
@@ -183,95 +184,281 @@ int? _shownCount(String Function(int) text) {
   return null;
 }
 
+Future<PostSummary> _loadFooterPost({
+  required int otherPeople,
+  required int replies,
+  required int unread,
+  required int previews,
+  bool muted = false,
+  bool isAuthor = false,
+}) async {
+  late PostSummary post;
+  await withRemoteWire(
+    {
+      'MyPosts': {
+        '__typename': 'query_root',
+        'myPosts': [
+          _wireRow(
+              participantCount: otherPeople,
+              notOpenedCount: 0,
+              myDeclinedForwardCount: 0,
+              isAuthor: isAuthor,
+            )
+            // Deliberately independent of unreadCount: read replies still count.
+            ..['replyCount'] = replies
+            ..['unreadCount'] = unread
+            ..['mutedForever'] = muted
+            ..['previewParticipants'] = [
+              for (var index = 0; index < previews; index++)
+                {
+                  '__typename': 'v2_PostParticipantPreview',
+                  'id': 'Upeer$index',
+                  'displayName': 'Peer $index',
+                  'avatar': '',
+                },
+            ],
+        ],
+      },
+    },
+    <WireSent>[],
+    (remote) async => post = (await PostsRepository(remote).myPosts()).single,
+  );
+  return post;
+}
+
 void main() {
-  group('Post conversation participants line', () {
-    testWidgets('renders avatar stack and counts in RU at phone width', (
+  group('Post feed card footer', () {
+    testWidgets(
+      'shows reply and people totals, neutral new count and mute without conflating them',
+      (tester) async {
+        final unread = await tester.runAsync(
+          () => _loadFooterPost(
+            otherPeople: 1,
+            replies: 3,
+            unread: 1,
+            previews: 0,
+            muted: true,
+          ),
+        );
+        final read = await tester.runAsync(
+          () => _loadFooterPost(
+            otherPeople: 1,
+            replies: 3,
+            unread: 0,
+            previews: 0,
+          ),
+        );
+        const locale = Locale('en');
+        final badge = find.byType(TenturaCountBadge);
+        final muted = find.byWidgetPredicate(
+          (w) =>
+              w is Icon &&
+              const [
+                Icons.notifications_off,
+                Icons.notifications_off_outlined,
+                Icons.notifications_off_rounded,
+                Icons.notifications_off_sharp,
+              ].contains(w.icon),
+        );
+
+        await _pumpRow(tester, post: unread!, locale: locale);
+        expect(
+          find.text('2 people · 3 replies', findRichText: true),
+          findsOneWidget,
+        );
+        expect(badge, findsOneWidget);
+        expect(
+          find.descendant(of: badge, matching: find.text('1 new')),
+          findsOneWidget,
+        );
+        final tt = tester.element(badge).tt;
+        expect(
+          find.descendant(
+            of: badge,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).color == tt.neutralCounter,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(muted, findsOneWidget);
+
+        await _pumpRow(tester, post: read!, locale: locale);
+        expect(
+          find.text('2 people · 3 replies', findRichText: true),
+          findsOneWidget,
+        );
+        expect(badge, findsNothing);
+        expect(find.text('0 new'), findsNothing);
+        expect(muted, findsNothing);
+      },
+    );
+
+    for (final previewCount in [5, 0]) {
+      testWidgets(
+        'shows the totals with $previewCount participant previews and at most four faces',
+        (tester) async {
+          final post = await tester.runAsync(
+            () => _loadFooterPost(
+              otherPeople: 5,
+              replies: 3,
+              unread: 0,
+              previews: previewCount,
+            ),
+          );
+          await _pumpRowAt(
+            tester,
+            post: post!,
+            locale: const Locale('en'),
+            size: const Size(800, 667),
+          );
+          final people = find.text('6 people · 3 replies', findRichText: true);
+          expect(people, findsOneWidget);
+          final stack = find.byType(TenturaAvatarStack);
+          if (previewCount == 0) {
+            expect(stack, findsNothing);
+          } else {
+            expect(stack, findsOneWidget);
+            expect(
+              find.descendant(of: stack, matching: find.byType(TenturaAvatar)),
+              findsNWidgets(4),
+            );
+            expect(
+              tester.getRect(stack).right,
+              lessThanOrEqualTo(tester.getRect(people).left),
+            );
+          }
+        },
+      );
+    }
+  });
+
+  group('Post feed card localized footer', () {
+    testWidgets(
+      'keeps the Russian people and replies line visible with an avatar stack',
+      (tester) async {
+        final post = await tester.runAsync(
+          () => _loadFooterPost(
+            otherPeople: 5,
+            replies: 3,
+            unread: 0,
+            previews: 4,
+            isAuthor: true,
+          ),
+        );
+        await _pumpRow(tester, post: post!, locale: const Locale('ru'));
+        expect(find.byType(TenturaAvatarStack), findsOneWidget);
+        expect(
+          find.text('6 человек · 3 ответа', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'the footer must not overflow at 375×667',
+        );
+      },
+    );
+
+    testWidgets('omits empty follow-up segments without losing the totals', (
       tester,
     ) async {
-      final l10n = lookupL10n(const Locale('ru'));
-      final post = _summary(
-        participantCount: 5,
-        notOpenedCount: 2,
-        myDeclinedForwardCount: 1,
-        previewParticipants: const [
-          PostParticipantPreview(id: 'U1', displayName: 'Борис'),
-          PostParticipantPreview(id: 'U2', displayName: 'Вера'),
-          PostParticipantPreview(id: 'U3', displayName: 'Глеб'),
-          PostParticipantPreview(id: 'U4', displayName: 'Дина'),
-        ],
+      final post = await tester.runAsync(
+        () => _loadFooterPost(
+          otherPeople: 3,
+          replies: 1,
+          unread: 0,
+          previews: 0,
+          isAuthor: true,
+        ),
       );
-      await _pumpRow(tester, post: post, locale: const Locale('ru'));
-
-      expect(find.byKey(postConversationParticipantsKey), findsOneWidget);
-      expect(find.byType(TenturaAvatarStack), findsOneWidget);
-      final line = postConversationParticipantsLine(l10n, post)!;
-      expect(find.text(line), findsOneWidget);
+      await _pumpRow(tester, post: post!, locale: const Locale('en'));
       expect(
-        tester.takeException(),
-        isNull,
-        reason: 'participants line must not overflow at 375×667',
+        find.text('4 people · 1 reply', findRichText: true),
+        findsOneWidget,
       );
-    });
-
-    testWidgets('hides zero not-opened and declined segments', (tester) async {
-      final l10n = lookupL10n(const Locale('en'));
-      final post = _summary(participantCount: 3);
-      await _pumpRow(tester, post: post, locale: const Locale('en'));
-
-      // Three other members plus the viewer.
-      expect(find.text(l10n.postConversationPeople(4)), findsOneWidget);
       expect(find.textContaining('opened'), findsNothing);
       expect(find.textContaining('declined'), findsNothing);
     });
 
-    testWidgets('shows Only you when alone', (tester) async {
-      final l10n = lookupL10n(const Locale('en'));
-      await _pumpRow(
-        tester,
-        post: _summary(),
-        locale: const Locale('en'),
+    testWidgets('includes the viewer in the people total when alone', (
+      tester,
+    ) async {
+      final post = await tester.runAsync(
+        () => _loadFooterPost(
+          otherPeople: 0,
+          replies: 1,
+          unread: 0,
+          previews: 0,
+          isAuthor: true,
+        ),
       );
-      expect(find.text(l10n.postConversationOnlyYou), findsOneWidget);
+      await _pumpRow(tester, post: post!, locale: const Locale('en'));
+      expect(
+        find.text('1 person · 1 reply', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.byType(TenturaAvatarStack), findsNothing);
     });
 
-    testWidgets('tap invokes participants opener callback', (tester) async {
-      var tapped = false;
+    testWidgets('tapping the non-button footer content opens the post once', (
+      tester,
+    ) async {
+      final post = await tester.runAsync(
+        () => _loadFooterPost(
+          otherPeople: 2,
+          replies: 3,
+          unread: 0,
+          previews: 0,
+        ),
+      );
+      var opens = 0;
       await _pumpRow(
         tester,
-        post: _summary(participantCount: 2),
+        post: post!,
         locale: const Locale('en'),
-        onOpenParticipants: () => tapped = true,
+        onOpen: () => opens++,
       );
-      await tester.tap(find.byKey(postConversationParticipantsKey));
+      final totals = find
+          .text('3 people · 3 replies', findRichText: true)
+          .hitTestable();
+      expect(totals, findsOneWidget);
+      await tester.tap(totals);
       await tester.pump();
-      expect(tapped, isTrue);
-    });
-
-    test('MyPosts wire maps forward/open/decline counts to row copy', () async {
-      await withRemoteWire(
-        {
-          'MyPosts': {
-            '__typename': 'query_root',
-            'myPosts': [_wireRow()],
-          },
-        },
-        <WireSent>[],
-        (remote) async {
-          final post = (await PostsRepository(remote).myPosts()).single;
-          expect(post.participantCount, 2);
-          expect(post.notOpenedCount, 1);
-          expect(post.myDeclinedForwardCount, 1);
-          final en = lookupL10n(const Locale('en'));
-          expect(
-            postConversationParticipantsLine(en, post),
-            "3 people · 1 hasn't opened · 1 declined",
-          );
-        },
-      );
+      expect(opens, 1);
     });
   });
 
-  group('Posts card people count includes the viewer', () {
+  group('Shared post participant copy', () {
+    test(
+      'MyPosts maps forward, open and decline counts to the shared copy helper',
+      () async {
+        await withRemoteWire(
+          {
+            'MyPosts': {
+              '__typename': 'query_root',
+              'myPosts': [_wireRow()],
+            },
+          },
+          <WireSent>[],
+          (remote) async {
+            final post = (await PostsRepository(remote).myPosts()).single;
+            expect(post.participantCount, 2);
+            expect(post.notOpenedCount, 1);
+            expect(post.myDeclinedForwardCount, 1);
+            final en = lookupL10n(const Locale('en'));
+            expect(
+              postConversationParticipantsLine(en, post),
+              "3 people · 1 hasn't opened · 1 declined",
+            );
+          },
+        );
+      },
+    );
+
     final en = lookupL10n(const Locale('en'));
     final ru = lookupL10n(const Locale('ru'));
 
@@ -312,17 +499,21 @@ void main() {
         '21 человек',
       );
     });
+  });
 
+  group('Post feed card member totals', () {
     for (final sample in [
       (
         locale: const Locale('en'),
         size: const Size(1280, 800),
-        line: "4 people · 1 hasn't opened",
+        line: '4 people · 3 replies',
+        replies: '3 replies',
       ),
       (
         locale: const Locale('ru'),
         size: kPhoneSurface,
-        line: '4 человека · 1 не открыл',
+        line: '4 человека · 3 ответа',
+        replies: '3 ответа',
       ),
     ]) {
       testWidgets(
@@ -342,7 +533,7 @@ void main() {
                       participantCount: 3,
                       myDeclinedForwardCount: 0,
                       isAuthor: false,
-                    ),
+                    )..['replyCount'] = 3,
                   ],
                 },
               },
@@ -359,7 +550,7 @@ void main() {
             size: sample.size,
           );
 
-          expect(find.text(sample.line), findsOneWidget);
+          expect(find.text(sample.line, findRichText: true), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -368,12 +559,14 @@ void main() {
       (
         locale: const Locale('en'),
         size: const Size(1280, 800),
-        line: "4 people · 1 hasn't opened",
+        line: '4 people · 3 replies',
+        replies: '3 replies',
       ),
       (
         locale: const Locale('ru'),
         size: kPhoneSurface,
-        line: '4 человека · 1 не открыл',
+        line: '4 человека · 3 ответа',
+        replies: '3 ответа',
       ),
     ]) {
       testWidgets(
@@ -396,7 +589,7 @@ void main() {
                       participantCount: 3,
                       myDeclinedForwardCount: 0,
                       isAuthor: false,
-                    ),
+                    )..['replyCount'] = 3,
                   ],
                 },
                 'BeaconParticipantList': {
@@ -459,7 +652,14 @@ void main() {
             ),
           );
           await tester.pump();
-          final sheetPeople = _shownCount(l10n.postParticipantsTitle);
+          final badge = find.descendant(
+            of: find.widgetWithText(
+              TenturaSectionHeader,
+              l10n.labelBeaconTabPeople,
+            ),
+            matching: find.byType(TenturaCountBadge),
+          );
+          final sheetPeople = tester.widget<TenturaCountBadge>(badge).count;
           final sheetNotOpened = _shownCount(l10n.postParticipantsUnopened);
           expect(sheetPeople, 4, reason: 'the sheet counts the viewer');
           expect(sheetNotOpened, 1);
@@ -472,16 +672,17 @@ void main() {
           );
           expect(
             find.text(
-              '${l10n.postConversationPeople(sheetPeople!)} · '
-              '${l10n.postConversationNotOpened(sheetNotOpened!)}',
+              '${l10n.postConversationPeople(sheetPeople)} · '
+              '${sample.replies}',
+              findRichText: true,
             ),
             findsOneWidget,
-            reason: "the card shows the sheet's people and not-opened counts",
+            reason: 'the card counts the same people as the sheet',
           );
           expect(
-            find.text(sample.line),
+            find.text(sample.line, findRichText: true),
             findsOneWidget,
-            reason: 'four members, the viewer included; one has not opened',
+            reason: 'four members including the viewer, and three replies',
           );
           expect(tester.takeException(), isNull);
         },

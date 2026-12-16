@@ -225,6 +225,86 @@ void main() {
     });
   }
 
+  group('images missing pixel data', () {
+    final truncatedJpeg = ImagePicked(
+      bytes: attachmentJpegWithoutScan(),
+      fileName: 'truncated.jpg',
+    );
+    final corrupt = {
+      'PNG cut after IHDR': feedbackPhoto(
+        'truncated.png',
+        bytes: truncatedAttachmentPng(),
+      ),
+      'PNG with IEND but no IDAT': feedbackPhoto(
+        'missing-pixels.png',
+        bytes: attachmentPngWithoutPixels(),
+      ),
+      'JPEG cut after SOS': RoomPendingUpload(
+        bytes: truncatedJpeg.bytes,
+        fileName: truncatedJpeg.fileName,
+        mimeType: 'image/jpeg',
+      ),
+    };
+    for (final MapEntry(key: format, value: upload) in corrupt.entries) {
+      testWidgets('photo picker rejects $format and explains why', (
+        tester,
+      ) async {
+        images.next = [
+          ImagePicked(bytes: upload.bytes!, fileName: upload.fileName),
+        ];
+        final host = await _mountPicker(tester, images, clipboard);
+        final outcome = await _pick(tester, host.pickImageAttachments);
+        await tester.pumpAndSettle();
+        expect(outcome, AttachmentPickOutcome.invalidImage);
+        expect(host.pendingUploads, isEmpty);
+        expect(_invalidImageMessage, findsOneWidget);
+      });
+
+      testWidgets(
+        'pasting $format explains rejection and keeps the queued photo',
+        (
+          tester,
+        ) async {
+          images.next = [small];
+          clipboard.next = upload;
+          final host = await _mountPicker(tester, images, clipboard);
+          expect(
+            await _pick(tester, host.pickImageAttachments),
+            AttachmentPickOutcome.added,
+          );
+          expect(_names(host), ['small.png']);
+
+          final outcome = await _pick(tester, host.pasteImageAttachment);
+          await tester.pumpAndSettle();
+          expect(outcome, AttachmentPickOutcome.invalidImage);
+          expect(_invalidImageMessage, findsOneWidget);
+          expect(_names(host), ['small.png']);
+        },
+      );
+
+      testWidgets('file picker rejects $format without queuing it', (
+        tester,
+      ) async {
+        AttachmentFeedbackFiles.install().next = upload;
+        final host = await _mountPicker(tester, images, clipboard);
+        expect(
+          await _pick(tester, host.pickFileAttachments),
+          AttachmentPickOutcome.invalidImage,
+        );
+        expect(host.pendingUploads, isEmpty);
+      });
+    }
+
+    testWidgets('a valid photo stays queued when the next photo is truncated', (
+      tester,
+    ) async {
+      images.next = [small, truncatedJpeg];
+      final host = await _mountPicker(tester, images, clipboard);
+      await _pick(tester, host.pickImageAttachments);
+      expect(_names(host), ['small.png']);
+    });
+  });
+
   testWidgets('a small PNG can still be picked', (tester) async {
     images.next = [small];
     final host = await _mountPicker(tester, images, clipboard);

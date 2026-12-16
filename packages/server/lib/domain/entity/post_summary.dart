@@ -10,6 +10,8 @@ final class PostSummary {
     this.forwardedById,
     this.forwardedByName,
     this.rootImageUrl,
+    this.rootImageUrls = const [],
+    this.rootImageCount = 0,
     required this.rootExcerpt,
     required this.lastMessageExcerpt,
     this.lastMessageIsRoot = false,
@@ -18,6 +20,7 @@ final class PostSummary {
     required this.pinnedAt,
     required this.mutedUntil,
     required this.unreadCount,
+    this.replyCount = 0,
     required this.isAuthor,
     this.status = BeaconStatus.open,
     this.mutedForever = false,
@@ -44,6 +47,11 @@ final class PostSummary {
 
   /// First image attached to the Post root message, in attachment order.
   final String? rootImageUrl;
+
+  /// Up to three attachments in order, and the total before truncation.
+  final List<String> rootImageUrls;
+  final int rootImageCount;
+
   final String? rootExcerpt;
   final String? lastMessageExcerpt;
 
@@ -58,6 +66,7 @@ final class PostSummary {
   /// viewer has no mute at all.
   final bool mutedForever;
   final int unreadCount;
+  final int replyCount;
   final bool isAuthor;
 
   /// [BeaconStatus.open], or [BeaconStatus.closed] for a Post closed by

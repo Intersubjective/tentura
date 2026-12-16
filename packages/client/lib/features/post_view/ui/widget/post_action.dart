@@ -9,7 +9,6 @@ enum PostAction {
 
   /// «Участники»: «О посте» scrolled to its participants (#715).
   participants,
-  scrollToRoot,
   forward,
 
   /// «Позвать» in the participants: the post invite dialog itself, not the

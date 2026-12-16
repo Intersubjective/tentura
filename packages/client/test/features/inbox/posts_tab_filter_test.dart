@@ -1,15 +1,18 @@
-// The Posts tab has a filter beside its title, like My Work: «Активные»
-// (default: pinned and live Posts), «Мои» (Posts the viewer wrote, live and
-// archived), «Черновики» (the viewer's unsent drafts) and «Архив» (Posts
-// whose lifetime ended). A draft is never listed under «Активные»; that view
-// links to the drafts with one «Черновики: N» row, or, when it is empty, with
-// a «Черновики (N)» empty-state action.
+// The Posts feed filters pinned/live Posts, authored Posts, drafts and archive.
+// Draft counts live on the Drafts chip; an empty Active feed still offers its
+// existing drafts action.
 //
 // Every test sends the real `myPosts` transport response through the mapper,
 // PostsCubit and the real Conversations screen, at phone and desktop widths.
 // UI copy is asserted verbatim in Russian.
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
+
+import '../../support/typography_expectations.dart';
 
 import 'posts_tab_wire_test_support.dart';
 
@@ -136,6 +139,7 @@ void _expectAbsent(List<String> excerpts) {
 }
 
 void main() {
+  _registerChromeTests();
   for (final viewport in postsTabViewports) {
     group('Posts tab filter (${viewport.name})', () {
       testWidgets(
@@ -149,9 +153,9 @@ void main() {
               _expectShown([_pinned, _myLive, _otherLive]);
               _expectAbsent([..._drafts, _myArchived, _otherArchived]);
               expect(
-                postsFilterControl('Активные'),
+                selectedPostsChip('Активные'),
                 findsOneWidget,
-                reason: 'the filter beside the title starts on «Активные»',
+                reason: 'the selected chip starts on «Активные»',
               );
             },
           );
@@ -159,25 +163,58 @@ void main() {
       );
 
       testWidgets(
-        'the menu offers Активные, Мои, Черновики, Архив in order, no counts',
+        'the shared filter row labels four chips in order and shows a neutral draft count',
         (tester) async {
           await withPostsTab(
             tester,
             size: viewport.size,
+            locale: const Locale('en'),
             wire: PostsTabWire(_mixedRows()),
             body: (h) async {
-              await tester.tap(postsFilterControl('Активные'));
-              await settlePostsTab(tester);
-
-              final labels = openMenuLabels(tester);
-              expect(labels, ['Активные', 'Мои', 'Черновики', 'Архив']);
+              expect(postsChipRow, findsOneWidget);
+              final chips = find.descendant(
+                of: postsChipRow,
+                matching: find.byType(FilterChip),
+              );
+              expect(chips, findsNWidgets(4));
+              const labels = ['Active', 'Mine', 'Drafts', 'Archived'];
               for (final label in labels) {
+                expect(postsFilterChip(label), findsOneWidget);
+              }
+              for (var i = 1; i < labels.length; i++) {
+                final previous = labels[i - 1];
+                final next = labels[i];
                 expect(
-                  label,
-                  isNot(matches(RegExp(r'\d'))),
-                  reason: 'the filter menu shows no counts',
+                  tester.getTopLeft(postsFilterChip(next)).dx,
+                  greaterThan(tester.getTopLeft(postsFilterChip(previous)).dx),
+                  reason: '$next must appear to the right of $previous',
                 );
               }
+              expect(
+                find.descendant(
+                  of: postsChipRow,
+                  matching: find.byType(TenturaCountBadge),
+                ),
+                findsOneWidget,
+              );
+              final badge = postsDraftBadge('Drafts', count: 2);
+              expect(h.cubit.state.drafts, hasLength(2));
+              expect(badge, findsOneWidget);
+              expect(
+                find.descendant(of: badge, matching: find.text('2')),
+                findsOneWidget,
+              );
+              final background = find.descendant(
+                of: badge,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is DecoratedBox &&
+                      w.decoration is BoxDecoration &&
+                      (w.decoration as BoxDecoration).color ==
+                          tester.element(badge).tt.neutralCounter,
+                ),
+              );
+              expect(background, findsOneWidget);
             },
           );
         },
@@ -193,8 +230,9 @@ void main() {
             body: (h) async {
               await pickPostsFilter(tester, current: 'Активные', next: 'Мои');
 
-              expect(postsFilterControl('Мои'), findsOneWidget);
-              expect(postsFilterControl('Активные'), findsNothing);
+              expect(h.cubit.state.filter, PostsFilter.authored);
+              expect(selectedPostsChip('Мои'), findsOneWidget);
+              expect(selectedPostsChip('Активные'), findsNothing);
               _expectShown([_myLive, _myArchived]);
               _expectAbsent([
                 _pinned,
@@ -221,7 +259,7 @@ void main() {
                 next: 'Черновики',
               );
 
-              expect(postsFilterControl('Черновики'), findsOneWidget);
+              expect(selectedPostsChip('Черновики'), findsOneWidget);
               _expectShown(_drafts);
               _expectAbsent(_published);
               for (final excerpt in _drafts) {
@@ -253,7 +291,7 @@ void main() {
                 next: 'Архив',
               );
 
-              expect(postsFilterControl('Архив'), findsOneWidget);
+              expect(selectedPostsChip('Архив'), findsOneWidget);
               _expectShown([_myArchived, _otherArchived]);
               _expectAbsent([_pinned, _myLive, _otherLive, ..._drafts]);
             },
@@ -272,41 +310,14 @@ void main() {
             await pickPostsFilter(tester, current: 'Активные', next: 'Архив');
             await pickPostsFilter(tester, current: 'Архив', next: 'Активные');
 
-            expect(postsFilterControl('Активные'), findsOneWidget);
+            expect(selectedPostsChip('Активные'), findsOneWidget);
             _expectShown([_pinned, _myLive, _otherLive]);
             _expectAbsent([..._drafts, _myArchived, _otherArchived]);
           },
         );
       });
 
-      testWidgets(
-        '«Активные» starts with one «Черновики: 2» row that opens the drafts',
-        (tester) async {
-          await withPostsTab(
-            tester,
-            size: viewport.size,
-            wire: PostsTabWire(_mixedRows()),
-            body: (h) async {
-              final link = find.text('Черновики: 2', findRichText: true);
-              expect(link, findsOneWidget);
-              expect(
-                tester.getTopLeft(link).dy,
-                lessThan(tester.getTopLeft(postRowWith(_pinned)).dy),
-                reason: 'the drafts row sits above every Post row',
-              );
-
-              await tester.tap(link);
-              await settlePostsTab(tester);
-
-              expect(postsFilterControl('Черновики'), findsOneWidget);
-              _expectShown(_drafts);
-              _expectAbsent(_published);
-            },
-          );
-        },
-      );
-
-      testWidgets('«Активные» shows no drafts row when there are no drafts', (
+      testWidgets('the Drafts chip shows no badge for a zero count', (
         tester,
       ) async {
         await withPostsTab(
@@ -314,10 +325,12 @@ void main() {
           size: viewport.size,
           wire: PostsTabWire(_mixedRows(withDrafts: false)),
           body: (h) async {
-            expect(postsFilterControl('Активные'), findsOneWidget);
+            expect(selectedPostsChip('Активные'), findsOneWidget);
             _expectShown([_pinned, _myLive, _otherLive]);
+            expect(postsFilterChip('Черновики'), findsOneWidget);
+            expect(postsDraftBadge('Черновики'), findsNothing);
             expect(
-              find.textContaining('Черновики', findRichText: true),
+              find.textContaining('Черновики:', findRichText: true),
               findsNothing,
             );
           },
@@ -332,7 +345,7 @@ void main() {
             size: viewport.size,
             wire: PostsTabWire(_archivedAndDrafts(2)),
             body: (h) async {
-              expect(postsFilterControl('Активные'), findsOneWidget);
+              expect(selectedPostsChip('Активные'), findsOneWidget);
               expect(postsEmptyState, findsOneWidget);
               _expectAbsent([_otherArchived, ..._drafts]);
               final action = find.descendant(
@@ -344,7 +357,7 @@ void main() {
               await tester.tap(action);
               await settlePostsTab(tester);
 
-              expect(postsFilterControl('Черновики'), findsOneWidget);
+              expect(selectedPostsChip('Черновики'), findsOneWidget);
               _expectShown(_drafts);
             },
           );
@@ -393,5 +406,282 @@ void main() {
         );
       });
     });
+  }
+}
+
+Finder _summary(Pattern copy) => find.descendant(
+  of: find.byType(TenturaPageTitle),
+  matching: find.textContaining(copy),
+);
+
+void _expectSummary(WidgetTester tester, Pattern copy) {
+  final summary = _summary(copy);
+  expect(summary.hitTestable(), findsOneWidget);
+  final title = find.descendant(
+    of: find.byType(TenturaPageTitle),
+    matching: find.byWidgetPredicate(
+      (w) => w is Text && (w.data == 'Posts' || w.data == 'Посты'),
+    ),
+  );
+  expect(title.hitTestable(), findsOneWidget);
+  expect(
+    tester.getTopLeft(summary).dy,
+    greaterThan(tester.getTopLeft(title).dy),
+  );
+}
+
+Iterable<Map<String, dynamic>> _authoredRows(int count) {
+  final now = DateTime.now().toUtc();
+  return [
+    for (var i = 0; i < count; i++)
+      myPostsWireRow(
+        id: 'Bauthored00$i',
+        excerpt: 'Авторский пост $i',
+        isAuthor: true,
+        lastActivityAt: now.subtract(Duration(days: i)),
+        // Mine includes the author's archived posts, too.
+        expiresAt: now.add(Duration(hours: i == 2 ? -2 : 20)),
+      ),
+  ];
+}
+
+List<Map<String, dynamic>> get _twoActiveOneDraft => _mixedRows()
+    .where(
+      (row) =>
+          row['rootExcerpt'] != _otherLive && row['rootExcerpt'] != _draftBooks,
+    )
+    .toList();
+
+void _registerChromeTests() {
+  group('Posts filter summaries', () {
+    testWidgets(
+      'Active counts pinned and live posts and Drafts counts saved drafts',
+      (
+        tester,
+      ) async {
+        await withPostsTab(
+          tester,
+          size: const Size(390, 844),
+          locale: const Locale('en'),
+          wire: PostsTabWire(_twoActiveOneDraft),
+          body: (h) async {
+            expect(h.cubit.state.visiblePosts, hasLength(2));
+            expect(h.cubit.state.drafts, hasLength(1));
+            _expectSummary(
+              tester,
+              RegExp(r'^2 active · each lasts up to 3 days$'),
+            );
+            await pickPostsFilter(tester, current: 'Active', next: 'Drafts');
+            _expectSummary(tester, RegExp(r'^1 draft$'));
+            expect(_summary('each lasts up to 3 days'), findsNothing);
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'Russian summaries count active posts and use the singular for one draft',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await withPostsTab(
+          tester,
+          size: const Size(390, 844),
+          wire: PostsTabWire(_twoActiveOneDraft),
+          body: (h) async {
+            expect(h.cubit.state.visiblePosts, hasLength(2));
+            expect(h.cubit.state.drafts, hasLength(1));
+            final activeCopy = RegExp(
+              r'(?=.*(?:2\s+активн[а-яё]*|активн[а-яё]*:\s*2))'
+              r'(?=.*до\s+(?:3|тр[её]х)\s+д(?:ней|ня|н\.)).+',
+              caseSensitive: false,
+            );
+            _expectSummary(tester, activeCopy);
+            await pickPostsFilter(
+              tester,
+              current: 'Активные',
+              next: 'Черновики',
+            );
+            _expectSummary(
+              tester,
+              RegExp(r'^1\s+черновик$', caseSensitive: false),
+            );
+            expect(_summary(activeCopy), findsNothing);
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      'Mine counts all three authored posts, including an archived post',
+      (
+        tester,
+      ) async {
+        await withPostsTab(
+          tester,
+          size: const Size(390, 844),
+          locale: const Locale('en'),
+          wire: PostsTabWire([
+            ..._authoredRows(3),
+            ..._twoActiveOneDraft.where((row) => row['isAuthor'] == false),
+          ]),
+          body: (h) async {
+            expect(h.cubit.state.active, isNotEmpty);
+            await pickPostsFilter(tester, current: 'Active', next: 'Mine');
+            expect(h.cubit.state.visiblePosts, hasLength(3));
+            _expectSummary(tester, RegExp(r'^3 by you$'));
+          },
+        );
+      },
+    );
+
+    for (final (count, agreement) in [
+      (1, '(пост(?![а-яё])|публикация|написан(?![а-яё])|ваш(?![а-яё]))'),
+      (3, '(поста(?![а-яё])|публикации|написаны|ваших)'),
+    ]) {
+      testWidgets(
+        'Mine uses Russian grammatical agreement for $count authored posts',
+        (
+          tester,
+        ) async {
+          await withPostsTab(
+            tester,
+            size: const Size(390, 844),
+            wire: PostsTabWire(_authoredRows(count).toList()),
+            body: (h) async {
+              await pickPostsFilter(tester, current: 'Активные', next: 'Мои');
+              expect(h.cubit.state.visiblePosts, hasLength(count));
+              final copy = RegExp(
+                '(?=.*$count)(?=.*$agreement)(?=.*(?:ва[мшс]|вы)).+',
+                caseSensitive: false,
+              );
+              _expectSummary(tester, copy);
+            },
+          );
+        },
+      );
+    }
+
+    // Require a complete translation of both read-only access and its timing.
+    const ruReadOnly = '(?:доступн[ыо] )?только для чтения';
+    const ruTimeEnds = '(?:после окончания|по истечении) срока(?: действия)?';
+    for (final (locale, active, archived, copy) in [
+      (
+        const Locale('en'),
+        'Active',
+        'Archived',
+        RegExp(r'^Read-only after their time ends$'),
+      ),
+      (
+        const Locale('ru'),
+        'Активные',
+        'Архив',
+        RegExp(
+          '^(?:$ruReadOnly $ruTimeEnds|$ruTimeEnds [—–-] $ruReadOnly)'
+          r'\.?$',
+          caseSensitive: false,
+        ),
+      ),
+    ]) {
+      for (final count in [0, 2]) {
+        testWidgets(
+          'Archived explains read-only access with $count posts in ${locale.languageCode}',
+          (
+            tester,
+          ) async {
+            await withPostsTab(
+              tester,
+              size: const Size(390, 844),
+              locale: locale,
+              wire: PostsTabWire(
+                count == 0 ? _othersLiveAndOneDraft() : _mixedRows(),
+              ),
+              body: (h) async {
+                await pickPostsFilter(tester, current: active, next: archived);
+                expect(h.cubit.state.visiblePosts, hasLength(count));
+                _expectSummary(tester, copy);
+              },
+            );
+          },
+        );
+      }
+    }
+  });
+
+  for (final (size, brightness, textScale) in [
+    (const Size(375, 667), Brightness.light, 1.3),
+    for (final size in [const Size(390, 844), const Size(1440, 900)])
+      for (final brightness in Brightness.values) (size, brightness, 1.0),
+  ]) {
+    testWidgets(
+      'Russian Posts lays out all filters at ${size.width.toInt()}×${size.height.toInt()} in ${brightness.name} mode at $textScale× text',
+      (
+        tester,
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        await withPostsTab(
+          tester,
+          size: size,
+          brightness: brightness,
+          textScale: textScale,
+          wire: PostsTabWire(_mixedRows()),
+          body: (h) async {
+            final heading = find.text('Посты');
+            expect(heading.hitTestable(), findsOneWidget);
+            final context = tester.element(heading);
+            expect(Localizations.localeOf(context), const Locale('ru'));
+            expect(MediaQuery.sizeOf(context), size);
+            expect(
+              MediaQuery.textScalerOf(context).scale(10),
+              closeTo(10 * textScale, 0.001),
+            );
+            expect(Theme.of(context).brightness, brightness);
+            expect(tester.takeException(), isNull, reason: 'Active must fit');
+
+            if (textScale == 1.3) {
+              final horizontal = find.descendant(
+                of: postsChipRow,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Scrollable &&
+                      axisDirectionToAxis(w.axisDirection) == Axis.horizontal,
+                ),
+              );
+              expect(horizontal, findsOneWidget);
+              final position = tester
+                  .state<ScrollableState>(horizontal)
+                  .position;
+              expect(position.maxScrollExtent, greaterThan(0));
+              final before = position.pixels;
+              await tester.drag(horizontal, const Offset(-240, 0));
+              await settlePostsTab(tester);
+              expect(position.pixels, greaterThan(before));
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: 'The chip row must scroll without overflow',
+              );
+            }
+
+            var current = 'Активные';
+            for (final (label, filter) in [
+              ('Мои', PostsFilter.authored),
+              ('Черновики', PostsFilter.drafts),
+              ('Архив', PostsFilter.archived),
+              ('Активные', PostsFilter.active),
+            ]) {
+              await pickPostsFilter(tester, current: current, next: label);
+              expect(h.cubit.state.filter, filter);
+              expect(heading.hitTestable(), findsOneWidget);
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: '«$label» must fit',
+              );
+              current = label;
+            }
+          },
+        );
+      },
+    );
   }
 }

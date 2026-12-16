@@ -32,6 +32,20 @@ REQUEST_HEADER_REMOVALS = frozenset({
     (REQUEST_SHOWCASE, "_ShowcaseFacts"),
     (REQUEST_SHOWCASE, "_FactRow"),
 })
+# The Posts redesign evolves the row and its footer in place, dropping the
+# placeholder image widget instead of keeping a second card implementation.
+POSTS_WIDGETS = f"{CLIENT_LIB}/features/inbox/ui/widget"
+POST_ROW = f"{POSTS_WIDGETS}/post_conversation_row.dart"
+POST_FEED_CARD = f"{POSTS_WIDGETS}/post_feed_card.dart"
+POST_FEED_ADDITIONS = frozenset({
+    (POST_FEED_CARD, "PostFeedCard"),
+    (POST_FEED_CARD, "_PostCardFooter"),
+})
+POST_FEED_REMOVALS = frozenset({
+    (POST_ROW, "PostConversationRow"),
+    (POST_ROW, "_ParticipantsLine"),
+    (POST_ROW, "_ConversationImage"),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -166,6 +180,9 @@ def main():
             return 0
         if added == REQUEST_HEADER_ADDITION and removed == REQUEST_HEADER_REMOVALS:
             print("Strict gate: exact Request detail header replacement.")
+            return 0
+        if added == POST_FEED_ADDITIONS and removed == POST_FEED_REMOVALS:
+            print("Strict gate: exact Posts feed card replacement.")
             return 0
         return 1
     return 0

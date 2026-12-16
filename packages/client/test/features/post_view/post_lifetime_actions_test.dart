@@ -1,12 +1,13 @@
 // The author of an open Post shortens its lifetime («Сократить срок») or ends
 // it at once («Завершить сейчас») from ⋮; a member never sees either, and
 // neither does anyone once the Post is archived or the clock has passed
-// `expiresAt` (no refetch). The app bar and «О посте» read the remaining time
+// `expiresAt` (no refetch). The root lifetime pill and «О посте» read the remaining time
 // off the same clock. UI copy is asserted verbatim in Russian.
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:mockito/mockito.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -42,12 +43,15 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/graph_trust_write_fixture.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 
 const _postId = 'Bpostlife001';
 const _rootId = 'Mpostroot001';
@@ -220,6 +224,8 @@ Future<_Harness> _pumpPost(
   DateTime? lastActivityAt,
 }) async {
   final harness = _Harness();
+  RelativeTimestampTicker.debugClock = () => harness.now;
+  addTearDown(() => RelativeTimestampTicker.debugClock = null);
   final getIt = GetIt.I;
   await getIt.reset();
   addTearDown(getIt.reset);
@@ -386,6 +392,53 @@ Future<void> _openShortenSheet(WidgetTester tester) async {
 }
 
 void main() {
+  group('Post Details:', () {
+    for (final code in ['en', 'ru']) {
+      for (final archived in [false, true]) {
+        testWidgets(
+          'lifetime explains the exact expiry with an hourglass (${archived ? 'archived' : 'active'}, $code)',
+          (tester) async {
+            final expires = _start.add(Duration(days: archived ? -2 : 2));
+            await showFixturePostDetails(
+              tester,
+              beacon: fixturePost().copyWith(expiresAt: expires),
+              clock: () => _start,
+              locale: Locale(code),
+            );
+            expect(
+              inPostDetails(find.byIcon(TenturaLifetimePill.glyph)),
+              findsOneWidget,
+            );
+            expect(inPostDetails(find.byIcon(Icons.schedule)), findsNothing);
+            final prefix = switch ((code, archived)) {
+              ('en', true) => RegExp(r'^Archived · expired'),
+              ('en', false) => RegExp(r'^2 days left · expires'),
+              // No literal RU translation is specified: require the archived
+              // and expired meanings or the two-day countdown and deadline.
+              ('ru', true) => RegExp(
+                r'^в архиве · (?:срок )?ист[её]к',
+                caseSensitive: false,
+              ),
+              _ => RegExp(
+                r'^осталось 2 (?:дня|д) · (?:истеч[её]т|до)',
+                caseSensitive: false,
+              ),
+            };
+            final line = inPostDetails(find.textContaining(prefix));
+            expect(line, findsOneWidget);
+            final copy = tester.widget<Text>(line).data!;
+            expect(
+              copy,
+              contains(
+                DateFormat('EEE d MMM, HH:mm', code).format(expires.toLocal()),
+              ),
+            );
+          },
+        );
+      }
+    }
+  });
+
   group('lifetime actions in ⋮', () {
     testWidgets('the author of an open Post sees «Сократить срок» and '
         '«Завершить сейчас»', (tester) async {
@@ -451,22 +504,26 @@ void main() {
     });
   });
 
-  group('remaining time in the app bar', () {
+  group('remaining time in the root lifetime pill', () {
+    final pill = find.byType(TenturaLifetimePill);
+    Finder inPill(String label) =>
+        find.descendant(of: pill, matching: find.textContaining(label));
     testWidgets('an open Post with 5 h left reads «осталось 5 ч»', (
       tester,
     ) async {
       await _pumpPost(tester, viewer: _reader);
 
+      expect(inPill('осталось 5 ч'), findsOneWidget);
       expect(
         find.descendant(
           of: _inAppBar,
           matching: find.textContaining('осталось 5 ч'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('в архиве'),
         ),
         findsNothing,
@@ -480,7 +537,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('осталось 1 ч'),
         ),
         findsOneWidget,
@@ -488,7 +545,7 @@ void main() {
       expect(find.textContaining('осталось 5 ч'), findsNothing);
     });
 
-    testWidgets('the header flips to «в архиве» at the deadline, with no '
+    testWidgets('the pill flips to «в архиве» at the deadline, with no '
         'refetch', (tester) async {
       final harness = await _pumpPost(
         tester,
@@ -500,7 +557,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('в архиве'),
         ),
         findsOneWidget,
@@ -511,9 +568,9 @@ void main() {
 
   group('«О посте» lifetime line', () {
     Future<void> openInfo(WidgetTester tester) async {
-      await tester.tap(
-        find.descendant(of: _inAppBar, matching: find.text(_rootText)),
-      );
+      final title = find.descendant(of: _inAppBar, matching: find.text('Пост'));
+      expect(title, findsOneWidget);
+      await tester.tap(title);
       await _settle(tester);
       expect(find.byType(PostInfoSheet), findsOneWidget);
     }
@@ -583,7 +640,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(PostInfoSheet),
-          matching: find.textContaining('в архиве'),
+          matching: find.textContaining('В архиве · срок истёк'),
         ),
         findsOneWidget,
       );

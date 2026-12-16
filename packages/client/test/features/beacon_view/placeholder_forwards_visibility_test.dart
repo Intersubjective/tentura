@@ -369,7 +369,7 @@ Future<void> _expectForwardNowIsIndependent(
       expect(confirmations, [
         {
           'beaconId': _requestId,
-          'recipientIds': [],
+          'recipientIds': <Object?>[],
           'offerId': _offerId,
           'mergeId': _mergeId,
         },

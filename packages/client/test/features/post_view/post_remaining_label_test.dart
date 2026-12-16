@@ -5,7 +5,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/data/gql/_g/constellation_field_fetch.data.gql.dart';
 import 'package:tentura/features/constellation/data/model/constellation_field_mapper.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
@@ -13,6 +12,7 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/phone_surface.dart';
+import '../inbox/post_feed_card_test_support.dart';
 
 void main() {
   group('ceil days (boundary)', () {
@@ -170,7 +170,7 @@ void main() {
     });
   });
 
-  group('375×667 RU Posts row lifetime warn tone', () {
+  group('Post feed card lifetime warn tone on a Russian phone', () {
     final now = DateTime.utc(2026, 10, 2, 12);
     final expiresAt = now.add(const Duration(hours: 2));
 
@@ -187,8 +187,8 @@ void main() {
           locale: const Locale('ru'),
           home: Scaffold(
             body: TenturaResponsiveScope(
-              child: PostConversationRow(
-                post: PostSummary(
+              child: postCardList(
+                PostSummary(
                   id: 'P-warn',
                   authorId: 'U1',
                   authorName: 'Олег',
@@ -206,7 +206,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.textContaining('⏳', findRichText: true), findsOneWidget);
+      expect(find.textContaining('⏳', findRichText: true), findsNothing);
       expect(
         find.textContaining('осталось 2 ч', findRichText: true),
         findsOneWidget,
@@ -214,7 +214,7 @@ void main() {
 
       final lifetime = tester.widget<Text>(
         find.descendant(
-          of: find.byKey(const Key('PostConversation.Lifetime')),
+          of: find.byType(TenturaLifetimePill),
           matching: find.byType(Text),
         ),
       );

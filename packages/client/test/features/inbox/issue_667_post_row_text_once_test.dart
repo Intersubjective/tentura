@@ -1,17 +1,15 @@
-// Issue #667: a Post whose only message is the root showed that text twice in
-// the Posts list (the root excerpt line and the last-message line). The row
-// names it once and keeps the age; a later reply still shows under the root.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
+import '../../support/post_feed_finders.dart';
+import 'post_feed_card_test_support.dart';
+
 const _root = 'Who wants to help me move a sofa on Sunday? Pizza included';
-const _reply = 'I can, what time?';
+const _reply = 'LAST REPLY';
 
 void main() {
   final now = DateTime.utc(2030, 1, 1, 12);
@@ -30,8 +28,8 @@ void main() {
         locale: const Locale('en'),
         home: Scaffold(
           body: TenturaResponsiveScope(
-            child: PostConversationRow(
-              post: PostSummary(
+            child: postCardList(
+              PostSummary(
                 id: 'P1',
                 authorId: 'U1',
                 authorName: 'Theo',
@@ -57,7 +55,7 @@ void main() {
   String rowLabel(WidgetTester tester) => tester
       .widget<Semantics>(
         find.descendant(
-          of: find.byType(PostConversationRow),
+          of: postFeedEntry('P1'),
           matching: find.byWidgetPredicate(
             (w) =>
                 w is Semantics &&
@@ -68,9 +66,12 @@ void main() {
       .properties
       .label!;
 
-  Finder age() => find.text(l10n.relativeTimeCompactMinutes(5));
+  Finder age() => find.textContaining(
+    l10n.relativeTimeCompactMinutes(5),
+    findRichText: true,
+  );
 
-  group('#667 Posts list row', () {
+  group('Root-only post preview', () {
     testWidgets('a root-only Post shows its text once and keeps the age', (
       tester,
     ) async {
@@ -93,31 +94,38 @@ void main() {
       expect(find.text(_reply), findsNothing);
       expect(age(), findsOneWidget);
     });
+  });
 
-    testWidgets('a reply equal to the root is still shown', (tester) async {
+  group('Post feed card opening preview', () {
+    testWidgets('does not repeat the opening text when a reply echoes it', (
+      tester,
+    ) async {
       await pumpRow(tester, lastMessage: _root);
 
-      expect(find.text(_root), findsNWidgets(2));
+      expect(find.text(_root), findsOneWidget);
       expect(age(), findsOneWidget);
       expect(
         RegExp(RegExp.escape(_root)).allMatches(rowLabel(tester)).length,
-        2,
+        1,
       );
     });
 
-    testWidgets('a Post with a reply shows the root and the reply', (
-      tester,
-    ) async {
-      await pumpRow(tester, lastMessage: _reply);
+    testWidgets(
+      'shows the root but never displays or announces the latest reply',
+      (
+        tester,
+      ) async {
+        await pumpRow(tester, lastMessage: _reply);
 
-      expect(find.text(_root), findsOneWidget);
-      expect(find.text(_reply), findsOneWidget);
-      expect(age(), findsOneWidget);
-      expect(rowLabel(tester), contains(_reply));
-      expect(
-        rowLabel(tester),
-        contains(l10n.postConversationAddressed('Theo')),
-      );
-    });
+        expect(find.text(_root), findsOneWidget);
+        expect(find.text(_reply), findsNothing);
+        expect(age(), findsOneWidget);
+        expect(rowLabel(tester), isNot(contains(_reply)));
+        expect(
+          rowLabel(tester),
+          allOf(contains('Theo'), contains('to you')),
+        );
+      },
+    );
   });
 }

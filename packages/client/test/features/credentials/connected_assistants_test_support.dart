@@ -26,11 +26,16 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_entity.dart';
 import 'package:tentura/features/credentials/domain/entity/credential_types.dart';
+import 'package:tentura/features/notification/data/service/fcm_service.dart';
+import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
+import 'package:tentura/features/notification/domain/entity/notification_permissions.dart';
+import 'package:tentura/features/notification/domain/port/direct_notification_probe_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -40,6 +45,47 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../data/service/_session_account_test_harness.dart';
 import '../../support/phone_surface.dart';
+
+const assistantDiscoveryLocales = [Locale('en'), Locale('ru')];
+
+enum AssistantDiscoveryMessage {
+  guide('assistantConnectionGuide'),
+  hint('assistantConnectionHint');
+
+  const AssistantDiscoveryMessage(this.key);
+
+  final String key;
+
+  String localized(Locale locale) {
+    final language = locale.languageCode;
+    final catalog =
+        jsonDecode(
+              File('l10n/app_$language.arb').readAsStringSync(),
+            )
+            as Map<String, Object?>;
+    final message = catalog[key];
+    if (message is! String || message.trim().isEmpty) {
+      fail('Missing localized assistant discovery message $key for $language');
+    }
+
+    // Keep the red tests compilable before gen-l10n has these members. There
+    // is no fallback: only text from the actual generated getter can pass.
+    final dynamic l10n = lookupL10n(locale);
+    final String generated;
+    try {
+      generated = switch (this) {
+        // ignore: avoid_dynamic_calls
+        guide => l10n.assistantConnectionGuide as String,
+        // ignore: avoid_dynamic_calls
+        hint => l10n.assistantConnectionHint as String,
+      };
+    } on NoSuchMethodError {
+      fail('Generated localizations do not expose $key for $language');
+    }
+    expect(generated, message, reason: '$key in the $language catalog');
+    return generated;
+  }
+}
 
 const credentialEmailAddress = 'owner@example.test';
 const grantId = '70e1679e-4e15-4f82-aab6-c720109efabf';
@@ -96,6 +142,27 @@ void accessWidgetTest(
   });
 }
 
+void expectDiscoveryPhone(WidgetTester tester, Finder screen) {
+  expect(screen, findsOneWidget);
+  expect(MediaQuery.sizeOf(tester.element(screen)), const Size(375, 667));
+  expect(tester.view.devicePixelRatio, 1);
+  expect(tester.takeException(), isNull);
+}
+
+// Fail on an actual miss rather than relying on tester.tap's warning.
+Future<void> tapVisibleDiscoveryControl(
+  WidgetTester tester,
+  Finder control, {
+  bool settle = true,
+}) async {
+  expect(control, findsOneWidget);
+  await tester.ensureVisible(control);
+  await tester.pump();
+  expect(control.hitTestable(), findsOneWidget);
+  await tester.tap(control.hitTestable());
+  if (settle) await settleAccessScreen(tester);
+}
+
 class AccessApp {
   AccessApp._(this.tester, this.server);
 
@@ -141,6 +208,8 @@ class AccessApp {
     String path = kPathSignInMethods,
     Locale locale = const Locale('en'),
     List<Map<String, Object?>> grants = const [],
+    NotificationRequests? notifications,
+    PlatformRepositoryPort? platformRepository,
   }) async {
     grants.forEach(server.addGrant);
     await tester.runAsync(() async {
@@ -149,6 +218,14 @@ class AccessApp {
       getIt
         ..registerSingleton<RealtimeSocketFactory>(NoopRealtimeSocketFactory())
         ..skipDoubleRegistration = true;
+      if (platformRepository != null) {
+        getIt.registerSingleton<PlatformRepositoryPort>(platformRepository);
+      }
+      if (notifications != null) {
+        getIt
+          ..registerSingleton<DirectNotificationProbePort>(notifications)
+          ..registerSingleton<FcmService>(notifications);
+      }
       try {
         await http.runWithClient(
           () => getIt
@@ -218,6 +295,32 @@ class AccessApp {
   }
 }
 
+/// Records the browser-local display path and Firebase permission requests.
+/// Push sends are observed separately at the HTTP peer.
+final class NotificationRequests
+    implements DirectNotificationProbePort, FcmService {
+  final calls = <String>[];
+
+  @override
+  Future<void> show() async => calls.add('show local notification');
+
+  @override
+  Future<NotificationPermissions> requestPermission() async {
+    calls.add('request push permission');
+    return const NotificationPermissions(authorized: true);
+  }
+
+  @override
+  Future<NotificationPermissionStatus> permissionStatus() async =>
+      NotificationPermissionStatus.granted;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
+
+  @override
+  Future<String?> getToken() async => null;
+}
+
 // Keep the existing REST-backed sign-in methods populated while exercising
 // assistant grants through the production DI graph and the HTTP fixture.
 class _SignInMethods extends Fake implements CredentialsRepository {
@@ -277,6 +380,8 @@ class GrantServer {
   final activityReads = <Map<String, dynamic>>[];
   final undoRequests = <Map<String, dynamic>>[];
   bool rejectUndo = false;
+  bool agentApiAvailable = true;
+  int notificationSends = 0;
   int reads = 0;
   List<Object?> lastReadVersions = const [];
   int _revision = 0;
@@ -341,6 +446,13 @@ class GrantServer {
                   )
                 : _resolve(path, field, variables),
         },
+      });
+    } on _AgentApiUnavailable {
+      return _json({
+        'data': null,
+        'errors': [
+          {'message': 'Cannot query field "myAgentGrants" on type "Query".'},
+        ],
       });
     } on _StaleGrantVersion {
       return _json({
@@ -409,6 +521,7 @@ class GrantServer {
       case 'myAgentGrants':
         expect(path, kPathGraphQLEndpointV2);
         reads++;
+        if (!agentApiAvailable) throw const _AgentApiUnavailable();
         lastReadVersions = [for (final grant in _grants) grant['version']];
         return _grants;
       case 'agentOperations':
@@ -435,6 +548,16 @@ class GrantServer {
           }
         }
         throw const _UndoRejected();
+      case 'fcmSendTestNotification':
+        notificationSends++;
+        return {
+          '__typename': 'v2_FcmTestSendResult',
+          'ok': true,
+          'devices': 0,
+          'sent': 0,
+          'mock': true,
+          'reason': null,
+        };
       case 'agentGrantUpdate':
         expect(path, kPathGraphQLEndpointV2);
         final args = _arguments(field, vars);
@@ -526,4 +649,8 @@ class _StaleGrantVersion implements Exception {
 
 class _UndoRejected implements Exception {
   const _UndoRejected();
+}
+
+class _AgentApiUnavailable implements Exception {
+  const _AgentApiUnavailable();
 }

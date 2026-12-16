@@ -55,6 +55,8 @@ import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
 import '../inbox/inbox_case_test.dart'
     show FakeInboxRepository, buildTestBeaconThreadsCase, buildTestInboxCase;
+import 'support/post_details_harness.dart';
+import 'support/post_screen_harness.dart';
 
 const _postId = 'Bpostmute001';
 const _rootId = 'Mpostroot001';
@@ -535,6 +537,39 @@ Future<void> _moveRowBack(WidgetTester tester, String beaconId) async {
 }
 
 void main() {
+  group('Post Details:', () {
+    for (final (viewer, role, roleName, canLeave) in [
+      (postFixtureAuthor, BeaconParticipantRoleBits.author, 'author', false),
+      (
+        postFixtureReader,
+        BeaconParticipantRoleBits.addressee,
+        'addressee',
+        true,
+      ),
+      (postFixtureReader, BeaconParticipantRoleBits.helper, 'member', false),
+    ]) {
+      testWidgets('danger actions match the viewer role ($roleName)', (
+        tester,
+      ) async {
+        await showFixturePostDetails(tester, viewer: viewer, viewerRole: role);
+        final author = viewer == postFixtureAuthor;
+        expect(
+          inPostDetails(find.text('Delete post')),
+          author ? findsOneWidget : findsNothing,
+        );
+        expect(
+          inPostDetails(find.text('Leave post')),
+          canLeave ? findsOneWidget : findsNothing,
+        );
+        expect(
+          inPostDetails(find.text('Report')),
+          author ? findsNothing : findsOneWidget,
+        );
+        expect(inPostDetails(find.text('Post details')), findsOneWidget);
+      });
+    }
+  });
+
   group('Muting a Post from its ⋮ menu', () {
     const durations = <(String, Duration)>[
       ('На 1 час', Duration(hours: 1)),

@@ -9,6 +9,7 @@ import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/my_work_filter_display_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../inbox/posts_tab_wire_test_support.dart';
 import 'requests_title_test_support.dart';
 
 const _filters = {
@@ -85,6 +86,45 @@ void _expectSelected(WidgetTester tester, String label, bool selected) {
 
 void main() {
   setUpRequestsTitleTests();
+
+  testWidgets(
+    'Requests and Posts expose their chips under the shared filter row',
+    (
+      tester,
+    ) async {
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(inProgress: 1)),
+      );
+      final row = find.byKey(TenturaFilterChipRow.scrollKey);
+      final chips = descendantOf(row, find.byType(FilterChip));
+      expect(row, findsOneWidget);
+      expect(chips, findsNWidgets(4));
+      expect(descendantOf(chips, find.text('Helping')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      final now = DateTime.now().toUtc();
+      await withPostsTab(
+        tester,
+        size: requestsPhone,
+        locale: const Locale('en'),
+        wire: PostsTabWire([
+          myPostsWireRow(
+            id: 'Blive0000001',
+            excerpt: 'An active post',
+            lastActivityAt: now,
+            expiresAt: now.add(const Duration(days: 1)),
+          ),
+        ]),
+        body: (_) async {
+          expect(find.text('An active post'), findsOneWidget);
+          expect(row, findsOneWidget);
+          expect(chips, findsNWidgets(4));
+          expect(descendantOf(chips, find.text('Mine')), findsOneWidget);
+        },
+      );
+    },
+  );
 
   for (final brightness in Brightness.values) {
     testWidgets(

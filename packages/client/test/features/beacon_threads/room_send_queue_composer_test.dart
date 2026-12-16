@@ -17,7 +17,9 @@ import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../../support/phone_surface.dart';
 import 'room_cubit_fakes.dart';
+import 'support/room_hint_wire_harness.dart';
 import 'support/room_send_harness.dart';
+import 'support/room_send_wire.dart';
 
 void main() {
   group('Room composer failure recovery', () {
@@ -284,6 +286,8 @@ void main() {
     }
   });
 
+  _testRestoreWithNewSelections();
+
   testWidgets('a delayed Enter send does not clear the next edit', (
     tester,
   ) async {
@@ -407,4 +411,319 @@ void main() {
       },
     );
   }
+}
+
+void _testRestoreWithNewSelections() {
+  group('Restoring a send with newer composer selections', () {
+    for (final scenario in _RestoreScenario.values) {
+      testWidgets(scenario.description, (tester) async {
+        await usePhoneSurface(tester);
+        final gate = Completer<void>();
+        final createdAt = DateTime.utc(2026);
+        const alina = 'Ualina0000001';
+        const boris = 'Uboris0000001';
+        const messages = [
+          (
+            id: 'Mmeeting00001',
+            user: alina,
+            title: 'Алина',
+            body: 'Где встретимся?',
+          ),
+          (
+            id: 'Mmeeting00002',
+            user: boris,
+            title: 'Борис',
+            body: 'Во сколько?',
+          ),
+        ];
+        BeaconFactCard fact(String id, String text, int seq) => BeaconFactCard(
+          id: id,
+          beaconId: kRoomCubitFakeBeaconId,
+          factText: text,
+          pinnedBy: alina,
+          pinnedByTitle: 'Алина',
+          visibility: BeaconFactCardVisibilityBits.room,
+          status: BeaconFactCardStatusBits.active,
+          createdAt: createdAt,
+          revisionSeq: seq,
+        );
+        final firstFact = fact('meeting-place', 'Встречаемся у входа', 7);
+        final secondFact = fact('meeting-time', 'Встречаемся в полдень', 12);
+        final readOnly = scenario == _RestoreScenario.readOnly;
+        final plain = scenario == _RestoreScenario.plain;
+        final wire = readOnly
+            ? (RoomSendWire(
+                initialRows: [
+                  for (final message in messages)
+                    roomHintWireMessageRow(
+                      id: message.id,
+                      authorId: message.user,
+                      authorTitle: message.title,
+                      body: message.body,
+                      createdAt: createdAt.toIso8601String(),
+                    ),
+                ],
+              )..beforeUploadCommit = gate)
+            : null;
+
+        Future<void> exercise(FakeBeaconThreadsRepository server) async {
+          server.participants = [
+            BeaconParticipant(
+              id: 'alina-participant',
+              beaconId: kRoomCubitFakeBeaconId,
+              userId: alina,
+              userTitle: 'Алина',
+              role: 0,
+              status: 0,
+              roomAccess: RoomAccessBits.admitted,
+              createdAt: createdAt,
+              updatedAt: createdAt,
+            ),
+          ];
+          late RecordingRoomSendCase sends;
+          final session = RoomSendHarness(
+            server,
+            buildCase: (realtime) => sends = RecordingRoomSendCase(
+              server,
+              realtime,
+              facts: [firstFact, secondFact],
+            ),
+          );
+          await session.register(
+            userId: readOnly ? roomHintWireViewerId : kRoomCubitFakeMyUserId,
+          );
+          final room = session.newRoom();
+          final photo = inSendComposer(find.byType(PendingAttachmentPreview));
+          final send = inSendComposer(
+            find.byTooltip(sendTestCopy.tooltipSendMessage),
+          ).hitTestable();
+          final quoteBanner = inSendComposer(
+            find.byKey(const ValueKey('quoted-fact-banner')),
+          );
+          try {
+            await session.mount(tester, room);
+            final firstTarget = room.state.messages.singleWhere(
+              (message) => message.id == messages.first.id,
+            );
+            final secondTarget = room.state.messages.singleWhere(
+              (message) => message.id == messages.last.id,
+            );
+            if (!plain) {
+              room
+                ..startReplyTo(firstTarget)
+                ..setPendingQuotedFact(firstFact);
+              await tester.pump();
+            }
+            // Cancel is offered only for uploads; even the send with no
+            // reply or fact quote needs a photo to take that path.
+            await attachSendTestPhoto(tester);
+            expect(photo, findsOneWidget);
+            final originalUpload = tester
+                .widget<PendingAttachmentPreview>(photo)
+                .upload;
+            if (plain) {
+              await tester.enterText(sendComposerField, '  hi');
+              await tester.pump();
+            } else {
+              await tester.enterText(sendComposerField, '  Для @');
+              final suggestion = find
+                  .descendant(
+                    of: find.byType(MentionSuggestionsOverlay),
+                    matching: find.text('Алина'),
+                  )
+                  .hitTestable();
+              await pumpUntilSendState(
+                tester,
+                () => suggestion.evaluate().isNotEmpty,
+              );
+              expect(suggestion, findsOneWidget);
+              await tester.tap(suggestion);
+              await tester.pump();
+            }
+            final body = plain ? '  hi' : '  Для @Алина ';
+            expect(sendComposerText(tester), body);
+            expect(send, findsOneWidget);
+            await tester.tap(send);
+            await pumpSendFrames(tester);
+            final submitted = sends.attempts.single;
+            expect(submitted.body, body);
+            expect(submitted.uploads, [originalUpload]);
+            expect(submitted.replyTo, plain ? null : firstTarget.id);
+            expect(
+              (submitted.factId, submitted.factSeq),
+              (
+                plain ? null : firstFact.id,
+                plain ? null : firstFact.revisionSeq,
+              ),
+            );
+            expect(
+              submitted.mentions,
+              plain ? isEmpty : [(userId: alina, start: 4, end: 10)],
+            );
+            expect(sendComposerText(tester), isEmpty);
+            expect(photo, findsNothing);
+            expect(room.state.replyTarget, isNull);
+            expect(room.state.pendingQuotedFact, isNull);
+
+            final newerReply = scenario != _RestoreScenario.quote;
+            final newerQuote = scenario != _RestoreScenario.reply;
+            if (newerReply) room.startReplyTo(secondTarget);
+            if (newerQuote) room.setPendingQuotedFact(secondFact);
+            await tester.pump();
+            expect(sendComposerText(tester), isEmpty);
+            expect(
+              room.state.replyTarget?.id,
+              newerReply ? secondTarget.id : null,
+            );
+            expect(
+              room.state.pendingQuotedFact?.factCardId,
+              newerQuote ? secondFact.id : null,
+            );
+            expect(gate.isCompleted, isFalse);
+            final cancel = sendComposerCancel.hitTestable();
+            expect(cancel, findsOneWidget);
+            if (wire != null) {
+              expect(wire.writes.single.variables['body'], body);
+              expect(wire.uploadedFiles, [sendTestPhoto]);
+              wire.refuseClosedRoom = true;
+            } else {
+              expect(server.createMessageCalls, 1);
+              await tester.tap(cancel);
+            }
+            gate.complete();
+            await pumpSendFrames(tester);
+
+            expect(sendComposerText(tester), body);
+            expect(photo, findsOneWidget);
+            expect(
+              tester.widget<PendingAttachmentPreview>(photo).upload,
+              originalUpload,
+            );
+            expect(room.state.outbox!.restore, isNull);
+            expect(tester.takeException(), isNull);
+            if (wire != null) {
+              expect(wire.committedIds, isEmpty);
+              expect(
+                inSendComposer(
+                  find.text(sendTestCopy.beaconRoomMessageReadOnlyHint),
+                ),
+                findsOneWidget,
+              );
+              // Accept the next write so we can inspect the restored mention
+              // and selections as dispatched, not just as rendered.
+              wire.refuseClosedRoom = false;
+            } else {
+              server.createMessageError = null;
+            }
+
+            final expectedTarget = newerReply ? secondTarget : firstTarget;
+            final expectedTitle = newerReply
+                ? messages.last.title
+                : messages.first.title;
+            final otherTitle = newerReply
+                ? messages.first.title
+                : messages.last.title;
+            final expectedFact = newerQuote ? secondFact : firstFact;
+            final restored = (
+              replyId: room.state.replyTarget?.id,
+              replyBanners: inSendComposer(
+                find.text(sendTestCopy.beaconRoomReplyingTo(expectedTitle)),
+              ).evaluate().length,
+              otherReplyBanners: inSendComposer(
+                find.text(sendTestCopy.beaconRoomReplyingTo(otherTitle)),
+              ).evaluate().length,
+              factId: room.state.pendingQuotedFact?.factCardId,
+              factSeq: room.state.pendingQuotedFact?.seq,
+              quoteBanners: quoteBanner.evaluate().length,
+              quoteText: find
+                  .descendant(
+                    of: quoteBanner,
+                    matching: find.text(expectedFact.factText),
+                  )
+                  .evaluate()
+                  .length,
+            );
+            expect(send, findsOneWidget);
+            await tester.tap(send);
+            await pumpSendFrames(tester);
+            expect(sends.attempts, hasLength(2));
+            final resent = sends.attempts.last;
+            expect(resent.body, submitted.body);
+            expect(resent.uploads, submitted.uploads);
+            expect(resent.mentions, submitted.mentions);
+            expect(tester.takeException(), isNull);
+            expect(
+              {
+                'restored selections and banners': restored,
+                'resent selections': (
+                  resent.replyTo,
+                  resent.factId,
+                  resent.factSeq,
+                ),
+              },
+              {
+                'restored selections and banners': (
+                  replyId: expectedTarget.id,
+                  replyBanners: 1,
+                  otherReplyBanners: 0,
+                  factId: expectedFact.id,
+                  factSeq: expectedFact.revisionSeq,
+                  quoteBanners: 1,
+                  quoteText: 1,
+                ),
+                'resent selections': (
+                  expectedTarget.id,
+                  expectedFact.id,
+                  expectedFact.revisionSeq,
+                ),
+              },
+            );
+          } finally {
+            if (!gate.isCompleted) gate.complete();
+            await tester.pumpWidget(const SizedBox.shrink());
+            await room.close();
+          }
+        }
+
+        if (wire != null) {
+          await wire.run(tester, exercise);
+        } else {
+          await exercise(
+            FakeBeaconThreadsRepository(userId: kRoomCubitFakeMyUserId)
+              ..messages = [
+                for (final message in messages)
+                  RoomMessage(
+                    id: message.id,
+                    beaconId: kRoomCubitFakeBeaconId,
+                    authorId: message.user,
+                    author: Profile(
+                      id: message.user,
+                      displayName: message.title,
+                    ),
+                    body: message.body,
+                    createdAt: createdAt,
+                  ),
+              ]
+              ..createMessageGate = gate
+              ..createMessageError = const ConnectionUplinkException(),
+          );
+        }
+      });
+    }
+  });
+}
+
+enum _RestoreScenario {
+  reply('the newer reply is shown and sent after cancelling an upload'),
+  quote('the newer fact revision is shown and sent after cancelling an upload'),
+  plain(
+    'cancelling a send without selections keeps the reply and quote picked during upload',
+  ),
+  readOnly(
+    'a server read-only refusal keeps the reply and quote picked during upload',
+  );
+
+  const _RestoreScenario(this.description);
+
+  final String description;
 }

@@ -2065,11 +2065,19 @@
   },
   "signInsAndAccess": "Входы и доступы",
   "connectedAssistants": "Подключённые ассистенты",
+  "assistantConnectionGuide": "Как подключить ассистента",
+  "assistantConnectionHint": "В разделе «Входы и доступы» можно подключить ассистента.",
   "assistantGrantEmpty": "Нет активных ассистентов",
   "assistantGrantConnect": "Подключите ассистента, указав в его настройках адрес подключения: {url}",
   "assistantGrantUnnamed": "Ассистент без названия",
   "assistantGrantVerified": "Проверен",
   "assistantGrantUnverified": "Не проверен",
+  "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
+  "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
+  "helpTagVisibilityLink": "Кто это видит",
+  "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
+  "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
+  "helpTagVisibilityFallback": "Вместо скрытого имени будет «кто-то из вашей сети», а вместо скрытого запроса — «запрос, к которому у вас нет доступа».",
   "forwardPreapproveOption": "Принять, когда предложат помощь",
   "forwardPreapproved": "Предварительно одобрено",
   "forwardPreapprovalRevoke": "Отозвать предварительное одобрение",
@@ -5854,18 +5862,35 @@
   "postRowMoreMessages": "и ещё {count, plural, one{1 сообщение} few{{count} сообщения} many{{count} сообщений} other{{count} сообщения}}",
   "activityTabConversations": "Посты",
   "postsTabArchive": "Архив",
-  "postsTabEmpty": "Здесь будут посты, которые вы начали или в которые вас позвали",
-  "postsTabSelectConversation": "Выберите пост, чтобы открыть его здесь",
+  "postsEmptyActiveTitle": "Нет активных постов",
+  "postsEmptyActiveBody": "Поделитесь чем-нибудь с людьми, которым доверяете. Посты доступны до 3 дней.",
+  "postsEmptyMineTitle": "У вас пока нет постов",
+  "postsEmptyDraftsTitle": "Нет черновиков",
+  "postsEmptyDraftsBody": "Здесь появятся посты, сохранённые без публикации.",
+  "postsEmptyArchivedTitle": "Нет архивных постов",
+  "postsEmptyArchivedBody": "Здесь появятся посты, срок которых истёк.",
+  "postDraftEyebrow": "Черновик",
+  "postDraftEdited": "Изменён {age}",
+  "postDraftUntitled": "Черновик без названия",
+  "postDraftContinue": "Продолжить",
+  "postArchivedTag": "в архиве",
+  "postCardEndedOn": "Завершён {date}",
+  "postCardView": "Посмотреть",
   "postsTabNewPost": "Новый пост",
+  "postCardOpen": "Открыть",
+  "postCardAddressedToYou": "вам",
+  "postCardForwardedVia": "через {name}",
+  "postCardReplies": "{count, plural, one{{count} ответ} few{{count} ответа} many{{count} ответов} other{{count} ответа}}",
+  "postCardNewReplies": "{count, plural, one{{count} новый} other{{count} новых}}",
+  "postRemainingSpokenDays": "{count, plural, one{остался {count} день} few{осталось {count} дня} many{осталось {count} дней} other{осталось {count} дня}}",
+  "postRemainingSpokenHours": "{count, plural, one{остался {count} час} few{осталось {count} часа} many{осталось {count} часов} other{осталось {count} часа}}",
+  "postRemainingSpokenMinutes": "{count, plural, one{осталась {count} минута} few{осталось {count} минуты} many{осталось {count} минут} other{осталось {count} минуты}}",
   "postConversationYours": "Ваш пост",
-  "postConversationAddressed": "{author} · вам",
-  "postConversationForwarded": "{author} · через {sender}",
   "postConversationMuted": "Звук выключен",
   "postConversationOnlyYou": "Только вы",
   "postConversationPeople": "{count, plural, one{{count} человек} few{{count} человека} many{{count} человек} other{{count} человека}}",
   "postConversationNotOpened": "{count, plural, one{{count} не открыл} few{{count} не открыли} many{{count} не открыли} other{{count} не открыли}}",
   "postConversationDeclined": "{count, plural, one{{count} отказался} few{{count} отказались} many{{count} отказались} other{{count} отказались}}",
-  "postConversationParticipantsSemantics": "Участники поста",
   "postMenuParticipants": "Участники",
   "postMenuAllowForwarding": "Разрешить пересылку",
   "postMenuDelete": "Удалить пост",
@@ -5912,15 +5937,7 @@
       }
     }
   },
-  "postParticipantsTitle": "Участники · {count}",
-  "@postParticipantsTitle": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "postParticipantAuthor": "автор",
+  "postParticipantAuthor": "Автор",
   "postParticipantsInConversation": "В ПОСТЕ · {count}",
   "@postParticipantsInConversation": {
     "placeholders": {
@@ -5981,28 +5998,6 @@
   },
   "postComposerReplyHint": "Ответить…",
   "postRepliesSection": "Ответы",
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · можно делиться",
-  "@postCardMetaCanShare": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · только приглашённые",
-  "@postCardMetaInviteOnly": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
   "postCreateSendToCount": "Отправить ({count})",
   "beaconCreateSendToCount": "Отправить ({count})",
   "beaconCreateRecipientNoteHint": "Добавьте заметку для этого человека (необязательно)",
@@ -6033,27 +6028,26 @@
   "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
   "postOriginLeaveChat": "Выйти из чата",
   "postOriginPeopleSection": "ИЗ ПОСТА · {count}",
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Открыть сведения о посте",
+  "postScreenTitle": "Пост",
+  "postMenuDetails": "О посте",
+  "postYourPostLabel": "Ваш пост",
+  "postRootPeopleCanForward": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · можно пересылать",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Открыть сведения о посте",
-  "postMenuInfo": "О посте",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · только по приглашению",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Включить звук · заглушено до {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {
@@ -6063,8 +6057,8 @@
     }
   },
   "postMenuUnmuteForever": "Включить звук · заглушено навсегда",
-  "postInfoForwardingOpen": "Можно пересылать: любой участник может позвать других",
-  "postInfoForwardingClosed": "Пересылать может только автор",
+  "postInfoForwardingOpen": "Участники могут пересылать этот пост другим людям.",
+  "postInfoForwardingClosed": "Только автор может позвать людей.",
   "postInfoMutedUntil": "Звук выключен до {time}",
   "@postInfoMutedUntil": {
     "placeholders": {
@@ -6406,6 +6400,7 @@
   "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
   "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
   "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.",
+  "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {
     "placeholders": {
@@ -7192,8 +7187,13 @@
   "postsFilterActive": "Активные",
   "postsFilterAuthored": "Мои",
   "postsFilterDrafts": "Черновики",
-  "postsDraftsCount": "Черновики: {count}",
-  "@postsDraftsCount": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryActive": "{count, plural, one{{count} активный} few{{count} активных} many{{count} активных} other{{count} активных}} · каждый до 3 дней",
+  "@postsSummaryActive": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryDrafts": "{count, plural, one{{count} черновик} few{{count} черновика} many{{count} черновиков} other{{count} черновика}}",
+  "@postsSummaryDrafts": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryMine": "{count, plural, one{{count} ваш пост} few{{count} ваших поста} many{{count} ваших постов} other{{count} вашего поста}}",
+  "@postsSummaryMine": {"placeholders": {"count": {"type": "int"}}},
+  "postsSummaryArchived": "Только для чтения по истечении срока",
   "beaconRoomFactsBroughtOneFromRequest": "{actor} принёс(ла) факт из другого запроса",
   "@beaconRoomFactsBroughtOneFromRequest": {"placeholders": {"actor": {"type": "String"}}},
   "beaconRoomFactsBroughtOneFromPost": "{actor} принёс(ла) факт из другого поста",
@@ -7268,5 +7268,11 @@
   "settingsMapsChoice": "Разрешить карты и геолокацию",
   "mapsConsentBody": "Разрешите Тентуре загружать Карты Google и запрашивать геолокацию устройства. Это можно отключить в настройках.",
   "mapsConsentAllow": "Разрешить",
-  "mapsConsentDecline": "Не сейчас"
+  "mapsConsentDecline": "Не сейчас",
+  "postRoomEmptyRepliesHint": "Напишите первый ответ ниже.",
+  "postInfoAboutHeading": "Об этом посте",
+  "postInfoNoFacts": "Фактов пока нет",
+  "postInfoActionFieldHint": "Показать этот пост на поле",
+  "postInfoLifetimeExpires": "{left} · до {date}",
+  "postInfoLifetimeExpired": "В архиве · срок истёк {date}"
 }

@@ -80,6 +80,7 @@ abstract final class TenturaSpacing {
 
   /// Fixed width for icon-only compact tabs (e.g. People tab at row end).
   static const double tabCompact = 56;
+  static const double quickActionTile = 56;
 
   /// [tabCompact] width on regular and expanded windows.
   static const double tabCompactWide = 64;

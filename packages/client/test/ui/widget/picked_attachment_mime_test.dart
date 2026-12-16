@@ -51,8 +51,13 @@ void main() {
       final expected = <String, String>{};
       for (final entry in _expected.entries) {
         for (final suffix in {entry.key, entry.key.toUpperCase()}) {
-          final name = suffix.isEmpty ? 'file' : 'file.$suffix';
+          final name = switch (suffix) {
+            '' => 'file',
+            'txt' => 'notes.txt',
+            _ => 'file.$suffix',
+          };
           final bytes = switch (entry.value) {
+            'text/plain' => Uint8List.fromList(utf8.encode('Meeting notes')),
             'image/png' => testAttachmentPhoto().bytes,
             'image/jpeg' => img.encodeJpg(img.Image(width: 1, height: 1)),
             'image/webp' => base64Decode(
@@ -63,9 +68,12 @@ void main() {
           };
           platform.file = _PickedFile(name, bytes);
           key.currentState!.clearPendingUploads();
-          await key.currentState!.pickFileAttachments().timeout(
-            const Duration(seconds: 5),
+          final outcome = await tester.runAsync(
+            () => key.currentState!.pickFileAttachments().timeout(
+              const Duration(seconds: 5),
+            ),
           );
+          expect(outcome, AttachmentPickOutcome.added, reason: name);
           await tester.pump();
           final uploads = key.currentState!.pendingUploads;
           expect(uploads, hasLength(1), reason: name);

@@ -734,6 +734,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
     }
 
     final listHeader = widget.messageListHeader;
+    final emptyPlaceholder = widget.emptyPlaceholder;
     final listHeaderCount = listHeader == null ? 0 : 1;
     final messageRowIndices = {
       for (final (index, message) in visibleMessages.indexed)
@@ -753,8 +754,19 @@ class BasicChatBodyState extends State<BasicChatBody> {
                 ? const Center(
                     child: TenturaCircularProgress(adaptive: true),
                   )
-                : messages.isEmpty && widget.emptyPlaceholder != null
-                ? widget.emptyPlaceholder!
+                : messages.isEmpty && emptyPlaceholder != null
+                ? listHeader == null
+                      ? emptyPlaceholder
+                      : CustomScrollView(
+                          primary: false,
+                          slivers: [
+                            SliverToBoxAdapter(child: listHeader),
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: emptyPlaceholder,
+                            ),
+                          ],
+                        )
                 : Stack(
                     clipBehavior: Clip.none,
                     children: [

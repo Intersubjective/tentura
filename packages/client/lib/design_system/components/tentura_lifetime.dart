@@ -31,6 +31,8 @@ final class PostLifetimeState {
 class TenturaLifetimePill extends StatelessWidget {
   const TenturaLifetimePill({required this.state, super.key});
 
+  static const glyph = Icons.hourglass_empty;
+
   final PostLifetimeState state;
 
   @override
@@ -52,7 +54,7 @@ class TenturaLifetimePill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (state.remaining != null) ...[
-              Icon(Icons.hourglass_empty, size: tt.iconSize, color: foreground),
+              Icon(glyph, size: tt.iconSize, color: foreground),
               SizedBox(width: tt.iconTextGap),
             ],
             Flexible(

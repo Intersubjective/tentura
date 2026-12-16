@@ -35,11 +35,11 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
 import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -79,6 +79,8 @@ Map<String, dynamic> myPostsWireRow({
   'authorAvatar': '',
   'forwardedByName': null,
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': excerpt,
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': status != 3,
@@ -119,6 +121,27 @@ class PostsTabWire {
     for (final call in calls('BeaconDeleteById'))
       call.variables['id'] as String,
   ];
+
+  /// Use the same HTTP transport with a real router instead of the recording
+  /// router in [withPostsTab]. The repository lives until the test ends.
+  Future<PostsRepository> openRepository() async {
+    final remote = await _connect();
+    addTearDown(remote.close);
+    return PostsRepository(remote);
+  }
+
+  Future<_FerryRemote> _connect() async => _FerryRemote(
+    await buildClient(
+      params: (
+        apiEndpointUrl: 'https://posts.test/api/v1/graphql',
+        apiEndpointUrlV2: 'https://posts.test/api/v2/graphql',
+        userAgent: 'posts-tab-test',
+        requestTimeout: const Duration(seconds: 3),
+      ),
+      getToken: () async => 'test-token',
+      httpClient: MockClient(respond),
+    ),
+  );
 
   Future<http.Response> respond(http.Request request) async {
     final payload =
@@ -387,19 +410,28 @@ class PostsTabHarness {
 /// Pumps the real Conversations screen at [size] over the [wire] fake server,
 /// runs [body], then tears everything down. Runs on real async so the Ferry
 /// HTTP streams complete; [body] is bounded so a missing control fails fast.
+/// Use [fakeTime] for countdown tests that advance the shared ticker by pumping.
 Future<void> withPostsTab(
   WidgetTester tester, {
   required Size size,
   required PostsTabWire wire,
   required Future<void> Function(PostsTabHarness h) body,
   Locale locale = const Locale('ru'),
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+  bool withHomeRail = false,
+  DateTime Function()? clock,
+  bool fakeTime = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
-  await tester.runAsync(() async {
+  Future<
+    ({Widget host, PostsTabHarness harness, Future<void> Function() dispose})
+  >
+  setup() async {
     final getIt = GetIt.I;
     await getIt.reset();
     final sync = buildTestRealtimeSync();
@@ -411,18 +443,7 @@ Future<void> withPostsTab(
         source: RealtimeChangeSource.serverInvalidation,
       ),
     );
-    final remote = _FerryRemote(
-      await buildClient(
-        params: (
-          apiEndpointUrl: 'https://posts.test/api/v1/graphql',
-          apiEndpointUrlV2: 'https://posts.test/api/v2/graphql',
-          userAgent: 'posts-tab-test',
-          requestTimeout: const Duration(seconds: 3),
-        ),
-        getToken: () async => 'test-token',
-        httpClient: MockClient(wire.respond),
-      ),
-    );
+    final remote = await wire._connect();
     final logger = Logger('posts-tab-wire-test');
     final beacons = BeaconRepository(remote, sync.port);
     final postsCase = PostsCase(
@@ -443,7 +464,7 @@ Future<void> withPostsTab(
       ..registerSingleton<ImageRepository>(ImageRepository())
       ..registerSingleton<ClipboardImageRepository>(_Clipboard());
     final router = RecordingPostsTabRouter();
-    final cubit = PostsCubit(postsCase: postsCase);
+    final cubit = PostsCubit(postsCase: postsCase, clock: clock);
     final reselect = HomeTabReselectCubit();
     final navigatorKey = GlobalKey<NavigatorState>();
     Future<void> openComposer(String draftId) async {
@@ -501,45 +522,43 @@ Future<void> withPostsTab(
       beacons: beacons,
       cubit: cubit,
     );
-    try {
-      await tester.pumpWidget(
-        StackRouterScope(
-          controller: router,
-          stateHash: 0,
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<HomeTabReselectCubit>.value(value: reselect),
-              BlocProvider<ProfileCubit>.value(value: _ProfileCubit()),
-              BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
-              BlocProvider<PostsCubit>.value(value: cubit),
-            ],
-            child: MaterialApp(
-              navigatorKey: navigatorKey,
-              locale: locale,
-              theme: TenturaTheme.light(),
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              home: TenturaResponsiveScope(
-                child: ConversationsScreen(
-                  canCreatePost: true,
-                  postPaneBuilder: (id, onClose) =>
-                      Material(child: Text('chat:$id')),
-                ),
-              ),
+    const screen = ConversationsScreen(canCreatePost: true);
+    final host = StackRouterScope(
+      controller: router,
+      stateHash: 0,
+      child: MultiBlocProvider(
+        providers: [
+          BlocProvider<HomeTabReselectCubit>.value(value: reselect),
+          BlocProvider<ProfileCubit>.value(value: _ProfileCubit()),
+          BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
+          BlocProvider<PostsCubit>.value(value: cubit),
+        ],
+        child: MaterialApp(
+          navigatorKey: navigatorKey,
+          locale: locale,
+          theme: brightness == Brightness.light
+              ? TenturaTheme.light()
+              : TenturaTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
             ),
+            child: child!,
+          ),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: TenturaResponsiveScope(
+            child: withHomeRail
+                ? HomeRailFrame(
+                    selectedTab: HomeTab.conversations,
+                    child: screen,
+                  )
+                : screen,
           ),
         ),
-      );
-      await settlePostsTab(tester);
-      expect(
-        wire.calls('MyPosts'),
-        isNotEmpty,
-        reason: 'fixture sanity: the tab loads through the real MyPosts query',
-      );
-      await body(harness).timeout(const Duration(seconds: 20));
-      expect(tester.takeException(), isNull);
-    } finally {
-      await tester.pumpWidget(const SizedBox.shrink());
+      ),
+    );
+    Future<void> dispose() async {
       await cubit.close();
       await reselect.close();
       await beacons.dispose();
@@ -548,7 +567,59 @@ Future<void> withPostsTab(
       await remote.close();
       await getIt.reset();
     }
-  });
+
+    return (host: host, harness: harness, dispose: dispose);
+  }
+
+  Future<void> verify(PostsTabHarness harness) async {
+    expect(
+      wire.calls('MyPosts'),
+      isNotEmpty,
+      reason: 'fixture sanity: the tab loads through the real MyPosts query',
+    );
+    await body(harness).timeout(const Duration(seconds: 20));
+    expect(tester.takeException(), isNull);
+  }
+
+  if (fakeTime) {
+    // Ferry runs in real async. Once its first response reaches the cubit,
+    // mount the real screen outside runAsync so widget timers use fake time.
+    final fixture = await tester.runAsync(() async {
+      final fixture = await setup();
+      final cubit = fixture.harness.cubit;
+      try {
+        if (!cubit.state.loaded) {
+          await cubit.stream
+              .firstWhere((state) => state.loaded)
+              .timeout(const Duration(seconds: 5));
+        }
+        return fixture;
+      } catch (_) {
+        await fixture.dispose();
+        rethrow;
+      }
+    });
+    if (fixture == null) return; // runAsync reports callback exceptions.
+    try {
+      await tester.pumpWidget(fixture.host);
+      await verify(fixture.harness);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(fixture.dispose);
+    }
+  } else {
+    await tester.runAsync(() async {
+      final fixture = await setup();
+      try {
+        await tester.pumpWidget(fixture.host);
+        await settlePostsTab(tester);
+        await verify(fixture.harness);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await fixture.dispose();
+      }
+    });
+  }
 }
 
 /// Lets HTTP answers arrive and menus, dialogs and lists finish animating.
@@ -559,21 +630,27 @@ Future<void> settlePostsTab(WidgetTester tester) async {
   }
 }
 
-/// The filter control beside the Posts title, labelled [label]: the
-/// labelled form, or the collapsed icon whose tooltip ends with the label.
-Finder postsFilterControl(String label) {
-  final labelled = find.descendant(
-    of: find.byType(TenturaTopBar),
-    matching: find.text(label),
-  );
-  if (labelled.evaluate().isNotEmpty) return labelled;
-  return find.descendant(
-    of: find.byType(TenturaTopBar),
-    matching: find.byWidgetPredicate(
-      (w) => w is Tooltip && (w.message?.endsWith(': $label') ?? false),
-    ),
-  );
-}
+Finder get postsChipRow => find.byKey(TenturaFilterChipRow.scrollKey);
+
+/// The filter chip with the given visible label (not just the label text).
+Finder postsFilterChip(String label) => find.ancestor(
+  of: find.descendant(of: postsChipRow, matching: find.text(label)),
+  matching: find.byType(FilterChip),
+);
+
+Finder postsDraftBadge(String label, {int? count}) => find.descendant(
+  of: postsFilterChip(label),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is TenturaCountBadge && (count == null || widget.count == count),
+    description: 'draft count badge${count == null ? '' : ' showing $count'}',
+  ),
+);
+
+Finder selectedPostsChip(String label) => find.ancestor(
+  of: find.descendant(of: postsChipRow, matching: find.text(label)),
+  matching: find.byWidgetPredicate((w) => w is FilterChip && w.selected),
+);
 
 /// The items of the open popup menu.
 Finder get openMenuItems => find.byWidgetPredicate((w) => w is PopupMenuItem);
@@ -606,31 +683,47 @@ List<String> openMenuLabels(WidgetTester tester) {
   ];
 }
 
-/// Opens the filter menu from the control labelled [current] and picks
-/// [next].
+/// Selects [next] from the shared row, scrolling to its chip if needed.
 Future<void> pickPostsFilter(
   WidgetTester tester, {
   required String current,
   required String next,
 }) async {
-  final control = postsFilterControl(current);
-  expect(
-    control,
-    findsOneWidget,
-    reason: 'the filter control beside the Posts title names «$current»',
-  );
-  await tester.tap(control);
+  expect(selectedPostsChip(current), findsOneWidget);
+  final chip = postsFilterChip(next);
+  expect(chip, findsOneWidget);
+  // Reveal the chip within the row without moving the vertical feed or title.
+  final position = Scrollable.of(
+    tester.element(chip),
+    axis: Axis.horizontal,
+  ).position;
+  for (final policy in [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    await position.ensureVisible(
+      tester.renderObject(chip),
+      alignmentPolicy: policy,
+    );
+    await tester.pump();
+  }
+  expect(chip.hitTestable(), findsOneWidget);
+  await tester.tap(chip);
   await settlePostsTab(tester);
-  final item = find.descendant(of: openMenuItems, matching: find.text(next));
-  expect(item, findsOneWidget, reason: 'the filter menu offers «$next»');
-  await tester.tap(item);
-  await settlePostsTab(tester);
+  expect(selectedPostsChip(next), findsOneWidget);
 }
 
 /// The Post row showing [excerpt].
 Finder postRowWith(String excerpt) => find.ancestor(
   of: find.text(excerpt),
-  matching: find.byType(PostConversationRow),
+  matching: find.byElementPredicate((element) {
+    final key = element.widget.key;
+    return key is ValueKey<String> &&
+        element.findAncestorWidgetOfExactType<PostsTabView>() != null &&
+        element.read<PostsCubit>().state.visiblePosts.any(
+          (post) => post.id == key.value,
+        );
+  }),
 );
 
 /// Empty state of the Posts list, excluding the independent empty chat pane

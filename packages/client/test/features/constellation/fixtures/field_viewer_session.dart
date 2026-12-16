@@ -221,11 +221,11 @@ class FieldViewerSession {
         });
       case 'ConstellationTagMagnets':
         return json({
-          'data': {'__typename': 'query_root', 'constellationTagMagnets': []},
+          'data': {'__typename': 'query_root', 'constellationTagMagnets': <Object?>[]},
         });
       case 'FieldHiddenItems':
         return json({
-          'data': {'__typename': 'query_root', 'fieldHiddenItems': []},
+          'data': {'__typename': 'query_root', 'fieldHiddenItems': <Object?>[]},
         });
       case 'FieldSearch':
         return json({
@@ -233,9 +233,9 @@ class FieldViewerSession {
             '__typename': 'query_root',
             'fieldSearch': {
               '__typename': 'v2_FieldSearchResult',
-              'people': [],
-              'requests': [],
-              'posts': [],
+              'people': <Object?>[],
+              'requests': <Object?>[],
+              'posts': <Object?>[],
             },
           },
         });

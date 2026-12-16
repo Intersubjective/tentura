@@ -54,7 +54,7 @@ const _author = Profile(id: 'Uauthor', displayName: 'Олег');
 const _reader = Profile(id: kRoomCubitFakeMyUserId, displayName: 'Мария');
 final _createdAt = DateTime.utc(2026, 10, 27, 9);
 const _archivedHint =
-    'Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.';
+    'Срок действия поста истёк. Ответы доступны только для чтения.';
 const _budLabel = 'Оформить запрос';
 
 final _root = RoomMessage(

@@ -373,7 +373,7 @@ void main() {
     });
 
     testWidgets('a writable Post lists its facts in order with the button '
-        'below the list', (tester) async {
+        'in the header', (tester) async {
       await _openInfoSheet(
         tester,
         wire: _Wire(const [
@@ -389,7 +389,14 @@ void main() {
       ];
       expect(_inSheet(find.text('Facts')), findsOneWidget);
       expect(tops[0], lessThan(tops[1]));
-      expect(tops[1], lessThan(tops[2]));
+      expect(tops[2], lessThan(tops[0]));
+      expect(
+        find.descendant(
+          of: _inSheet(find.widgetWithText(TenturaSectionHeader, 'Facts')),
+          matching: _addButton,
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('«Add fact» opens a menu with «New fact» and «Pick from '
@@ -588,14 +595,15 @@ void main() {
         lobbyLocked: mode == 'locked Chat',
       );
 
-      testWidgets('a $mode Post with no facts shows no section and no '
+      testWidgets('a $mode Post with no facts shows the empty state and no '
           'button, but the header, quick actions and participants render', (
         tester,
       ) async {
         final l10n = await L10n.delegate.load(const Locale('en'));
         await open(tester, const []);
 
-        expect(_inSheet(find.text('Facts')), findsNothing);
+        expect(_inSheet(find.text('Facts')), findsOneWidget);
+        expect(_inSheet(find.text('No facts yet')), findsOneWidget);
         expect(_inSheet(_addButton), findsNothing);
         expect(_inSheet(find.byType(BeaconPinnedFactCard)), findsNothing);
         expect(_inSheet(find.text('Maria')), findsWidgets);

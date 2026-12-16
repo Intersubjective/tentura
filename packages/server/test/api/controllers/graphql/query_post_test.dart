@@ -69,14 +69,31 @@ void main() {
       expect(customTypes, contains(gqlTypePostSummary));
     },
   );
-  test('uses JWT viewer and serializes all summary fields', () async {
+  test('myPosts exposes non-null photo URLs and total alongside the cover', () {
+    final types = {
+      for (final field in gqlTypePostSummary.fields)
+        field.name: field.type.toString(),
+    };
+    expect(types, containsPair('rootImageUrl', 'String'));
+    expect(types, containsPair('rootImageUrls', '[String!]!'));
+    expect(types, containsPair('rootImageCount', 'Int!'));
+  });
+
+  test('myPosts uses JWT viewer and serializes all summary fields', () async {
+    const urls = [
+      'https://images.example/root.webp',
+      'https://images.example/b.webp',
+      'https://images.example/a.webp',
+    ];
     posts.result = [
       PostSummary(
         id: 'Bpost',
         authorId: 'Uauthor',
         authorName: 'Author',
         authorAvatar: 'https://images.example/avatar.webp',
-        rootImageUrl: 'https://images.example/root.webp',
+        rootImageUrl: urls.first,
+        rootImageUrls: urls,
+        rootImageCount: 4,
         rootExcerpt: 'Root',
         lastMessageExcerpt: 'Latest',
         lastMessageAt: DateTime.utc(2030, 1, 3),
@@ -88,7 +105,8 @@ void main() {
       ),
     ];
     final response = await graphQL.parseAndExecute(
-      '{ myPosts { id authorId authorName authorAvatar rootImageUrl rootExcerpt '
+      '{ myPosts { id authorId authorName authorAvatar rootImageUrl '
+      'rootImageUrls rootImageCount rootExcerpt '
       'lastMessageExcerpt lastMessageAt lastActivityAt pinnedAt mutedUntil '
       'mutedForever unreadCount isAuthor } }',
       globalVariables: {kGlobalInputQueryJwt: const JwtEntity(sub: 'Uviewer')},
@@ -101,6 +119,8 @@ void main() {
           'authorName': 'Author',
           'authorAvatar': 'https://images.example/avatar.webp',
           'rootImageUrl': 'https://images.example/root.webp',
+          'rootImageUrls': urls,
+          'rootImageCount': 4,
           'rootExcerpt': 'Root',
           'lastMessageExcerpt': 'Latest',
           'lastMessageAt': '2030-01-03T00:00:00.000Z',

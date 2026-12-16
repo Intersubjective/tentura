@@ -35,4 +35,8 @@ abstract class SettingsRepositoryPort {
   Future<bool> getNotificationPromptDismissed();
 
   Future<void> setNotificationPromptDismissed(bool value);
+
+  Future<bool> getAssistantConnectionHintDismissed();
+
+  Future<void> setAssistantConnectionHintDismissed(bool value);
 }

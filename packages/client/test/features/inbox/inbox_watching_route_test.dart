@@ -535,7 +535,7 @@ void main() {
       final navigator = registerFakeAppNavigator();
 
       const message = ForwardLocationMessage(beaconId: 'B-forward');
-      message.onPressed?.call();
+      message.onPressed.call();
       await Future<void>.delayed(Duration.zero);
 
       // Reset to Home > Activity, then Watching with the Request highlighted

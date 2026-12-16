@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderBox, RenderObject;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -33,16 +34,18 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_loading_shell.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
-import 'package:tentura/features/inbox/domain/use_case/posts_case.dart';
 import 'package:tentura/features/inbox/domain/entity/post_summary.dart';
 import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
-import 'package:tentura/features/inbox/ui/widget/post_conversation_row.dart';
+import 'package:tentura/features/inbox/ui/widget/post_feed_card.dart';
+import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 
+import '../../support/post_feed_finders.dart';
 import '../../support/attention_case_factory.dart';
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
@@ -56,7 +59,6 @@ import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart'
 import 'package:tentura/features/post_view/data/repository/beacon_kind_repository.dart';
 import 'package:tentura/features/post_view/ui/bloc/post_view_cubit.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
-import 'package:tentura/features/post_view/ui/screen/post_view_scope.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/updates/ui/bloc/updates_feed_cubit.dart';
 import 'package:tentura/features/updates/ui/widget/updates_feed_pane.dart';
@@ -66,6 +68,7 @@ import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
@@ -83,6 +86,7 @@ import '../beacon_threads/support/room_body_harness.dart'
 import '../beacon_view/beacon_view_case_test_support.dart';
 import '../beacon_view/beacon_view_screen_harness.dart';
 import '../block/support/controllable_block_case.dart';
+import '../inbox/posts_tab_wire_test_support.dart';
 import '../updates/support/mark_unread_server_fake.dart';
 import '../updates/support/noop_invite_setup_port.dart';
 
@@ -175,16 +179,10 @@ class _Settings extends Fake implements SettingsCubit {
 
 /// Minimal router mounting the production host page and its operational child.
 class _TestRouter extends RootStackRouter {
-  _TestRouter({this.conversations});
-
-  final Widget? conversations;
-
   @override
   List<AutoRoute> get routes => [
     AutoRoute(
-      page: conversations == null
-          ? ConversationsRoute.page
-          : PageInfo(ConversationsRoute.name, builder: (_) => conversations!),
+      page: ConversationsRoute.page,
       path: '/conversations',
     ),
     AutoRoute(
@@ -227,14 +225,14 @@ Future<RootStackRouter> _pumpRoute(
   required BeaconRepository beacons,
   bool withRequestCollaborators = false,
   bool withThrowingRequestCollaborators = false,
-  PostsCase? activityCase,
+  PostsCubit? postsCubit,
+  Size activitySize = kBeaconViewHarnessExpanded,
   HomeTabReselectCubit? homeReselect,
   FakeBeaconThreadsRepository? roomRepo,
   RootRouter? rootRouter,
   String? initialLocation,
   bool phoneRu = false,
   Widget? home,
-  Widget? conversations,
   UiEffectPort? effects,
 }) async {
   _requestOnlyTouches.clear();
@@ -287,7 +285,7 @@ Future<RootStackRouter> _pumpRoute(
     }
     await unregisterBeaconViewHarnessGetIt();
   });
-  final router = rootRouter ?? _TestRouter(conversations: conversations);
+  final router = rootRouter ?? _TestRouter();
   if (rootRouter != null) {
     final homePage = HomeRoute.page;
     HomeRoute.page = PageInfo(
@@ -305,9 +303,9 @@ Future<RootStackRouter> _pumpRoute(
   // A compact window throughout: surface and MediaQuery agree, so the route
   // does not render regular-window chrome (the rail) into a phone-wide box.
   tester.view
-    ..physicalSize = activityCase == null
+    ..physicalSize = postsCubit == null
         ? (phoneRu ? kPhoneSurface : kBeaconViewHarnessCompact)
-        : kBeaconViewHarnessExpanded
+        : activitySize
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   Widget app = MaterialApp.router(
@@ -329,14 +327,14 @@ Future<RootStackRouter> _pumpRoute(
           )
         : router.config(
             deepLinkBuilder: (_) => DeepLink([
-              if (activityCase == null)
+              if (postsCubit == null)
                 BeaconViewRoute(id: id)
               else
                 ConversationsRoute(),
             ]),
           ),
   );
-  if (activityCase != null) {
+  if (postsCubit != null) {
     app = MultiBlocProvider(
       providers: [
         if (homeReselect == null)
@@ -344,7 +342,7 @@ Future<RootStackRouter> _pumpRoute(
         else
           BlocProvider.value(value: homeReselect),
         BlocProvider(create: (_) => ScreenCubit.local()),
-        BlocProvider(create: (_) => PostsCubit(postsCase: activityCase)),
+        BlocProvider.value(value: postsCubit),
       ],
       child: app,
     );
@@ -631,13 +629,14 @@ ScrollPosition _replyScroll(WidgetTester tester) =>
 
 void _expectOnlyOpeningCard(WidgetTester tester, int replies) {
   expect(_tile(_openingMessageId), findsNothing);
-  expect(
-    tester.widget<BasicChatBody>(_chat).messages.map((m) => m.id),
-    isNot(contains(_openingMessageId)),
-  );
+  final replyIds = tester
+      .widget<BasicChatBody>(_chat)
+      .messages
+      .map((m) => m.id);
+  expect(replyIds, isNot(contains(_openingMessageId)));
+  expect(replyIds, hasLength(replies));
   final card = tester.widget<PostRootPinCard>(_openingCard);
   expect(card.pin.messageId, _openingMessageId);
-  expect(card.replyCount, replies);
 }
 
 List<Object> _openingAppearance() => [
@@ -721,14 +720,6 @@ class _ConversationLinkDispatch extends HomeTabReselectCubit {
   }
 }
 
-final _conversationList = find.descendant(
-  of: find.byKey(TenturaListDetailLayout.listPaneKey),
-  matching: find.byType(ListView),
-);
-final _selectedPostRow = find.descendant(
-  of: _conversationList,
-  matching: find.byKey(const ValueKey(_postId)),
-);
 final _postScreen = find.byType(PostViewScreen);
 
 enum _OpeningMessageAvailability { loaded, fetchable, absent }
@@ -738,18 +729,43 @@ _pumpWideConversation(WidgetTester tester, RoomHintWireServer server) async {
   final repo = await _wirePostRoom(tester, server);
   final sync = buildTestRealtimeSync();
   addTearDown(sync.port.dispose);
+  return _pumpConversationHome(
+    tester,
+    posts: PostsCubit(
+      postsCase: buildTestPostsCase(
+        _ConversationPosts(otherPostCount: 24),
+        sync.case_,
+      ),
+    ),
+    repo: repo,
+    rootMessageId: _openingMessageId,
+  );
+}
+
+Future<({RootRouter router, _ConversationLinkDispatch dispatch})>
+_pumpConversationHome(
+  WidgetTester tester, {
+  required PostsCubit posts,
+  required FakeBeaconThreadsRepository repo,
+  String? rootMessageId,
+  Size size = const Size(1440, 900),
+  bool animateRouteOnWeb = false,
+}) async {
+  addTearDown(posts.close);
   final dispatch = _ConversationLinkDispatch();
   await _register<HomeTabReselectCubit>(dispatch);
   addTearDown(() async {
     await GetIt.I.unregister<HomeTabReselectCubit>();
     await dispatch.close();
   });
-  final router = RootRouter(
-    Logger('ConversationMessageLinks'),
-    _Auth(),
-    _Settings(),
-    PostJoinNavigationCubit(),
-  );
+  final router = animateRouteOnWeb
+      ? _AnimatedConversationRouter()
+      : RootRouter(
+          Logger('ConversationMessageLinks'),
+          _Auth(),
+          _Settings(),
+          PostJoinNavigationCubit(),
+        );
   addTearDown(router.dispose);
   await _pumpRoute(
     tester,
@@ -759,13 +775,11 @@ _pumpWideConversation(WidgetTester tester, RoomHintWireServer server) async {
       _postId: _beacon(
         _postId,
         BeaconKind.post,
-      ).copyWith(postRootMessageId: _openingMessageId),
+      ).copyWith(postRootMessageId: rootMessageId),
     }),
     withRequestCollaborators: true,
-    activityCase: buildTestPostsCase(
-      _ConversationPosts(otherPostCount: 24),
-      sync.case_,
-    ),
+    postsCubit: posts,
+    activitySize: size,
     homeReselect: dispatch,
     roomRepo: repo,
     rootRouter: router,
@@ -774,15 +788,84 @@ _pumpWideConversation(WidgetTester tester, RoomHintWireServer server) async {
       routes: [for (final spec in HomeTabSpec.all) spec.shell()],
       duration: Duration.zero,
       transitionBuilder: (_, child, _) => child,
-      builder: (_, child) => child,
+      builder: (_, child) =>
+          HomeRailFrame(selectedTab: HomeTab.conversations, child: child),
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(_selectedPostRow);
-  await tester.pumpAndSettle();
-  expect(_postScreen, findsOneWidget);
-  expect(server.queried, contains('RoomMessageList'));
   return (router: router, dispatch: dispatch);
+}
+
+/// Exercise the real MyPosts query, tab, root stack and detail page. Activity
+/// can switch tabs behind the pushed detail without loading its own feed.
+Future<({RootRouter router, _ConversationLinkDispatch dispatch})>
+_pumpPostsFeed(
+  WidgetTester tester,
+  Size size, {
+  List<String> authored = const [_postId],
+  bool animateRouteOnWeb = false,
+}) async {
+  final inbox = InboxRoute.page;
+  addTearDown(() => InboxRoute.page = inbox);
+  InboxRoute.page = PageInfo(InboxRoute.name, builder: (_) => const SizedBox());
+  final now = DateTime.now().toUtc();
+  final wire = PostsTabWire([
+    for (final (index, id) in authored.indexed)
+      myPostsWireRow(
+        id: id,
+        excerpt: 'Post number $index',
+        lastActivityAt: now.subtract(Duration(minutes: index)),
+        isAuthor: true,
+      ),
+    myPostsWireRow(
+      id: 'Botherpost001',
+      excerpt: 'A shared post',
+      lastActivityAt: now.subtract(const Duration(hours: 1)),
+    ),
+  ]);
+  final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
+  // Ferry's HTTP streams need real async; keep route animation and gestures
+  // on the widget test clock once the real cubit has loaded the response.
+  final cubit = await tester.runAsync(() async {
+    final posts = PostsCubit(
+      postsCase: buildTestPostsCase(await wire.openRepository(), sync.case_),
+    );
+    await posts.stream
+        .firstWhere((state) => state.loaded)
+        .timeout(const Duration(seconds: 5));
+    return posts;
+  });
+  final home = await _pumpConversationHome(
+    tester,
+    posts: cubit!,
+    repo: _postChat(),
+    size: size,
+    animateRouteOnWeb: animateRouteOnWeb,
+  );
+  expect(wire.calls('MyPosts'), isNotEmpty);
+  expect(find.byType(ConversationsScreen), findsOneWidget);
+  expect(find.text('Post number 0'), findsOneWidget);
+  return home;
+}
+
+void _expectPostAboveHome(
+  WidgetTester tester,
+  RootRouter router, {
+  String? messageId,
+}) {
+  expect(router.stackData.map((route) => route.name), [
+    HomeRoute.name,
+    PostViewRoute.name,
+  ]);
+  expect(router.stackData.last.params.getString('id'), _postId);
+  expect(Uri.parse(router.currentUrl).queryParameters['message'], messageId);
+  expect(find.byType(PostViewScreen, skipOffstage: false), findsOneWidget);
+  final screen = tester.widget<PostViewScreen>(find.byType(PostViewScreen));
+  expect(screen.id, _postId);
+  expect(screen.messageId, messageId);
+  expect(find.byType(PostsTabView), findsNothing);
+  expect(find.byType(PostFeedCard), findsNothing);
 }
 
 Future<void> _deliverConversationLink(
@@ -806,11 +889,9 @@ Future<void> _deliverConversationLink(
     EnginePhase.sendSemanticsUpdate,
     const Duration(seconds: 3),
   );
-  expect(
-    dispatch.results.skip(previousCount),
-    [(postId: _postId, messageId: messageId, handled: true)],
-  );
-  expect(router.stackData.map((route) => route.name), [HomeRoute.name]);
+  // A link may go straight to the mounted route; no hidden pane can claim it.
+  expect(dispatch.results.skip(previousCount).where((r) => r.handled), isEmpty);
+  _expectPostAboveHome(tester, router, messageId: messageId);
 }
 
 Future<void> _waitForConversationHighlightToClear(WidgetTester tester) async {
@@ -819,8 +900,287 @@ Future<void> _waitForConversationHighlightToClear(WidgetTester tester) async {
   expect(tester.widget<PostRootPinCard>(_openingCard).highlighted, isFalse);
 }
 
+// AutoRoute's adaptive route disables motion on web. Only the Chrome test
+// opts into the same Material transition the native regression exercises.
+class _AnimatedConversationRouter extends RootRouter {
+  _AnimatedConversationRouter()
+    : super(
+        Logger('AnimatedConversationRouter'),
+        _Auth(),
+        _Settings(),
+        PostJoinNavigationCubit(),
+      );
+
+  @override
+  RouteType get defaultRouteType => const RouteType.material();
+}
+
+/// Drives the same real Posts feed and router in the widget and Chrome tests.
+Future<void> exercisePostEmojiRouteTransition(
+  WidgetTester tester, {
+  void Function(int count, String stage)? checkBrowserSemantics,
+}) async {
+  const viewport = Size(960, 900);
+  await _pumpPostsFeed(
+    tester,
+    viewport,
+    animateRouteOnWeb: checkBrowserSemantics != null,
+  );
+  final card = postFeedEntry(_postId);
+  final button = find.byKey(TestIds.key(TestIds.roomEmojiButton));
+  final emoji = find.semantics.byPredicate(
+    (node) => node.getSemanticsData().identifier == TestIds.roomEmojiButton,
+  );
+
+  // A popping route may ignore input while its contents are still painted.
+  // Use the painted button center, not a hit test or the semantics tree itself,
+  // to decide when the control must have a semantics node.
+  bool isButtonCenterVisible() {
+    if (button.evaluate().isEmpty) return false;
+    final box = tester.renderObject<RenderBox>(button);
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    if (!(Offset.zero & viewport).contains(center)) return false;
+    RenderObject child = box;
+    for (var parent = child.parent; parent != null; parent = child.parent) {
+      final clip = parent.describeApproximatePaintClip(child);
+      if (clip != null &&
+          parent is RenderBox &&
+          !clip.contains(parent.globalToLocal(center))) {
+        return false;
+      }
+      child = parent;
+    }
+    return true;
+  }
+
+  void checkFrame(String stage, {required bool requireNode}) {
+    expect(tester.takeException(), isNull, reason: stage);
+    final nodes = emoji.evaluate();
+    if (requireNode) {
+      expect(nodes, hasLength(1), reason: 'Visible Emoji control: $stage');
+    } else {
+      expect(nodes.length, lessThanOrEqualTo(1), reason: stage);
+    }
+    for (final node in nodes) {
+      expect(node.isInvisible, isFalse, reason: stage);
+      expect(node.rect.isEmpty, isFalse, reason: stage);
+    }
+    checkBrowserSemantics?.call(nodes.length, stage);
+  }
+
+  void checkClosed(String stage) {
+    expect(_postScreen, findsNothing, reason: stage);
+    expect(card.hitTestable(), findsOneWidget, reason: stage);
+    expect(emoji.evaluate(), isEmpty, reason: stage);
+    checkBrowserSemantics?.call(0, stage);
+  }
+
+  Future<void> checkTransition(String direction) async {
+    var sawVisibleButtonDuringMotion = false;
+    // A single large pump can jump over the frame in which the composer is
+    // clipped by the viewport. Flush semantics on each frame instead.
+    for (var frame = 0; frame < 48; frame++) {
+      await tester.pump(frame == 0 ? Duration.zero : _frame);
+      final visible = isButtonCenterVisible();
+      checkFrame('$direction the Post, frame $frame', requireNode: visible);
+      if (visible &&
+          ModalRoute.of(tester.element(button))!.animation!.isAnimating) {
+        sawVisibleButtonDuringMotion = true;
+      }
+    }
+    expect(
+      sawVisibleButtonDuringMotion,
+      isTrue,
+      reason: 'The Emoji button should be visible during $direction motion',
+    );
+  }
+
+  checkClosed('before opening');
+  await tester.tap(card);
+  await checkTransition('opening');
+  expect(_postScreen, findsOneWidget);
+  expect(button.hitTestable(), findsOneWidget);
+  final label = L10n.of(tester.element(button))!.composerEmojiButtonTooltip;
+  expect(
+    emoji.evaluate().single,
+    isSemantics(label: label, isButton: true, hasTapAction: true),
+  );
+
+  await tester.pageBack();
+  await checkTransition('closing');
+  checkClosed('after closing');
+}
+
 void main() {
-  group('Message links in the wide Conversations pane', () {
+  group('Single-column Posts navigation', () {
+    const desktop = Size(1440, 900);
+    const phone = Size(390, 844);
+    for (final size in [desktop, const Size(1024, 768), phone]) {
+      testWidgets('a card pushes just one Post over the feed at $size', (
+        tester,
+      ) async {
+        final home = await _pumpPostsFeed(tester, size);
+        final feed = tester.getSize(find.byType(PostsTabView));
+        final hasPane = find
+            .byKey(TenturaListDetailLayout.listPaneKey)
+            .evaluate()
+            .isNotEmpty;
+        final hasPlaceholder = find
+            .text('Choose a post to open it here')
+            .evaluate()
+            .isNotEmpty;
+        await tester.tap(postFeedEntry(_postId));
+        await tester.pumpAndSettle();
+        _expectPostAboveHome(tester, home.router);
+        expect(hasPane, isFalse);
+        expect(hasPlaceholder, isFalse);
+        expect(feed.width, inInclusiveRange(1, 720));
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(home.router.stackData.last.name, HomeRoute.name);
+        expect(postFeedEntry(_postId).hitTestable(), findsOneWidget);
+        expect(find.byType(TenturaListDetailSelection), findsNothing);
+        final cards = tester.widgetList<PostFeedCard>(
+          find.byType(PostFeedCard),
+        );
+        expect(cards, isNotEmpty);
+        for (final card in cards) {
+          expect(postFeedEntryIsSelected(postFeedEntry(card.post.id)), isFalse);
+        }
+      });
+    }
+
+    testWidgets(
+      'the Emoji action is accessible only when visible as a Post opens and closes',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          await exercisePostEmojiRouteTransition(tester);
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+
+    testWidgets('Back restores Mine and the first visible card on desktop', (
+      tester,
+    ) async {
+      final ids = [for (var i = 0; i < 24; i++) i == 10 ? _postId : 'Bmine$i'];
+      final home = await _pumpPostsFeed(tester, desktop, authored: ids);
+      await tester.tap(postsFilterChip('Mine'));
+      await tester.pumpAndSettle();
+      expect(selectedPostsChip('Mine'), findsOneWidget);
+      final vertical = find.descendant(
+        of: find.byType(PostsTabView),
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      );
+      // Ignore cards kept alive in the sliver cache outside the viewport.
+      int firstVisible() {
+        final cards = find.byType(PostFeedCard).hitTestable();
+        final first = tester.widget<PostFeedCard>(cards.first);
+        return ids.indexOf(first.post.id);
+      }
+
+      final target = postFeedEntry(_postId);
+      await tester.scrollUntilVisible(target, 300, scrollable: vertical);
+      await tester.pumpAndSettle();
+      final before = firstVisible();
+      expect(before, greaterThan(1));
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      _expectPostAboveHome(tester, home.router);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(firstVisible(), closeTo(before, 1));
+      // The filter row scrolls with the feed. Reveal it only after checking
+      // the restored position.
+      await tester.scrollUntilVisible(
+        postsFilterChip('Mine').hitTestable(),
+        -300,
+        scrollable: vertical,
+      );
+      await tester.pumpAndSettle();
+      expect(selectedPostsChip('Mine').hitTestable(), findsOneWidget);
+    });
+
+    for (final size in [desktop, phone]) {
+      testWidgets('Activity pushes a reply to a revisited Post at $size', (
+        tester,
+      ) async {
+        final (:router, :dispatch) = await _pumpPostsFeed(tester, size);
+        // A fresh tab with no selection already falls back to push. Revisit
+        // the same Post so a retained pane cannot consume the message.
+        await tester.tap(postFeedEntry(_postId));
+        await tester.pumpAndSettle();
+        expect(find.byType(PostViewScreen), findsOneWidget);
+        router.popUntilRouteWithName(HomeRoute.name);
+        await tester.pumpAndSettle();
+        expect(find.byType(ConversationsScreen), findsOneWidget);
+        final reselect = tester
+            .element(find.byType(ConversationsScreen))
+            .read<HomeTabReselectCubit>();
+        expect(reselect, same(dispatch));
+        final consumed = reselect.openConversationMessage(_postId, _firstReply);
+        await tester.pumpAndSettle();
+        // Check the real Activity dispatch independently of the direct probe.
+        dispatch.results.clear();
+        final receipt = await mapStreamRowThroughRepository({
+          ...attentionStreamRowWire(
+            id: 'post-reply',
+            itemKind: 'receipt',
+            beaconId: _postId,
+            createdAt: '2026-10-31T00:10:00.000Z',
+            presentationPayloadJson: '{"eventType":"roomMessagePosted"}',
+          ),
+          'presentationKey': 'room_message_posted',
+          'beaconKind': BeaconKind.post.value,
+          'destinationKind': 'beacon_room_message',
+          'targetEntityId': _firstReply,
+        });
+        unawaited(router.openFromUpdate(receipt));
+        await tester.pumpAndSettle();
+        expect(dispatch.results, [
+          (postId: _postId, messageId: _firstReply, handled: false),
+        ]);
+        expect(consumed, isFalse);
+        _expectPostAboveHome(tester, router, messageId: _firstReply);
+        expect(
+          find.byType(TenturaListDetailSelection, skipOffstage: false),
+          findsNothing,
+        );
+      });
+    }
+  });
+
+  group('Single-column Posts message links on desktop', () {
+    const listOffset = 24.0;
+
+    Future<ScrollController> openFromScrolledFeed(
+      WidgetTester tester,
+      RootRouter router,
+      RoomHintWireServer server,
+    ) async {
+      final list = find.descendant(
+        of: find.byType(PostsTabView),
+        matching: find.byType(CustomScrollView),
+      );
+      final controller = tester.widget<CustomScrollView>(list).controller;
+      if (controller == null) {
+        fail('The Conversations feed must have a scroll controller');
+      }
+      expect(controller.position.maxScrollExtent, greaterThan(listOffset));
+      controller.jumpTo(listOffset);
+      await tester.pumpAndSettle();
+      await tester.tap(postFeedEntry(_postId));
+      await tester.pumpAndSettle();
+      _expectPostAboveHome(tester, router);
+      expect(server.queried, contains('RoomMessageList'));
+      return controller;
+    }
+
     testWidgets(
       'reply links restore the target highlight and viewport on every open',
       (tester) async {
@@ -838,17 +1198,11 @@ void main() {
           server,
         );
 
-        final listPosition = tester
-            .widget<ListView>(_conversationList)
-            .controller!
-            .position;
-        const listOffset = 24.0;
-        expect(listPosition.maxScrollExtent, greaterThan(listOffset));
-        listPosition.jumpTo(listOffset);
-        await tester.pumpAndSettle();
-        final noConversation = L10n.of(
-          tester.element(_conversationList),
-        )!.postsTabSelectConversation;
+        final listController = await openFromScrolledFeed(
+          tester,
+          router,
+          server,
+        );
         final locationResults = <({String? highlight, bool visible})>[];
         final targets = [
           olderReply,
@@ -879,13 +1233,9 @@ void main() {
             tester.widget<PostViewScreen>(_postScreen).id,
             _postId,
           );
-          expect(find.text(noConversation), findsNothing);
+          expect(find.text('Choose a post to open it here'), findsNothing);
           expect(
-            tester.widget<PostConversationRow>(_selectedPostRow).selected,
-            isTrue,
-          );
-          expect(
-            tester.widget<ListView>(_conversationList).controller!.offset,
+            listController.offset,
             closeTo(listOffset, 1),
           );
           await _waitForConversationHighlightToClear(tester);
@@ -893,6 +1243,10 @@ void main() {
         expect(locationResults, [
           for (final target in targets) (highlight: target, visible: true),
         ]);
+        expect(
+          find.byType(TenturaListDetailSelection, skipOffstage: false),
+          findsNothing,
+        );
       },
     );
 
@@ -921,6 +1275,11 @@ void main() {
             tester,
             server,
           );
+          final listController = await openFromScrolledFeed(
+            tester,
+            router,
+            server,
+          );
           final room = tester
               .element(_postScreen)
               .read<ThreadHostCubit>()
@@ -942,6 +1301,7 @@ void main() {
               dispatch,
               _openingMessageId,
             );
+            expect(listController.offset, closeTo(listOffset, 1));
             openingResults.add((
               expanded: _expandedOpening.hitTestable().evaluate().isNotEmpty,
               highlighted: tester
@@ -1003,8 +1363,8 @@ void main() {
         expect(
           find.text(
             card.forwardPolicyOpen
-                ? l10n.postCardMetaCanShare(card.peopleCount!, 2)
-                : l10n.postCardMetaInviteOnly(card.peopleCount!, 2),
+                ? l10n.postRootPeopleCanForward(card.participants!.length)
+                : l10n.postRootPeopleInviteOnly(card.participants!.length),
           ),
           findsOneWidget,
         );
@@ -1126,10 +1486,8 @@ void main() {
     }
 
     testWidgets(
-      'an open conversation pane honors a new opening-message target once',
-      (
-        tester,
-      ) async {
+      'Single-column Posts navigation retargets the pushed opening message only once',
+      (tester) async {
         const replies = 25;
         final repo = _postChat(
           ids: [
@@ -1137,48 +1495,19 @@ void main() {
             for (var i = 1; i <= replies; i++) _numberedReplyId(i),
           ],
         );
-        final selection = ValueNotifier<String?>(null);
-        addTearDown(selection.dispose);
         final sync = buildTestRealtimeSync();
         addTearDown(sync.port.dispose);
-        final posts = PostsCase(_ConversationPosts(), sync.case_);
-        final beacons = _BeaconOnlyRepository({
-          _postId: _beacon(
-            _postId,
-            BeaconKind.post,
-          ).copyWith(postRootMessageId: _openingMessageId),
-        });
-        final router = await _pumpRoute(
+        final (:router, dispatch: _) = await _pumpConversationHome(
           tester,
-          id: _postId,
-          kinds: _FakeBeaconKindRepository({_postId: BeaconKind.post}),
-          beacons: beacons,
-          withRequestCollaborators: true,
-          activityCase: posts,
-          roomRepo: repo,
-          conversations: ConversationsScreen(
-            postPaneBuilder: (id, onClose) => ValueListenableBuilder<String?>(
-              valueListenable: selection,
-              builder: (_, messageId, _) => PostViewScope(
-                id: id,
-                myProfile: _viewer,
-                onClose: onClose,
-                messageId: messageId,
-              ),
-            ),
+          posts: PostsCubit(
+            postsCase: buildTestPostsCase(_ConversationPosts(), sync.case_),
           ),
+          repo: repo,
+          rootMessageId: _openingMessageId,
         );
-        addTearDown(router.dispose);
+        await tester.tap(postFeedEntry(_postId));
         await tester.pumpAndSettle();
-        final list = find.byKey(TenturaListDetailLayout.listPaneKey);
-        expect(list, findsOneWidget);
-        await tester.tap(
-          find.descendant(
-            of: list,
-            matching: find.byKey(const ValueKey(_postId)),
-          ),
-        );
-        await tester.pumpAndSettle();
+        _expectPostAboveHome(tester, router);
 
         final screen = tester.state(find.byType(PostViewScreen));
         final newest = _numberedReplyId(replies);
@@ -1194,15 +1523,14 @@ void main() {
         await tester.tap(
           find.descendant(
             of: _collapsedOpening,
-            matching: find.byIcon(Icons.push_pin_outlined),
+            matching: find.byIcon(Icons.expand_more),
           ),
         );
         await tester.pumpAndSettle();
         expect(position.pixels, closeTo(position.minScrollExtent, 1));
         expect(_expandedOpening.hitTestable(), findsOneWidget);
 
-        // Exercise the same input a new link supplies to the visible pane.
-        selection.value = newest;
+        await router.navigatePath('$_postUrl?message=$newest');
         await tester.pump();
         expect(await _waitForChatSelection(tester, newest), newest);
         expect(newestBubble, findsOneWidget);
@@ -1217,7 +1545,7 @@ void main() {
         final replyFlash = await _remainingFlash(tester, newest);
         expect(replyFlash, greaterThan(Duration.zero));
 
-        selection.value = _unknownReply;
+        await router.navigatePath('$_postUrl?message=$_unknownReply');
         await tester.pumpAndSettle();
         expect(newestBubble, findsOneWidget);
         expect(_chatState(tester).highlightedMessageId.value, isNull);
@@ -1226,7 +1554,7 @@ void main() {
         expect(chat.isLoading, isFalse);
         expect(_collapsedOpening, findsOneWidget);
 
-        selection.value = Uri.parse(_rootLink).queryParameters['message'];
+        await router.navigatePath(_rootLink);
         await tester.pump();
         expect(tester.state(find.byType(PostViewScreen)), same(screen));
         expect(

@@ -11,6 +11,8 @@ Source: owner session on dev (S1+S2, AGENT_API_ENABLED=true) + dev server log an
 | Claude mobile | not tested | - | - |
 | grokbot | DCR (/oauth/register, client kind=dcr, verified=f) | PASS: register 201 -> consent -> token -> ~60 /mcp calls | dev log 16:08-16:09; two register calls, one client_id orphaned |
 | DCR path | exercised by grokbot | PASS | see above |
+| grokbot (later run) | CIMD (owner reported 2026-12-15) | PASS per owner confirmation 2026-12-16 (SD.0 probe, SD.8 smoke) | owner statement; the 2026-12-12 dev log rows above remain the recorded evidence |
+| /_qa/mcp (developer mode) | bearer DEV_MCP_TOKEN | ENABLED on dev 2026-12-15 23:03 UTC; tools/list returned 52 tools incl. dev_user_create, dev_users_list, dev_login_link, dev_email_latest, dev_notifications_rendered | manager check with the real token; wrong/no token 401, route 404 before the switch |
 
 ## ChatGPT public-client token policy
 
