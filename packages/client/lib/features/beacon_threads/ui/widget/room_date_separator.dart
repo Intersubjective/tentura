@@ -45,11 +45,15 @@ class RoomDateSeparator extends StatelessWidget {
               horizontal: tt.sectionGap,
               vertical: tt.iconTextGap,
             ),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TenturaText.labelMedium(tt.textMuted),
+            // Keep the date out of the reply row's interactive semantics.
+            child: Semantics(
+              container: true,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TenturaText.labelMedium(tt.textMuted),
+              ),
             ),
           ),
         ),

@@ -205,21 +205,14 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return profiles.values.toList();
   }
 
-  Widget? _postRepliesHeader(L10n l10n) {
+  Widget? _postRepliesHeader(L10n l10n, int replyCount) {
     if (!_isPostRoom || widget.postRoot?.hasStrip != true) return null;
-    final tt = context.tt;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tt.screenHPadding,
-        tt.sectionGap,
-        tt.screenHPadding,
-        tt.tightGap,
-      ),
-      child: Text(
-        l10n.postRepliesSection,
-        key: const Key('PostRoom.RepliesHeader'),
-        style: TenturaText.labelLarge(context.tt.textMuted),
-      ),
+    return TenturaSectionHeader(
+      key: const Key('PostRoom.RepliesHeader'),
+      label: l10n.postRepliesSection,
+      uppercase: false,
+      count: replyCount == 0 ? null : replyCount,
+      inset: true,
     );
   }
 
@@ -610,6 +603,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
               state,
             ),
           );
+          final messages = _visibleDiscussionMessages(state);
           return BasicChatBody(
             key: _basicChatKey,
             receiptIndex: receiptIndex,
@@ -660,8 +654,8 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                       ),
                     ),
                   ),
-            messages: _visibleDiscussionMessages(state),
-            messageListHeader: _postRepliesHeader(l10n),
+            messages: messages,
+            messageListHeader: _postRepliesHeader(l10n, messages.length),
             onListScrollPixelsChanged: showPostRoot ? _onPostListScroll : null,
             composerWriteHint: showPostRoot && canWrite
                 ? l10n.postComposerReplyHint

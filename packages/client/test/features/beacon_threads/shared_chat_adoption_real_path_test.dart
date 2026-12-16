@@ -19,6 +19,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_view/beacon_view_screen_harness.dart';
 import '../post_view/post_chat_without_facts_strip_test.dart'
     show postChatHarnessId, postChatHarnessRootId, pumpPostChatScreen;
+import '../post_view/support/post_replies_header_finders.dart';
 import 'room_cubit_fakes.dart';
 import 'support/chat_surface_finders.dart';
 import 'support/room_body_harness.dart';
@@ -263,6 +264,25 @@ void main() {
                 'wire replies on both screens use the borderless incoming bubble',
           );
           expect(material.color, context.tt.card);
+          if (post) {
+            final day = find.descendant(
+              of: view,
+              matching: find.byType(RoomDateSeparator),
+            );
+            expectBorderlessPostDatePill(tester, day);
+
+            // The chat opens near the unread replies. On a short viewport
+            // the list heading may only be in view at the start of the list.
+            final scrollable = Scrollable.of(tester.element(bubble));
+            scrollable.position.jumpTo(scrollable.position.minScrollExtent);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            expectPostRepliesHeader(
+              tester,
+              title: locale.languageCode == 'ru' ? 'Ответы' : 'Replies',
+              replyCount: 2,
+            );
+          }
         },
       );
     }
