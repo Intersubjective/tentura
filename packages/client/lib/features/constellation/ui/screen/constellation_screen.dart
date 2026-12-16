@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/app/router/root_router.gr.dart';
@@ -15,7 +16,6 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
-import 'package:tentura/features/home/ui/widget/home_tab_transition_listener.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
@@ -216,6 +216,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
 
   /// Whether the Field tab was the active Home tab at the last sync.
   bool? _tabWasActive;
+  bool _fieldVisible = false;
 
   /// The root's URL history. A root route popped by its navigator (the back
   /// button, a swipe, `maybePop`) leaves through `StackRouter.onPopPage`,
@@ -237,6 +238,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     // drag or a layout move never recomposes the field.
     _graphController = context.read<ConstellationCubit>().graphController
       ..addListener(_syncComposerPersonPositions);
+    FocusManager.instance.addLateKeyEventHandler(_onUnclaimedKey);
     _focusRequest.pending.addListener(_takeFocusRequest);
     _forwardTreeRequest.pending.addListener(_takeForwardTreeRequest);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -265,13 +267,34 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     _syncVisibility();
   }
 
-  void _syncArrangingBrowserBackSentinel(bool arranging) {
+  bool _dismissFieldMode() {
+    if (!_fieldVisible) return false;
+    final selection = maybeConstellationSelection(context);
+    return selection != null &&
+        selection.state.handlesBack &&
+        selection.escape();
+  }
+
+  // On web the root scope can own focus after the sector controls replace
+  // the selection row. Only handle Escape left unclaimed by focused widgets.
+  KeyEventResult _onUnclaimedKey(KeyEvent event) {
+    final focus = FocusManager.instance;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape &&
+        focus.primaryFocus == focus.rootScope &&
+        _dismissFieldMode()) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _syncArrangingBrowserBackSentinel() {
     if (!mounted) return;
     final selection = maybeConstellationSelection(context);
     if (selection == null) return;
     syncFieldArrangingBrowserBackSentinel(
-      arranging: arranging,
-      onPopWhileArranging: selection.exitArranging,
+      arranging: _fieldVisible && selection.state.handlesBack,
+      onPopWhileArranging: _dismissFieldMode,
     );
   }
 
@@ -281,6 +304,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       arranging: false,
       onPopWhileArranging: () {},
     );
+    FocusManager.instance.removeLateKeyEventHandler(_onUnclaimedKey);
     _graphController.removeListener(_syncComposerPersonPositions);
     _rootRouter?.removeListener(_syncVisibility);
     _homeTabs?.removeListener(_syncVisibility);
@@ -303,8 +327,14 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         tabs.activeIndex == HomeTabSpec.forTab(HomeTab.constellation).index;
     final homeOnTop = root == null || root.current.name == HomeRoute.name;
     final visible = tabActive && homeOnTop;
-    if (!visible) {
-      maybeConstellationSelection(context)?.exitArrangingForNavigation();
+    // Tabs, root and history may all notify for one navigation. Cancel only
+    // once: leaving Choose can reveal an Arrange session to resume on return.
+    if (_fieldVisible != visible) {
+      _fieldVisible = visible;
+      if (!visible) {
+        maybeConstellationSelection(context)?.exitArrangingForNavigation();
+      }
+      _syncArrangingBrowserBackSentinel();
     }
     final cubit = context.read<ConstellationCubit>();
     // Back on the Field tab from another tab: a new visit starts fitted.
@@ -531,49 +561,27 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         ),
       ),
     );
-    Widget wrapped = scaffold;
-    final tabs = _homeTabs;
-    if (tabs != null && selectionCubit != null) {
-      wrapped = HomeTabTransitionListener(
-        tabsRouter: tabs,
-        tab: HomeTab.constellation,
-        onLeave: selectionCubit.exitArrangingForNavigation,
-        onEnter: selectionCubit.exitArrangingForNavigation,
-        child: wrapped,
-      );
-    }
-    if (selectionCubit == null) {
-      return wrapped;
-    }
+    if (selectionCubit == null) return scaffold;
     return BlocConsumer<
       ConstellationSelectionCubit,
       ConstellationMultiSelection
     >(
       bloc: selectionCubit,
-      listenWhen: (previous, current) =>
-          previous.arranging != current.arranging,
-      listener: (context, state) =>
-          _syncArrangingBrowserBackSentinel(state.arranging),
+      // A pop consumes the sentinel even if it only closes a sector or
+      // Choose. Re-arm it whenever the underlying interaction still owns Back.
+      listenWhen: (previous, current) => previous.mode != current.mode,
+      listener: (_, _) => _syncArrangingBrowserBackSentinel(),
       builder: (context, selectionState) {
         Widget child = PopScope(
-          canPop: !selectionState.arranging,
+          canPop: !selectionState.handlesBack,
           onPopInvokedWithResult: (didPop, result) {
-            if (didPop) return;
-            if (selectionState.arranging) {
-              selectionCubit.exitArranging();
-            }
+            if (!didPop) _dismissFieldMode();
           },
-          child: wrapped,
+          child: scaffold,
         );
         if (Router.maybeOf(context) != null) {
           child = BackButtonListener(
-            onBackButtonPressed: () async {
-              if (!selectionState.arranging) {
-                return false;
-              }
-              selectionCubit.exitArranging();
-              return true;
-            },
+            onBackButtonPressed: () async => _dismissFieldMode(),
             child: child,
           );
         }

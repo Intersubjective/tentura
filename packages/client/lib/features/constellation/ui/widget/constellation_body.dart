@@ -983,7 +983,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
     // after select mode was turned off do not: the click closes the panel.
     final selection = maybeConstellationSelection(context);
     if (selection != null &&
-        (selection.state.selecting ||
+        (selection.state.choosing ||
+            selection.state.selecting ||
             selection.state.sector != null ||
             ConstellationSelectionCubit.modifierHeld)) {
       return;
@@ -1786,7 +1787,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
               cubit.selectRequest(null);
             },
           ),
-          // Select mode turned on from the toolbar: Escape leaves it (#680).
+          // Select or Choose can start without a pointer press on the map.
           if (maybeConstellationSelection(context) case final selection?) ...[
             BlocListener<
               ConstellationSelectionCubit,
@@ -1794,7 +1795,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
             >(
               bloc: selection,
               listenWhen: (previous, current) =>
-                  !previous.selecting && current.selecting,
+                  (!previous.selecting && current.selecting) ||
+                  (!previous.choosing && current.choosing),
               listener: (_, _) => _takeMapFocus(),
             ),
           ],
@@ -1966,7 +1968,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                   cubit.state.placementPhase ==
                                       ConstellationPlacementPhase.idle &&
                                   selection != null &&
-                                  (selection.state.arranging ||
+                                  (selection.state.handlesBack ||
                                       selection.state.selecting ||
                                       selection.state.sector != null ||
                                       !panelOpen) &&

@@ -41,21 +41,17 @@ bool constellationSelectionTap(
   NodeDetails node,
 ) {
   final selection = maybeConstellationSelection(context);
-  if (selection == null ||
-      cubit.state.isComposing ||
-      selection.state.sector != null) {
-    return false;
-  }
-  final byModifier = ConstellationSelectionCubit.modifierHeld;
-  if (selection.state.arranging) {
-    if (!selection.state.selecting && !byModifier) return false;
-  } else if (!selection.state.selecting && !byModifier) {
+  if (selection == null || cubit.state.isComposing) return false;
+  final state = selection.state;
+  final picking = state.choosing || state.selecting;
+  if (state.mode == ConstellationSelectionMode.sector ||
+      (!picking && !ConstellationSelectionCubit.modifierHeld)) {
     return false;
   }
   final target = cubit.anchorTargetForNode(node);
   if (target != null) selection.toggle(target);
   // In select mode a tap on yourself does nothing rather than open.
-  return target != null || selection.state.selecting;
+  return target != null || picking;
 }
 
 /// App-bar toggle for select mode.
@@ -128,11 +124,14 @@ class ConstellationSelectionLayers extends StatelessWidget {
             IgnorePointer(
               child: _ArrangingLiftRings(cubit: cubit),
             ),
-          if (!state.isEmpty)
+          if (state.activeTargets.isNotEmpty)
             IgnorePointer(
-              child: _SelectionRings(cubit: cubit, targets: state.targets),
+              child: _SelectionRings(
+                cubit: cubit,
+                targets: state.activeTargets,
+              ),
             ),
-          if (state.sector == null)
+          if (state.mode != ConstellationSelectionMode.sector)
             _BoxSelect(
               cubit: cubit,
               selection: selection,
@@ -605,7 +604,18 @@ class _BoxSelectState extends State<_BoxSelect> {
     _clearBox();
     if (start == null || end == null) return;
     final rect = Rect.fromPoints(start, end);
-    if (rect.longestSide < kTouchSlop) return;
+    // Use the box gesture's own tap threshold. Adding a competing tap
+    // recognizer delays scale start and loses the first part of a drag.
+    if (rect.longestSide < kTouchSlop) {
+      final selection = widget.selection;
+      final state = selection.state;
+      if (state.mode == ConstellationSelectionMode.select &&
+          state.selecting &&
+          !state.isEmpty) {
+        selection.escape();
+      }
+      return;
+    }
     final keyboard = HardwareKeyboard.instance;
     final kind = _session.kind;
     final merge = keyboard.isControlPressed || keyboard.isMetaPressed
@@ -1684,7 +1694,7 @@ class ConstellationSelectionBar extends StatelessWidget {
           BlocBuilder<ConstellationSelectionCubit, ConstellationMultiSelection>(
             bloc: selection,
             builder: (context, state) {
-              if (cubit.state.isComposing) {
+              if (cubit.state.isComposing || state.choosing) {
                 return const SizedBox.shrink();
               }
               if (state.arranging && !arrangingEmbedded) {

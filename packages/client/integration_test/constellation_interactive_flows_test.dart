@@ -1,6 +1,8 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
+import 'package:auto_route/auto_route.dart' show TabsRouter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart' as gql;
@@ -14,6 +16,7 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart'
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/field_collapsing_app_bar.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
@@ -24,6 +27,9 @@ import 'package:tentura/features/phantoms/domain/port/person_note_repository_por
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
+import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -31,8 +37,13 @@ import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
+import 'package:web/web.dart' as web;
+
+import '../test/features/constellation/fixtures/field_choose_caller.dart';
 import 'support/browser_graphql_transport_probe.dart';
+import 'support/browser_history.dart' show browserRoute;
 import 'support/e2e_test_helpers.dart';
+import 'support/field_history_probe.dart';
 import 'support/field_viewer_reload.dart';
 
 // Issue #235 U40 web e2e for the interactive Constellation flows that
@@ -637,8 +648,315 @@ Future<void> main() async {
     },
   );
 
+  registerFieldSelectionDismissal();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
+}
+
+/// Each exit starts from its own QA account, so a failed exit cannot supply
+/// stale targets, a pending caller, or an already-selected tab to the next.
+void registerFieldSelectionDismissal() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    for (final exit in [
+      'Escape',
+      'browser Back',
+      'Work tab',
+      'Escape during Choose',
+      'browser Back during Choose',
+      'Work tab during Choose',
+      'Back during Choose in Arrange',
+      // Only the expanded bar offers Select outside Arrange.
+      if (window.width >= 840) ...['blank after mouse box', 'last target'],
+    ]) {
+      testWidgets(
+        'Field selection dismissal via $exit after reload at $window $locale',
+        (tester) => _dismissFieldSelection(tester, window, locale, exit),
+      );
+    }
+  }
+}
+
+Future<void> _dismissFieldSelection(
+  WidgetTester tester,
+  Size window,
+  String locale,
+  String exit,
+) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-selection'));
+  await loginAs(tester, fixture.authorEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  final person = ConstellationAnchorTarget.person(fixture.helperUserId);
+  final request = ConstellationAnchorTarget.beacon(
+    await createPublishedBeacon(
+      title: uniqueRequestTitle('Field selection'),
+    ),
+  );
+  // The QA helper is already a contact and the viewer owns the Request.
+  for (final (kind, target, x) in [
+    ('PERSON', person, -2.0),
+    ('BEACON', request, 2.0),
+  ]) {
+    await upsertConstellationAnchor(
+      targetKind: kind,
+      targetId: target.id,
+      xUnits: x,
+      yUnits: 0,
+    );
+  }
+
+  // Cold boot after emulation, not an in-place resize of the loaded map.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpBounded(tester, frames: 8);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  web.window.history.replaceState(null, '', field.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = field.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  final body = find.byType(ConstellationBody);
+  await pumpUntilVisible(tester, body);
+  await waitForConstellationLoaded(tester);
+  await reloadConstellation(tester);
+  final context = tester.element(body);
+  expect(MediaQuery.sizeOf(context), window);
+  expect(Localizations.localeOf(context).languageCode, locale);
+  final cubit = readConstellationCubit(tester);
+  expect(cubit.viewerId, fixture.authorUserId);
+  await pumpUntil(
+    tester,
+    () =>
+        network.fieldReads.any(
+          (r) => r['completed'] == true && r['failed'] == false,
+        ) &&
+        cubit.isAnchored(person) &&
+        cubit.isAnchored(request),
+    label: 'live Field response with both QA anchors',
+  );
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  await tapConstellationControl(
+    tester,
+    find.byKey(TestIds.key(TestIds.constellationFitAll)),
+  );
+  await pumpUntilVisible(tester, _node(person));
+  await pumpUntilVisible(tester, _node(request));
+  final selection = tester.element(body).read<ConstellationSelectionCubit>();
+  final router = GetIt.I<RootRouter>();
+  final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
+  final url = browserRoute();
+  final route = router.currentUrl;
+  void expectField() {
+    expect(tabs.activeIndex, field.index);
+    expect(router.currentUrl, route);
+    expect(browserRoute(), url);
+    expect(body, findsOneWidget);
+    expect(
+      tester.element(body).read<ConstellationSelectionCubit>(),
+      same(selection),
+    );
+  }
+
+  expectField();
+  final history = FieldHistoryProbe();
+  addTearDown(history.dispose);
+
+  Future<void> switchToWork() async {
+    expect(history.sentinelPushCount, 1, reason: 'Field owns a history entry');
+    expect(history.replaceStateInvocationCount, 0);
+    await tester.tap(find.byType(MyWorkNavbarItem).hitTestable().first);
+    await pumpUntil(
+      tester,
+      () => tabs.activeIndex == work.index && browserRoute().path == work.path,
+      label: 'Work selected in the shell and browser',
+    );
+    // Do not accept a transient Work frame before a delayed history.back().
+    await pumpBounded(tester, frames: 20);
+    expect(tabs.activeIndex, work.index);
+    expect(browserRoute().path, work.path);
+    expect(router.currentUrl, contains(work.path));
+    expect(
+      history.backInvocationCount,
+      0,
+      reason: 'tab leave must not traverse',
+    );
+    expect(
+      history.replaceStateInvocationCount,
+      1,
+      reason: 'release the sentinel once',
+    );
+    expect(selection.state.arranging, isFalse);
+  }
+
+  Future<void> stepBack(String how) async {
+    if (how == 'Escape') {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    } else {
+      // Field consumes popstate before later JS listeners. Observe the actual
+      // result rather than waiting on a listener that must not receive it.
+      web.window.history.back();
+    }
+    await pumpBounded(tester, frames: 20);
+    expectField();
+  }
+
+  if (exit.endsWith(' during Choose')) {
+    final caller = {person};
+    final how = exit.split(' during Choose').first;
+    final result = beginFieldChoose(selection, caller);
+    await pumpBounded(tester);
+    await tapConstellationControl(tester, _node(request));
+    expect(pendingFieldPicks(selection), {person, request});
+    expect(selection.state.arranging, isFalse);
+    expect(caller, {person});
+    if (how == 'Work tab') {
+      await switchToWork();
+    } else {
+      await stepBack(how);
+    }
+    expect(
+      await result.timeout(const Duration(seconds: 3)),
+      isNull,
+      reason: how,
+    );
+    expect(caller, {person});
+    expect(pendingFieldPicks(selection), isNull);
+    expect(selection.state, ConstellationMultiSelection.empty);
+    return;
+  }
+
+  Finder control(String id) => find.byKey(Key('constellation.$id'));
+  if (exit == 'blank after mouse box' || exit == 'last target') {
+    final toggle = control('app_bar.select');
+    Tristate toggled() => tester
+        .getSemantics(toggle)
+        .getSemanticsData()
+        .flagsCollection
+        .isToggled;
+    await tapConstellationControl(tester, toggle);
+    expect(toggled(), Tristate.isTrue);
+    expect(selection.state.arranging, isFalse);
+    if (exit == 'last target') {
+      await tapConstellationControl(tester, _node(person));
+      expect(selection.state.targets, {person});
+      await tapConstellationControl(tester, _node(person));
+    } else {
+      // Leave room between the rubber band, camera column and selection bar.
+      cubit.frameField(insets: const EdgeInsets.all(180));
+      await pumpBounded(tester, frames: 20);
+      final box = Rect.fromPoints(
+        tester.getCenter(_node(person)),
+        tester.getCenter(_node(request)),
+      ).inflate(90);
+      final mouse = await tester.startGesture(
+        box.topLeft,
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 1; i <= 12; i++) {
+        await mouse.moveTo(Offset.lerp(box.topLeft, box.bottomRight, i / 12)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await mouse.up();
+      await pumpBounded(tester);
+      expect(selection.state.targets, {person, request});
+      expect(
+        tester.widget<Text>(control('selection.count')).data,
+        '2 selected',
+      );
+      await tester.tapAt(box.topLeft, kind: PointerDeviceKind.mouse);
+      await pumpBounded(tester);
+    }
+    expectField();
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(control('selection.bar'), findsNothing);
+    expect(toggled(), Tristate.isFalse);
+    expect(cubit.state.hasContextPanel, isFalse);
+    return;
+  }
+
+  await _openArranging(tester);
+  expect(history.sentinelPushCount, 1);
+  await tapConstellationControl(tester, control('arranging.select'));
+  await tapConstellationControl(tester, _node(person));
+  await tapConstellationControl(tester, _node(request));
+  final before = selection.state;
+  expect(before.targets, {person, request});
+  expect(before.arranging, isTrue);
+  expect(before.selecting, isTrue);
+  if (exit == 'Back during Choose in Arrange') {
+    final caller = {person};
+    final result = beginFieldChoose(selection, caller);
+    await pumpBounded(tester);
+    await tapConstellationControl(tester, _node(request));
+    expect(pendingFieldPicks(selection), {person, request});
+    expect(selection.state.targets, before.targets);
+    await stepBack('browser Back');
+    expect(await result.timeout(const Duration(seconds: 3)), isNull);
+    expect(caller, {person});
+    expect(pendingFieldPicks(selection), isNull);
+    expect(selection.state, before);
+    expect(history.sentinelPushCount, 2, reason: 'Back re-arms Arrange');
+    expect(control('arranging.toolbar'), findsOneWidget);
+    await stepBack('browser Back');
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(control('selection.bar'), findsNothing);
+    return;
+  }
+  if (window.width < 840) {
+    // Set up the open draft independently of the compact toolbar's scroll
+    // position. Use the same live scene and spacing as the sector button.
+    final items = constellationSectorItems(cubit, before);
+    selection.beginSector(
+      constellationSectorInitialDraft(
+        cubit: cubit,
+        items: items,
+        minSpacing: constellationSectorSpacing(
+          tester.element(body),
+          cubit,
+          items.targets.values,
+        ),
+      ),
+    );
+    await pumpBounded(tester);
+  } else {
+    await tapConstellationControl(tester, control('selection.arrange'));
+  }
+  expect(control('selection.sector_editor'), findsOneWidget);
+  expect(selection.state.sector, isNotNull);
+  if (exit == 'Work tab') {
+    await switchToWork();
+    return;
+  }
+
+  await stepBack(exit);
+  expect(selection.state, before);
+  if (exit == 'browser Back') {
+    expect(history.sentinelPushCount, 2, reason: 'sector Back re-arms Arrange');
+    expect(history.backInvocationCount, 1, reason: 'only the user traversed');
+  }
+  expect(control('selection.sector_editor'), findsNothing);
+  expect(control('arranging.toolbar'), findsOneWidget);
+  expect(
+    tester.widget<Text>(control('selection.count')).data,
+    L10n.of(tester.element(body))!.constellationSelectionCount(2),
+  );
+  await stepBack(exit);
+  expect(selection.state, ConstellationMultiSelection.empty);
+  expect(control('selection.bar'), findsNothing);
+  expect(control('arranging.done'), findsNothing);
+  expect(control('app_bar.view_mode'), findsOneWidget);
 }
 
 /// Shared with the focused browser entry point; no other flows are registered

@@ -14,6 +14,7 @@ import 'package:tentura/features/constellation/data/repository/constellation_rep
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import 'package:tentura/features/constellation/domain/constellation_multi_selection.dart';
 import 'package:tentura/features/constellation/domain/placement_overlay.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
@@ -483,16 +484,22 @@ void main() {
             sent.where((r) => r.operationName == 'ConstellationAnchorsApply'),
             hasLength(fails ? 3 : 1),
           );
+          // Saving preserves the selection until the user finishes Arrange.
+          expect(selection.state.targets, selected.targets);
+          expect(
+            find.byKey(const Key('constellation.selection.rings')),
+            findsOneWidget,
+          );
           await tester.tap(
             find.byKey(const Key('constellation.arranging.done')),
           );
           await tester.pumpAndSettle();
-          expect(selection.state.arranging, isFalse);
+          expect(selection.state, ConstellationMultiSelection.empty);
           _expectNoFieldLoading();
           expect(find.byType(CircularProgressIndicator), findsNothing);
           expect(
             find.byKey(const Key('constellation.selection.rings')),
-            findsOneWidget,
+            findsNothing,
           );
           expect(
             sent.where(_isFullFieldFetch),
@@ -508,7 +515,6 @@ void main() {
             emissions.map((s) => s.field),
             fails ? everyElement(same(before.field)) : everyElement(isNotNull),
           );
-          expect(selection.state.targets, selected.targets);
           expect(cubit.state.selectedPersonId, before.selectedPersonId);
           expect(cubit.state.filters, before.filters);
           expect(cubit.state.membershipFilters, before.membershipFilters);

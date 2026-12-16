@@ -12,6 +12,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -28,6 +29,7 @@ import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_selection_home.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
     implements GraphPersonContextCubit {
@@ -59,6 +61,64 @@ class _StubContextCubit extends Cubit<GraphPersonContextState>
 }
 
 void main() {
+  testWidgets(
+    'Field selection dismissal on leaving an open sector keeps Work active',
+    (tester) async {
+      final (:tabs, :selection) = await mountFieldHome(tester);
+      selection
+        ..enterArranging()
+        ..setSelecting(true)
+        ..addAll([
+          ConstellationAnchorTarget.person('am'),
+          ConstellationAnchorTarget.person('in'),
+        ])
+        ..beginSector(
+          const ConstellationSectorDraft(
+            centre: (x: 100, y: 200),
+            radius: 300,
+            direction: 1,
+          ),
+        );
+      await tester.pump();
+      expect(selection.state.sector, isNotNull);
+      expect(
+        find.byKey(const Key('constellation.selection.sector_editor')),
+        findsOneWidget,
+      );
+      // The VM has no browser history. The Work-tab Chrome case observes
+      // the actual back/replaceState calls instead of faking a leave signal.
+      await switchFieldToWork(tester, tabs);
+      expect(selection.state.arranging, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Field selection dismissal by router Back clears Arrange without leaving the tab',
+    (tester) async {
+      final (:tabs, :selection) = await mountFieldHome(tester);
+      selection
+        ..enterArranging()
+        ..setSelecting(true)
+        ..addAll([
+          ConstellationAnchorTarget.person('am'),
+          ConstellationAnchorTarget.person('in'),
+        ]);
+      await tester.pump();
+      expect(
+        find.byKey(const Key('constellation.arranging.done')),
+        findsOneWidget,
+      );
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pump();
+      expect(tabs.activeIndex, HomeTabSpec.forTab(HomeTab.constellation).index);
+      expect(selection.state, ConstellationMultiSelection.empty);
+      expect(
+        find.byKey(const Key('constellation.selection.bar')),
+        findsNothing,
+      );
+    },
+  );
+
   testWidgets(
     'first tab leave while Arranging switches tab and clears arranging',
     (tester) async {

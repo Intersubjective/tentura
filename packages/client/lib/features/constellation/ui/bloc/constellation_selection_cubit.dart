@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -14,6 +16,35 @@ export '../../domain/constellation_multi_selection.dart';
 class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   ConstellationSelectionCubit() : super(ConstellationMultiSelection.empty);
 
+  Completer<Set<ConstellationAnchorTarget>?>? _choice;
+
+  /// Returns a snapshot only on explicit confirmation, otherwise null.
+  Future<Set<ConstellationAnchorTarget>?> beginChoose(
+    Set<ConstellationAnchorTarget> initial,
+  ) {
+    if (isClosed) return Future.value();
+    if (_choice != null) throw StateError('A Choose is already in progress');
+    final choice = _choice = Completer<Set<ConstellationAnchorTarget>?>();
+    emit(state.withChooseTargets(initial));
+    return choice.future;
+  }
+
+  void confirmChoose() => _finishChoose(state.chooseTargets);
+
+  void _finishChoose([Set<ConstellationAnchorTarget>? result]) {
+    final choice = _choice;
+    if (choice == null) return;
+    _choice = null;
+    emit(state.withChooseTargets(null));
+    choice.complete(result);
+  }
+
+  @override
+  Future<void> close() {
+    _finishChoose();
+    return super.close();
+  }
+
   /// Whether a pointer tap now adds to the selection on desktop: Shift, Ctrl
   /// or Cmd is held.
   static bool get modifierHeld {
@@ -29,20 +60,21 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     emit(state.withArranging(true));
   }
 
-  /// Leaves arranging; keeps the current selection and select tool as they are.
+  /// Arrange Done and close dismiss the same layer as Escape.
   void exitArranging() {
-    if (isClosed || !state.arranging) return;
-    emit(
-      state.withSector(null).withArranging(false).withSelecting(false),
-    );
+    if (state.arranging) escape();
   }
 
   /// Leaves arranging when a route or tab change follows; drops the browser
   /// back sentinel without `history.back()` so navigation is not undone (#1062).
   void exitArrangingForNavigation() {
-    if (isClosed || !state.arranging) return;
+    if (isClosed || !state.handlesBack) return;
     onFieldArrangingExitForNavigation();
-    exitArranging();
+    if (state.choosing) {
+      _finishChoose();
+    } else {
+      emit(ConstellationMultiSelection.empty);
+    }
   }
 
   /// The select tool (toolbar toggle, «Done»). Turning it off keeps what
@@ -74,6 +106,7 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   /// «Clear selection»: nothing selected; arranging stays on when active.
   void clear() {
     if (isClosed) return;
+    _finishChoose();
     if (state.arranging) {
       emit(state.clearedTargets());
       return;
@@ -82,13 +115,7 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   }
 
   /// Clears picked nodes during arranging and returns to the main toolbar row.
-  void clearTargets() {
-    if (isClosed || !state.arranging) {
-      clear();
-      return;
-    }
-    emit(state.clearedTargets());
-  }
+  void clearTargets() => clear();
 
   /// Starts editing «Arrange in sector» at [draft].
   void beginSector(ConstellationSectorDraft draft) {
@@ -114,23 +141,21 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     emit(state.withSector(null));
   }
 
-  /// Escape steps back once: the sector being edited, then the selection.
-  /// False when there was nothing to undo.
+  /// Dismiss exactly one layer. Inspection is owned by the map body.
   bool escape() {
     if (isClosed) return false;
-    if (state.arranging) {
-      exitArranging();
-      return true;
+    switch (state.mode) {
+      case ConstellationSelectionMode.choose:
+        _finishChoose();
+      case ConstellationSelectionMode.sector:
+        cancelSector();
+      case ConstellationSelectionMode.arrange:
+      case ConstellationSelectionMode.select:
+        emit(ConstellationMultiSelection.empty);
+      case ConstellationSelectionMode.inspect:
+        return false;
     }
-    if (state.sector != null) {
-      cancelSector();
-      return true;
-    }
-    if (state.isActive) {
-      clear();
-      return true;
-    }
-    return false;
+    return true;
   }
 }
 
