@@ -306,7 +306,10 @@ What changes against the default mode:
   exit. With the root split off, Caddy serves `/` itself from `LOCAL_APP_ROOT`,
   so the runner points that at a page it renders from `web/index.html` under
   `packages/client/build/integration-web-caddy/` (no dependency on a stale
-  `build/web`).
+  `build/web`). The runner also sets `LOCAL_TLS_INTERNAL_OPTIONS=sign_with_root`
+  for `dev.lvh.me`: using the same trusted local root directly avoids a startup
+  race with renewal of an expired Caddy intermediate. HTTPS still verifies
+  certificate validity, hostname and trust.
 - A Caddy that is already running is reused, but only if `/` serves the app page
   (not the landing) with COOP/COEP; start yours with the two variables above
   (`flutter drive` binds `localhost`, which may be `::1`, so the default

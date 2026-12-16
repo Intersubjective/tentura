@@ -319,9 +319,13 @@ if [[ "$WASM_MODE" == "1" ]]; then
     mkdir -p "$CADDY_APP_ROOT"
     sed 's|\$FLUTTER_BASE_HREF|/|' "$CLIENT_DIR/web/index.html" >"$CADDY_APP_ROOT/index.html"
     log "starting Caddy on :$CADDY_PORT (log: $CADDY_LOG)"
+    # Caddy can issue a leaf before its background task renews an expired
+    # intermediate, leaving the new leaf already expired. For this test host,
+    # sign with the same trusted local root directly, without changing trust.
     (
       cd "$ROOT"
-      LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT \
+      LOCAL_TLS_INTERNAL_OPTIONS=sign_with_root \
+        LOCAL_ROOT_SPLIT=off LOCAL_FLUTTER_UPSTREAM=localhost:$WEB_PORT \
         LOCAL_APP_ROOT="$CADDY_APP_ROOT" exec caddy run --config Caddyfile.local
     ) >"$CADDY_LOG" 2>&1 &
     STARTED_CADDY=$!

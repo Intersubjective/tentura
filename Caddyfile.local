@@ -320,7 +320,11 @@ http://{$LOCAL_HOST:dev.lvh.me}:{$LOCAL_HTTP_PORT:9080} {
 }
 
 https://{$LOCAL_HOST:dev.lvh.me}:{$LOCAL_HTTPS_PORT:9443} {
-	tls internal
+	tls {
+		issuer internal {
+			{$LOCAL_TLS_INTERNAL_OPTIONS}
+		}
+	}
 	import local_site
 }
 
