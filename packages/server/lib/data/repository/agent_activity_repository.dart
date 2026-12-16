@@ -49,7 +49,7 @@ ORDER BY o.created_at DESC, o.id DESC LIMIT $4
   )).singleOrNull;
 
   // Page operations before joining their effects. Single-target tools can
-  // record a person directly in the replay result rather than a chunk.
+  // record a person or draft directly in the replay result rather than a chunk.
   Future<List<AgentActivity>> _read(
     String owner,
     String filter,
@@ -63,18 +63,23 @@ WITH page AS (
   JOIN public.agent_grant g ON g.id = o.grant_id
   WHERE g.user_id = \$1 AND o.state = 'done' $filter
 ), targets AS (
-  SELECT p.*, e.chunk_index, e.effect_index, e.entity_kind,
-         coalesce(e.entity_id, p.result->>'person_id', p.result->>'user_id') AS target
+  SELECT p.*, e.chunk_index, e.effect_index,
+         coalesce(e.entity_kind IN ('phantom','user','contact'),
+                  p.result->>'person_id' IS NOT NULL OR p.result->>'user_id' IS NOT NULL) AS is_person,
+         CASE WHEN p.tool = 'tentura_request_draft' THEN p.result->>'request_id'
+              ELSE coalesce(e.entity_id, p.result->>'person_id', p.result->>'user_id') END AS target
   FROM page p LEFT JOIN public.agent_operation_effect e USING (grant_id, tool, operation_id)
 )
 SELECT t.id::text, t.grant_id::text, t.tool, t.operation_id, t.created_at::text,
        t.undone_at IS NOT NULL AS undone, t.undo_handle::text, t.result::text,
-       b.client_op_id, t.target, v.object AS connected_person,
-       CASE WHEN t.entity_kind IS NULL OR t.entity_kind IN ('phantom','user','contact')
-            THEN coalesce(p.display_name, c.contact_name, u.display_name, 'a removed person') END AS name
+       CASE WHEN b.status = ${BeaconStatus.draft.smallintValue} THEN b.client_op_id END AS client_op_id,
+       t.target, v.object AS connected_person,
+       CASE WHEN t.is_person THEN coalesce(p.display_name, c.contact_name, u.display_name)
+            ELSE b.title END AS name,
+       t.is_person AND p.id IS NULL AND u.id IS NULL AS removed
 FROM targets t
-LEFT JOIN public.beacon b ON b.id = t.result->>'request_id' AND b.user_id = \$1
-  AND b.status = ${BeaconStatus.draft.smallintValue}
+LEFT JOIN public.beacon b ON t.tool = 'tentura_request_draft' AND b.id = t.target
+  AND b.user_id = \$1 AND b.status <> ${BeaconStatus.deleted.smallintValue}
 LEFT JOIN public.vote_user v ON v.subject = \$1 AND v.object = t.result->>'person_id'
   AND v.amount = 1 AND v.connection_id = t.undo_handle
 LEFT JOIN public.phantom p ON p.id = t.target AND p.owner_id = \$1
@@ -93,6 +98,7 @@ ORDER BY t.created_at DESC, t.id DESC, t.chunk_index, t.effect_index
         item.effects.add((
           entityId: entityId,
           name: row.readNullable<String>('name'),
+          removed: row.read<bool>('removed'),
         ));
       }
     }

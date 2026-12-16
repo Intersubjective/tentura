@@ -62,6 +62,115 @@ FROM generate_series(1, @count::int) i
     },
   );
 
+  test('draft creations identify their own Request and title', () async {
+    final api = fixture();
+    final writer = await api.writerFor(requestScopes);
+    final jwt = await api.humanJwt();
+    final expected = <String, JsonObject>{};
+    for (final (key, title) in [
+      ('prepare-books', 'Library books'),
+      ('prepare-bike', 'Bike repair'),
+    ]) {
+      final result = expectApplied(
+        await writer.call(draftTool, key, {'title': title}),
+      );
+      final output = result['structuredContent']! as JsonObject;
+      final id = output['request_id']! as String;
+      expect((await writer.row(id))['title'], title);
+      expected[key] = {'entityId': id, 'name': title};
+    }
+    final page = await api.activity(jwt, writer.grant.id, names: true);
+    await api.captureActivity('drafts', jwt, writer.grant.id);
+    final items = jsonRows(page['items']);
+    expect(
+      items.map((item) => item['operationId']),
+      unorderedEquals(expected.keys),
+    );
+    for (final item in items) {
+      expect(item['tool'], draftTool);
+      expect(item['undoable'], isTrue);
+      expect(item['effects'], [expected[item['operationId']]]);
+    }
+  });
+
+  test('draft history follows the current title after publication', () async {
+    final api = fixture();
+    final writer = await api.writerFor(requestScopes);
+    final id = await writer.createDraft();
+    expectApplied(
+      await writer.call('tentura_request_publish', 'publish-books', {
+        'request_id': id,
+      }),
+    );
+    const title = 'Return library books';
+    await api.oauth.query(
+      'UPDATE public.beacon SET title = @title WHERE id = @id',
+      {'id': id, 'title': title},
+    );
+    final page = await api.activity(
+      await api.humanJwt(),
+      writer.grant.id,
+      names: true,
+    );
+    final draft = jsonRows(page['items']).singleWhere(
+      (item) => item['tool'] == draftTool,
+    );
+    expect(draft['effects'], [
+      {'entityId': id, 'name': title},
+    ]);
+  });
+
+  test(
+    'the cursor after 50 newer operations returns only the named oldest draft',
+    () async {
+      final api = fixture();
+      final jwt = await api.humanJwt();
+      final writer = await api.writerFor(requestScopes);
+      final grant = writer.grant.id;
+      final request = await writer.createDraft();
+      final oldest = await api.onlyOperation(jwt, grant, draftTool);
+      await PeopleReadPgFixture(api).ownerWrite(
+        grantOwner,
+        '''
+WITH contacts AS (
+  INSERT INTO public.phantom (id, owner_id, display_name)
+  SELECT 'PH' || lpad(i::text, 12, '0'), @owner, 'Contact ' || (i + 1)
+  FROM generate_series(1, 50) i
+  RETURNING id
+), edits AS (
+  SELECT id, right(id, 2)::int AS i FROM contacts
+)
+INSERT INTO public.agent_operation
+  (grant_id, tool, operation_id, args_hash, state, result, fence, created_at, updated_at)
+SELECT @grant::uuid, 'tentura_person_update', 'edit-' || i, repeat('a',64),
+       'done', jsonb_build_object('person_id', id), 1,
+       now() + i * interval '1 second', now() + i * interval '1 second'
+FROM edits
+''',
+        {'grant': grant, 'owner': grantOwner},
+      );
+      final first = await api.activity(jwt, grant);
+      expect(jsonRows(first['items']).map((item) => item['operationId']), [
+        for (var i = 50; i > 0; i--) 'edit-$i',
+      ]);
+      final cursor = first['nextCursor'] as String?;
+      expect(cursor, allOf(isA<String>(), isNotEmpty));
+      final last = await api.activity(
+        jwt,
+        grant,
+        cursor: cursor,
+        names: true,
+      );
+      await api.captureActivity('history', jwt, grant, nextCursor: cursor);
+      expect(last, containsPair('nextCursor', isNull));
+      final items = jsonRows(last['items']);
+      expect(items, [containsPair('id', oldest['id'])]);
+      expect(items.single['effects'], [
+        {'entityId': request, 'name': 'Move the donated books'},
+      ]);
+    },
+  );
+
   test('revoking a grant preserves the owner’s activity history', () async {
     final api = fixture();
     final writer = await api.writerFor(requestScopes);
@@ -133,14 +242,34 @@ FROM generate_series(1, @count::int) i
     );
 
     test(
-      'deleting a phantom leaves the effect labelled a removed person',
+      'phantom effects distinguish live people from deletions without fallback copy',
       () async {
+        Future<void> expectEffect({required bool removed}) async {
+          final result = await fixture().graphqlSuccess(jwt, '''
+{
+  agentOperations(grantId: "$grant") {
+    items { operationId effects { entityId name removed } }
+  }
+}
+''', 'agentOperations');
+          final item = jsonRows((result! as JsonObject)['items']).single;
+          expect(item['operationId'], 'edit-contact');
+          expect(item['effects'], [
+            {
+              'entityId': person,
+              'name': removed ? null : oldName,
+              'removed': removed,
+            },
+          ]);
+        }
+
+        await expectEffect(removed: false);
         await fixture().expectMutationSuccess(
           jwt,
           'mutation { phantomDelete(id: "$person") }',
           'phantomDelete',
         );
-        await expectName('a removed person');
+        await expectEffect(removed: true);
       },
     );
   });

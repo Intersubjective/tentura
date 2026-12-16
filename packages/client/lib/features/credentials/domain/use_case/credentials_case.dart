@@ -38,8 +38,10 @@ final class CredentialsCase {
 
   Future<void> revokeAgentGrant(String id) => _grantRepository.revoke(id);
 
-  Future<List<AgentOperation>> fetchAgentOperations(String grantId) =>
-      _grantRepository.fetchOperations(grantId);
+  Future<AgentOperationPage> fetchAgentOperations(
+    String grantId, {
+    String? cursor,
+  }) => _grantRepository.fetchOperations(grantId, cursor: cursor);
 
   Future<void> undoAgentOperation(String id) =>
       _grantRepository.undoOperation(id);

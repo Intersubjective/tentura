@@ -2343,6 +2343,8 @@
   "assistantActivityEmpty": "No activity yet",
   "assistantActivityCannotUndo": "Cannot be undone",
   "assistantActivityUndone": "Undone",
+  "assistantActivityRemovedPerson": "A removed person",
+  "assistantActivityShowMore": "Show more",
   "assistantActivityUnnamedEffect": "Unnamed item",
   "assistantActivityUndo": "Undo",
   "assistantActivityUndoTitle": "Undo this action?",

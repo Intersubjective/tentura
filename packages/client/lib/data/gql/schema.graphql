@@ -3855,6 +3855,7 @@ input v2_AgentGrantPolicyInput {
 type v2_AgentOperationEffect {
   entityId: String!
   name: String
+  removed: Boolean!
 }
 
 type v2_AgentOperation {

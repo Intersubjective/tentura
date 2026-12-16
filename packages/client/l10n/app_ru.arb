@@ -2104,6 +2104,8 @@
   "assistantActivityEmpty": "Действий пока нет",
   "assistantActivityCannotUndo": "Нельзя отменить",
   "assistantActivityUndone": "Отменено",
+  "assistantActivityRemovedPerson": "Удалённый человек",
+  "assistantActivityShowMore": "Показать ещё",
   "assistantActivityUnnamedEffect": "Элемент без названия",
   "assistantActivityUndo": "Отменить",
   "assistantActivityUndoTitle": "Отменить это действие?",
