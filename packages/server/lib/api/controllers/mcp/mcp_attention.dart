@@ -50,7 +50,12 @@ Map<String, McpPrincipalTool> mcpAttention(
         ),
         _ => throw const FormatException('Expected window_id and cursor'),
       };
-      final page = await attention.page(agent.principal, after, limit);
+      final AgentAttentionPage page;
+      try {
+        page = await attention.page(agent.principal, after, limit);
+      } on AgentAttentionInvalidCursor {
+        throw const McpPrivateWriteRefusal({'code': 'invalid_window_cursor'});
+      }
       return {
         'window_id': page.windowId,
         'upper': page.upper.toIso8601String(),
@@ -99,8 +104,8 @@ Map<String, McpPrincipalTool> mcpAttention(
       }
       final receipts = <String>[];
       for (final id in ids) {
-        if (id is! String || id.isEmpty || id.startsWith('inbox:')) {
-          throw const FormatException('Expected a receipt ID');
+        if (id is! String || id.isEmpty) {
+          throw const McpPrivateWriteRefusal({'code': 'invalid_receipt_id'});
         }
         receipts.add(id);
       }

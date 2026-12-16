@@ -83,11 +83,14 @@ class ConstellationArrangingToolbar extends StatelessWidget {
                     arrangingEmbedded: true,
                   )
                 else
-                  _mainToolbarRow(
-                    context,
-                    cubit: cubit,
-                    selection: selection,
-                    enabled: enabled,
+                  StreamBuilder<void>(
+                    stream: cubit.arrangementHistoryChanges,
+                    builder: (context, _) => _mainToolbarRow(
+                      context,
+                      cubit: cubit,
+                      selection: selection,
+                      enabled: enabled,
+                    ),
                   ),
                 if (!topEmbedded)
                   ListenableBuilder(

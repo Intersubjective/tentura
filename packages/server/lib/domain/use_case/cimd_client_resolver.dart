@@ -76,7 +76,7 @@ final class CimdClientResolver {
     }
     if (body is! Map<String, Object?> ||
         body['client_id'] != clientId ||
-        body['token_endpoint_auth_method'] != 'none') {
+        !_offersPublicAuth(body)) {
       return null;
     }
 
@@ -97,6 +97,14 @@ final class CimdClientResolver {
       logoUri: logo,
       verified: _isClaudeOrigin(url) && _isClaudeOrigin(document.url),
     );
+  }
+
+  static bool _offersPublicAuth(Map<String, Object?> body) {
+    if (body['token_endpoint_auth_method'] == 'none') return true;
+    final methods = body['token_endpoint_auth_methods_supported'];
+    return methods is List<Object?> &&
+        methods.every((method) => method is String) &&
+        methods.contains('none');
   }
 
   static bool _isClaudeOrigin(Uri url) =>

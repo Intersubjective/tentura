@@ -53,6 +53,9 @@ def table(lines):
 
 
 def block(lines):
+    # Legal translations use standalone language wrappers around Markdown.
+    if lines in (['<div lang="ru">'], ['</div>']):
+        return lines[0]
     heading = HEADING.fullmatch(lines[0])
     if len(lines) == 1 and heading:
         marks, title = heading.groups()

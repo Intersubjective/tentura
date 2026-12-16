@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
+import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/repository/fcm_remote_repository_module.dart';
 import 'package:tentura_server/data/service/fcm_service.dart';
@@ -78,6 +79,26 @@ Future<void> main() async {
         ..initTestMocks(environment: Environment.test);
       addTearDown(testOnly.reset);
       await expectTestSupportRepositoryBindings(testOnly);
+    },
+    skip: skipReason,
+  );
+
+  test(
+    'the full GraphQL schema boots with the test dependency graph',
+    () async {
+      addTearDown(getIt.reset);
+      await configureTestDependencies(target.databaseEnv);
+      await getIt.getAsync<PgNotificationService>();
+
+      final result = await graphqlSchema.parseAndExecute(
+        '{ __schema { queryType { name } mutationType { name } } }',
+      );
+      expect(result, {
+        '__schema': {
+          'queryType': {'name': 'Query'},
+          'mutationType': {'name': 'Mutation'},
+        },
+      });
     },
     skip: skipReason,
   );

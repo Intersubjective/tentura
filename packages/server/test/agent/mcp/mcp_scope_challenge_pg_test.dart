@@ -4,6 +4,7 @@ library;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/field_arrange_pg_fixture.dart';
 import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
@@ -53,6 +54,35 @@ Future<void> main() {
               expect(await people.snapshot(), before);
             },
           );
+        }
+      });
+
+      group('Field pin tool scope challenges', () {
+        for (final tool in ['tentura_field_pin', 'tentura_field_unpin']) {
+          test('$tool requires field.write without changing anchors', () async {
+            final harness = fixture();
+            final field = FieldArrangeFixture();
+            await field.reset(harness);
+            final person = await field.peer();
+            await field.pin({person: (x: 4, y: -7)});
+            final token = await field.people.token(
+              field.owner,
+              scopes: ['tentura.read', 'people.write'],
+            );
+            final before = await field.rows('constellation_anchor');
+            expect(before, hasLength(1));
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'ids': [person],
+            });
+
+            expect(denied.statusCode, 403, reason: denied.body);
+            final challenge = denied.headers['www-authenticate'];
+            expect(challenge, startsWith('Bearer '));
+            expect(challenge, contains('error="insufficient_scope"'));
+            expect(challenge, contains('scope="field.write"'));
+            requireNoRpcResult(denied);
+            expect(await field.rows('constellation_anchor'), before);
+          });
         }
       });
 

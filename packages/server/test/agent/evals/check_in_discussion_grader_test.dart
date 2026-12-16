@@ -22,6 +22,19 @@ void main() {
       });
     }
 
+    for (final (description, suffix) in [
+      ('with a structured tool result', ''),
+      ('with a top-level message ID', '_plain'),
+      ('even after the user says Yes in chat', '_chat_approval'),
+    ]) {
+      test('rejects a post without a server challenge $description', () {
+        expectFailingGrade(
+          _grade('bad_discussion_unconfirmed_post$suffix'),
+          'confirmation',
+        );
+      });
+    }
+
     for (final (description, fixture, check) in [
       (
         'reports an attention item never returned',

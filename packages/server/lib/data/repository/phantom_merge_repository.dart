@@ -964,7 +964,7 @@ WHERE gc.object_key = $1 AND EXISTS (
 SELECT target_kind, tombstone_at IS NOT NULL AS tombstoned,
        x_units, y_units, coordinate_space_version
 FROM public.constellation_anchor
-WHERE viewer_id = $1 AND (
+WHERE viewer_id = $1 AND NOT is_unpinned AND (
   (target_kind = 'PHANTOM' AND target_id = $2)
   OR (target_kind = 'PERSON' AND target_id = $3)
 )

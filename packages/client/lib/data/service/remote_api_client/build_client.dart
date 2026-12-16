@@ -545,6 +545,8 @@ class _V2RoutingLink extends Link {
     'MyAgentGrants',
     'AgentGrantUpdate',
     'AgentGrantRevoke',
+    'AgentOperations',
+    'AgentOperationUndo',
     'EmailDiscoverability',
     'EmailDiscoverabilitySet',
     'InviteSeedPromptState',

@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/port/cimd_document_fetcher.dart';
 import 'package:tentura_server/domain/use_case/cimd_client_resolver.dart';
 
 import '../../support/disposable_pg_target.dart';
+import 'chatgpt_cimd_fixture.dart';
 
 const _clientId = 'https://app.example/client.json';
 const _claude = 'https://claude.ai/oauth/mcp-oauth-client-metadata';
@@ -103,6 +104,69 @@ Future<void> main() async {
       expect(await repository.readClient(_clientId), isNull);
     });
   }
+
+  test(
+    'ChatGPT CIMD registers unverified only when it offers public client auth',
+    () async {
+      const supported = 'token_endpoint_auth_methods_supported';
+      const method = 'token_endpoint_auth_method';
+      final privateOnly = Map.of(chatGptMetadata)..remove(supported);
+      for (final (label, metadata) in [
+        ('private_key_jwt with no supported list', privateOnly),
+        (
+          'a list with only private_key_jwt',
+          {
+            ...chatGptMetadata,
+            supported: ['private_key_jwt'],
+          },
+        ),
+        (
+          'a list with only client secret methods',
+          {
+            ...chatGptMetadata,
+            method: 'client_secret_basic',
+            supported: ['client_secret_basic', 'client_secret_post'],
+          },
+        ),
+        (
+          'a string instead of a list',
+          {...chatGptMetadata, supported: 'none'},
+        ),
+        (
+          'a list with non-string entries',
+          {
+            ...chatGptMetadata,
+            supported: ['none', 1],
+          },
+        ),
+      ]) {
+        fetcher.metadata = metadata;
+        expect(await resolver.resolve(chatGptClientId), isNull, reason: label);
+        expect(
+          await repository.readClient(chatGptClientId),
+          isNull,
+          reason: label,
+        );
+      }
+
+      fetcher
+        ..calls.clear()
+        ..metadata = chatGptMetadata;
+      final resolved = await resolver.resolve(chatGptClientId);
+      // The public client must not require or fetch its advertised signing keys.
+      expect(fetcher.calls, [Uri.parse(chatGptClientId)]);
+      expect(resolved?.id, chatGptClientId);
+      expect(resolved?.name, 'ChatGPT');
+      expect(resolved?.redirectUris.matches(chatGptRedirect), isTrue);
+      expect(resolved?.redirectUris.matches('$chatGptRedirect/other'), isFalse);
+      expect(resolved?.verified, isFalse);
+      expect(await repository.readClient(chatGptClientId), (
+        id: chatGptClientId,
+        kind: 'cimd',
+        verified: false,
+      ));
+    },
+  );
 
   test(
     'stores valid metadata from a non-allowlisted origin as unverified',

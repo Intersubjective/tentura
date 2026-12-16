@@ -17,11 +17,11 @@ final class BrowserGraphqlTransportProbe {
   if (window.__constellationTransportProbe) throw Error('probe already installed');
   const original = window.fetch;
   const state = {
-    entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, held: [],
+    entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, holdFavourite: false, held: [],
     rejection: null,
     clear() { this.entries.length = 0; },
     release() {
-      this.holdApply = this.holdTrust = false;
+      this.holdApply = this.holdTrust = this.holdFavourite = false;
       for (const resolve of this.held.splice(0)) resolve();
     },
     restore() { this.offline = false; this.release(); window.fetch = original;
@@ -60,7 +60,8 @@ final class BrowserGraphqlTransportProbe {
       const response = await original.call(this, input, init);
       entry.status = response.status;
       entry.response = await response.clone().json();
-      if ((state.holdApply && /constellationAnchorsApply/.test(entry.query)) ||
+      if ((state.holdFavourite && entry.operation === 'ConstellationLayoutSnapshotSave' && entry.variables.kind === 0) ||
+          (state.holdApply && /constellationAnchorsApply/.test(entry.query)) ||
           (state.holdTrust && /userVote/.test(entry.query))) {
         await new Promise(resolve => state.held.push(resolve));
       }
@@ -79,6 +80,7 @@ final class BrowserGraphqlTransportProbe {
   }
 
   void clear() => _run('clear()');
+  void holdFavourite() => _run('holdFavourite = true');
   void holdApply() => _run('holdApply = true');
   void holdTrust() => _run('holdTrust = true');
   void goOffline() => _run('offline = true');

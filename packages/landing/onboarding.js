@@ -119,6 +119,7 @@ const RU = {
   'Private coordination network': 'Закрытая сеть для координации',
   'Privacy policy': 'Политика конфиденциальности',
   'AI assistant terms': 'Условия для ИИ-помощников',
+  'Connect an AI assistant': 'Подключить ИИ-ассистента',
   'For privacy requests, email': 'По вопросам конфиденциальности пишите на',
   // QA-only test login (dev/staging)
   'Test login': 'Тестовый вход',

@@ -133,12 +133,12 @@ abstract class BeaconRoomRepositoryPort {
     required String viewerUserId,
   });
 
-  /// Attribute only the insert with this send key, not other room activity
-  /// performed by the same caller.
-  Future<T> withAgentSend<T>({
+  /// Attribute only the targeted room write: the client send key for an
+  /// insert, or the persisted message ID for an edit.
+  Future<T> withAgentMessageWrite<T>({
     required String grantId,
-    required String clientMessageId,
-    required Future<T> Function() send,
+    required ({String id, bool isEdit}) target,
+    required Future<T> Function() write,
   });
 
   // DORMANT(item-threads): threadItemId on room-message port methods; always null in production (General is thread_item_id IS NULL).

@@ -16,8 +16,8 @@ const _preReleaseCommit = '61c855b835458a8f59cf028fcfb2952203eb7902';
 void main() {
   group('Package release versions', () {
     const releases = {
-      'client': '7.87.9',
-      'server': '3.0.7',
+      'client': '7.87.10',
+      'server': '3.0.8',
     };
 
     for (final MapEntry(key: package, value: version) in releases.entries) {

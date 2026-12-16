@@ -726,7 +726,8 @@ Conventions:
 | `tentura_overview` | read | R | profile, counts, effective caps (§7.1), tag count, open obligations, `rights_notice` | |
 | `tentura_profile_update` | profile.write | O | profile PATCH semantics | display name, bio, handle, discoverability |
 | `tentura_people_list` | read | R | people + phantoms on my map, tags, invite/merge status | filters: tag, kind, status, query |
-| `tentura_person_get` | read | R | note, tags, capabilities, ties, photo flag, contact name, invite state, shared Requests, trust signals | |
+| `tentura_person_get` | read | R | note, tags, `help_tags` (tag, tier, explanation), ties, photo flag, contact name, invite state, shared Requests, trust signals | |
+| `tentura_person_tag_evidence` | read | R | `person_id`, `tag`, optional `cursor` for paging; who confirmed, forwarded or picked, when and on which Request, subject to viewer access | |
 | `tentura_contacts_check` | read | R | new batch `ContactCheckCase.checkEmailsBatch` | `on_tentura` / `not_found` / `unknown` (quota, invalid); no user ids |
 | `tentura_people_add` | people.write | P | `phantomCreateBatch` + new row fields | name, emails, emoji, note, tag ids, capability slugs; **no photos, no invites** |
 | `tentura_person_update` | people.write | P | `phantomUpdate`, new `phantomContactsSet`, `personNoteUpsert`, `contactSet` (real users), avatar via guarded fetcher or base64, phantom capabilities | photo after create, one person per call |
@@ -736,6 +737,8 @@ Conventions:
 | `tentura_tags_apply` | people.write | P | `personTagCreate/Update`, `personTagMembersApply` | idempotent; captures a `personTagRestore` snapshot as undo |
 | `tentura_field_get` | read | R | trimmed `constellationField` | id, kind, label, tags, units, pinned, revision |
 | `tentura_field_arrange` | field.write | P | new `FieldArrangeCase` (§7.2) | preview by default, apply with `preview_token` |
+| `tentura_field_pin` | field.write | P | anchor batch + undo snapshot | preview up to 400 node IDs at current or specified positions, apply with `preview_token` |
+| `tentura_field_unpin` | field.write | P | anchor batch + undo snapshot | preview releasing up to 400 node IDs, apply with `preview_token` |
 | `tentura_field_restore` | field.write | P | snapshot restore (anchors + magnets) | |
 | `tentura_requests_list` | read | R | my Requests, ones I help in, ones sent to me | new server queries |
 | `tentura_request_get` | read | R | details, members, offers + assessment summary | §4.8 matrix |

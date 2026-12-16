@@ -4,7 +4,8 @@ import 'owner_graph_transaction_port.dart';
 
 enum AnchorOpKind {
   upsert('UPSERT'),
-  delete('DELETE');
+  delete('DELETE'),
+  unpin('UNPIN');
 
   const AnchorOpKind(this.wireValue);
   final String wireValue;

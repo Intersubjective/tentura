@@ -16,7 +16,7 @@
 //   gets it later;
 // - the viewport grows in steps while the Field boots (a small first size,
 //   then the real one).
-// Then the live resize, 1280×800 → 375×667 and 375×667 → 1280×800.
+// Then the live resize between the phone and either the desktop or tablet.
 //
 // The initial-frame flag (`fieldInitialFrameCompletedForTest`) is checked
 // around fit attempts that come too early — while the Field has no placed
@@ -33,18 +33,23 @@ library;
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:tentura/app/router/home_tab_branches.dart';
 import 'package:tentura/app/router/root_router.gr.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_tag_magnet.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_tag_magnet_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -57,8 +62,12 @@ import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../support/constellation_apply_via_writes.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_clock_port.dart';
+import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -69,6 +78,13 @@ const _viewer = Profile(id: 'bob', displayName: 'Боб');
 
 /// The desktop window QA reloads the Field in.
 const _desktopSurface = Size(1280, 800);
+const _tabletSurface = Size(820, 1180);
+const _resizeDirections = [
+  (_desktopSurface, kPhoneSurface, '1280×800', '375×667'),
+  (kPhoneSurface, _desktopSurface, '375×667', '1280×800'),
+  (kPhoneSurface, _tabletSurface, '375×667', '820×1180'),
+  (_tabletSurface, kPhoneSurface, '820×1180', '375×667'),
+];
 
 const _directContacts = {
   'anna': 'Анна',
@@ -118,7 +134,7 @@ Map<String, dynamic> _edge(String src, String dst) => {
 };
 
 /// Bob's Field as the server sends it.
-Map<String, dynamic> _fieldResponse() => {
+Map<String, dynamic> _fieldResponse({required bool withSavedPositions}) => {
   '__typename': 'query_root',
   'constellationField': {
     '__typename': 'v2_ConstellationField',
@@ -144,8 +160,21 @@ Map<String, dynamic> _fieldResponse() => {
     'memberWebs': <dynamic>[],
     'anchorProjection': {
       '__typename': 'v2_ConstellationAnchorProjection',
-      'revision': '0',
-      'anchors': <dynamic>[],
+      'revision': withSavedPositions ? '1' : '0',
+      'anchors': [
+        if (withSavedPositions)
+          for (var i = 0; i < _everyNode.length; i++)
+            {
+              '__typename': 'v2_ConstellationAnchor',
+              'targetKind': 'PERSON',
+              'targetId': _everyNode[i].substring(3),
+              'xUnits': (i % 3 - 1) * 2.0,
+              'yUnits': (i ~/ 3) * 2.0,
+              'coordinateSpaceVersion': 1,
+              'revision': '1',
+              'placedAt': '2026-11-08T11:00:00.000Z',
+            },
+      ],
       'pinnedPeers': <dynamic>[],
       'pinnedRequests': <dynamic>[],
       'supportPeers': <dynamic>[],
@@ -157,10 +186,16 @@ Map<String, dynamic> _fieldResponse() => {
 };
 
 /// Bob's Field mapped through the real repository.
-Future<ConstellationField> _mapFromWire() async {
+Future<ConstellationField> _mapFromWire({
+  bool withSavedPositions = false,
+}) async {
   late final ConstellationField field;
   await withRemoteWire(
-    {'ConstellationFieldFetch': _fieldResponse()},
+    {
+      'ConstellationFieldFetch': _fieldResponse(
+        withSavedPositions: withSavedPositions,
+      ),
+    },
     [],
     (remote) async {
       field = await ConstellationRepository(remote).fetch();
@@ -226,9 +261,10 @@ Set<String> _peopleIn(String tagId) =>
 /// the magnet read finishes after the Field is on screen.
 final class _GatedMagnetRepository
     implements ConstellationTagMagnetRepositoryPort {
-  _GatedMagnetRepository(this.saved);
+  _GatedMagnetRepository(this.saved, {this.recordWrite});
 
   final List<ConstellationTagMagnet> saved;
+  final void Function(String)? recordWrite;
   final _gate = Completer<void>();
 
   void release() {
@@ -247,11 +283,19 @@ final class _GatedMagnetRepository
     required double xUnits,
     required double yUnits,
     required String clientOpId,
-  }) => throw UnimplementedError('nobody moves a magnet in these tests');
+  }) async {
+    recordWrite?.call('magnet upsert');
+    throw UnimplementedError('nobody moves a magnet in these tests');
+  }
 
   @override
-  Future<void> remove({required String tagId, required String clientOpId}) =>
-      throw UnimplementedError('nobody removes a magnet in these tests');
+  Future<void> remove({
+    required String tagId,
+    required String clientOpId,
+  }) async {
+    recordWrite?.call('magnet remove');
+    throw UnimplementedError('nobody removes a magnet in these tests');
+  }
 }
 
 /// A Field cubit as the app builds it for an account with tags: the real
@@ -279,6 +323,129 @@ ConstellationCubit _taggedFieldCubit(
   });
   unawaited(cubit.load());
   return cubit;
+}
+
+/// Logs every write through the same recorder as the magnet port. The resize
+/// tests only read the saved layout, so a write cannot change their fixtures.
+final class _ResizeAnchorRepository implements ConstellationWriteFake {
+  _ResizeAnchorRepository(this.recordWrite);
+
+  final void Function(String) recordWrite;
+
+  Never _unexpectedWrite(String operation) {
+    recordWrite(operation);
+    throw StateError('Unexpected resize write: $operation');
+  }
+
+  @override
+  Future<ConstellationAnchorApplyResult> apply({
+    required List<ConstellationAnchorApplyOp> ops,
+    required ConstellationFieldMembershipFilters params,
+  }) {
+    recordWrite('anchor apply');
+    return applyViaWrites(this, ops);
+  }
+
+  @override
+  Future<ConstellationAnchorUpsertResult> upsert({
+    required ConstellationAnchorTarget target,
+    required ConstellationAnchorPosition position,
+  }) async => _unexpectedWrite('anchor upsert');
+
+  @override
+  Future<ConstellationAnchorDeleteResult> delete({
+    required ConstellationAnchorTarget target,
+  }) async => _unexpectedWrite('anchor delete');
+
+  @override
+  Future<ConstellationAnchorResetResult> reset({
+    required String clientOpId,
+    bool saveHistory = false,
+  }) async => _unexpectedWrite('layout reset');
+
+  @override
+  Future<String> saveLayoutSnapshot({
+    required String reason,
+    required String clientOpId,
+  }) async => _unexpectedWrite('layout save');
+
+  @override
+  Future<String> restoreLayoutSnapshot({
+    required String snapshotId,
+    required String clientOpId,
+  }) async => _unexpectedWrite('layout restore');
+}
+
+typedef _ResizeField = ({
+  ConstellationCubit cubit,
+  ConstellationStoreFixture fixture,
+  List<String> writes,
+});
+
+Future<_ResizeField> _reloadSavedField(
+  WidgetTester tester,
+  Size surface,
+) async {
+  final repository = _GatedFieldRepository(
+    await _mapFromWire(withSavedPositions: true),
+    open: true,
+  );
+  final realtime = buildTestRealtimeSync();
+  addTearDown(realtime.port.dispose);
+  final fixture = ConstellationStoreFixture(
+    repository,
+    accountId: _viewer.id,
+    realtime: realtime.case_,
+  );
+  final writes = <String>[];
+  final placement = ConstellationPlacementCase(
+    _ResizeAnchorRepository(writes.add),
+    fixture.store,
+    FakeClockPort(),
+    FakeWakeUpPort(),
+    realtime: realtime.case_,
+    env: const Env.fromEnvironment(),
+    logger: Logger('FieldResize'),
+  );
+  addTearDown(placement.dispose);
+  final magnets = _GatedMagnetRepository(const [], recordWrite: writes.add)
+    ..release();
+  final cubit = ConstellationCubit(
+    case_: fixture.store,
+    viewer: _viewer,
+    placementCase: placement,
+    tagMagnetCase: ConstellationTagMagnetCase(magnets, realtime.case_),
+    ownTagIdsOf: _tagsOf,
+    peopleInTag: _peopleIn,
+  );
+  await cubit.stream.firstWhere((s) => s.field != null);
+  await _reloadOnField(tester, cubit, surface: surface);
+  await _pumpFrames(tester, 120);
+  return (cubit: cubit, fixture: fixture, writes: writes);
+}
+
+Map<String, ConstellationAnchorPosition> _savedPositions(
+  _ResizeField field,
+) => {
+  for (final anchor
+      in field.fixture.store.current.field!.resolvedAnchorProjection.anchors)
+    'fp:${anchor.target.id}': anchor.position,
+};
+
+Future<void> _resizeWithoutWriting(
+  WidgetTester tester,
+  _ResizeField field,
+  Size to,
+) async {
+  final before = _savedPositions(field);
+  expect(before.keys, unorderedEquals(_everyNode));
+  final writesBefore = field.writes.length;
+  final viewportBefore = _viewportRect(tester).size;
+  await tester.binding.setSurfaceSize(to);
+  await _pumpFrames(tester, 120);
+  expect(_viewportRect(tester).size, isNot(viewportBefore));
+  expect(field.writes.skip(writesBefore), isEmpty);
+  expect(_savedPositions(field), before);
 }
 
 // --- Home reloaded on the Field tab -----------------------------------------
@@ -667,10 +834,7 @@ void main() {
 
   group('Resizing the window with an untouched Field camera re-frames every '
       'node', () {
-    for (final (from, to, fromName, toName) in [
-      (_desktopSurface, kPhoneSurface, '1280×800', '375×667'),
-      (kPhoneSurface, _desktopSurface, '375×667', '1280×800'),
-    ]) {
+    for (final (from, to, fromName, toName) in _resizeDirections) {
       testWidgets('$fromName → $toName', (tester) async {
         final cubit = _fieldCubit(await _repository(open: true));
         await cubit.stream.firstWhere((s) => s.field != null);
@@ -687,6 +851,82 @@ void main() {
           cubit,
           when: 'after the resize',
         );
+      });
+    }
+  });
+
+  group('Resizing the Field preserves saved positions without writing', () {
+    for (final (from, to, fromName, toName) in _resizeDirections) {
+      testWidgets('$fromName → $toName with an untouched camera', (
+        tester,
+      ) async {
+        final field = await _reloadSavedField(tester, from);
+        _expectEveryNodeInView(tester, field.cubit, when: 'before the resize');
+        await _resizeWithoutWriting(tester, field, to);
+        _expectEveryNodeInView(tester, field.cubit, when: 'after the resize');
+        await _expectCameraIsFitAllForThisWindow(
+          tester,
+          field.cubit,
+          when: 'after the resize',
+        );
+      });
+    }
+
+    for (final zoom in [false, true]) {
+      final gesture = zoom ? 'zoom' : 'pan';
+      testWidgets('keeps the manually moved camera after a $gesture', (
+        tester,
+      ) async {
+        final field = await _reloadSavedField(tester, kPhoneSurface);
+        _expectEveryNodeInView(
+          tester,
+          field.cubit,
+          when: 'before camera input',
+        );
+        final beforeInput = _camera(tester);
+        final point = tester.getTopLeft(_fieldViewport) + const Offset(45, 170);
+        if (zoom) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: point,
+              scrollDelta: const Offset(0, -160),
+            ),
+          );
+        } else {
+          await tester.dragFrom(point, const Offset(85, 40));
+        }
+        await _pumpFrames(tester, 120);
+        final moved = _camera(tester);
+        expect(
+          field.cubit.graphController.userCameraInputRevision.value,
+          greaterThan(0),
+        );
+        if (zoom) {
+          expect(
+            moved.getMaxScaleOnAxis(),
+            greaterThan(beforeInput.getMaxScaleOnAxis()),
+          );
+        } else {
+          expect(
+            (moved.getTranslation() - beforeInput.getTranslation()).length,
+            greaterThan(20),
+          );
+          expect(
+            moved.getMaxScaleOnAxis(),
+            closeTo(beforeInput.getMaxScaleOnAxis(), 1e-6),
+          );
+        }
+        await _resizeWithoutWriting(tester, field, _tabletSurface);
+        final resized = _camera(tester);
+        expect(
+          resized.getMaxScaleOnAxis(),
+          closeTo(moved.getMaxScaleOnAxis(), 1e-6),
+        );
+        expect(
+          (resized.getTranslation() - moved.getTranslation()).length,
+          lessThan(1e-6),
+        );
+        expect(tester.takeException(), isNull);
       });
     }
   });

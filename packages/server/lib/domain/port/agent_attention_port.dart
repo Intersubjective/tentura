@@ -21,7 +21,12 @@ typedef AgentAttentionPage = ({
   List<AgentAttentionEvent> outstanding,
 });
 
+final class AgentAttentionInvalidCursor implements Exception {
+  const AgentAttentionInvalidCursor();
+}
+
 abstract interface class AgentAttentionPort {
+  /// Throws [AgentAttentionInvalidCursor] when the window cannot be resumed.
   Future<AgentAttentionPage> page(
     AgentPrincipal principal,
     AgentAttentionCursor? after,

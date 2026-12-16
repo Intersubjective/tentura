@@ -9,8 +9,8 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
-import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -24,14 +24,17 @@ import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 
+import '../tag_evidence_json.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
 
 typedef _Json = Map<String, Object?>;
 typedef _PageRequest = ({
@@ -45,6 +48,7 @@ final class McpPeopleReads {
   McpPeopleReads({
     required this._field,
     required this._tags,
+    required this._capabilities,
     required this._notes,
     required this._contexts,
     required this._contacts,
@@ -62,6 +66,7 @@ final class McpPeopleReads {
 
   final ConstellationFieldCase _field;
   final PeopleTagsCase _tags;
+  final CapabilityProjectionCase _capabilities;
   final PersonNoteCase _notes;
   final PersonContextCase _contexts;
   final UserContactRepositoryPort _contacts;
@@ -114,11 +119,22 @@ final class McpPeopleReads {
     'tentura_person_get': _readTool(
       'Read a person on my map',
       (agent, arguments) => _person(agent.user, arguments),
-      outputFields: const ['id', 'displayName', 'ties'],
+      outputFields: const ['id', 'displayName', 'ties', 'help_tags'],
       properties: const {
         'person_id': {'type': 'string'},
       },
       requiredFields: const ['person_id'],
+    ),
+    'tentura_person_tag_evidence': _readTool(
+      'Read confirmations, forwards and picks for a person’s help tag',
+      _personTagEvidence,
+      outputFields: const ['events', 'nextCursor'],
+      properties: const {
+        'person_id': {'type': 'string'},
+        'tag': {'type': 'string'},
+        'cursor': {'type': 'string'},
+      },
+      requiredFields: const ['person_id', 'tag'],
     ),
     'tentura_tags_list': _readTool(
       'List my people tags and their members',
@@ -398,7 +414,7 @@ final class McpPeopleReads {
     return {
       'profile': {'id': user.id, 'displayName': user.displayName},
       'counts': {
-        'people': phantoms + _mapUsers(snapshot, user.id).length,
+        'people': phantoms + snapshot.fieldUsers(user.id).length,
         'phantoms': phantoms,
       },
       'effectiveCaps': {
@@ -437,7 +453,7 @@ final class McpPeopleReads {
         entry.subjectId: entry.contactName,
     };
     final people = [
-      for (final peer in _mapUsers(snapshot, user.id))
+      for (final peer in snapshot.fieldUsers(user.id))
         (
           id: peer.id,
           kind: 'user',
@@ -514,17 +530,8 @@ final class McpPeopleReads {
       for (final peer in snapshot.peers) peer.id: peer.displayName,
       owner.id: owner.displayName,
     };
-    final requests = {
-      for (final request in [
-        ...snapshot.requests,
-        ...projection.pinnedRequests,
-      ])
-        if (request.kind == BeaconKind.request.value && !request.isPlaceholder)
-          request.id: request,
-    };
-
     final nodes = [
-      for (final peer in _mapUsers(snapshot, owner.id))
+      for (final peer in snapshot.fieldUsers(owner.id))
         (
           target: ConstellationAnchorTarget.person(peer.id),
           label: _authored(peer.displayName ?? '', peer.id, peer.displayName),
@@ -536,7 +543,7 @@ final class McpPeopleReads {
           label: _authored(phantom.displayName, owner.id, owner.displayName),
           tagIds: phantom.ownTagIds,
         ),
-      for (final request in requests.values)
+      for (final request in snapshot.fieldRequests.values)
         (
           target: ConstellationAnchorTarget.beacon(request.id),
           label: _authored(
@@ -584,6 +591,7 @@ final class McpPeopleReads {
         'note': await _note(owner, PersonSubject.phantom(id)),
         'tagIds': phantom.ownTagIds,
         'ties': ties,
+        'help_tags': const [],
         'hasPrivateAvatar': phantom.hasPrivateAvatar,
         'inviteState': phantom.inviteState.name,
       };
@@ -598,6 +606,7 @@ final class McpPeopleReads {
           foreign.ownerDisplayName,
         ),
         'ties': ties,
+        'help_tags': const [],
         'attribution': {
           'visibleOwners': [
             {'id': foreign.ownerId, 'displayName': foreign.ownerDisplayName},
@@ -605,7 +614,7 @@ final class McpPeopleReads {
         },
       };
     }
-    for (final peer in _mapUsers(snapshot, owner.id)) {
+    for (final peer in snapshot.fieldUsers(owner.id)) {
       if (peer.id != id) continue;
       final contactName = await _contacts.getName(
         viewerId: owner.id,
@@ -615,12 +624,24 @@ final class McpPeopleReads {
         viewerId: owner.id,
         peerId: id,
       );
+      final helpTags = await _capabilities.subjectiveTags(
+        actorId: owner.id,
+        targetId: id,
+      );
       return {
         'id': id,
         'displayName': peer.displayName,
         'note': await _note(owner, PersonSubject.user(id)),
         'tagIds': peer.ownTagIds,
         'ties': ties,
+        'help_tags': [
+          for (final tag in helpTags)
+            {
+              'tag': tag.tagSlug,
+              'tier': tag.tier.name,
+              'explanation': tag.tier.explanationKey,
+            },
+        ],
         'hasPrivateAvatar': peer.privateAvatarObjectKey != null,
         'contactName': contactName == null
             ? null
@@ -637,7 +658,51 @@ final class McpPeopleReads {
         'trustSignals': {'myVote': await _voteToward(owner.id, id)},
       };
     }
-    throw const FormatException('Person is unavailable');
+    throw const McpPrivateWriteRefusal({
+      'code': 'person_unavailable',
+      'message': 'Person is unavailable',
+    });
+  }
+
+  Future<_Json> _personTagEvidence(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final person = _stringArgument(arguments, 'person_id');
+    final tag = _stringArgument(arguments, 'tag');
+    if (person == null || person.isEmpty || tag == null) {
+      throw const FormatException('Expected person_id and tag');
+    }
+    final page = _pageRequest(
+      agent,
+      arguments,
+      'mcp-person-tag-evidence:${jsonEncode([person, tag])}',
+    );
+    final evidence = await _capabilities.tagEvidence(
+      actorId: agent.user.id,
+      targetId: person,
+      slug: tag,
+      cursor: parseTagEvidenceCursor(page.after),
+    );
+    return {
+      'events': [
+        for (final event in evidence.events)
+          {
+            ...tagEvidenceEventJson(event),
+            if (event.actorUserId == null)
+              'actorLabel': 'someone in your network',
+            if (!event.beaconVisible) 'beaconLabel': 'a Request you cannot see',
+          },
+      ],
+      'nextCursor': switch (evidence.nextCursor) {
+        final cursor? => _cursor(
+          page.cursorDomain,
+          page.grantId,
+          tagEvidenceCursorPayload(cursor),
+        ),
+        null => null,
+      },
+    };
   }
 
   Future<_Json?> _note(UserEntity owner, PersonSubject subject) async {
@@ -744,13 +809,6 @@ _Json _fieldNode(
   'yUnits': position?.yUnits,
   'pinned': position != null,
 };
-
-Iterable<ConstellationPeerRecord> _mapUsers(
-  ConstellationFieldSnapshot snapshot,
-  String ownerId,
-) => snapshot.peers.where(
-  (peer) => peer.id != ownerId && peer.displayName != null,
-);
 
 String _requestId(_Json arguments) {
   final id = _stringArgument(arguments, 'request_id')?.trim();

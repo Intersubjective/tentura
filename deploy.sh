@@ -560,6 +560,24 @@ if ! response="$(http_check "http://$PREVIEW:8081/index.html" -)" ||
   echo 'Error: browser smoke check failed (expected HTTP 200 and the new build version)' >&2
   exit 1
 fi
+
+# Route smoke through the same private proxy: the Tentura-owned /api/v2/* routes
+# must reach the API, not the Hasura /api/* catch-all (a Caddy upgrade once
+# reordered the routes and sent every v2 request to Hasura, which answers 404).
+# An unauthenticated {__typename} query is answered by the Tentura GraphQL
+# endpoint only.
+http_post_check() {
+  docker run --rm --network "${CANDIDATE}_backend" "$CHECK_IMAGE" curl \
+    --silent --show-error --max-time 10 --retry 5 --retry-connrefused --retry-delay 1 \
+    --request POST --header 'content-type: application/json' --data "$2" \
+    --output - --write-out '%{http_code}' "$1"
+}
+if ! response="$(http_post_check "http://$PREVIEW:8081/api/v2/graphql" '{"query":"{__typename}"}')" ||
+   [[ "${response: -3}" != 200 ]] ||
+   ! grep -Fq '"__typename":"Query"' <<< "${response:0:-3}"; then
+  echo 'Error: API route smoke check failed (POST /api/v2/graphql must reach Tentura, not Hasura)' >&2
+  exit 1
+fi
 docker rm -f "$PREVIEW" >/dev/null
 
 # Only gate the staged policy. The existing landing copy remains untouched

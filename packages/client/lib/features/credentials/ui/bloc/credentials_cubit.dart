@@ -11,6 +11,7 @@ import 'package:tentura/ui/message/common_messages.dart';
 import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 
 import '../../domain/entity/agent_grant.dart';
+import '../../domain/entity/agent_operation.dart';
 import '../../domain/use_case/credentials_case.dart';
 import 'credentials_state.dart';
 
@@ -161,6 +162,12 @@ class CredentialsCubit extends Cubit<CredentialsState> {
       ),
     );
   }
+
+  Future<List<AgentOperation>> fetchAgentOperations(String grantId) =>
+      _grantLock.synchronized(() => _case.fetchAgentOperations(grantId));
+
+  Future<void> undoAgentOperation(String id) =>
+      _grantLock.synchronized(() => _case.undoAgentOperation(id));
 
   Future<void> remove(String id) async {
     emit(state.copyWith(status: StateStatus.isLoading));

@@ -345,13 +345,13 @@ WHERE viewer_id = $1 AND (target_kind, target_id) IN (
     final targets = [
       for (final op in ops)
         if (op.target.kind == ConstellationAnchorTargetKind.person ||
-            (op.kind == AnchorOpKind.upsert &&
+            (op.kind != AnchorOpKind.delete &&
                 op.target.kind == ConstellationAnchorTargetKind.phantom))
           op.target,
     ];
     final beaconIds = [
       for (final op in ops)
-        if (op.kind == AnchorOpKind.upsert &&
+        if (op.kind != AnchorOpKind.delete &&
             op.target.kind == ConstellationAnchorTargetKind.beacon)
           op.target.id,
     ];
@@ -770,6 +770,7 @@ final class _BatchWrites {
   final String viewerId;
   final _write = <bool>[];
   final _delete = <bool>[];
+  final _unpin = <bool>[];
   final _targetKinds = <String>[];
   final _targetIds = <String>[];
   final _anchorIds = <String>[];
@@ -791,7 +792,8 @@ final class _BatchWrites {
   }) {
     final position = op.position;
     _write.add(result.status == AnchorOpStatus.ok);
-    _delete.add(op.kind == AnchorOpKind.delete);
+    _delete.add(op.kind != AnchorOpKind.upsert);
+    _unpin.add(op.kind == AnchorOpKind.unpin);
     _targetKinds.add(op.target.kind.wireValue);
     _targetIds.add(op.target.id);
     _anchorIds.add(anchorId);
@@ -812,7 +814,7 @@ final class _BatchWrites {
 SELECT public.constellation_anchor_apply_ops(
   $1, $2::boolean[], $3::boolean[], $4::text[], $5::text[], $6::text[],
   $7::double precision[], $8::double precision[], $9::integer[],
-  $10::text[], $11::text[], $12::text[]::jsonb[], $13::text[]::bigint[]
+  $10::text[], $11::text[], $12::text[]::jsonb[], $13::text[]::bigint[], $14::boolean[]
 )
 ''',
           variables: [
@@ -829,6 +831,7 @@ SELECT public.constellation_anchor_apply_ops(
             Variable(TypedValue(Type.textArray, _fingerprints)),
             Variable(TypedValue(Type.textArray, _payloads)),
             Variable(TypedValue(Type.textArray, _revisions)),
+            Variable(TypedValue(Type.booleanArray, _unpin)),
           ],
         )
         .get();

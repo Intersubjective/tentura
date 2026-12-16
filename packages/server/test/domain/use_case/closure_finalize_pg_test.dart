@@ -818,32 +818,36 @@ SELECT settlement_kind FROM public.notification_outbox WHERE id = 'Nclfinout001'
       skip: skipReason,
     );
 
-    test(
-      'close-acks: Done members get capability close-acknowledgement events '
-      'over the offer help type, notDone members none',
-      () async {
-        await seedEpoch();
-        await member(_u1);
-        await member(_u2, outcome: _notDone);
-        for (final u in [_u1, _u2]) {
-          await sql('''
+    for (final helpType in ['plumbing', '["plumbing","legal"]']) {
+      test(
+        'Closure acknowledgements require a selection even for a Done '
+        'member with offer $helpType',
+        () async {
+          await seedEpoch();
+          await member(_u1);
+          await member(_u2, outcome: _notDone);
+          for (final u in [_u1, _u2]) {
+            await sql('''
 INSERT INTO public.beacon_help_offer (beacon_id, user_id, status, help_type)
-VALUES ('$_beacon', '$u', 1, 'plumbing')
+VALUES ('$_beacon', '$u', 0, '$helpType')
 ''');
-        }
-        await finalizeNow();
-        Future<int> acks(String u) async =>
-            (await rows('''
-SELECT count(*)::int FROM public.person_capability_event
-WHERE beacon_id = '$_beacon' AND source_type = 3 AND tag_slug = 'plumbing'
-  AND deleted_at IS NULL AND (subject_user_id = '$u' OR observer_user_id = '$u')
-''')).single.single!
-                as int;
-        expect(await acks(_u1), greaterThan(0));
-        expect(await acks(_u2), 0);
-      },
-      skip: skipReason,
-    );
+          }
+          await finalizeNow();
+          expect(await epochStatus(1), 1);
+          expect((await resultOf(_u1))['outcome'], _done);
+          expect((await resultOf(_u2))['outcome'], _notDone);
+          expect(
+            await rows('''
+SELECT observer_user_id, subject_user_id, tag_slug
+FROM public.person_capability_event
+WHERE beacon_id = '$_beacon' AND source_type = 3
+'''),
+            isEmpty,
+          );
+        },
+        skip: skipReason,
+      );
+    }
 
     test(
       'user deleted after finalize: others keep results, own trust rows go, '

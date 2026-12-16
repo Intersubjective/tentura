@@ -3,6 +3,8 @@ library;
 
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -12,6 +14,7 @@ import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/pg_wait.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
@@ -41,11 +44,12 @@ Future<String> _seedCopiedFact(
   String requestId,
   String text, {
   int position = 0,
+  Session? tx,
 }) async {
   final id = generateId('F');
   // Keep the copies in a fixed order even when seeded back to back.
-  await data.mcp.oauth.query(
-    '''
+  await (tx ?? data.mcp.oauth.writer).execute(
+    Sql.named('''
 WITH copied AS (
   INSERT INTO public.beacon_fact_card
     (id, beacon_id, fact_text, visibility, pinned_by, status, revision_seq,
@@ -59,8 +63,8 @@ INSERT INTO public.beacon_fact_card_revision
 SELECT id, 1, fact_text, pinned_by, ${BeaconFactCardRevisionKindBits.copied},
        '[]'::jsonb, created_at
 FROM copied
-''',
-    {
+'''),
+    parameters: {
       'id': id,
       'request': requestId,
       'text': text,
@@ -95,6 +99,67 @@ Future<void> _expectFactAnnouncement(
   final announcements = await _factAnnouncements(data, requestId);
   expect(announcements, hasLength(1));
   expect(announcements.single, containsPair('factCardIds', [factId]));
+}
+
+Future<void> _expectDraftChanged(
+  RequestPgFixture data,
+  String id,
+  Future<void> Function(Session tx) edit, {
+  String operation = _operation,
+}) async {
+  late Future<http.Response> pending;
+  await data.mcp.oauth.writer.runTx((tx) async {
+    // Ordinary reads see the committed draft. Only once publication tries
+    // to lock it do we make the change, committing as we release the lock.
+    await tx.execute(
+      Sql.named('SELECT id FROM public.beacon WHERE id = @id FOR UPDATE'),
+      parameters: {'id': id},
+    );
+    var finished = false;
+    pending =
+        data
+            .call(_tool, operation, {'request_id': id})
+            .whenComplete(() => finished = true)
+          ..ignore();
+    final wait = Stopwatch()..start();
+    while (true) {
+      if (finished) {
+        fail('Publish returned while locked: ${(await pending).body}');
+      }
+      final blocked = await tx.execute('''
+SELECT EXISTS (
+  SELECT 1 FROM pg_stat_activity
+  WHERE datname = current_database()
+    AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+)
+''');
+      if (blocked.single.single == true) break;
+      if (wait.elapsed >= kStableStateWait) {
+        fail('Publish did not reach the draft row lock');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    await edit(tx);
+  });
+
+  final result = requireResult(await pending.timeout(kCompletionWait));
+  final row = await data.row(id);
+  expect(
+    {
+      'isError': result['isError'],
+      'structuredContent': result['structuredContent'],
+      'status': row['status'],
+      'published_at': row['published_at'],
+      'factsBrought': await _factAnnouncements(data, id),
+    },
+    {
+      'isError': isTrue,
+      'structuredContent': containsPair('code', 'draft_changed'),
+      'status': BeaconStatus.draft.smallintValue,
+      'published_at': isNull,
+      'factsBrought': isEmpty,
+    },
+  );
 }
 
 Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
@@ -286,6 +351,68 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
     });
 
     group('Drafts with copied facts', () {
+      group('Changes after the privacy scan', () {
+        test(
+          'a newly copied private note excerpt stays unannounced and requires confirmation on retry',
+          () async {
+            final data = fixture();
+            final fragment = await _savePrivateNoteExcerpt(data);
+            final id = await data.seed(published: false);
+            await _expectDraftChanged(data, id, (tx) async {
+              await _seedCopiedFact(data, id, 'Access: [$fragment].', tx: tx);
+            });
+
+            expectPrivacyRefusal(
+              await data.call(_tool, 'publish-desk-retry', {'request_id': id}),
+              privateNoteReason,
+              [_privateNote, fragment],
+            );
+            final row = await data.row(id);
+            expect(row['status'], BeaconStatus.draft.smallintValue);
+            expect(row['published_at'], isNull);
+            expect(await _factAnnouncements(data, id), isEmpty);
+          },
+        );
+
+        test('even a clean first copy prevents publication', () async {
+          final data = fixture();
+          final id = await data.seed(published: false);
+          await _expectDraftChanged(data, id, (tx) async {
+            await _seedCopiedFact(data, id, 'Bring a trolley.', tx: tx);
+          });
+        });
+
+        test(
+          'edits to the title and then to an existing copied fact each prevent publication',
+          () async {
+            final data = fixture();
+            final fragment = await _savePrivateNoteExcerpt(data);
+            final id = await data.seed(published: false);
+            final fact = await _seedCopiedFact(data, id, 'Bring a trolley.');
+            const title = 'Move the community desk on Saturday';
+            await _expectDraftChanged(data, id, (tx) async {
+              await tx.execute(
+                Sql.named(
+                  'UPDATE public.beacon SET title = @title WHERE id = @id',
+                ),
+                parameters: {'title': title, 'id': id},
+              );
+            });
+            expect((await data.row(id))['title'], title);
+
+            await _expectDraftChanged(data, id, (tx) async {
+              final update = await tx.execute(
+                Sql.named(
+                  'UPDATE public.beacon_fact_card SET fact_text = @text WHERE id = @id',
+                ),
+                parameters: {'text': 'Access: [$fragment].', 'id': fact},
+              );
+              expect(update.affectedRows, 1);
+            }, operation: 'publish-edited-desk');
+          },
+        );
+      });
+
       test(
         'replaying a publication after a fact is copied returns the original result without an announcement',
         () async {

@@ -283,7 +283,7 @@ final class ClosureFinalizeCase extends UseCaseBase
 
     await _repo.insertCloseAcknowledgements(
       beaconId: beaconId,
-      authorId: authorId,
+      epoch: epoch,
       helperIds: settlement.closeAck,
     );
 

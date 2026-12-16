@@ -372,7 +372,10 @@ WHERE $_keyWhere ORDER BY chunk_index, effect_index
       '''
 UPDATE public.agent_operation
 SET state = 'done', lease_until = NULL, updated_at = clock_timestamp(),
-    result = \$5::text::jsonb, undo_handle = \$6::text::uuid
+    result = \$5::text::jsonb,
+    undo_handle = CASE WHEN tool = 'tentura_connect'
+      THEN nullif(current_setting('tentura.new_connection_id', true), '')::uuid
+      ELSE \$6::text::uuid END
 WHERE $_keyWhere AND $_liveFence
 ''',
       variables: [

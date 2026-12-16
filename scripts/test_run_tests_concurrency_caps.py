@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The concurrency caps in scripts/run_tests.sh match the 2026-12-13 measurement
-(docs/testing-resource-profile.md, bead tentura-af85)."""
+(docs/testing-resource-profile.md, bead tentura-af85) and the 2026-12-15
+multi-connection measurement."""
 import re
 import unittest
 from pathlib import Path
@@ -15,6 +16,7 @@ EXPECTED = {
     "server-files": (1500, 8),
     "server-pg": (1500, 6),
     "server-mr": (0, 1),
+    "multi-connection": (1500, 3),
     "client": (1500, 8),
 }
 

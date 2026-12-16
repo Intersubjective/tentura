@@ -20,6 +20,7 @@ const int kCapBandEvidenceSlots = 3;
 const int kCapExplorationSlots = 2;
 
 const int kCapMaxTagsPerSubjectBeacon = 3;
+const int kCapMaxTagsPerProfileSubject = 6;
 const int kCapExplorationRecentForwardDays = 30;
 
 const int kCapWindowTtlMinutes = 15;

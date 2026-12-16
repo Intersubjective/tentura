@@ -155,7 +155,7 @@ final class AgentOperationEffect {
 }
 
 /// The durable result is an audit summary, not arbitrary tool output.
-/// Keep only IDs, counts, and the canonical read receipt timestamp.
+/// Keep only IDs, counts, revisions, and the canonical read receipt timestamp.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -177,6 +177,12 @@ final class AgentOperationResult {
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
+    if (field == 'revision' && value is String) {
+      final revision = int.tryParse(value);
+      if (revision != null && revision >= 0 && revision.toString() == value) {
+        return value;
+      }
+    }
     if (field == 'seen_at' && value is String && value.length <= 27) {
       final timestamp = DateTime.tryParse(value);
       if (timestamp != null && timestamp.toUtc().toIso8601String() == value) {

@@ -107,6 +107,8 @@ String? _resolveCoverThumbId({
   return resolved;
 }
 
+typedef DraftFileCleanup = Future<void> Function();
+
 @Singleton(order: 2)
 final class BeaconCase extends UseCaseBase {
   @FactoryMethod(preResolve: true)
@@ -1092,10 +1094,21 @@ final class BeaconCase extends UseCaseBase {
     required String beaconId,
     required String userId,
   }) async {
-    // Files of a discarded draft (Post draft attachments and its copied
-    // facts' files), removed after commit.
-    var draftFiles = const <String>[];
-    Future<bool> mutate(
+    final cleanup = await deleteByIdDeferringCleanup(
+      beaconId: beaconId,
+      userId: userId,
+    );
+    await cleanup?.call();
+    return true;
+  }
+
+  /// When joining an outer transaction, run the returned cleanup only after
+  /// that transaction commits. A failed deletion throws.
+  Future<DraftFileCleanup?> deleteByIdDeferringCleanup({
+    required String beaconId,
+    required String userId,
+  }) {
+    Future<DraftFileCleanup?> mutate(
       AttentionTransaction? transaction,
     ) async {
       await _lockTerminationScope(beaconId);
@@ -1133,7 +1146,7 @@ final class BeaconCase extends UseCaseBase {
                 authorId: beacon.author.id,
               );
             }
-            draftFiles = [
+            final draftFiles = [
               for (final attachment in draftAttachments)
                 ?attachment.storagePath,
               ...await _beaconRepository.copiedFactFileKeys(beacon.id),
@@ -1150,7 +1163,7 @@ final class BeaconCase extends UseCaseBase {
               );
             }
             await _beaconRepository.deleteBeaconById(beacon.id, userId: userId);
-            return true;
+            return () => _removeDraftFiles(draftFiles);
           }
 
           if (await _commitmentQueryCase.everHadCommitter(beacon.id)) {
@@ -1202,15 +1215,18 @@ final class BeaconCase extends UseCaseBase {
           if (intent != null) {
             await transaction!.record(intent);
           }
-          return true;
+          return null;
         },
       );
     }
 
-    final deleted = await _attention!.runAction(
+    return _attention!.runAction(
       actorUserId: userId,
       action: mutate,
     );
+  }
+
+  Future<void> _removeDraftFiles(List<String> draftFiles) async {
     for (final path in draftFiles) {
       try {
         await _remoteStorage?.removeObject(path);
@@ -1223,7 +1239,6 @@ final class BeaconCase extends UseCaseBase {
         );
       }
     }
-    return deleted;
   }
 
   /// Stage-expiry sweep (§3.3): locks each candidate's beacon, rechecks age

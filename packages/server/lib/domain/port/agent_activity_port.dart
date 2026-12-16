@@ -51,6 +51,7 @@ AgentUndo? activityUndo({
   required Map<String, Object?> result,
   required String? handle,
   required String? draftCreationKey,
+  required String? connectedPerson,
 }) => switch ((tool, result)) {
   ('tentura_field_arrange', {'snapshot_id': final String id}) => RestoreLayout(
     id,
@@ -63,7 +64,9 @@ AgentUndo? activityUndo({
     DeleteDraft(id),
   ('tentura_request_share', {'performed_count': final int n}) when n > 0 =>
     CancelShare(n),
-  ('tentura_connect', {'person_id': final String id}) => Disconnect(id),
+  ('tentura_connect', _) when connectedPerson != null => Disconnect(
+    connectedPerson,
+  ),
   _ => null,
 };
 

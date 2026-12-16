@@ -17,6 +17,11 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 1)));
   }
 
+  test('defaults to the published assistant addendum version', () {
+    final env = Env(agentTermsVersion: '');
+    expect(env.agentTermsVersion, '2026-12-16-r6');
+  });
+
   group('Auth revocation cache TTL', () {
     test('defaults to at most 30 seconds in production', () async {
       final result = await _readRevocationCacheTtl(Environment.prod);

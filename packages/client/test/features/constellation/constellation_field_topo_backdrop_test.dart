@@ -3,6 +3,9 @@
 // band or the theme changes, never while the camera is idle or moves within
 // a band.
 
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -11,8 +14,10 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/util/field_topo_contours.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_topo_backdrop.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_hull_layer.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/phone_surface.dart';
 
 class _Camera extends ChangeNotifier {
   double scale = 1;
@@ -21,6 +26,30 @@ class _Camera extends ChangeNotifier {
     scale = value;
     notifyListeners();
   }
+}
+
+/// Observes the actual renderer's image handles, including the native
+/// caller-owned handles that can leak even when every shader is disposed.
+class _ImageLifetimes {
+  _ImageLifetimes() {
+    final onCreate = ui.Image.onCreate;
+    final onDispose = ui.Image.onDispose;
+    ui.Image.onCreate = (image) {
+      onCreate?.call(image);
+      created.add(image);
+    };
+    ui.Image.onDispose = (image) {
+      onDispose?.call(image);
+      released.add(image);
+    };
+    addTearDown(() {
+      ui.Image.onCreate = onCreate;
+      ui.Image.onDispose = onDispose;
+    });
+  }
+
+  final created = <ui.Image>[];
+  final released = <ui.Image>[];
 }
 
 Color _expectedContour(ThemeData theme) => Color.lerp(
@@ -161,6 +190,107 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(ConstellationFieldTopoBackdrop.debugPaintCount, paints);
+    });
+
+    // Run on Chrome as well as the VM. CanvasKit transfers image ownership
+    // to ImageShader and asserts if the cache disposes the same handle again.
+    testWidgets('evicts zoom tiles and releases the remaining tiles on exit', (
+      tester,
+    ) async {
+      await usePhoneSurface(tester);
+      final images = _ImageLifetimes();
+      final camera = _Camera();
+      addTearDown(camera.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ru'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          theme: TenturaTheme.light(),
+          home: ConstellationFieldTopoBackdrop(
+            camera: camera,
+            cameraScale: () => camera.scale,
+          ),
+        ),
+      );
+      await _settle(tester);
+      final initial = _painter(tester).shader!;
+      camera.zoomTo(0.6);
+      await _settle(tester);
+      expect(_painter(tester).band, FieldTopoBand.district);
+      final district = _painter(tester).shader!;
+      expect(district, isNot(same(initial)));
+      expect(initial.debugDisposed, isFalse, reason: 'cache still has room');
+
+      final evictionErrors = <Object>[];
+      // Eviction runs in the asynchronous bake, outside Flutter's frame
+      // error handler. Keep any error so the failure identifies its cause.
+      runZonedGuarded(
+        () => camera.zoomTo(0.3),
+        (error, _) => evictionErrors.add(error),
+      );
+      await _settle(tester);
+      expect(_painter(tester).band, FieldTopoBand.overview);
+      expect(initial.debugDisposed, isTrue);
+      final last = _painter(tester).shader!;
+      expect(last, isNot(same(district)));
+      expect(district.debugDisposed, isFalse);
+      expect(last.debugDisposed, isFalse);
+      expect(images.created, hasLength(3));
+      expect(images.released, [same(images.created.first)]);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final exitError = tester.takeException();
+      expect(
+        [...evictionErrors, if (exitError != null) exitError],
+        isEmpty,
+        reason: 'no exceptions during eviction or Field exit',
+      );
+      expect(district.debugDisposed, isTrue);
+      expect(last.debugDisposed, isTrue);
+      expect(images.released, unorderedEquals(images.created.map(same)));
+    });
+
+    testWidgets('unmount during a tile bake releases the late image once', (
+      tester,
+    ) async {
+      final camera = _Camera()..scale = 0.15;
+      addTearDown(camera.dispose);
+      await tester.pumpWidget(
+        Builder(builder: (_) => _host(camera, TenturaTheme.light())),
+      );
+      // Warm the shared contour generator without baking in the hidden band.
+      await _settle(tester);
+      expect(_painter(tester).shader, isNull);
+      final state = _state(tester);
+      final before = ConstellationFieldTopoBackdrop.debugBakeCount;
+      final images = _ImageLifetimes();
+
+      await tester.pumpWidget(
+        Builder(
+          builder: (_) {
+            // Start the bake and remove the child in the same frame so even
+            // a renderer with a fast toImage cannot publish the result first.
+            camera.zoomTo(1);
+            expect(ConstellationFieldTopoBackdrop.debugBakeCount, before);
+            return const SizedBox.shrink();
+          },
+        ),
+      );
+      expect(state.mounted, isFalse);
+      final paints = ConstellationFieldTopoBackdrop.debugPaintCount;
+      for (var i = 0; i < 400; i++) {
+        if (ConstellationFieldTopoBackdrop.debugBakeCount > before) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 2)),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(ConstellationFieldTopoBackdrop.debugBakeCount, before + 1);
+      expect(images.created, hasLength(1));
+      expect(images.released, [same(images.created.single)]);
+      expect(_backdrop, findsNothing);
+      expect(ConstellationFieldTopoBackdrop.debugPaintCount, paints);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('fades out at far overview zoom', (tester) async {

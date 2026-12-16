@@ -572,7 +572,7 @@ void main() {
   group('For You stream row for a Post group', () {
     testWidgets('an arrival is a Post row with the root excerpt and the '
         'forward note, not a Request card', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -598,7 +598,7 @@ void main() {
 
     testWidgets('an arrival whose root has a photo shows that photo as a '
         'thumbnail', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -616,7 +616,7 @@ void main() {
     testWidgets('an arrival whose root has no photo shows no thumbnail', (
       tester,
     ) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -631,7 +631,7 @@ void main() {
     });
 
     testWidgets('a reply to the viewer says «вам ответили»', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -698,7 +698,7 @@ void main() {
     }
 
     testWidgets('an @mention says «вас упомянули»', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -714,7 +714,7 @@ void main() {
 
     testWidgets("the first responses to the viewer's own Post say "
         '«На ваш пост откликнулись» above the root excerpt', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _postId,
           beaconKind: 1,
@@ -734,7 +734,7 @@ void main() {
     testWidgets('a Request group still renders the Request card', (
       tester,
     ) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _requestId,
           beaconKind: 0,
@@ -748,7 +748,7 @@ void main() {
 
     testWidgets('a Request and a Post group in one stream each get their '
         'own row', (tester) async {
-      final harness = await _pumpFeed(tester, [
+      await _pumpFeed(tester, [
         _groupWire(
           beaconId: _requestId,
           beaconKind: 0,

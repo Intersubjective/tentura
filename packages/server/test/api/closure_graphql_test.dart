@@ -11,6 +11,8 @@ import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/mutation/mutation_closure.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_closure.dart';
+import 'package:tentura_server/api/controllers/graphql/schema.dart'
+    show TenturaGraphQL;
 import 'package:tentura_server/domain/closure/closure_band.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_receipt_payload.dart';
@@ -751,6 +753,72 @@ void main() {
     });
   });
 
+  group('Confirmation attribution in closureSaveAcknowledgements', () {
+    // ClosureCase is final. Exercise it and observe the transaction and the
+    // write it sends to the repository, rather than mocking the resolver.
+    for (final choice in [null, 'anonymous']) {
+      final expected = choice ?? 'named';
+      test(
+        'the resolver forwards ${choice ?? 'an omitted choice'} as $expected',
+        () async {
+          final fx = _Fixture();
+          final field = MutationClosure(
+            closureCase: _closureCase(fx),
+          ).closureSaveAcknowledgements;
+          final result = await field.resolve!(null, {
+            kGlobalInputQueryJwt: const JwtEntity(sub: _authorId),
+            'beaconId': _beaconId,
+            'expectedEpoch': 1,
+            'helperId': _voterId,
+            'slugs': ['plumbing', 'legal'],
+            if (choice != null) 'attribution': choice,
+          });
+          expect(result, isTrue);
+          expect(fx.uow.calls, 1);
+          expect(fx.repo.acknowledgements, [
+            {
+              'beaconId': _beaconId,
+              'epoch': 1,
+              'evaluatorId': _authorId,
+              'subjectId': _voterId,
+              'slugs': {'plumbing', 'legal'},
+              'attribution': expected,
+            },
+          ]);
+        },
+      );
+    }
+
+    test('an invalid choice is rejected before the save transaction', () async {
+      final fx = _Fixture();
+      // The production executor rejects unknown arguments; the stock
+      // executor silently ignores them.
+      final graph = TenturaGraphQL(
+        _closureSchema(fx),
+        customTypes: customTypes,
+      );
+      Future<Map<String, dynamic>> save(String choice) => _exec(
+        graph,
+        '''
+mutation {
+  closureSaveAcknowledgements(
+    beaconId: "$_beaconId", expectedEpoch: 1, helperId: "$_voterId",
+    slugs: ["plumbing"], attribution: "$choice"
+  )
+}
+''',
+        _authorId,
+      );
+      expect(await save('hidden'), containsPair('errors', isNotEmpty));
+      expect(fx.uow.calls, 0);
+      expect(fx.repo.acknowledgements, isEmpty);
+      // An unknown argument or malformed mutation must not pass as validation.
+      expect(await save('named'), {'closureSaveAcknowledgements': true});
+      expect(fx.uow.calls, 1);
+      expect(fx.repo.acknowledgements.single['attribution'], 'named');
+    });
+  });
+
   group('closure mutations map ClosureException to extensions.code', () {
     late GraphQL graph;
     late List<GraphQLObjectField<dynamic, dynamic>> fields;
@@ -892,16 +960,18 @@ GraphQLObjectType _objectType(String name) => customTypes
     .whereType<GraphQLObjectType>()
     .singleWhere((t) => t.name == name, orElse: () => fail('missing $name'));
 
-GraphQL _graph([_Fixture? fx]) {
-  final c = _closureCase(fx ?? _Fixture());
-  return GraphQL(
-    GraphQLSchema(
-      queryType: GraphQLObjectType('Query', null)
-        ..fields.addAll(QueryClosure(closureCase: c).all),
-      mutationType: GraphQLObjectType('Mutation', null)
-        ..fields.addAll(MutationClosure(closureCase: c).all),
-    ),
-    customTypes: customTypes,
+GraphQL _graph([_Fixture? fx]) => GraphQL(
+  _closureSchema(fx ?? _Fixture()),
+  customTypes: customTypes,
+);
+
+GraphQLSchema _closureSchema(_Fixture fx) {
+  final c = _closureCase(fx);
+  return GraphQLSchema(
+    queryType: GraphQLObjectType('Query', null)
+      ..fields.addAll(QueryClosure(closureCase: c).all),
+    mutationType: GraphQLObjectType('Mutation', null)
+      ..fields.addAll(MutationClosure(closureCase: c).all),
   );
 }
 
@@ -1011,7 +1081,7 @@ void _expectNoForbiddenKeys(Object? json) {
 // --- fakes ------------------------------------------------------------------
 
 ClosureCase _closureCase(_Fixture fx) => ClosureCase(
-  unitOfWork: _PassThroughUow(),
+  unitOfWork: fx.uow,
   closureRepository: fx.repo,
   beaconRepository: fx.beacons,
   commitmentRepository: fx.commitments,
@@ -1047,6 +1117,7 @@ final class _Fixture {
   final bool finalized;
   final int extensionsUsed;
   final ClosureOutcome? leaverOutcome;
+  final uow = _PassThroughUow();
   late final _Repo repo;
   late final _Beacons beacons;
   late final _Commitments commitments;
@@ -1090,6 +1161,35 @@ final class _Repo implements ClosureRepositoryPort {
 
   @override
   Future<void> lockRequest(String beaconId) async {}
+
+  final acknowledgements = <Map<String, Object?>>[];
+
+  @override
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  }) async => const {};
+
+  @override
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+    Object? attribution,
+  }) async {
+    acknowledgements.add({
+      'beaconId': beaconId,
+      'epoch': epoch,
+      'subjectId': subjectId,
+      'evaluatorId': evaluatorId,
+      'slugs': slugs,
+      'attribution': attribution is Enum ? attribution.name : attribution,
+    });
+  }
 
   @override
   Future<List<ClosureMemberRow>> members({
@@ -1202,6 +1302,7 @@ final class _Beacons implements BeaconRepositoryPort {
       createdAt: _t0,
       updatedAt: _t0,
       status: BeaconStatus.reviewOpen,
+      needs: const {'plumbing', 'legal'},
     );
   }
 
@@ -1238,15 +1339,26 @@ final class _Commitments implements CommitmentRepositoryPort {
 
 final class _NoHelpOffers implements HelpOfferRepositoryPort {
   @override
+  Future<List<String>> fetchActiveHelpTypes({
+    required String beaconId,
+    required String userId,
+  }) async => const [];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 final class _PassThroughUow implements MutatingUnitOfWorkPort {
+  int calls = 0;
+
   @override
   Future<T> run<T>({
     required Future<T> Function() action,
     String? actorUserId,
-  }) => action();
+  }) {
+    calls++;
+    return action();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

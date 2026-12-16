@@ -79,7 +79,7 @@ WITH named_targets AS (
   SET person_id = CASE WHEN $3 = 'PERSON' THEN $4 END,
       beacon_id = CASE WHEN $3 = 'BEACON' THEN $4 END,
       phantom_id = CASE WHEN $3 = 'PHANTOM' THEN $4 END,
-      target_kind = $3, target_id = $4, tombstone_at = NULL,
+      target_kind = $3, target_id = $4, tombstone_at = NULL, is_unpinned = false,
       x_units = $5, y_units = $6, coordinate_space_version = $7
   WHERE a.viewer_id = $1 AND a.target_kind = $3 AND a.target_id = $4
     AND ($10::boolean OR a.tombstone_at IS NOT NULL

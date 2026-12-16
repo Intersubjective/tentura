@@ -30,6 +30,10 @@ def response(kind, env):
     mode = env['TEST_MODE']
     if kind == 'health':
         return (503, b'unavailable\n') if mode == 'health-failure' else (200, b'OK\n')
+    if kind == 'route':
+        if mode == 'route-misrouted':
+            return 404, b'{"error":"resource does not exist","path":"$","code":"not-found"}\n'
+        return 200, b'{"data":{"__typename":"Query"}}\n'
     if kind == 'metadata':
         if mode == 'metadata-failure':
             return 400, b'{"error":"metadata API reported failure: fixture rejection"}\n'
@@ -50,6 +54,8 @@ def curl(args):
         kind = 'health'
     elif target.path == '/v1/metadata':
         kind = 'metadata'
+    elif target.path == '/api/v2/graphql':
+        kind = 'route'
     elif target.path in ('', '/', '/app', '/app/', '/index.html', '/app/index.html'):
         kind = 'smoke'
     else:
@@ -123,7 +129,7 @@ def curl(args):
                     output = value
                 elif option == 'w':
                     writeout = value
-    if kind != 'metadata' and method != 'GET':
+    if kind not in ('metadata', 'route') and method != 'GET':
         code, body = 405, b'Method Not Allowed\n'
     initial_status = code
     effective_url = url
