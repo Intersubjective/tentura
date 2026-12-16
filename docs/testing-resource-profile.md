@@ -116,17 +116,23 @@ turns these red, and a landing gate runs many suites at once.
   profile's own exclusions and the caller's `-x` / `--exclude-tags`
   (`-x 'pg || toolchain || timing'`): Flutter keeps only the last
   `--exclude-tags`, so separate flags would let a caller's exclusion replace
-  the timing one. Asking a `-files` profile for `--tags timing` is an error
-  (use `timing-sweep <paths>`). Files whose library-level `@Tags` carry
+  the timing one. Asking a `-files` profile for timing tests is an error in
+  every spelling (`--tags`, `--tag`, `-t`, `=`-joined or attached, alone or
+  inside a selector; use `timing-sweep <paths>`). Files whose library-level `@Tags` carry
   `timing` are dropped before the runner is called, so a selection made only
   of them runs nothing and passes. The affected profiles, per-file
   `rss-isolated` reruns and the gate retry all go through the same functions;
   `scripts/affected_tests.py` still reports what a change reaches.
 - **Direct runs too.** `scripts/run_with_test_cleanup.sh` merges `timing`
-  into the exclusion of every `dart test` / `flutter test` it runs and refuses
-  `--tags timing`, unless `timing-sweep` launched it
-  (`TENTURA_TEST_TIMING_SWEEP=1`). `scripts/composer_autopilot` runs its test
-  gates through the `-files` profiles.
+  into the exclusion of every `dart test` / `flutter test` / `dart run test`
+  it runs and refuses a timing selection, unless `timing-sweep` launched it
+  (`TENTURA_TEST_TIMING_SWEEP=1`). Nested runners are covered too: the
+  wrapper puts `scripts/test_runner_shims` (`dart`, `flutter`) first on
+  `PATH`, so `env X=1 dart test`, `bash -c 'flutter test ...'` and scripts
+  that call a runner get the same rewrite. A runner started without the
+  wrapper is not covered: AGENTS.md forbids it, but nothing here refuses it.
+  `scripts/composer_autopilot` runs its test gates through the `-files`
+  profiles.
 - **One parser.** `scripts/test_tags.py` decides which files carry a tag for
   all of the above and for the CI audit: it reads code, not text (comments
   ignored, strings never read as code), and understands typed lists

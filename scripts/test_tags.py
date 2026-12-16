@@ -279,27 +279,46 @@ def _top_level_alternatives(expression: str) -> list[str]:
     return parts
 
 
+def _runner_head(command: list[str]) -> int:
+    """Length of the `dart test` / `flutter test` / `dart run test` head of
+    [command], 0 when it runs something else."""
+    if not command or Path(command[0]).name not in ("dart", "flutter"):
+        return 0
+    if command[1:2] == ["test"]:
+        return 2
+    if command[1:3] == ["run", "test"]:
+        return 3
+    return 0
+
+
 def exclude(tag: str, command: list[str]) -> list[str]:
     """[command] with one `--exclude-tags` that also excludes [tag].
 
-    Only `dart test` / `flutter test` change. Flutter keeps only the last
-    `--exclude-tags`, so every exclusion is merged into one selector placed
-    right after `test`. A command whose single exclusion already ORs [tag] at
-    the top level is returned unchanged. Raises ValueError when the command
-    selects [tag] with --tags / -t."""
-    if len(command) < 2 or Path(command[0]).name not in ("dart", "flutter") or command[1] != "test":
+    Only `dart test` / `flutter test` / `dart run test` change. Flutter keeps
+    only the last `--exclude-tags`, so every exclusion is merged into one
+    selector placed right after the head. A command whose single exclusion
+    already ORs [tag] at the top level is returned unchanged. Raises
+    ValueError when the command selects [tag] (`--tags`, `--tag`, `-t`, with
+    a separate, `=` or attached value)."""
+    head = _runner_head(command)
+    if not head:
         return command
     exclusions: list[str] = []
     rest: list[str] = []
-    args = command[2:]
+    args = command[head:]
     i = 0
     while i < len(args):
         arg = args[i]
+        if arg == "--":
+            rest.extend(args[i:])
+            break
         selection = None
-        if arg in ("-t", "--tags") and i + 1 < len(args):
+        if arg in ("-t", "--tags", "--tag") and i + 1 < len(args):
             selection = args[i + 1]
-        elif arg.startswith(("--tags=", "-t=")):
+        elif arg.startswith(("--tags=", "--tag=", "-t=")):
             selection = arg.split("=", 1)[1]
+        elif arg.startswith("-t") and len(arg) > 2 and not arg.startswith("--"):
+            selection = arg[2:]
         if selection is not None and re.search(rf"(^|[^\w-]){re.escape(tag)}($|[^\w-])", selection):
             raise ValueError(f"the command selects the `{tag}` tag")
         if arg in ("-x", *_EXCLUDE_LONG) and i + 1 < len(args):
@@ -308,14 +327,14 @@ def exclude(tag: str, command: list[str]) -> list[str]:
             continue
         if arg.startswith(tuple(f"{flag}=" for flag in (*_EXCLUDE_LONG, "-x"))):
             exclusions.append(arg.split("=", 1)[1])
-        elif arg.startswith("-x") and len(arg) > 2 and not arg.startswith("-x="):
+        elif arg.startswith("-x") and len(arg) > 2:
             exclusions.append(arg[2:])
         else:
             rest.append(arg)
         i += 1
     if len(exclusions) == 1 and tag in _top_level_alternatives(exclusions[0]):
         return command
-    return [command[0], "test", "--exclude-tags", selector([*exclusions, tag]), *rest]
+    return [*command[:head], "--exclude-tags", selector([*exclusions, tag]), *rest]
 
 
 def _files(arguments: list[str]) -> list[str]:

@@ -34,7 +34,8 @@
 #                                 bounds, real sleeps, latency budgets), server
 #                                 then client VM then client browser (Chrome),
 #                                 serially (-j 1, exclusive lane); optional
-#                                 repo-relative paths narrow it. Pre-push and CI
+#                                 repo-relative paths narrow it. Pre-push and the
+#                                 nightly CI audit run it.
 #
 # Timing-sensitive tests: every other profile excludes `timing` inside its one
 # merged exclusion selector (-x "... || timing", callers' -x folded in) and
@@ -825,15 +826,19 @@ parse_file_args() {
         continue ;;
       --exclude-tags=*|--exclude-tag=*|-x=*) caller_exclusions+=("${path#*=}"); continue ;;
       -x?*) caller_exclusions+=("${path#-x}"); continue ;;
-      --tags|-t|--tags=*|-t=*)
-        local selection="${path#*=}"
-        if [[ "$path" != *=* ]]; then selection="${1:-}"; fi
+      --tags|--tag|-t|--tags=*|--tag=*|-t=*|-t?*)
+        local selection
+        case "$path" in
+          *=*) selection="${path#*=}" ;;
+          -t?*) selection="${path#-t}" ;;
+          *) selection="${1:-}" ;;
+        esac
         if [[ "$selection" =~ (^|[^[:alnum:]_-])timing($|[^[:alnum:]_-]) ]]; then
           printf 'malformed command: timing-tagged tests run only in the timing-sweep profile (scripts/run_tests.sh timing-sweep [paths])\n' >&2
           exit 2
         fi
         ;;&
-      --plain-name|--name|--tags|-t|--platform|-p|\
+      --plain-name|--name|--tags|--tag|-t|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
       --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
         test_options+=("$path")

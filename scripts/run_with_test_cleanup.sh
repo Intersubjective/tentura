@@ -26,8 +26,9 @@
 # keeps server runs within that by running big file lists in chunks. The
 # wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
 # uses CI's file selector for the serial multi-connection PostgreSQL check.
-# Every `dart test` / `flutter test` it runs excludes the `timing` tag unless
-# scripts/run_tests.sh timing-sweep launched it (see exclude_timing_tests).
+# Every `dart test` / `flutter test` it runs, also nested ones (`env X=1 ...`,
+# `bash -c '...'`, scripts: scripts/test_runner_shims on PATH), excludes the
+# `timing` tag unless scripts/run_tests.sh timing-sweep launched it.
 # Scoped runs use a subdirectory of the selected TMPDIR, even when it was
 # supplied by the caller. Their sweeps stay within that lane. Dart tests
 # always get a private workspace so flat sweeps from older checkouts cannot
@@ -979,6 +980,13 @@ main() {
   select_live_analyzer_paths cmd
   select_multi_connection_pg_tests cmd
   exclude_timing_tests cmd || exit
+  # Nested runners too: `env X=1 dart test`, `bash -c 'flutter test ...'` and
+  # scripts that call them resolve dart/flutter through these shims.
+  if [[ -d "${SELF%/*}/test_runner_shims" ]]; then
+    export PATH="${SELF%/*}/test_runner_shims:$PATH"
+  else
+    log "missing ${SELF%/*}/test_runner_shims: nested dart/flutter test runs keep timing tests"
+  fi
   batch_pool_one_pg_tests cmd
 
   local run_id

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Test-runner shim that scripts/run_with_test_cleanup.sh puts first on PATH
+# for the command it runs. Every `dart test` / `flutter test` / `dart run test`
+# started inside that command -- directly, after `env VAR=1`, inside
+# `bash -c '...'` or from a script -- excludes the `timing` tag (merged into
+# its one --exclude-tags selector) and refuses `--tags timing`, unless
+# scripts/run_tests.sh timing-sweep launched it (TENTURA_TEST_TIMING_SWEEP=1).
+# See docs/testing-resource-profile.md, "Timing-sensitive tests".
+set -u
+shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+name="${0##*/}"
+real=""
+IFS=: read -r -a path_dirs <<< "${PATH:-}"
+for dir in "${path_dirs[@]}"; do
+  [[ -n "$dir" && -x "$dir/$name" && ! -d "$dir/$name" ]] || continue
+  [[ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$shim_dir" ]] || continue
+  real="$dir/$name"
+  break
+done
+if [[ -z "$real" ]]; then
+  printf '%s: command not found (test-runner shim)\n' "$name" >&2
+  exit 127
+fi
+if [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]] &&
+   [[ "${1:-}" == test || ( "$name" == dart && "${1:-}" == run && "${2:-}" == test ) ]]; then
+  rewritten="$(python3 "$shim_dir/../test_tags.py" exclude timing -- "$name" "$@" | base64 -w0; exit "${PIPESTATUS[0]}")"
+  case $? in
+    0) ;;
+    3) printf '[test-cleanup] timing-tagged tests run only in scripts/run_tests.sh timing-sweep\n' >&2; exit 2 ;;
+    *) printf '[test-cleanup] could not apply the timing exclusion (scripts/test_tags.py)\n' >&2; exit 2 ;;
+  esac
+  mapfile -d '' -t args < <(printf '%s' "$rewritten" | base64 -d)
+  set -- "${args[@]:1}"
+fi
+exec "$real" "$@"

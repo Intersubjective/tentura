@@ -113,8 +113,8 @@ def evaluate(selector, tags):
     return alternative()
 
 tool = os.path.basename(sys.argv[0])
-args = sys.argv[2:]
-assert sys.argv[1] == "test", sys.argv
+args = sys.argv[3:] if sys.argv[1:3] == ["run", "test"] else sys.argv[2:]
+assert "test" in sys.argv[1:3], sys.argv
 selections, exclusions, names, platform, files = [], [], [], "vm", []
 i = 0
 while i < len(args):
@@ -166,6 +166,8 @@ class Fixture:
         if wrapper == "real":
             shutil.copy2(ROOT / "scripts/run_with_test_cleanup.sh",
                          self.repo / "scripts/run_with_test_cleanup.sh")
+            shutil.copytree(ROOT / "scripts/test_runner_shims", self.repo / "scripts/test_runner_shims",
+                            symlinks=True)
         else:
             # Profiles' own filtering only; RealWrapperTest covers the wrapper.
             self.executable("scripts/run_with_test_cleanup.sh",
@@ -279,6 +281,14 @@ class BeadProfilesNeverRunTimingTests(unittest.TestCase):
 
 
 class EmptyBatchesTest(unittest.TestCase):
+    def test_every_spelling_of_a_timing_selection_is_refused(self):
+        fixture = Fixture(self)
+        for profile in ("server-files", "client-files"):
+            for option in (["--tag", "timing"], ["--tag=timing"], ["-ttiming"], ["-t=timing"]):
+                with self.subTest(profile=profile, option=option):
+                    rc, output, ran = fixture.run(profile, *option, "test/mixed_timing_test.dart")
+                    self.assertEqual((rc, ran), (2, set()), output)
+
     def test_an_automatic_batch_left_without_tests_is_skipped(self):
         rc, output, ran = Fixture(self).run("-j", "1", "server-mr", env={"TENTURA_TEST_CHUNK": "1"})
         self.assertEqual(rc, 0, output)
@@ -358,6 +368,30 @@ class RealWrapperTest(unittest.TestCase):
                                        "test/mixed_timing_test.dart")
         self.assertEqual((rc, ran), (2, set()), output)
         self.assertIn("timing-sweep", output)
+
+    def test_nested_and_prefixed_runners_never_run_timing_tests(self):
+        # The verifier spells runners many ways; the PATH shims catch all.
+        fixture = Fixture(self, wrapper="real")
+        for command in (
+            ["env", "FOO=1", "flutter", "test", "--exclude-tags", "pg",
+             "test/mixed_timing_test.dart", "test/plain_pg_test.dart"],
+            ["bash", "-c", "flutter test --exclude-tags pg test/mixed_timing_test.dart "
+                           "test/plain_pg_test.dart"],
+            ["sh", "-c", "FOO=1 flutter test -x pg test/mixed_timing_test.dart test/plain_pg_test.dart"],
+        ):
+            with self.subTest(command=command):
+                rc, output, ran = self.wrapped(fixture, "client", *command)
+                self.assertEqual((rc, ran), (0, {"client/test/mixed_timing_test.dart::fast"}), output)
+        rc, output, ran = self.wrapped(fixture, "server", "bash", "-c",
+                                       "dart run test test/mixed_timing_test.dart")
+        self.assertEqual((rc, ran), (0, {"server/test/mixed_timing_test.dart::fast"}), output)
+        for selection in (["--tags", "timing"], ["--tag=timing"], ["-ttiming"], ["-t", "pg || timing"]):
+            with self.subTest(selection=selection):
+                rc, output, ran = self.wrapped(
+                    fixture, "server", "bash", "-c",
+                    "dart test " + " ".join(f"'{word}'" for word in selection)
+                    + " test/mixed_timing_test.dart")
+                self.assertEqual((rc, ran), (2, set()), output)
 
     def test_the_sweep_marker_lets_timing_tests_through(self):
         fixture = Fixture(self, wrapper="real")
