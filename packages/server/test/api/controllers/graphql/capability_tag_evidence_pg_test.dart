@@ -12,6 +12,9 @@ import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/capability_cell_repository.dart';
+import 'package:tentura_server/data/repository/witness_window_repository.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
 
 import '../../../support/disposable_pg_target.dart';
@@ -48,6 +51,7 @@ Future<void> main() async {
 
   late Connection writer;
   late GraphQL schema;
+  late TenturaDb db;
   late TransactionStatementRecorder recorder;
   late DateTime anchor;
   late int sequence;
@@ -64,7 +68,7 @@ Future<void> main() async {
         enableMigrations: false,
       ),
     );
-    final db = TenturaDb.forTest(database: recorder);
+    db = TenturaDb.forTest(database: recorder);
     addTearDown(() => tearDownDisposablePgWriter(session: session, drift: db));
     addTearDown(() async {
       getIt.skipDoubleRegistration = false;
@@ -103,8 +107,8 @@ VALUES ('$_readable', '$_viewer', 'Move a piano', '', 0, 0, true, now()),
        ('$_private', '$_peer', 'Private errand', '', 0, 0, false, now())
 ''');
     sequence = 0;
-    final clock = await writer.execute("SELECT date_trunc('minute', now())");
-    anchor = clock.single.single as DateTime;
+    final clock = await writer.execute('SELECT now()');
+    anchor = (clock.single.single as DateTime).toUtc();
   });
 
   Future<DateTime> add(
@@ -116,20 +120,29 @@ VALUES ('$_readable', '$_viewer', 'Move a piano', '', 0, 0, true, now()),
     String note = '',
     bool negative = false,
     bool deleted = false,
-    int days = 0,
+    int? days,
     int? minutes,
+    DateTime? at,
+    bool anonymous = false,
   }) async {
     sequence++;
-    final created = anchor.subtract(
-      Duration(days: days, minutes: minutes ?? sequence),
-    );
+    // Distinct days keep order and identity observable at public precision.
+    // By default even the newest confirmation is past the disclosure delay.
+    final created =
+        at ??
+        anchor.subtract(
+          Duration(
+            days: days ?? (minutes == null ? sequence + 1 : 0),
+            minutes: minutes ?? sequence,
+          ),
+        );
     final rows = await writer.execute(
       Sql.named('''
 INSERT INTO public.person_capability_event
   (id, subject_user_id, observer_user_id, tag_slug, source_type, beacon_id,
-   note, is_negative, deleted_at, created_at)
+   note, is_negative, deleted_at, created_at${anonymous ? ', attribution' : ''})
 VALUES (@id, @subject, @actor, @slug, @source, @beacon,
-        @note, @negative, CASE WHEN @deleted THEN now() END, @created)
+        @note, @negative, CASE WHEN @deleted THEN now() END, @created${anonymous ? ", 'anonymous'" : ''})
 RETURNING created_at
 '''),
       parameters: {
@@ -145,7 +158,8 @@ RETURNING created_at
         'created': created,
       },
     );
-    return (rows.single.single as DateTime).toUtc();
+    final utc = (rows.single.single as DateTime).toUtc();
+    return DateTime.utc(utc.year, utc.month, utc.day);
   }
 
   Future<void> block(String from, String to) async {
@@ -187,7 +201,7 @@ query {
     expect(jsonEncode(result), isNot(contains(_marker)));
     expect(result['capabilityTagEvidence'], isA<_Json>(), reason: '$result');
     final data = result['capabilityTagEvidence'] as _Json;
-    expect(data, contains('nextCursor'));
+    expect(data.keys, unorderedEquals(['events', 'nextCursor']));
     final events = (data['events'] as List).cast<_Json>();
     for (final event in events) {
       expect(event['role'], isA<String>());
@@ -196,6 +210,195 @@ query {
     }
     return (events: events, nextCursor: data['nextCursor'] as String?);
   }
+
+  group('Confirmation attribution', () {
+    for (final (reader, role) in [
+      (_viewer, 'another viewer'),
+      (_subject, 'the subject'),
+      (_peer, 'the anonymous confirmer'),
+    ]) {
+      test(
+        '$role sees only the named confirmation, without a hidden count',
+        () async {
+          final day = await add(3, _viewer, days: 3, beacon: _readable);
+          final before = await page(viewer: reader);
+          expect(before.events.single['occurredAt'], day.toIso8601String());
+          await add(3, _peer, days: 2, beacon: _readable, anonymous: true);
+          final result = await page(viewer: reader);
+          expect(result.nextCursor, isNull);
+          expect(result.events, before.events);
+          final event = result.events.single;
+          expect(event['kind'], 'outcome_confirmation');
+          expect(event['actorUserId'], _viewer);
+          expect(event['actorVisible'], isTrue);
+          expect(event['beacon'], containsPair('id', _readable));
+          // A count must not be selectable even if the usual query omits it.
+          Future<Iterable<String>> fields(String type) async {
+            final response = await query('''
+query { __type(name: "$type") { fields(includeDeprecated: true) { name } } }
+''', reader);
+            final fields = (response['__type'] as _Json)['fields'] as List;
+            return fields.cast<_Json>().map((f) => f['name'] as String);
+          }
+
+          expect(
+            await fields('v2_TagEvidencePage'),
+            unorderedEquals(['events', 'nextCursor']),
+          );
+          expect(
+            await fields(event['__typename'] as String),
+            unorderedEquals(event.keys.where((key) => key != '__typename')),
+          );
+        },
+      );
+    }
+
+    test(
+      'anonymous and recent confirmations keep the named network tier and explanation',
+      () async {
+        // Admit one peer without requiring a live MeritRank service. Rebuild the
+        // real evidence cell after each ledger change, never reuse a prior score.
+        await WitnessWindowRepository(db).storeWindow(
+          egoId: _viewer,
+          normalizedContext: '',
+          weights: const [
+            WitnessWeight(witnessUserId: _peer, m: 1, admitted: true),
+          ],
+        );
+        Future<_Json> projection() async {
+          await CapabilityCellRepository(db).rebuildCell(
+            const CellRef(
+              observerUserId: _peer,
+              subjectUserId: _subject,
+              tagSlug: _slug,
+            ),
+          );
+          final result = await query('''
+query {
+  subjectiveTags(targetId: "$_subject") { tagSlug tier explanationKey }
+}
+''', _viewer);
+          expect(result, isNot(contains('errors')));
+          final tags = (result['subjectiveTags'] as List).cast<_Json>();
+          expect(tags, hasLength(1));
+          return tags.single;
+        }
+
+        await add(3, _peer, days: 2, beacon: _readable);
+        final named = await projection();
+        expect(named, {
+          'tagSlug': _slug,
+          'tier': 'networkOutcome',
+          'explanationKey': 'network_results',
+        });
+        expect((await page()).events, hasLength(1));
+        await writer.execute('''
+UPDATE public.person_capability_event SET created_at = now() - interval '1 minute'
+WHERE subject_user_id = '$_subject' AND tag_slug = '$_slug'
+''');
+        expect(await projection(), named);
+        expect((await page()).events, isEmpty);
+        await writer.execute('''
+UPDATE public.person_capability_event
+SET attribution = 'anonymous', created_at = now() - interval '2 days'
+WHERE subject_user_id = '$_subject' AND tag_slug = '$_slug'
+''');
+        expect(await projection(), named);
+        expect((await page()).events, isEmpty);
+      },
+    );
+
+    test('only the confirmation past 24 hours identifies its actor', () async {
+      await add(3, _viewer, minutes: 24 * 60 - 1, beacon: _readable);
+      await add(3, _peer, minutes: 24 * 60 + 1, beacon: _readable);
+      final result = await page();
+      expect(result.events, hasLength(1));
+      expect(result.events.single['kind'], 'outcome_confirmation');
+      expect(result.events.single['actorUserId'], _peer);
+    });
+
+    test(
+      'one-minute-old forwards and seeds appear immediately but confirmations wait',
+      () async {
+        await add(3, _peer, minutes: 1, beacon: _readable);
+        await add(1, _peer, minutes: 1, beacon: _readable);
+        await add(4, _peer, minutes: 1);
+        final events = (await page()).events;
+        expect(
+          events.map((e) => e['kind']),
+          unorderedEquals(['forward', 'seed']),
+        );
+        expect(events.map((e) => e['actorUserId']), everyElement(_peer));
+      },
+    );
+
+    test(
+      'all evidence exposes the UTC calendar day at midnight, not the event time',
+      () async {
+        final day = DateTime.utc(anchor.year, anchor.month, anchor.day - 3);
+        final at = day.add(const Duration(hours: 15, minutes: 42, seconds: 7));
+        await add(3, _peer, at: at, beacon: _readable);
+        await add(1, _peer, at: at, beacon: _readable);
+        await add(4, _peer, at: at);
+        final events = (await page()).events;
+        expect(
+          events.map((e) => e['kind']),
+          unorderedEquals(['outcome_confirmation', 'forward', 'seed']),
+        );
+        expect(
+          events.map((e) => e['occurredAt']),
+          everyElement(day.toIso8601String()),
+        );
+      },
+    );
+
+    test(
+      'pagination fills both pages from eligible confirmations only, without repeats',
+      () async {
+        // Each confirmation needs a distinct Request. All 21 visible events
+        // share a public date, so rounding the cursor timestamp loses page two.
+        final ids = List.generate(
+          29,
+          (i) => 'Btagpage${i.toString().padLeft(5, '0')}',
+        );
+        final day = DateTime.utc(anchor.year, anchor.month, anchor.day - 4, 12);
+        for (final (i, id) in ids.indexed) {
+          await writer.execute('''
+INSERT INTO public.beacon
+  (id, user_id, title, description, status, kind, is_discoverable, published_at)
+VALUES ('$id', '$_viewer', 'Delivery $i', '', 0, 0, true, now() - interval '7 days')
+''');
+          if (i < 21) {
+            await add(
+              3,
+              _peer,
+              beacon: id,
+              at: day.subtract(Duration(minutes: i)),
+            );
+          } else if (i >= 26) {
+            await add(3, _peer, beacon: id, minutes: i);
+          }
+        }
+        Iterable<String> requests(_Page result) => result.events.map(
+          (event) => (event['beacon'] as _Json)['id'] as String,
+        );
+        Future<void> expectVisiblePages() async {
+          final first = await page();
+          expect(requests(first), orderedEquals(ids.take(20)));
+          expect(first.nextCursor, isNotEmpty);
+          final second = await page(cursor: first.nextCursor);
+          expect(requests(second), [ids[20]]);
+          expect(second.nextCursor, isNull);
+        }
+
+        await expectVisiblePages();
+        for (final id in ids.getRange(21, 26)) {
+          await add(3, _peer, beacon: id, days: 2, anonymous: true);
+        }
+        await expectVisiblePages();
+      },
+    );
+  });
 
   group('Help tag evidence', () {
     for (final ownOutcome in [true, false]) {
@@ -482,7 +685,7 @@ VALUES ('$_subject', '$_slug')
         final times = <DateTime>[];
         // Insert out of timestamp order, including repeated forwards by one actor.
         for (var i = 0; i < 25; i++) {
-          times.add(await add(1, _peer, minutes: 1 + (i * 7) % 25));
+          times.add(await add(1, _peer, days: 1 + (i * 7) % 25, minutes: 0));
         }
         times.sort((a, b) => b.compareTo(a));
         final first = await page();

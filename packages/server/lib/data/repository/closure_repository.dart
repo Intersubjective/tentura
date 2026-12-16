@@ -1253,7 +1253,7 @@ VALUES ($1, $2, $3)
     variables: [
       Variable<String>(beaconId),
       Variable<String>(body),
-      Variable<int>(BeaconRoomSystemMessageKind.closureStory),
+      const Variable<int>(BeaconRoomSystemMessageKind.closureStory),
     ],
   );
 
@@ -1289,6 +1289,7 @@ WHERE beacon_id = $1 AND epoch = $2 AND subject_id = $3 AND evaluator_id <> $4
     required String subjectId,
     required String evaluatorId,
     required Set<String> slugs,
+    required ConfirmationAttribution attribution,
   }) => _database.customUpdate(
     r'''
 WITH removed AS (
@@ -1297,9 +1298,10 @@ WITH removed AS (
     AND tag_slug <> ALL($5::text[])
 )
 INSERT INTO public.beacon_closure_acknowledgement
-  (beacon_id, epoch, subject_id, evaluator_id, tag_slug)
-SELECT $1, $2, $3, $4, slug FROM unnest($5::text[]) AS slug
-ON CONFLICT DO NOTHING
+  (beacon_id, epoch, subject_id, evaluator_id, tag_slug, attribution)
+SELECT $1, $2, $3, $4, slug, $6 FROM unnest($5::text[]) AS slug
+ON CONFLICT (beacon_id, epoch, subject_id, evaluator_id, tag_slug)
+DO UPDATE SET attribution = EXCLUDED.attribution
 ''',
     variables: [
       Variable<String>(beaconId),
@@ -1307,6 +1309,7 @@ ON CONFLICT DO NOTHING
       Variable<String>(subjectId),
       Variable<String>(evaluatorId),
       Variable<List<String>>(slugs.toList(), PgTypes.textArray),
+      Variable<String>(attribution.name),
     ],
   );
 
@@ -1320,7 +1323,7 @@ ON CONFLICT DO NOTHING
     final emissions = await _database
         .customSelect(
           r'''
-SELECT evaluator_id, subject_id, tag_slug
+SELECT evaluator_id, subject_id, tag_slug, attribution
 FROM public.beacon_closure_acknowledgement
 WHERE beacon_id = $1 AND epoch = $2 AND subject_id = ANY($3::text[])
 ''',
@@ -1335,6 +1338,9 @@ WHERE beacon_id = $1 AND epoch = $2 AND subject_id = ANY($3::text[])
             observerUserId: row.read<String>('evaluator_id'),
             subjectUserId: row.read<String>('subject_id'),
             tagSlug: row.read<String>('tag_slug'),
+            attribution: ConfirmationAttribution.values.byName(
+              row.read<String>('attribution'),
+            ),
           ),
         )
         .get();

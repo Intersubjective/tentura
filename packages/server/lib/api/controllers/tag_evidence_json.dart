@@ -6,7 +6,7 @@ Map<String, Object?> tagEvidenceEventJson(TagEvidenceEvent event) => {
   'kind': event.kind.value,
   'actorUserId': event.actorUserId,
   'actorVisible': event.actorUserId != null,
-  'occurredAt': event.occurredAt.toIso8601String(),
+  'occurredAt': _utcDay(event.occurredAt).toIso8601String(),
   'beacon': switch (event.beacon) {
     final b? => {'id': b.id, 'title': b.title},
     null => null,
@@ -15,6 +15,13 @@ Map<String, Object?> tagEvidenceEventJson(TagEvidenceEvent event) => {
   'role': event.kind.role,
   'tier': event.tier.name,
 };
+
+// Only the public event loses precision. The cursor must distinguish events
+// on the same day.
+DateTime _utcDay(DateTime timestamp) {
+  final utc = timestamp.toUtc();
+  return DateTime.utc(utc.year, utc.month, utc.day);
+}
 
 // Both transports page by the same timestamp and id. MCP additionally signs
 // the payload for the grant and the requested person and tag.

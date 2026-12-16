@@ -30,7 +30,9 @@ WITH page AS (
   FROM public.person_capability_event
   WHERE subject_user_id = $2 AND tag_slug = $3
     AND deleted_at IS NULL AND NOT is_negative
-    AND ((source_type = 3 AND created_at >= now() - $6 * interval '1 second')
+    AND ((source_type = 3 AND attribution = 'named'
+          AND created_at <= now() - interval '24 hours'
+          AND created_at >= now() - $6 * interval '1 second')
       OR (source_type IN (1, 4) AND created_at >= now() - $7 * interval '1 second'))
     AND ($1 = $2 OR NOT public.block_hides($2, observer_user_id))
     AND NOT EXISTS (

@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/closure/membership_reducer.dart';
@@ -275,6 +276,7 @@ class ClosureRepositoryMock implements ClosureRepositoryPort {
     required String subjectId,
     required String evaluatorId,
     required Set<String> slugs,
+    required ConfirmationAttribution attribution,
   }) async {}
 
   @override

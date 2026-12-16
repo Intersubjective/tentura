@@ -56,14 +56,19 @@ Future<void> main() => McpPgFixture.register('person_tag_evidence', (fixture) {
       String tag = _tag,
       String? beacon,
       String note = '',
+      DateTime? at,
+      bool anonymous = false,
     }) async {
-      occurredAt = occurredAt.subtract(const Duration(minutes: 1));
+      // Space the default fixtures by day so cursor tests still distinguish
+      // events, and named confirmations are outside the 24-hour delay.
+      occurredAt =
+          at ?? occurredAt.subtract(const Duration(days: 1, minutes: 1));
       await harness.oauth.query(
         '''
 INSERT INTO public.person_capability_event
   (id, subject_user_id, observer_user_id, tag_slug, source_type,
-   beacon_id, note, created_at)
-VALUES (@id, @subject, @actor, @tag, @source, @beacon, @note, @at)
+   beacon_id, note, created_at${anonymous ? ', attribution' : ''})
+VALUES (@id, @subject, @actor, @tag, @source, @beacon, @note, @at${anonymous ? ", 'anonymous'" : ''})
 ''',
         {
           'id': generateId('CE'),
@@ -128,6 +133,46 @@ query {
       return result['capabilityTagEvidence']! as JsonObject;
     }
 
+    test(
+      'Confirmation attribution shows only mature named confirmations with the UTC day',
+      () async {
+        final now = occurredAt;
+        final day = DateTime.utc(now.year, now.month, now.day - 3);
+        await add(
+          3,
+          actor,
+          beacon: request,
+          at: day.add(const Duration(hours: 15, minutes: 42, seconds: 7)),
+        );
+        await add(
+          3,
+          actor,
+          beacon: await data.createRequest(viewer, 'Recent delivery'),
+          at: now.subtract(const Duration(minutes: 1)),
+        );
+
+        final result = await page();
+        expect(result.keys, unorderedEquals(['events', 'nextCursor']));
+        expect(result['nextCursor'], isNull);
+        final events = jsonRows(result['events']);
+        expect(events, hasLength(1));
+        final visible = events.single;
+        expect(visible['kind'], 'outcome_confirmation');
+        expect(visible['actorUserId'], actor);
+        expect(visible['beacon'], containsPair('id', request));
+        expect(visible['occurredAt'], day.toIso8601String());
+
+        await add(
+          3,
+          actor,
+          beacon: await data.createRequest(viewer, 'Anonymous delivery'),
+          at: now.subtract(const Duration(days: 2)),
+          anonymous: true,
+        );
+        expect(await page(), result);
+      },
+    );
+
     test('tentura.read alone returns structured events', () async {
       await add(1, viewer, beacon: request);
       final result = await page();
@@ -160,6 +205,10 @@ query {
         expect(
           jsonRows(result['events']).map(_profileFields),
           equals(expected),
+        );
+        expect(
+          jsonRows(result['events']).map((e) => e['occurredAt']),
+          everyElement(endsWith('T00:00:00.000Z')),
         );
         expect(result['nextCursor'], isNull);
       },
@@ -348,7 +397,7 @@ VALUES (@request, 1, @subject, 1, 3, @impact)
         final lastEvents = jsonRows(second['events']);
         expect(lastEvents, hasLength(1));
         expect(second['nextCursor'], isNull);
-        // Neither API exposes event ids. These forwards have unique timestamps.
+        // Neither API exposes event ids. These forwards have unique UTC days.
         final all = [...firstEvents, ...lastEvents];
         expect(all.map((e) => e['occurredAt']).toSet(), hasLength(21));
         final profile = await profilePage();

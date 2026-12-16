@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_status_transition.dart';
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/commitment_consts.dart';
 import 'package:tentura_server/domain/capability/capability_consts.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/author_split.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
@@ -489,6 +490,7 @@ final class ClosureCase extends UseCaseBase {
     required String beaconId,
     required int expectedEpoch,
     required List<String> slugs,
+    ConfirmationAttribution attribution = ConfirmationAttribution.named,
   }) => _inClosureTx<void>(
     actorId: evaluatorId,
     beaconId: beaconId,
@@ -541,6 +543,7 @@ final class ClosureCase extends UseCaseBase {
         subjectId: subjectId,
         evaluatorId: evaluatorId,
         slugs: selected,
+        attribution: attribution,
       );
     },
   );

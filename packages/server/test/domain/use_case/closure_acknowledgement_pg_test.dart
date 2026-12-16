@@ -5,6 +5,11 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
+import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
+import 'package:tentura_server/api/controllers/graphql/mutation/mutation_closure.dart';
+import 'package:tentura_server/api/controllers/graphql/query/query_closure.dart';
+import 'package:tentura_server/api/controllers/graphql/schema.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/attention_system_settlement_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart';
@@ -16,6 +21,7 @@ import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
+import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_case.dart';
@@ -224,6 +230,111 @@ WHERE beacon_id = '$beacon' AND source_type = 3
 ''');
       return rows.map((row) => row.toList()).toList();
     }
+
+    group('Confirmation attribution', () {
+      late TenturaGraphQL graph;
+
+      setUp(() async {
+        await openReview(needs: 'legal');
+        graph = TenturaGraphQL(
+          GraphQLSchema(
+            queryType: GraphQLObjectType('Query', null)
+              ..fields.addAll(QueryClosure(closureCase: closure).all),
+            mutationType: GraphQLObjectType('Mutation', null)
+              ..fields.addAll(MutationClosure(closureCase: closure).all),
+          ),
+          customTypes: customTypes,
+        );
+      });
+
+      Future<Map<String, dynamic>> save([String? choice]) async {
+        try {
+          final result = await graph.parseAndExecute(
+            '''
+mutation {
+  closureSaveAcknowledgements(
+    beaconId: "$beacon", expectedEpoch: 1, helperId: "$_u1",
+    slugs: ["plumbing", "legal"]
+    ${choice == null ? '' : 'attribution: "$choice"'}
+  )
+}
+''',
+            globalVariables: {
+              kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+            },
+          );
+          return Map<String, dynamic>.from(result! as Map);
+        } on GraphQLException catch (error) {
+          return {'errors': error.errors.map((e) => e.toJson()).toList()};
+        }
+      }
+
+      const saved = {'closureSaveAcknowledgements': true};
+      Future<void> expectFinalized(
+        String choice, {
+        bool withPeer = false,
+      }) async {
+        await finalize();
+        final rows = await session.writer.execute('''
+SELECT observer_user_id, subject_user_id, tag_slug, to_jsonb(e)->>'attribution'
+FROM public.person_capability_event e
+WHERE beacon_id = '$beacon' AND source_type = 3 AND deleted_at IS NULL
+ORDER BY observer_user_id, tag_slug
+''');
+        expect(rows, [
+          [_author, _u1, 'legal', choice],
+          [_author, _u1, 'plumbing', choice],
+          if (withPeer) [_u2, _u1, 'plumbing', 'named'],
+        ]);
+      }
+
+      test(
+        'the closure case names selections saved without a choice',
+        () async {
+          await select(_author, _u1, ['plumbing', 'legal']);
+          await expectFinalized('named');
+        },
+      );
+
+      test(
+        'omitting the choice names the evaluator on every selected tag',
+        () async {
+          expect(await save(), saved);
+          await expectFinalized('named');
+        },
+      );
+
+      test('anonymous applies to every selected tag at finalization', () async {
+        await select(_u2, _u1, ['plumbing']);
+        expect(await save('anonymous'), saved);
+        await expectFinalized('anonymous', withPeer: true);
+      });
+
+      test(
+        'saving unchanged tags again replaces anonymous with named',
+        () async {
+          expect(await save('anonymous'), saved);
+          expect(await save('named'), saved);
+          await expectFinalized('named');
+        },
+      );
+
+      test(
+        'invalid choices leave no selection and named is accepted',
+        () async {
+          expect(await save('hidden'), containsPair('errors', isNotEmpty));
+          expect(
+            await session.writer.execute('''
+SELECT tag_slug FROM public.beacon_closure_acknowledgement
+WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
+'''),
+            isEmpty,
+          );
+          // Rejecting the argument itself must not satisfy the validation test.
+          expect(await save('named'), saved);
+        },
+      );
+    });
 
     test('author selection of a legacy slug waits for finalization', () async {
       await openReview();
