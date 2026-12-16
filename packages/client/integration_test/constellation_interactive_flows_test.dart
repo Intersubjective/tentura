@@ -16,6 +16,8 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart'
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_rearrange_preview_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/field_collapsing_app_bar.dart';
@@ -39,6 +41,7 @@ import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import 'package:web/web.dart' as web;
 
+import '../test/features/constellation/fixtures/field_arrangement_keys.dart';
 import '../test/features/constellation/fixtures/field_choose_caller.dart';
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/browser_history.dart' show browserRoute;
@@ -648,6 +651,7 @@ Future<void> main() async {
     },
   );
 
+  registerFieldNestedBack();
   registerFieldSelectionDismissal();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
@@ -1259,4 +1263,282 @@ void registerFieldViewerSwitch() {
       },
     );
   }
+}
+
+enum _BackFlow { preview, history, tabReturn, control, command }
+
+void registerFieldNestedBack() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    for (final flow in [
+      _BackFlow.preview,
+      _BackFlow.history,
+      _BackFlow.tabReturn,
+      if (window.width >= 840) ...[_BackFlow.control, _BackFlow.command],
+    ]) {
+      testWidgets(
+        'Browser Back closes one Field layer at a time after ${flow.name} '
+        'on a fresh launch at $window $locale',
+        (tester) => _nestedBack(tester, window, locale, flow),
+      );
+    }
+  }
+}
+
+Future<void> _nestedBack(
+  WidgetTester tester,
+  Size window,
+  String locale,
+  _BackFlow flow,
+) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-back'));
+  await loginAs(tester, fixture.authorEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  final person = ConstellationAnchorTarget.person(fixture.helperUserId);
+  await upsertConstellationAnchor(
+    targetKind: 'PERSON',
+    targetId: person.id,
+    xUnits: -2,
+    yUnits: 0,
+  );
+
+  // Launch after emulation. Navigate from a real Work entry so that the
+  // third Back has a known destination, not the driver's previous page.
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpBounded(tester, frames: 8);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  web.window.history.replaceState(null, '', work.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = work.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  await pumpUntilVisible(tester, find.byType(MyWorkNavbarItem));
+  bool at(HomeTabSpec tab) {
+    final router = GetIt.I<RootRouter>();
+    final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name);
+    return tabs?.activeIndex == tab.index &&
+        browserRoute().path == tab.path &&
+        router.currentUrl.contains(tab.path);
+  }
+
+  await pumpUntil(tester, () => at(work), label: 'Work before Field');
+  await openConstellation(tester);
+  await reloadConstellation(tester);
+  final body = find.byType(ConstellationBody);
+  final context = tester.element(body);
+  expect(MediaQuery.sizeOf(context), window);
+  expect(Localizations.localeOf(context).languageCode, locale);
+  final l10n = L10n.of(context)!;
+  final cubit = readConstellationCubit(tester);
+  expect(cubit.viewerId, fixture.authorUserId);
+  await pumpUntil(
+    tester,
+    () =>
+        at(field) &&
+        cubit.isAnchored(person) &&
+        network.fieldReads.any(
+          (r) => r['completed'] == true && r['failed'] == false,
+        ),
+    label: 'QA anchor loaded on the Field',
+  );
+  final selection = context.read<ConstellationSelectionCubit>();
+  final done = find.byKey(const Key('constellation.arranging.done'));
+  final bar = find.byType(ConstellationRearrangePreviewBar);
+  final sheet = find.byType(ConstellationLayoutHistorySheet);
+  final history = FieldHistoryProbe();
+  addTearDown(history.dispose);
+  final stack = web.window.history;
+  var pushes = 0;
+  void checkHistory() {
+    expect(
+      history.backInvocationCount,
+      0,
+      reason: 'Only the app can call history.back() during a user pop',
+    );
+    expect(
+      history.sentinelPushCount,
+      pushes,
+      reason: 'one sentinel per arming',
+    );
+  }
+
+  Future<void> arrange() async {
+    final length = stack.length;
+    await _openArranging(tester);
+    pushes++;
+    checkHistory();
+    expect(stack.length, lessThanOrEqualTo(length + 1));
+    expect(selection.state.arranging, isTrue);
+  }
+
+  Future<void> openLayer() async {
+    final length = stack.length;
+    final more = find.byKey(const Key('constellation.arranging.more'));
+    await tester.ensureVisible(more);
+    await tester.tap(
+      more,
+      kind: window.width >= 840
+          ? PointerDeviceKind.mouse
+          : PointerDeviceKind.touch,
+    );
+    await pumpBounded(tester, frames: 24);
+    if (flow == _BackFlow.history) {
+      await tapConstellationControl(
+        tester,
+        find.text(l10n.constellationLayoutHistory),
+      );
+      await pumpUntilVisible(tester, sheet);
+      expect(ModalRoute.of(tester.element(sheet))?.isCurrent, isTrue);
+      expect(cubit.state.rearrangePreview, isNull);
+    } else {
+      await tapConstellationControl(
+        tester,
+        find.text(l10n.constellationRearrangeEveryone),
+      );
+      await pumpUntilVisible(tester, bar);
+      expect(cubit.state.rearrangePreview, isNotNull);
+    }
+    expect(stack.length, lessThanOrEqualTo(length));
+    checkHistory();
+  }
+
+  network.clear();
+  await arrange();
+  if (flow == _BackFlow.tabReturn) {
+    await openLayer();
+    await tester.tap(find.byType(MyWorkNavbarItem).hitTestable().first);
+    await pumpUntil(
+      tester,
+      () => currentAppUrl().contains(work.path) && body.evaluate().isEmpty,
+      label: 'Work after preview',
+    );
+    await pumpBounded(tester, frames: 20);
+    checkHistory();
+    expect(history.replaceStateInvocationCount, 1);
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(cubit.state.rearrangePreview, isNull);
+    expect(at(work), isTrue);
+    // A deep link via navigatePath can replace the branch. Switch back
+    // through the shell so the same Field session handles the next Back.
+    await tester.tap(
+      find.byKey(TestIds.key(TestIds.constellationNavItem)).hitTestable().first,
+    );
+    await pumpUntil(tester, () => at(field), label: 'Field tab reselected');
+    await waitForConstellationLoaded(tester);
+    checkHistory();
+    expect(
+      tester.element(body).read<ConstellationSelectionCubit>(),
+      same(selection),
+    );
+    await arrange();
+  }
+
+  if (flow == _BackFlow.control || flow == _BackFlow.command) {
+    final modifier = flow == _BackFlow.control
+        ? LogicalKeyboardKey.controlLeft
+        : LogicalKeyboardKey.metaLeft;
+    final initial = _position(tester, person);
+    await dragConstellationAnchorViaGraph(
+      tester: tester,
+      target: person,
+      dragDelta: const Offset(45, 50),
+    );
+    await pumpUntil(
+      tester,
+      () => cubit.canUndoArrangement && !cubit.state.hasPendingPlacementWrite,
+      label: 'drag acknowledged before shortcut',
+    );
+    final moved = _position(tester, person);
+    expect((initial - moved).distance, greaterThan(1));
+    for (final redo in [false, true]) {
+      await pressFieldHistoryShortcut(tester, modifier, redo: redo);
+      await pumpUntil(
+        tester,
+        () =>
+            !cubit.state.hasPendingPlacementWrite &&
+            (redo ? cubit.canUndoArrangement : cubit.canRedoArrangement),
+        label: redo ? 'shortcut redo' : 'shortcut undo',
+      );
+      await pumpBounded(tester);
+      _expectPoint(_position(tester, person), redo ? moved : initial);
+      checkHistory();
+    }
+    // The setup drag and its undo/redo are intentional writes.
+    network.clear();
+  }
+
+  final original = _position(tester, person);
+  await openLayer();
+  final length = stack.length;
+  // Register after Field. Its stopImmediatePropagation must hide only
+  // Field-owned pops, never the active dialog's or the router's pop.
+  var propagated = 0;
+  final listener = web.window.onPopState.listen((_) => propagated++);
+  addTearDown(listener.cancel);
+  final modalPops = flow == _BackFlow.history ? 1 : 0;
+
+  // Drive native traversals via go so every history.back() observed by the
+  // probe belongs to the app (including the private Field sync adapter).
+  Future<void> localBack() async {
+    stack.go(-1);
+    await pumpBounded(tester, frames: 20);
+    expect(
+      propagated,
+      modalPops,
+      reason: 'Only the current modal should receive a pop above Arrange',
+    );
+    expect(at(field), isTrue);
+    expect(body, findsOneWidget);
+    checkHistory();
+  }
+
+  pushes++;
+  await localBack();
+  expect(stack.length, lessThanOrEqualTo(length + 1));
+  expect(sheet, findsNothing);
+  expect(bar, findsNothing);
+  expect(cubit.state.rearrangePreview, isNull);
+  _expectPoint(_position(tester, person), original);
+  expect(selection.state.arranging, isTrue);
+  expect(done, findsOneWidget);
+  final rearmedLength = stack.length;
+  await localBack();
+  expect(stack.length, lessThanOrEqualTo(rearmedLength));
+  expect(selection.state, ConstellationMultiSelection.empty);
+  expect(done, findsNothing);
+  stack.go(-1);
+  await pumpUntil(
+    tester,
+    () => at(work),
+    label: 'delegated Back returns to Work',
+  );
+  await pumpBounded(tester, frames: 12);
+  expect(at(work), isTrue);
+  expect(propagated, modalPops + 1, reason: 'the router receives Back once');
+  checkHistory();
+  expect(
+    history.replaceStateInvocationCount,
+    flow == _BackFlow.tabReturn ? 1 : 0,
+  );
+  expect(
+    network.entries.where((entry) {
+      final query = entry['query'] as String;
+      return query.contains('mutation') &&
+          RegExp('constellation(Anchors|Layout|Placement)').hasMatch(query);
+    }),
+    isEmpty,
+  );
 }

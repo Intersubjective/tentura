@@ -18,6 +18,10 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
 
   Completer<Set<ConstellationAnchorTarget>?>? _choice;
 
+  /// The map owns the preview (including any pending layout slices).
+  bool Function()? cancelRearrangePreview;
+  bool Function()? canStartLayoutPreview;
+
   /// Returns a snapshot only on explicit confirmation, otherwise null.
   Future<Set<ConstellationAnchorTarget>?> beginChoose(
     Set<ConstellationAnchorTarget> initial,
@@ -69,6 +73,7 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   /// back sentinel without `history.back()` so navigation is not undone (#1062).
   void exitArrangingForNavigation() {
     if (isClosed || !state.handlesBack) return;
+    cancelRearrangePreview?.call();
     onFieldArrangingExitForNavigation();
     if (state.choosing) {
       _finishChoose();
@@ -119,7 +124,11 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
 
   /// Starts editing «Arrange in sector» at [draft].
   void beginSector(ConstellationSectorDraft draft) {
-    if (isClosed || !state.canArrange) return;
+    if (isClosed ||
+        !state.canArrange ||
+        canStartLayoutPreview?.call() == false) {
+      return;
+    }
     emit(state.withSector(draft.copyWith()));
   }
 
@@ -150,6 +159,8 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
       case ConstellationSelectionMode.sector:
         cancelSector();
       case ConstellationSelectionMode.arrange:
+        if (cancelRearrangePreview?.call() == true) return true;
+        emit(ConstellationMultiSelection.empty);
       case ConstellationSelectionMode.select:
         emit(ConstellationMultiSelection.empty);
       case ConstellationSelectionMode.inspect:

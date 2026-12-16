@@ -1,7 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
 
 import 'fixtures/constellation_arrange_harness.dart';
+import 'fixtures/field_arrangement_keys.dart';
+import 'fixtures/field_back_harness.dart';
+import 'fixtures/field_selection_home.dart';
 
 /// Ctrl/Cmd+Z undoes and Ctrl/Cmd+Shift+Z redoes the last arrangement action
 /// on the Field when the Arrange gate is on.
@@ -39,6 +43,41 @@ void main() {
     ('Cmd', LogicalKeyboardKey.meta),
   ]) {
     group('$name+Z on the Field', () {
+      testWidgets('Nested Field Back survives undo and redo', (
+        tester,
+      ) async {
+        final h = await arrangeHarness();
+        final (:tabs, :selection) = await mountFieldHome(
+          tester,
+          cubit: h.cubit,
+          homeIndex: HomeTabSpec.forTab(HomeTab.work).index,
+        );
+        final browser = FieldBrowser(tester, selection);
+        selection.enterArranging();
+        await tester.pumpAndSettle();
+        await _dragPersonOne(tester, h);
+        for (final redo in [false, true]) {
+          await pressFieldHistoryShortcut(tester, modifier, redo: redo);
+          await tester.pumpAndSettle();
+          expect(h.anchors.applies, hasLength(redo ? 3 : 2));
+          expect(
+            h.anchors.anchors[arrangePersonOne],
+            redo
+                ? arrangePosition(9, 9)
+                : arrangeInitialAnchors()[arrangePersonOne],
+          );
+          expect(browser.calls, ['push']);
+          expect(browser.sync.backInvocationCount, 0);
+        }
+        await expectPreviewBackSteps(
+          tester,
+          h,
+          tabs,
+          selection,
+          browser: browser,
+        );
+      });
+
       testWidgets('undoes the last drag', (tester) async {
         final harness = await arrangeHarness();
         await pumpArrangeBody(tester, harness.cubit, arrangeV2Enabled: true);

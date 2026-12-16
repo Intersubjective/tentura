@@ -1,13 +1,48 @@
+import 'package:flutter/material.dart' show Key;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back_sync.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_rearrange_preview_bar.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import 'fixtures/constellation_arrange_harness.dart';
+import 'fixtures/field_back_harness.dart';
 import 'fixtures/field_choose_caller.dart';
 import 'fixtures/field_selection_home.dart';
 
 void main() {
+  testWidgets(
+    'Nested Field Back suppresses only the programmatic pop from Done',
+    (tester) async {
+      final h = await arrangeHarness();
+      final home = await mountFieldHome(tester, cubit: h.cubit);
+      final selection = home.selection;
+      final browser = FieldBrowser(tester, selection);
+      selection.enterArranging();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('constellation.arranging.done')));
+      await tester.pumpAndSettle();
+      expect(browser.calls, ['push', 'back']);
+      expect(browser.sync.backInvocationCount, 1);
+      expect(browser.sync.onPopState(), isTrue);
+      expect(browser.callbacks, 0);
+      expect(browser.sync.onPopState(), isFalse);
+      selection.enterArranging();
+      await tester.pumpAndSettle();
+      h.cubit.previewRearrangeAll();
+      await tester.pumpAndSettle();
+      expect(find.byType(ConstellationRearrangePreviewBar), findsOneWidget);
+      expect(browser.sync.onPopState(), isTrue);
+      await tester.pumpAndSettle();
+      expect(browser.callbacks, 1);
+      expect(find.byType(ConstellationRearrangePreviewBar), findsNothing);
+      expect(selection.state.arranging, isTrue);
+      expect(browser.calls, ['push', 'back', 'push', 'push']);
+      expect(browser.sync.backInvocationCount, 1);
+    },
+  );
+
   group('Field selection dismissal by browser Back', () {
     for (final sector in [true, false]) {
       testWidgets(

@@ -257,10 +257,16 @@ class FieldViewerSession {
     }
   }
 
-  Future<void> pump() async {
+  Future<void> pump({bool advanceClock = false}) async {
     await tester.pump();
     for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+      const frame = Duration(milliseconds: 100);
+      if (advanceClock) {
+        // During animation the frame slicer waits for a wake-up, not a frame.
+        _clock.advance(frame);
+        _wake.elapse(frame);
+      }
+      await tester.pump(frame);
     }
   }
 

@@ -20,6 +20,8 @@ final _sync = FieldArrangingBrowserBackSync(
 
 var _listenerAttached = false;
 
+bool get fieldModalBack => _sync.yieldedToModal;
+
 void _onPopState(web.Event event) {
   if (_sync.onPopState()) {
     event.stopImmediatePropagation();
@@ -42,7 +44,7 @@ void onFieldArrangingExitForNavigation() {
 /// only exits the mode (#938 QA).
 void syncFieldArrangingBrowserBackSentinel({
   required bool arranging,
-  required void Function() onPopWhileArranging,
+  required void Function()? onPopWhileArranging,
 }) {
   if (arranging) {
     installFieldArrangingBrowserBack();

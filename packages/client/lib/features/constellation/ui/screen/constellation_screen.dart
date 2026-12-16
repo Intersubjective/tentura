@@ -234,9 +234,17 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   @override
   void initState() {
     super.initState();
+    final field = context.read<ConstellationCubit>();
+    final selection = maybeConstellationSelection(context);
+    if (selection != null) {
+      field.sectorActive = () => selection.state.sector != null;
+      selection
+        ..cancelRearrangePreview = field.cancelRearrangePreview
+        ..canStartLayoutPreview = () => field.canStartLayoutPreview;
+    }
     // People positions reach the composer from the interaction layer, so a
     // drag or a layout move never recomposes the field.
-    _graphController = context.read<ConstellationCubit>().graphController
+    _graphController = field.graphController
       ..addListener(_syncComposerPersonPositions);
     FocusManager.instance.addLateKeyEventHandler(_onUnclaimedKey);
     _focusRequest.pending.addListener(_takeFocusRequest);
@@ -265,10 +273,14 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       _history = history?..addListener(_syncVisibility);
     }
     _syncVisibility();
+    // ModalRoute.isCurrentOf also subscribes us to the sheet closing.
+    if (_fieldVisible) _syncArrangingBrowserBackSentinel();
   }
 
   bool _dismissFieldMode() {
-    if (!_fieldVisible) return false;
+    if (!_fieldVisible || ModalRoute.isCurrentOf(context) == false) {
+      return false;
+    }
     final selection = maybeConstellationSelection(context);
     return selection != null &&
         selection.state.handlesBack &&
@@ -294,8 +306,16 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     if (selection == null) return;
     syncFieldArrangingBrowserBackSentinel(
       arranging: _fieldVisible && selection.state.handlesBack,
-      onPopWhileArranging: _dismissFieldMode,
+      onPopWhileArranging: ModalRoute.isCurrentOf(context) == false
+          ? null
+          : _onBrowserBack,
     );
+  }
+
+  void _onBrowserBack() {
+    _dismissFieldMode();
+    // A preview can close without changing the selection mode.
+    _syncArrangingBrowserBackSentinel();
   }
 
   @override

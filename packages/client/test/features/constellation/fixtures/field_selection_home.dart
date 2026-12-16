@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/app/router/home_tab_branches.dart';
 import 'package:tentura/app/router/root_router.dart' show HomeRoute;
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
+    show ConstellationCubit;
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
@@ -19,8 +21,13 @@ import 'constellation_reference_fixture.dart';
 /// The screen, not the test, subscribes to tab visibility and router Back.
 /// Only the other tabs and the Field's DI route wrapper are replaced.
 Future<({TabsRouter tabs, ConstellationSelectionCubit selection})>
-mountFieldHome(WidgetTester tester) async {
-  final field = await loadReferenceCubit();
+mountFieldHome(
+  WidgetTester tester, {
+  ConstellationCubit? cubit,
+  int homeIndex = -1,
+  ConstellationSelectionCubit Function()? createSelection,
+}) async {
+  final field = cubit ?? await loadReferenceCubit();
   final router = RootStackRouter.build(
     routes: [
       AutoRoute(
@@ -28,6 +35,7 @@ mountFieldHome(WidgetTester tester) async {
           HomeRoute.name,
           builder: (_) => AutoTabsRouter(
             routes: [for (final spec in HomeTabSpec.all) spec.rootRoute()],
+            homeIndex: homeIndex,
             duration: Duration.zero,
             transitionBuilder: (_, child, _) => child,
             builder: (_, child) => child,
@@ -55,13 +63,16 @@ mountFieldHome(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
     router.dispose();
-    await field.close();
+    if (cubit == null) await field.close();
   });
   await tester.pumpWidget(
     MultiBlocProvider(
       providers: [
         BlocProvider.value(value: field),
-        BlocProvider(create: (_) => ConstellationSelectionCubit()),
+        BlocProvider(
+          create: (_) =>
+              createSelection?.call() ?? ConstellationSelectionCubit(),
+        ),
         BlocProvider(create: (_) => HomeTabReselectCubit()),
         BlocProvider<GraphPersonContextCubit>(
           create: (_) => FieldBodyTestGraphPersonContextCubit(),

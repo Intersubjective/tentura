@@ -966,6 +966,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   int get writeCount => _writeCount;
 
   SceneLayoutAlgorithm get graphSceneLayoutAlgorithm {
+    final restored = _restoredLayout;
+    if (restored != null) return restored;
     final normal =
         _layoutPreviewAlgorithm ??
         _withTidyOffsets(
@@ -3818,6 +3820,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   void _runAutomaticFieldFramingIfNeeded() {
+    // The preview bar temporarily shrinks the viewport. A compact fit also
+    // moves nodes, so keep the original frame until the bar is gone.
+    if (state.rearrangePreview != null) return;
     if (state.field == null ||
         state.viewMode != ConstellationViewMode.map ||
         state.placementPhase != ConstellationPlacementPhase.idle) {
@@ -4160,7 +4165,25 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   final _tidyOffsets = ConstellationTidyOffsetLayer();
   final _tidyPriors = <String, ScenePoint>{};
+  // History (even before a snapshot is selected), sector and rearrangement
+  // share one layer above Arrange. Only the current owner can finish it.
+  bool Function()? sectorActive;
+  bool _layoutHistoryOpen = false;
+
+  bool get canStartLayoutPreview =>
+      !isClosed &&
+      !_layoutHistoryOpen &&
+      !_rearrangePreviewInFlight &&
+      state.rearrangePreview == null &&
+      sectorActive?.call() != true;
+
+  bool beginLayoutHistory() {
+    if (!canStartLayoutPreview) return false;
+    return _layoutHistoryOpen = true;
+  }
+
   SceneLayoutAlgorithm? _layoutPreviewAlgorithm;
+  ConstellationFixedLayout? _restoredLayout;
   Map<String, ScenePoint>? _positionsBeforeLayoutPreview;
 
   SceneLayoutAlgorithm _withTidyOffsets(SceneLayoutAlgorithm base) {
@@ -4322,13 +4345,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   void _restorePositionsBeforeLayoutPreview(
     Map<String, ScenePoint> positions,
   ) {
+    // Give GraphView the same instance until the next real layout request.
+    // Otherwise rebuilding without the preview restarts the automatic layout.
+    final restored = _restoredLayout = ConstellationFixedLayout(positions);
     _scene.requestLayout(
       releaseOnTerminal: _scene.activePresentationReleaseTokens(),
-      algorithm: ConstellationFixedLayout(positions),
+      algorithm: restored,
     );
   }
 
   void cancelLayoutPreview() {
+    _layoutHistoryOpen = false;
     final positions = _positionsBeforeLayoutPreview;
     _layoutPreviewAlgorithm = null;
     _positionsBeforeLayoutPreview = null;
@@ -4462,7 +4489,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// the Field back as it was.
   void previewRearrangeAll() {
     final composition = state.composition;
-    if (isClosed ||
+    if (!canStartLayoutPreview ||
         composition == null ||
         state.isComposing ||
         state.placementPhase != ConstellationPlacementPhase.idle) {
@@ -4593,10 +4620,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  void cancelRearrangePreview() {
+  bool cancelRearrangePreview() {
     if (isClosed ||
         (state.rearrangePreview == null && !_rearrangePreviewInFlight)) {
-      return;
+      return false;
     }
     _rearrangePreviewToken++;
     _rearrangePreviewInFlight = false;
@@ -4605,6 +4632,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (state.rearrangePreview != null) {
       emit(state.copyWith(rearrangePreview: null));
     }
+    return true;
   }
 
   /// Applies the previewed arrangement: saves the layout it replaces as a
@@ -6476,6 +6504,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
             _interaction.draggingNodeId != null)) {
       return;
     }
+    _restoredLayout = null;
     _layoutReconciliationCount++;
     _immediateHandoff = immediateHandoff;
     _scene.rebuild(_buildGraphScene);
