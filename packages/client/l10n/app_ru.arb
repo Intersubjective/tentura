@@ -5999,28 +5999,6 @@
   },
   "postComposerReplyHint": "Ответить…",
   "postRepliesSection": "Ответы",
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · можно делиться",
-  "@postCardMetaCanShare": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} человек} few{{peopleCount} человека} many{{peopleCount} человек} other{{peopleCount} человека}} · {replyCount, plural, one{{replyCount} ответ} few{{replyCount} ответа} many{{replyCount} ответов} other{{replyCount} ответа}} · только приглашённые",
-  "@postCardMetaInviteOnly": {
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
   "postCreateSendToCount": "Отправить ({count})",
   "beaconCreateSendToCount": "Отправить ({count})",
   "beaconCreateRecipientNoteHint": "Добавьте заметку для этого человека (необязательно)",
@@ -6051,27 +6029,26 @@
   "postOriginCardBody": "Вы в чате. Чтобы участвовать в деле — предложите помощь.",
   "postOriginLeaveChat": "Выйти из чата",
   "postOriginPeopleSection": "ИЗ ПОСТА · {count}",
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Открыть сведения о посте",
+  "postScreenTitle": "Пост",
+  "postMenuDetails": "О посте",
+  "postYourPostLabel": "Ваш пост",
+  "postRootPeopleCanForward": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · можно пересылать",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Открыть сведения о посте",
-  "postMenuInfo": "О посте",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} участник} few{{count} участника} many{{count} участников} other{{count} участника}} · только по приглашению",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Включить звук · заглушено до {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {

@@ -306,7 +306,9 @@ Finder _inAppBar(Finder f) =>
 Future<void> openPostInfoSheet(WidgetTester tester, L10n l10n) async {
   await tester.tap(_inAppBar(find.byIcon(Icons.more_vert)));
   await _settle(tester);
-  await tester.tap(find.text(l10n.postMenuInfo));
+  final details = find.text(l10n.postMenuDetails);
+  expect(details, findsOneWidget);
+  await tester.tap(details);
   await _settle(tester);
   expect(find.byType(PostInfoSheet), findsOneWidget);
 }

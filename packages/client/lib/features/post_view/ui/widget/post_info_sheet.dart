@@ -208,7 +208,7 @@ class PostInfoSheet extends StatelessWidget {
             ),
             if (lifetimeMetadata != null)
               _Fact(
-                icon: Icons.schedule,
+                icon: TenturaLifetimePill.glyph,
                 text: lifetimeMetadata.label,
                 textTone: lifetimeMetadata.tone,
               ),

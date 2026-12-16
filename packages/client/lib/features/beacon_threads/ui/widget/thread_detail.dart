@@ -40,6 +40,9 @@ class ThreadDetail extends StatelessWidget {
     this.postExpiresAt,
     this.postForwardPolicyOpen = true,
     this.postNow,
+    this.postMuted = false,
+    this.postPinned = false,
+    this.onOpenPostPeople,
     this.closureHadNoFinalCheck,
     super.key,
   });
@@ -60,6 +63,9 @@ class ThreadDetail extends StatelessWidget {
   final bool postForwardPolicyOpen;
 
   final DateTime Function()? postNow;
+  final bool postMuted;
+  final bool postPinned;
+  final VoidCallback? onOpenPostPeople;
 
   /// Passed through to [BeaconRoomBody] (#825).
   final bool? closureHadNoFinalCheck;
@@ -87,6 +93,9 @@ class ThreadDetail extends StatelessWidget {
                   postExpiresAt: postExpiresAt,
                   postForwardPolicyOpen: postForwardPolicyOpen,
                   postNow: postNow,
+                  postMuted: postMuted,
+                  postPinned: postPinned,
+                  onOpenPostPeople: onOpenPostPeople,
                   closureHadNoFinalCheck: closureHadNoFinalCheck,
                 ),
               ),

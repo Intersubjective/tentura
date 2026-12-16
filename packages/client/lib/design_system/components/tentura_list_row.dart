@@ -119,6 +119,7 @@ class TenturaListRow extends StatelessWidget {
         : InkWell(onTap: onTap, child: row);
     return Semantics(
       container: true,
+      button: onTap == null ? null : true,
       selected: selected ? true : null,
       label: semanticsLabel,
       child: selected

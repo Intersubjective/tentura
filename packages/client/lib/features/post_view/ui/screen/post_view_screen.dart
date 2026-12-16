@@ -6,14 +6,10 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
-import 'package:tentura/domain/entity/post_people.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
-import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
-import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_state.dart';
 import 'package:tentura/features/beacon_threads/ui/room_fact_authoring.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_fact_composer_sheet.dart';
 import 'package:tentura/ui/beacon/beacon_room_lease.dart';
@@ -29,7 +25,6 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/post_expiry_clock.dart';
 
 import '../bloc/post_view_cubit.dart';
-import '../post_remaining_label.dart';
 import '../widget/post_action.dart';
 import '../widget/post_info_sheet.dart';
 
@@ -58,7 +53,7 @@ enum _ShortenChoice {
   final Duration? duration;
 }
 
-/// A Post is its room. The app bar names it and counts who is in it; a tap on
+/// A Post is its room. The app bar names the screen; a tap on
 /// it opens «О посте» with everything else. ↗ forwards, ⋮ keeps the
 /// shortcuts (mute, pin, complain / leave / delete).
 class PostViewScreen extends StatefulWidget {
@@ -142,16 +137,20 @@ class _PostViewScreenState extends State<PostViewScreen> {
           );
         }
         final now = cubit.now();
-        final title = _Title(
-          state: state,
-          now: now,
-          onTap: () => unawaited(_run(context, PostAction.info)),
-        );
         return Scaffold(
           appBar: TenturaTopBar.of(
             context,
-            title: title,
-            minimumToolbarHeight: title.heightFor(context),
+            title: Semantics(
+              button: true,
+              hint: l10n.postHeaderOpenInfo,
+              child: InkWell(
+                onTap: () => unawaited(_run(context, PostAction.info)),
+                child: Text(
+                  l10n.postScreenTitle,
+                  style: TenturaText.titleLarge(context.tt.text),
+                ),
+              ),
+            ),
             leading: BackButton(onPressed: _leave),
             actions: [
               if (state.beacon.viewerCanForwardAt(now))
@@ -185,6 +184,10 @@ class _PostViewScreenState extends State<PostViewScreen> {
               postForwardPolicyOpen:
                   state.beacon.forwardPolicy == BeaconForwardPolicyValue.open,
               postNow: cubit.now,
+              postMuted: state.summary?.isMutedAt(DateTime.now()) ?? false,
+              postPinned: state.summary?.isPinned ?? false,
+              onOpenPostPeople: () =>
+                  unawaited(_run(context, PostAction.participants)),
             ),
           ),
         );
@@ -420,266 +423,6 @@ class _PostViewScreenState extends State<PostViewScreen> {
   }
 }
 
-/// «‹начало поста›» over «‹Автор› · N участников · 🔕»; the whole title opens
-/// «О посте». The excerpt is the subject, so it gets the title line alone
-/// (two lines beside a wide window) and the author moves under it (#667).
-class _Title extends StatelessWidget {
-  _Title({required this.state, required this.now, required this.onTap})
-    : muted = state.summary?.isMutedAt(DateTime.now()) ?? false;
-
-  final PostViewState state;
-  final DateTime now;
-  final VoidCallback onTap;
-  final bool muted;
-
-  bool get _pinned => state.summary?.isPinned ?? false;
-  bool get _hasLifetime =>
-      state.beacon.expiresAt != null || state.beacon.isPostArchivedAt(now);
-
-  TextStyle _titleStyle(BuildContext context) =>
-      TenturaText.titleSmall(context.tt.text);
-
-  TextStyle _metaStyle(BuildContext context) =>
-      TenturaText.meta(context.tt.textMuted);
-
-  double _lineHeight(BuildContext context, TextStyle style) {
-    final painter = TextPainter(
-      text: TextSpan(style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    );
-    final height = painter.preferredLineHeight.ceilToDouble();
-    painter.dispose();
-    return height;
-  }
-
-  double heightFor(BuildContext context) {
-    final compact = context.windowClass == WindowClass.compact;
-    final titleLines = compact ? 1 : 2;
-    final metaLines = 1 + (compact && _hasLifetime ? 1 : 0);
-    final iconRow = compact && (muted || _pinned) ? 1 : 0;
-    return titleLines * _lineHeight(context, _titleStyle(context)) +
-        (metaLines + iconRow) * _lineHeight(context, _metaStyle(context));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
-    final tt = context.tt;
-    final author = state.beacon.author.shownName.isNotEmpty
-        ? state.beacon.author.shownName
-        : state.summary?.authorName ?? '';
-    final excerpt = state.summary?.rootExcerpt.trim() ?? '';
-    final title = excerpt.isEmpty ? author : excerpt;
-    final metaStyle = _metaStyle(context);
-    final metaIconSize = _lineHeight(context, metaStyle);
-    return Semantics(
-      button: true,
-      hint: l10n.postHeaderOpenInfo,
-      child: InkWell(
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              maxLines: context.windowClass == WindowClass.compact ? 1 : 2,
-              overflow: TextOverflow.ellipsis,
-              style: _titleStyle(context),
-            ),
-            if (context.windowClass == WindowClass.compact) ...[
-              _MembersLine(
-                post: state.beacon,
-                now: now,
-                author: excerpt.isEmpty ? '' : author,
-                style: metaStyle,
-                wrapMemberAndLifetime: true,
-              ),
-              if (muted || _pinned)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (muted)
-                      Icon(
-                        Icons.notifications_off_outlined,
-                        size: metaIconSize,
-                        color: tt.textMuted,
-                        semanticLabel: l10n.postConversationMuted,
-                      ),
-                    if (muted && _pinned) SizedBox(width: tt.tightGap),
-                    if (_pinned)
-                      Icon(
-                        Icons.push_pin_outlined,
-                        size: metaIconSize,
-                        color: tt.textMuted,
-                        semanticLabel: l10n.postMenuUnpin,
-                      ),
-                  ],
-                ),
-            ] else
-              Row(
-                children: [
-                  Flexible(
-                    child: _MembersLine(
-                      post: state.beacon,
-                      now: now,
-                      author: excerpt.isEmpty ? '' : author,
-                      style: metaStyle,
-                    ),
-                  ),
-                  if (muted) ...[
-                    SizedBox(width: tt.tightGap),
-                    Icon(
-                      Icons.notifications_off_outlined,
-                      size: metaIconSize,
-                      color: tt.textMuted,
-                      semanticLabel: l10n.postConversationMuted,
-                    ),
-                  ],
-                  if (_pinned) ...[
-                    SizedBox(width: tt.tightGap),
-                    Icon(
-                      Icons.push_pin_outlined,
-                      size: metaIconSize,
-                      color: tt.textMuted,
-                      semanticLabel: l10n.postMenuUnpin,
-                    ),
-                  ],
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// «‹Автор› · N участников», counted from the room once it is loaded; only
-/// the author until then.
-class _MembersLine extends StatelessWidget {
-  const _MembersLine({
-    required this.post,
-    required this.now,
-    required this.author,
-    required this.style,
-    this.wrapMemberAndLifetime = false,
-  });
-
-  final Beacon post;
-  final DateTime now;
-
-  /// Empty when the title already names the author.
-  final String author;
-  final TextStyle style;
-
-  /// Phone: author · participants on one block; lifetime on the next (#1083).
-  final bool wrapMemberAndLifetime;
-
-  @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<ThreadHostCubit, ThreadHostState>(
-        builder: (context, _) {
-          final room = context.read<ThreadHostCubit>().roomCubit;
-          if (room == null) return _line(context, null);
-          return BlocBuilder<RoomCubit, RoomState>(
-            bloc: room,
-            buildWhen: (p, c) =>
-                p.participants != c.participants ||
-                p.participantsLoaded != c.participantsLoaded,
-            builder: (context, roomState) {
-              if (!roomState.participantsLoaded) return _line(context, null);
-              final count = withPostAuthor(
-                roomState.participants,
-                post,
-              ).where((p) => p.roomAccess == RoomAccessBits.admitted).length;
-              return _line(context, count);
-            },
-          );
-        },
-      );
-
-  Widget _line(BuildContext context, int? count) {
-    final l10n = L10n.of(context)!;
-    final members = count == null ? '' : l10n.postHeaderMembers(count);
-    final who = author.isEmpty
-        ? members
-        : members.isEmpty
-        ? author
-        : l10n.postHeaderAuthorMembers(author, members);
-    final expiresAt = post.expiresAt;
-    final lifetimeMetadata = post.isPostArchivedAt(now)
-        ? PostLifetimePlateMetadata(
-            label: l10n.postArchivedMarker,
-            warn: false,
-          )
-        : expiresAt == null
-        ? const PostLifetimePlateMetadata.empty()
-        : postLifetimePlateMetadataForDeadline(
-            l10n,
-            now: now,
-            expiresAt: expiresAt,
-            archived: false,
-          );
-    final lifetime = lifetimeMetadata.label;
-    if (who.isEmpty && lifetime.isEmpty) return const SizedBox.shrink();
-    if (who.isEmpty || lifetime.isEmpty) {
-      if (who.isEmpty) {
-        return TenturaStatusText(
-          lifetime,
-          tone: lifetimeMetadata.tone,
-        );
-      }
-      return Text(
-        who,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      );
-    }
-    if (wrapMemberAndLifetime) {
-      // One line for «author · members», lifetime on the next — a second line
-      // for `who` plus `lifetime` overflows the compact app bar title slot.
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            who,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-          TenturaStatusText(
-            lifetime,
-            tone: lifetimeMetadata.tone,
-          ),
-        ],
-      );
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(
-            who,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        ),
-        Text(' · ', style: style),
-        Flexible(
-          child: TenturaStatusText(
-            lifetime,
-            tone: lifetimeMetadata.tone,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// ⋮: «О посте», mute and pin, then complain / leave / delete.
 class _Overflow extends StatelessWidget {
   const _Overflow({
@@ -734,7 +477,7 @@ class _Overflow extends StatelessWidget {
       tooltip: MaterialLocalizations.of(context).showMenuTooltip,
       onSelected: onSelected,
       itemBuilder: (_) => [
-        item(PostAction.info, Icons.info_outline, l10n.postMenuInfo),
+        item(PostAction.info, Icons.info_outline, l10n.postMenuDetails),
         item(
           PostAction.participants,
           Icons.people_outline,

@@ -1,7 +1,7 @@
 // The author of an open Post shortens its lifetime («Сократить срок») or ends
 // it at once («Завершить сейчас») from ⋮; a member never sees either, and
 // neither does anyone once the Post is archived or the clock has passed
-// `expiresAt` (no refetch). The app bar and «О посте» read the remaining time
+// `expiresAt` (no refetch). The root lifetime pill and «О посте» read the remaining time
 // off the same clock. UI copy is asserted verbatim in Russian.
 
 import 'package:auto_route/auto_route.dart';
@@ -42,6 +42,7 @@ import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/graph_trust_write_fixture.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -220,6 +221,8 @@ Future<_Harness> _pumpPost(
   DateTime? lastActivityAt,
 }) async {
   final harness = _Harness();
+  RelativeTimestampTicker.debugClock = () => harness.now;
+  addTearDown(() => RelativeTimestampTicker.debugClock = null);
   final getIt = GetIt.I;
   await getIt.reset();
   addTearDown(getIt.reset);
@@ -451,22 +454,26 @@ void main() {
     });
   });
 
-  group('remaining time in the app bar', () {
+  group('remaining time in the root lifetime pill', () {
+    final pill = find.byType(TenturaLifetimePill);
+    Finder inPill(String label) =>
+        find.descendant(of: pill, matching: find.textContaining(label));
     testWidgets('an open Post with 5 h left reads «осталось 5 ч»', (
       tester,
     ) async {
       await _pumpPost(tester, viewer: _reader);
 
+      expect(inPill('осталось 5 ч'), findsOneWidget);
       expect(
         find.descendant(
           of: _inAppBar,
           matching: find.textContaining('осталось 5 ч'),
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('в архиве'),
         ),
         findsNothing,
@@ -480,7 +487,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('осталось 1 ч'),
         ),
         findsOneWidget,
@@ -488,7 +495,7 @@ void main() {
       expect(find.textContaining('осталось 5 ч'), findsNothing);
     });
 
-    testWidgets('the header flips to «в архиве» at the deadline, with no '
+    testWidgets('the pill flips to «в архиве» at the deadline, with no '
         'refetch', (tester) async {
       final harness = await _pumpPost(
         tester,
@@ -500,7 +507,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: _inAppBar,
+          of: pill,
           matching: find.textContaining('в архиве'),
         ),
         findsOneWidget,
@@ -511,9 +518,9 @@ void main() {
 
   group('«О посте» lifetime line', () {
     Future<void> openInfo(WidgetTester tester) async {
-      await tester.tap(
-        find.descendant(of: _inAppBar, matching: find.text(_rootText)),
-      );
+      final title = find.descendant(of: _inAppBar, matching: find.text('Пост'));
+      expect(title, findsOneWidget);
+      await tester.tap(title);
       await _settle(tester);
       expect(find.byType(PostInfoSheet), findsOneWidget);
     }

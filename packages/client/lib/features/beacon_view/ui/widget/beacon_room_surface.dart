@@ -34,6 +34,9 @@ class BeaconRoomSurface extends StatefulWidget {
     this.postExpiresAt,
     this.postForwardPolicyOpen = true,
     this.postNow,
+    this.postMuted = false,
+    this.postPinned = false,
+    this.onOpenPostPeople,
     this.closureHadNoFinalCheck,
     super.key,
   });
@@ -67,6 +70,9 @@ class BeaconRoomSurface extends StatefulWidget {
   final bool postForwardPolicyOpen;
 
   final DateTime Function()? postNow;
+  final bool postMuted;
+  final bool postPinned;
+  final VoidCallback? onOpenPostPeople;
 
   /// When the loaded closure skipped Final check (#825).
   final bool? closureHadNoFinalCheck;
@@ -358,6 +364,9 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
                   postExpiresAt: widget.postExpiresAt,
                   postForwardPolicyOpen: widget.postForwardPolicyOpen,
                   postNow: widget.postNow,
+                  postMuted: widget.postMuted,
+                  postPinned: widget.postPinned,
+                  onOpenPostPeople: widget.onOpenPostPeople,
                   closureHadNoFinalCheck: widget.closureHadNoFinalCheck,
                   onCoordinationSaved: widget.onCoordinationSaved,
                   onOpenCoordinationItem: widget.onOpenCoordinationItem,

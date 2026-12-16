@@ -124,12 +124,12 @@ Future<void> _openPost(
   );
 }
 
-/// ⋮ → «About this post»; waits for the sheet.
+/// ⋮ → «Post details»; waits for the sheet.
 Future<void> _openPostInfo(WidgetTester tester) async {
   await tapAndSettle(tester, find.byType(PopupMenuButton<PostAction>).first);
   await tapAndSettle(
     tester,
-    find.widgetWithText(PopupMenuItem<PostAction>, _l10n.postMenuInfo),
+    find.widgetWithText(PopupMenuItem<PostAction>, _l10n.postMenuDetails),
   );
   await pumpUntilVisible(tester, find.byType(PostInfoSheet));
 }

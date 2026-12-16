@@ -7607,30 +7607,6 @@
   "@postRepliesSection": {
     "description": "Divider label above reply messages in a Post room."
   },
-  "postCardMetaCanShare": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · can be shared",
-  "@postCardMetaCanShare": {
-    "description": "Meta line under an expanded Post card when forwarding is allowed.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
-  "postCardMetaInviteOnly": "{peopleCount, plural, one{{peopleCount} person} other{{peopleCount} people}} · {replyCount, plural, one{{replyCount} reply} other{{replyCount} replies}} · only people invited",
-  "@postCardMetaInviteOnly": {
-    "description": "Meta line under an expanded Post card when forwarding is off.",
-    "placeholders": {
-      "peopleCount": {
-        "type": "int"
-      },
-      "replyCount": {
-        "type": "int"
-      }
-    }
-  },
   "postCreateSendToCount": "Send to {count}",
   "@postCreateSendToCount": {
     "description": "Send button on the recipients step of the new-Post form.",
@@ -7770,28 +7746,26 @@
       }
     }
   },
-  "postHeaderAuthorMembers": "{author} · {members}",
-  "@postHeaderAuthorMembers": {
-    "description": "Post screen app bar subtitle: the Post author, then the participant count (postHeaderMembers).",
-    "placeholders": {
-      "author": {
-        "type": "String"
-      },
-      "members": {
-        "type": "String"
-      }
-    }
-  },
-  "postHeaderMembers": "{count, plural, one{{count} participant} other{{count} participants}}",
-  "@postHeaderMembers": {
+  "postHeaderOpenInfo": "Open post details",
+  "postScreenTitle": "Post",
+  "postMenuDetails": "Post details",
+  "postYourPostLabel": "Your post",
+  "postRootPeopleCanForward": "{count, plural, one{{count} person} other{{count} people}} · Can be forwarded",
+  "@postRootPeopleCanForward": {
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "postHeaderOpenInfo": "Open post details",
-  "postMenuInfo": "About this post",
+  "postRootPeopleInviteOnly": "{count, plural, one{{count} person} other{{count} people}} · Invite only",
+  "@postRootPeopleInviteOnly": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "postMenuUnmuteUntil": "Turn sound on · muted until {time}",
   "@postMenuUnmuteUntil": {
     "placeholders": {

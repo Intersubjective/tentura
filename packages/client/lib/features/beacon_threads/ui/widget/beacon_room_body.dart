@@ -67,6 +67,9 @@ class BeaconRoomBody extends StatefulWidget {
     this.postExpiresAt,
     this.postForwardPolicyOpen = true,
     this.postNow,
+    this.postMuted = false,
+    this.postPinned = false,
+    this.onOpenPostPeople,
     this.header,
     this.readOnlyHint,
     this.onRemoveAuthor,
@@ -99,6 +102,9 @@ class BeaconRoomBody extends StatefulWidget {
 
   /// Wall clock for the Post card lifetime; defaults to [DateTime.now].
   final DateTime Function()? postNow;
+  final bool postMuted;
+  final bool postPinned;
+  final VoidCallback? onOpenPostPeople;
 
   /// Offers «Оформить запрос» on the viewer's own messages in a room whose
   /// capabilities allow own-message promotion; defaults to
@@ -182,18 +188,22 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return base.where((m) => m.id != rootId).toList();
   }
 
-  int _postPeopleCount(RoomState state) {
-    if (!state.participantsLoaded) return 0;
-    final ids = <String>{};
-    if (widget.beaconAuthorId.isNotEmpty) ids.add(widget.beaconAuthorId);
+  List<Profile>? _postParticipants(RoomState state, Profile viewer) {
+    if (!state.participantsLoaded) return null;
+    final author = widget.beaconAuthor;
+    final profiles = <String, Profile>{
+      if (widget.beaconAuthorId.isNotEmpty)
+        widget.beaconAuthorId: author ?? Profile(id: widget.beaconAuthorId),
+    };
     for (final p in state.participants) {
-      if (p.roomAccess == RoomAccessBits.admitted) ids.add(p.userId);
+      if (p.roomAccess != RoomAccessBits.admitted) continue;
+      profiles.putIfAbsent(
+        p.userId,
+        () => profileForBeaconParticipant(p, viewerProfile: viewer),
+      );
     }
-    return ids.length;
+    return profiles.values.toList();
   }
-
-  int _postReplyCount(RoomState state) =>
-      _visibleDiscussionMessages(state).length;
 
   Widget? _postRepliesHeader(L10n l10n) {
     if (!_isPostRoom || widget.postRoot?.hasStrip != true) return null;
@@ -226,6 +236,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return PostRootPinCard(
       pin: pin,
       collapsed: _postRootCollapsed,
+      presentation: PostRootPresentation.page,
       onTap: _expandPostRootCard,
       now: _postClock(),
       rootMessage: root,
@@ -233,8 +244,14 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
       author: widget.beaconAuthor ?? root?.author,
       expiresAt: widget.postExpiresAt,
       archived: widget.postArchived,
-      peopleCount: state.participantsLoaded ? _postPeopleCount(state) : null,
-      replyCount: _postReplyCount(state),
+      participants: _postParticipants(state, myProfile),
+      isAuthor:
+          widget.beaconAuthorId.isNotEmpty &&
+          widget.beaconAuthorId == myProfile.id,
+      muted: widget.postMuted,
+      pinned: widget.postPinned,
+      onOpenPeople: widget.onOpenPostPeople,
+      clock: widget.postNow,
       forwardPolicyOpen: widget.postForwardPolicyOpen,
       onRootMessageActions: root == null
           ? null
@@ -602,14 +619,21 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
             headerBuilder: showPostRoot
                 ? (highlightedMessageId) => ValueListenableBuilder<String?>(
                     valueListenable: highlightedMessageId,
-                    builder: (context, highlightedId, _) => _postRootHeader(
-                      context,
-                      cubit,
-                      l10n,
-                      myProfile,
-                      state,
-                      postRoot,
-                      highlightedMessageId: highlightedId,
+                    builder: (context, highlightedId, _) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _postRootHeader(
+                          context,
+                          cubit,
+                          l10n,
+                          myProfile,
+                          state,
+                          postRoot,
+                          highlightedMessageId: highlightedId,
+                        ),
+                        if (!_postRootCollapsed) const Divider(),
+                      ],
                     ),
                   )
                 : null,

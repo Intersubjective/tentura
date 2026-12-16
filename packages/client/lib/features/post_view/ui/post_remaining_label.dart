@@ -203,11 +203,12 @@ class PostLifetimeTicker extends StatelessWidget {
     required DateTime? expiresAt,
     required bool archived,
     required Widget Function(BuildContext, PostLifetimeState) builder,
+    DateTime Function()? clock,
     Key? key,
   }) : this._(
          (context, l10n, now) => builder(
            context,
-           _lifetimeStateAt(l10n, now, expiresAt, archived),
+           _lifetimeStateAt(l10n, clock?.call() ?? now, expiresAt, archived),
          ),
          key: key,
        );

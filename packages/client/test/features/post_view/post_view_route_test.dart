@@ -629,13 +629,14 @@ ScrollPosition _replyScroll(WidgetTester tester) =>
 
 void _expectOnlyOpeningCard(WidgetTester tester, int replies) {
   expect(_tile(_openingMessageId), findsNothing);
-  expect(
-    tester.widget<BasicChatBody>(_chat).messages.map((m) => m.id),
-    isNot(contains(_openingMessageId)),
-  );
+  final replyIds = tester
+      .widget<BasicChatBody>(_chat)
+      .messages
+      .map((m) => m.id);
+  expect(replyIds, isNot(contains(_openingMessageId)));
+  expect(replyIds, hasLength(replies));
   final card = tester.widget<PostRootPinCard>(_openingCard);
   expect(card.pin.messageId, _openingMessageId);
-  expect(card.replyCount, replies);
 }
 
 List<Object> _openingAppearance() => [
@@ -1362,8 +1363,8 @@ void main() {
         expect(
           find.text(
             card.forwardPolicyOpen
-                ? l10n.postCardMetaCanShare(card.peopleCount!, 2)
-                : l10n.postCardMetaInviteOnly(card.peopleCount!, 2),
+                ? l10n.postRootPeopleCanForward(card.participants!.length)
+                : l10n.postRootPeopleInviteOnly(card.participants!.length),
           ),
           findsOneWidget,
         );
@@ -1522,7 +1523,7 @@ void main() {
         await tester.tap(
           find.descendant(
             of: _collapsedOpening,
-            matching: find.byIcon(Icons.push_pin_outlined),
+            matching: find.byIcon(Icons.expand_more),
           ),
         );
         await tester.pumpAndSettle();
