@@ -1,6 +1,8 @@
 import 'package:logging/logging.dart';
 
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
@@ -11,6 +13,20 @@ import 'mcp_tool_call.dart';
 
 const _arrange = 'tentura_field_arrange';
 const _restore = 'tentura_field_restore';
+const _axis = {
+  'type': 'number',
+  'minimum': kConstellationCoordinateMinUnits,
+  'maximum': kConstellationCoordinateMaxUnits,
+};
+const _positions = {
+  'type': 'object',
+  'additionalProperties': {
+    'type': 'object',
+    'properties': {'xUnits': _axis, 'yUnits': _axis},
+    'required': ['xUnits', 'yUnits'],
+    'additionalProperties': false,
+  },
+};
 const _string = {'type': 'string'};
 const _snapshot = {'snapshot_id': _string};
 
@@ -130,6 +146,124 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
       };
     },
   ),
+  for (final action in [FieldAction.pin, FieldAction.unpin])
+    'tentura_field_${action.name}': (
+      title: action == FieldAction.pin
+          ? 'Preview or apply pins at current or specified Field positions by node ID'
+          : 'Preview or apply releasing Field pins by node ID',
+      requiredScopes: const ['field.write'],
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      inputSchema: {
+        'type': 'object',
+        'properties': {
+          'ids': const {
+            'type': 'array',
+            'minItems': 1,
+            'maxItems': kConstellationAnchorBatchCap,
+            'items': _string,
+            'uniqueItems': true,
+          },
+          if (action == FieldAction.pin) 'positions': _positions,
+          'operation_id': _string,
+          'preview_token': _string,
+        },
+        'oneOf': const [
+          {
+            'required': ['ids'],
+          },
+          {
+            'required': ['operation_id', 'preview_token'],
+          },
+        ],
+        'additionalProperties': false,
+      },
+      outputSchema: const {
+        'type': 'object',
+        'properties': {
+          ..._snapshot,
+          'revision': _string,
+          'preview_token': _string,
+          'positions': _positions,
+        },
+      },
+      invoke: (agent, args) async {
+        final owner = agent.user.id;
+        if (args.containsKey('preview_token')) {
+          return _write(
+            operations,
+            agent.principal.grantId,
+            'tentura_field_${action.name}',
+            args,
+            'preview_token',
+            (token, complete) => field.applyPins(
+              viewerId: owner,
+              action: action,
+              previewToken: token,
+              complete: complete,
+            ),
+          );
+        }
+        final rawIds = args['ids'];
+        if (rawIds is! List<Object?> ||
+            rawIds.isEmpty ||
+            !args.keys.every(const {'ids', 'positions'}.contains) ||
+            (action == FieldAction.unpin && args.containsKey('positions'))) {
+          throw const FormatException('Expected Field node IDs');
+        }
+        if (rawIds.length > kConstellationAnchorBatchCap) {
+          throw const McpPrivateWriteRefusal({
+            'code': 'too_many_ids',
+            'limit': kConstellationAnchorBatchCap,
+          });
+        }
+        final ids = rawIds.whereType<String>().toSet();
+        if (ids.length != rawIds.length || ids.contains('')) {
+          throw const FormatException('Expected distinct Field node IDs');
+        }
+        final positions = <String, ConstellationPoint>{};
+        if (args.containsKey('positions')) {
+          final points = args['positions'];
+          if (points is! Map<String, Object?> ||
+              !ids.containsAll(points.keys)) {
+            throw const FormatException(
+              'Expected positions keyed by selected ID',
+            );
+          }
+          for (final MapEntry(:key, :value) in points.entries) {
+            if (value case {'xUnits': final num x, 'yUnits': final num y}
+                when value.length == 2 &&
+                    ConstellationAnchorPosition.isFiniteV1Axis(x.toDouble()) &&
+                    ConstellationAnchorPosition.isFiniteV1Axis(y.toDouble())) {
+              positions[key] = (x: x.toDouble(), y: y.toDouble());
+            } else {
+              throw const FormatException('Invalid Field coordinates');
+            }
+          }
+        }
+        try {
+          final plan = await field.previewPins(
+            viewerId: owner,
+            ids: ids,
+            positions: positions,
+            action: action,
+          );
+          return {
+            'preview_token': plan.previewToken,
+            if (action == FieldAction.pin)
+              'positions': plan.positions.map(
+                (id, p) => MapEntry(id, _point(p)),
+              ),
+          };
+        } on FieldInvalidNodes catch (error) {
+          throw McpPrivateWriteRefusal({
+            'code': 'not_on_field',
+            'rejectedIds': error.ids,
+          });
+        }
+      },
+    ),
   _restore: (
     title: 'Restore a Field snapshot, overwriting later manual moves',
     requiredScopes: const ['field.write'],
@@ -188,7 +322,7 @@ Future<Map<String, Object?>> _write(
   String field,
   Future<AgentOperationResult> Function(
     String,
-    Future<AgentOperationResult> Function(String),
+    Future<AgentOperationResult> Function(String, [String?]),
   )
   commit,
 ) async {
@@ -207,8 +341,11 @@ Future<Map<String, Object?>> _write(
   );
   Future<AgentOperationResult> write(AgentOperationAcquired claim) async {
     try {
-      return await commit(input, (snapshot) async {
-        final result = AgentOperationResult({'snapshot_id': snapshot});
+      return await commit(input, (snapshot, [revision]) async {
+        final result = AgentOperationResult({
+          'snapshot_id': snapshot,
+          'revision': ?revision,
+        });
         await operations.complete(key, claim.fence, result);
         return result;
       });

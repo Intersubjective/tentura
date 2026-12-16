@@ -736,6 +736,8 @@ Conventions:
 | `tentura_tags_apply` | people.write | P | `personTagCreate/Update`, `personTagMembersApply` | idempotent; captures a `personTagRestore` snapshot as undo |
 | `tentura_field_get` | read | R | trimmed `constellationField` | id, kind, label, tags, units, pinned, revision |
 | `tentura_field_arrange` | field.write | P | new `FieldArrangeCase` (§7.2) | preview by default, apply with `preview_token` |
+| `tentura_field_pin` | field.write | P | anchor batch + undo snapshot | preview up to 400 node IDs at current or specified positions, apply with `preview_token` |
+| `tentura_field_unpin` | field.write | P | anchor batch + undo snapshot | preview releasing up to 400 node IDs, apply with `preview_token` |
 | `tentura_field_restore` | field.write | P | snapshot restore (anchors + magnets) | |
 | `tentura_requests_list` | read | R | my Requests, ones I help in, ones sent to me | new server queries |
 | `tentura_request_get` | read | R | details, members, offers + assessment summary | §4.8 matrix |

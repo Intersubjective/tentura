@@ -9,8 +9,8 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
-import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -398,7 +398,7 @@ final class McpPeopleReads {
     return {
       'profile': {'id': user.id, 'displayName': user.displayName},
       'counts': {
-        'people': phantoms + _mapUsers(snapshot, user.id).length,
+        'people': phantoms + snapshot.fieldUsers(user.id).length,
         'phantoms': phantoms,
       },
       'effectiveCaps': {
@@ -437,7 +437,7 @@ final class McpPeopleReads {
         entry.subjectId: entry.contactName,
     };
     final people = [
-      for (final peer in _mapUsers(snapshot, user.id))
+      for (final peer in snapshot.fieldUsers(user.id))
         (
           id: peer.id,
           kind: 'user',
@@ -514,17 +514,8 @@ final class McpPeopleReads {
       for (final peer in snapshot.peers) peer.id: peer.displayName,
       owner.id: owner.displayName,
     };
-    final requests = {
-      for (final request in [
-        ...snapshot.requests,
-        ...projection.pinnedRequests,
-      ])
-        if (request.kind == BeaconKind.request.value && !request.isPlaceholder)
-          request.id: request,
-    };
-
     final nodes = [
-      for (final peer in _mapUsers(snapshot, owner.id))
+      for (final peer in snapshot.fieldUsers(owner.id))
         (
           target: ConstellationAnchorTarget.person(peer.id),
           label: _authored(peer.displayName ?? '', peer.id, peer.displayName),
@@ -536,7 +527,7 @@ final class McpPeopleReads {
           label: _authored(phantom.displayName, owner.id, owner.displayName),
           tagIds: phantom.ownTagIds,
         ),
-      for (final request in requests.values)
+      for (final request in snapshot.fieldRequests.values)
         (
           target: ConstellationAnchorTarget.beacon(request.id),
           label: _authored(
@@ -605,7 +596,7 @@ final class McpPeopleReads {
         },
       };
     }
-    for (final peer in _mapUsers(snapshot, owner.id)) {
+    for (final peer in snapshot.fieldUsers(owner.id)) {
       if (peer.id != id) continue;
       final contactName = await _contacts.getName(
         viewerId: owner.id,
@@ -744,13 +735,6 @@ _Json _fieldNode(
   'yUnits': position?.yUnits,
   'pinned': position != null,
 };
-
-Iterable<ConstellationPeerRecord> _mapUsers(
-  ConstellationFieldSnapshot snapshot,
-  String ownerId,
-) => snapshot.peers.where(
-  (peer) => peer.id != ownerId && peer.displayName != null,
-);
 
 String _requestId(_Json arguments) {
   final id = _stringArgument(arguments, 'request_id')?.trim();

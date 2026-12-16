@@ -12,6 +12,25 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Field pin tool documentation', () {
+    for (final tool in ['tentura_field_pin', 'tentura_field_unpin']) {
+      for (final lang in languages) {
+        test('$lang tags-and-field guide names $tool', () {
+          final topic = File('assets/agent_guide/$lang/tags-and-field.md');
+          expect(topic.readAsStringSync(), contains(tool));
+        });
+      }
+
+      test('the tool matrix lists $tool with field.write', () {
+        final plan = File(
+          '${repoRoot.path}/docs/plans/superconnector-agent-mcp-plan.md',
+        );
+        final row = RegExp('^\\| `$tool` \\| field\\.write \\|');
+        expect(plan.readAsLinesSync().where(row.hasMatch), hasLength(1));
+      });
+    }
+  });
+
   test(
     'the terminology checker accepts the shipped English and Russian guides',
     () async {
