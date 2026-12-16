@@ -58,6 +58,33 @@ const _pause = Duration(milliseconds: 1650);
 /// observable state, never on elapsed time.
 const _hangGuard = Duration(seconds: 30);
 
+/// BeaconCreateCubit's text autosave debounce.
+const _textDebounce = Duration(milliseconds: 1500);
+
+/// The text debounce under the test's control: a timer of that length made
+/// inside the composer is held and never fires by itself. Work that waited
+/// for the debounce therefore never happens, so a wait for "uploaded" can
+/// only end through the immediate path, however slow the machine is.
+final class _HeldTimer implements Timer {
+  bool _active = true;
+
+  @override
+  bool get isActive => _active;
+
+  @override
+  int get tick => 0;
+
+  @override
+  void cancel() => _active = false;
+}
+
+ZoneSpecification _holdingTextDebounce() => ZoneSpecification(
+  createTimer: (self, parent, zone, duration, callback) =>
+      duration == _textDebounce
+      ? _HeldTimer()
+      : parent.createTimer(zone, duration, callback),
+);
+
 // A token fixture, rather than a cookie login: browser session auth uses
 // window.fetch and deliberately does not pass through package:http mocks.
 // Requests still traverse the production Ferry links and response mappers.
@@ -187,125 +214,134 @@ Future<void> _withComposer(
   PostDraftComposerBody body, {
   bool existingDraft = true,
   bool loadAfterMount = false,
+  bool realDebounce = false,
 }) async {
   await usePhoneSurface(tester);
-  // Real async keeps the Ferry HTTP streams and the 1.5 s debounce in the
-  // same clock. Every wait below is bounded, including the debounce checks.
+  // Real async for the Ferry HTTP streams. The 1.5 s text debounce is held
+  // (never fires) unless [realDebounce]: only the `timing` tests that measure
+  // the debounce itself let it run on the wall clock.
   await tester.runAsync(
-    () => http.runWithClient(
-      () async {
-        final wire = Zone.current[#postDraftWire] as PostDraftWire;
-        final effects = FakeUiEffectPort();
-        final sync = buildTestRealtimeSync();
-        final remote = _FerryRemote(
-          await buildClient(
-            params: (
-              apiEndpointUrl: 'https://draft.test/api/v1/graphql',
-              apiEndpointUrlV2: 'https://draft.test/api/v2/graphql',
-              userAgent: 'post-draft-test',
-              requestTimeout: _hangGuard,
-            ),
-            getToken: () async => 'test-token',
-          ),
-        );
-        final beacons = BeaconRepository(remote, sync.port);
-        final forwards = ForwardRepository(remote, beacons, sync.port);
-        final forwardCase = buildTestForwardCase(forwards);
-        final load = await forwardCase.loadForwardCandidates(
-          beaconId: '',
-          isPost: true,
-        );
-        final forward = ForwardCubit(
-          beaconId: _draftId,
-          embedded: true,
-          forwardCase: forwardCase,
-          effects: effects,
-          debugSkipInitialLoad: true,
-          debugInitialState: ForwardState(
-            beaconId: _draftId,
-            candidates: load.candidates,
-            targetProfile: ForwardTargetProfile.post,
-            candidatesLoad: const ForwardCandidatesReady(),
-          ),
-        );
-        final cubit = BeaconCreateCubit(
-          kind: BeaconKind.post,
-          beaconCreateCase: buildBeaconCreateCase(beacons: beacons),
-          postPublishCase: PostPublishCase(PostPublishRepository(remote)),
-          effects: effects,
-        );
-        GetIt.I
-          ..registerSingleton<UiEffectPort>(effects)
-          ..registerSingleton<ImageRepository>(_Images())
-          ..registerSingleton<ClipboardImageRepository>(_Clipboard());
-        if (existingDraft && !loadAfterMount) {
-          await cubit.loadDraft(_draftId).timeout(_hangGuard);
-          // Fixture sanity: fail here only if the transport/mapper setup is broken.
-          expect(cubit.state.draftId, _draftId);
-          expect(cubit.state.description, 'hello');
-          expect(effects.emitted.whereType<ShowError>(), isEmpty);
-        }
-        final router = _Router();
-        try {
-          await tester.pumpWidget(
-            MaterialApp(
-              locale: const Locale('ru'),
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              theme: TenturaTheme.light(),
-              home: TenturaResponsiveScope(
-                child: RouterScope(
-                  controller: router,
-                  stateHash: 0,
-                  inheritableObserversBuilder: () => const [],
-                  child: StackRouterScope(
-                    controller: router,
-                    stateHash: 0,
-                    child: MultiBlocProvider(
-                      providers: [
-                        BlocProvider<BeaconCreateCubit>.value(value: cubit),
-                        BlocProvider<ForwardCubit>.value(value: forward),
-                        BlocProvider<ProfileCubit>.value(
-                          value: _ProfileCubit(),
-                        ),
-                        BlocProvider<PresenceCubit>.value(
-                          value: _PresenceCubit(),
-                        ),
-                        BlocProvider<ScreenCubit>(
-                          create: (_) => ScreenCubit.local(effects),
-                        ),
-                      ],
-                      child: const PostCreateScreen(),
-                    ),
-                  ),
-                ),
+    () => runZoned(
+      zoneSpecification: realDebounce ? null : _holdingTextDebounce(),
+      () => http.runWithClient(
+        () async {
+          final wire = Zone.current[#postDraftWire] as PostDraftWire;
+          final effects = FakeUiEffectPort();
+          final sync = buildTestRealtimeSync();
+          final remote = _FerryRemote(
+            await buildClient(
+              params: (
+                apiEndpointUrl: 'https://draft.test/api/v1/graphql',
+                apiEndpointUrlV2: 'https://draft.test/api/v2/graphql',
+                userAgent: 'post-draft-test',
+                requestTimeout: _hangGuard,
               ),
+              getToken: () async => 'test-token',
             ),
           );
-          await tester.pump();
-          if (existingDraft && loadAfterMount) {
+          final beacons = BeaconRepository(remote, sync.port);
+          final forwards = ForwardRepository(remote, beacons, sync.port);
+          final forwardCase = buildTestForwardCase(forwards);
+          final load = await forwardCase.loadForwardCandidates(
+            beaconId: '',
+            isPost: true,
+          );
+          final forward = ForwardCubit(
+            beaconId: _draftId,
+            embedded: true,
+            forwardCase: forwardCase,
+            effects: effects,
+            debugSkipInitialLoad: true,
+            debugInitialState: ForwardState(
+              beaconId: _draftId,
+              candidates: load.candidates,
+              targetProfile: ForwardTargetProfile.post,
+              candidatesLoad: const ForwardCandidatesReady(),
+            ),
+          );
+          final cubit = BeaconCreateCubit(
+            kind: BeaconKind.post,
+            beaconCreateCase: buildBeaconCreateCase(beacons: beacons),
+            postPublishCase: PostPublishCase(PostPublishRepository(remote)),
+            effects: effects,
+          );
+          GetIt.I
+            ..registerSingleton<UiEffectPort>(effects)
+            ..registerSingleton<ImageRepository>(_Images())
+            ..registerSingleton<ClipboardImageRepository>(_Clipboard());
+          if (existingDraft && !loadAfterMount) {
             await cubit.loadDraft(_draftId).timeout(_hangGuard);
-            await tester.pump();
+            // Fixture sanity: fail here only if the transport/mapper setup is broken.
             expect(cubit.state.draftId, _draftId);
             expect(cubit.state.description, 'hello');
             expect(effects.emitted.whereType<ShowError>(), isEmpty);
           }
-          await body(cubit, forward, wire).timeout(const Duration(seconds: 90));
-          expect(tester.takeException(), isNull);
-        } finally {
-          await tester.pumpWidget(const SizedBox.shrink());
-          await cubit.close();
-          await forward.close();
-          await forwards.dispose();
-          await beacons.dispose();
-          await sync.port.dispose();
-          await remote.close();
-          await GetIt.I.reset();
-        }
-      },
-      () => MockClient(
-        (request) =>
-            (Zone.current[#postDraftWire] as PostDraftWire).respond(request),
+          final router = _Router();
+          try {
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: const Locale('ru'),
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                theme: TenturaTheme.light(),
+                home: TenturaResponsiveScope(
+                  child: RouterScope(
+                    controller: router,
+                    stateHash: 0,
+                    inheritableObserversBuilder: () => const [],
+                    child: StackRouterScope(
+                      controller: router,
+                      stateHash: 0,
+                      child: MultiBlocProvider(
+                        providers: [
+                          BlocProvider<BeaconCreateCubit>.value(value: cubit),
+                          BlocProvider<ForwardCubit>.value(value: forward),
+                          BlocProvider<ProfileCubit>.value(
+                            value: _ProfileCubit(),
+                          ),
+                          BlocProvider<PresenceCubit>.value(
+                            value: _PresenceCubit(),
+                          ),
+                          BlocProvider<ScreenCubit>(
+                            create: (_) => ScreenCubit.local(effects),
+                          ),
+                        ],
+                        child: const PostCreateScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pump();
+            if (existingDraft && loadAfterMount) {
+              await cubit.loadDraft(_draftId).timeout(_hangGuard);
+              await tester.pump();
+              expect(cubit.state.draftId, _draftId);
+              expect(cubit.state.description, 'hello');
+              expect(effects.emitted.whereType<ShowError>(), isEmpty);
+            }
+            await body(
+              cubit,
+              forward,
+              wire,
+            ).timeout(const Duration(seconds: 90));
+            expect(tester.takeException(), isNull);
+          } finally {
+            await tester.pumpWidget(const SizedBox.shrink());
+            await cubit.close();
+            await forward.close();
+            await forwards.dispose();
+            await beacons.dispose();
+            await sync.port.dispose();
+            await remote.close();
+            await GetIt.I.reset();
+          }
+        },
+        () => MockClient(
+          (request) =>
+              (Zone.current[#postDraftWire] as PostDraftWire).respond(request),
+        ),
       ),
     ),
   );
@@ -319,12 +355,14 @@ Future<void> withServerPostComposer(
   int lifetimeHours = 72,
   bool restoreAttachments = false,
   bool loadAfterMount = false,
+  bool realDebounce = false,
 }) => runZoned(
   () => _withComposer(
     tester,
     body,
     existingDraft: existingDraft,
     loadAfterMount: loadAfterMount,
+    realDebounce: realDebounce,
   ),
   zoneValues: {
     #postDraftWire: PostDraftWire()
@@ -341,25 +379,23 @@ Future<void> _pauseForSave(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Explicit synchronization without a clock: yields to the event loop
-/// (zero-length delays, so no wall time is spent waiting) until [done] holds.
-/// The in-memory transport completes in a handful of turns; work that waited
-/// for a timer (the 1.5 s text debounce, say) never completes within the turn
-/// budget, so reaching [done] here proves it did not wait for one.
+/// Explicit synchronization: lets the real-async transport run until [done]
+/// holds. The text debounce is held (see [_HeldTimer]), so [done] can only be
+/// reached without it; the cap is only a hang guard.
 Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
-  for (var turn = 0; turn < _turnBudget; turn++) {
+  final waited = Stopwatch()..start();
+  while (true) {
     await tester.pump();
     if (done()) return;
-    await Future<void>.delayed(Duration.zero);
+    if (waited.elapsed > _hangGuard) {
+      fail(
+        'the expected transport state was not reached: it must not wait '
+        'for the text debounce',
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  fail(
-    'the expected transport state was not reached within $_turnBudget '
-    'event-loop turns: it must not wait for a timer',
-  );
 }
-
-// Measured: one turn. The budget stays far below what 1.5 s of turns takes.
-const _turnBudget = 50;
 
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {
@@ -541,7 +577,11 @@ void main() {
     testWidgets('typing saves only the final body after a 1.5 second pause', (
       tester,
     ) async {
-      await withServerPostComposer(tester, (cubit, forward, wire) async {
+      await withServerPostComposer(realDebounce: true, tester, (
+        cubit,
+        forward,
+        wire,
+      ) async {
         final field = find.byKey(PostCreateScreen.textFieldKey);
         for (final text in ['h', 'he']) {
           await tester.enterText(field, text);
@@ -573,7 +613,11 @@ void main() {
       testWidgets(
         'changing forwarding to ${open ? 'open' : 'closed'} saves body and lifetime',
         (tester) async {
-          await withServerPostComposer(tester, (cubit, forward, wire) async {
+          await withServerPostComposer(realDebounce: true, tester, (
+            cubit,
+            forward,
+            wire,
+          ) async {
             await tester.enterText(
               find.byKey(PostCreateScreen.textFieldKey),
               'current body',
@@ -600,7 +644,11 @@ void main() {
       testWidgets(
         'choosing $hours hours saves the draft lifetime with its current body',
         (tester) async {
-          await withServerPostComposer(tester, (cubit, forward, wire) async {
+          await withServerPostComposer(realDebounce: true, tester, (
+            cubit,
+            forward,
+            wire,
+          ) async {
             await tester.enterText(
               find.byKey(PostCreateScreen.textFieldKey),
               'current body',
