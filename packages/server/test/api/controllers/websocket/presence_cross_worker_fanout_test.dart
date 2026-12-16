@@ -32,6 +32,11 @@ const _testGrace = Duration(milliseconds: 30);
 /// a watcher and the person they watch are often on different workers. A
 /// presence change has to reach watchers on every worker, the way Postgres
 /// LISTEN/NOTIFY already carries entity changes between them.
+///
+/// Tests that sleep past the grace period to show something did NOT happen,
+/// or that order a close against the grace timer, are tagged `timing`: the
+/// workers' setup and sign-in never complete under `fakeAsync` (tried
+/// 2026-12-16), so these stay on the real clock.
 void main() {
   group('presence fan-out across web workers (#533)', () {
     late _Cluster cluster;
@@ -105,6 +110,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_statusesFor(alice, _bobId), isNot(contains('offline')));
       },
+      tags: ['timing'],
     );
 
     test(
@@ -164,6 +170,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.offline);
         expect(_lastStatusFor(alice, _bobId), 'offline');
       },
+      tags: ['timing'],
     );
 
     test(
@@ -213,6 +220,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_lastStatusFor(alice, _bobId), anyOf(isNull, 'online'));
       },
+      tags: ['timing'],
     );
   });
 }
