@@ -16,6 +16,8 @@ Map<String, dynamic> _row(String id, int status) => {
   'authorName': 'Author',
   'authorAvatar': '',
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': 'Who has a ladder?',
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': status == 0,
@@ -34,6 +36,45 @@ Map<String, dynamic> _row(String id, int status) => {
 };
 
 void main() {
+  group('PostsRepository keeps the photo total separate from preview URLs', () {
+    const previews = [
+      'https://images.example/cover.jpg',
+      'https://images.example/b.jpg',
+      'https://images.example/a.jpg',
+    ];
+    for (final (urls, count) in [(previews, 4), (const <String>[], 0)]) {
+      test(
+        'myPosts maps ${urls.length} ordered URLs and a total of $count',
+        () async {
+          final row = _row('Bpost00000001', 0)
+            ..['rootImageUrl'] = urls.firstOrNull
+            ..['rootImageUrls'] = urls
+            ..['rootImageCount'] = count;
+          await withRemoteWire(
+            {
+              'MyPosts': {
+                '__typename': 'query_root',
+                'myPosts': [row],
+              },
+            },
+            <WireSent>[],
+            (remote) async {
+              final PostSummary post = (await PostsRepository(
+                remote,
+              ).myPosts()).single;
+              expect(post.id, row['id']);
+              expect(post.rootImageUrl, urls.firstOrNull);
+              final List<String> previewUrls = post.rootImageUrls;
+              final int total = post.rootImageCount;
+              expect(previewUrls, orderedEquals(urls));
+              expect(total, count);
+            },
+          );
+        },
+      );
+    }
+  });
+
   test('myPosts maps open and closed Post status', () async {
     late List<PostSummary> posts;
     await withRemoteWire(

@@ -2440,6 +2440,11 @@ final gqlTypePostSummary = GraphQLObjectType('PostSummary', null)
     field('forwardedById', graphQLString),
     field('forwardedByName', graphQLString),
     field('rootImageUrl', graphQLString),
+    field(
+      'rootImageUrls',
+      GraphQLListType(graphQLString.nonNullable()).nonNullable(),
+    ),
+    field('rootImageCount', graphQLInt.nonNullable()),
     field('rootExcerpt', graphQLString),
     field('lastMessageExcerpt', graphQLString),
     field('lastMessageIsRoot', graphQLBoolean.nonNullable()),

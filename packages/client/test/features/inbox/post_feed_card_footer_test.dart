@@ -104,6 +104,8 @@ Map<String, dynamic> _wireRow({
   'authorAvatar': '',
   'forwardedByName': null,
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': 'Weekend hike',
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': true,

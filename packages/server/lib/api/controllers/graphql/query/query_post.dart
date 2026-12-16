@@ -44,6 +44,8 @@ final class QueryPost extends GqlNodeBase {
     'forwardedById': post.forwardedById,
     'forwardedByName': post.forwardedByName,
     'rootImageUrl': post.rootImageUrl,
+    'rootImageUrls': post.rootImageUrls,
+    'rootImageCount': post.rootImageCount,
     'rootExcerpt': post.rootExcerpt,
     'lastMessageExcerpt': post.lastMessageExcerpt,
     'lastMessageIsRoot': post.lastMessageIsRoot,

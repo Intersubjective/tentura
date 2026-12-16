@@ -30,6 +30,8 @@ Future<PostSummary> _loadPost(
             'authorAvatar': '',
             'forwardedByName': forwardedByName,
             'rootImageUrl': null,
+            'rootImageUrls': <String>[],
+            'rootImageCount': 0,
             'rootExcerpt': 'Root message',
             'lastMessageExcerpt': null,
             'lastMessageIsRoot': false,

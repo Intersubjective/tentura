@@ -42,6 +42,8 @@ class PostsRepository implements PostsRepositoryPort {
     authorAvatar: row.authorAvatar,
     forwardedByName: row.forwardedByName,
     rootImageUrl: row.rootImageUrl,
+    rootImageUrls: row.rootImageUrls.asList(),
+    rootImageCount: row.rootImageCount,
     rootExcerpt: row.rootExcerpt ?? '',
     lastMessageExcerpt: row.lastMessageExcerpt,
     lastMessageIsRoot: row.lastMessageIsRoot,

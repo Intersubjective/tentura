@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -214,19 +215,28 @@ class PostFeedCard extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (imageUrl.isNotEmpty) ...[
-                    SizedBox(height: tt.cardGap),
-                    AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: TenturaPhoto.network(
-                        url: imageUrl,
-                        radius: TenturaRadii.thumbnail,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
+            // Keep the overflow tile's accessible label outside the merged
+            // summary, which excludes its descendants from semantics.
+            if (post.rootImageCount > 1) ...[
+              SizedBox(height: tt.cardGap),
+              TenturaPhotoCollage(
+                images: post.rootImageUrls.map(serverImageProvider).toList(),
+                totalCount: post.rootImageCount,
+                onOpenGallery: (_) => onOpen(),
+              ),
+            ] else if (imageUrl.isNotEmpty) ...[
+              SizedBox(height: tt.cardGap),
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: TenturaPhoto.network(
+                  url: imageUrl,
+                  radius: TenturaRadii.thumbnail,
+                ),
+              ),
+            ],
             if (counts != null) ...[
               SizedBox(height: tt.tightGap),
               _PostCardFooter(

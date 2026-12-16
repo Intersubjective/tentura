@@ -79,6 +79,8 @@ Map<String, dynamic> myPostsWireRow({
   'authorAvatar': '',
   'forwardedByName': null,
   'rootImageUrl': null,
+  'rootImageUrls': <String>[],
+  'rootImageCount': 0,
   'rootExcerpt': excerpt,
   'lastMessageExcerpt': null,
   'lastMessageIsRoot': status != 3,

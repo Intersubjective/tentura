@@ -15,6 +15,8 @@ final class PostSummary {
     this.authorAvatar = '',
     this.forwardedByName,
     this.rootImageUrl,
+    this.rootImageUrls = const [],
+    this.rootImageCount = 0,
     this.rootExcerpt = '',
     this.lastMessageExcerpt,
     this.lastMessageIsRoot = false,
@@ -40,6 +42,11 @@ final class PostSummary {
 
   /// First image attached to the Post root message, in attachment order.
   final String? rootImageUrl;
+
+  /// Up to three attachments in order, and the total before truncation.
+  final List<String> rootImageUrls;
+  final int rootImageCount;
+
   final String rootExcerpt;
   final String? lastMessageExcerpt;
 

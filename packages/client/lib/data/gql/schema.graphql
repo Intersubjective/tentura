@@ -9910,6 +9910,8 @@ type v2_PostSummary {
   authorAvatar: String!
   forwardedByName: String
   rootImageUrl: String
+  rootImageUrls: [String!]!
+  rootImageCount: Int!
   rootExcerpt: String
   lastMessageExcerpt: String
   lastMessageIsRoot: Boolean!

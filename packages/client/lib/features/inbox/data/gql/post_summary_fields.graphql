@@ -5,6 +5,8 @@ fragment PostSummaryFields on v2_PostSummary {
   authorAvatar
   forwardedByName
   rootImageUrl
+  rootImageUrls
+  rootImageCount
   rootExcerpt
   lastMessageExcerpt
   lastMessageIsRoot

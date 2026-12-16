@@ -17,12 +17,16 @@ class TenturaPhotoCollage extends StatelessWidget {
     required this.images,
     required this.onOpenGallery,
     this.maxTiles = 3,
+    this.totalCount,
     super.key,
   }) : assert(maxTiles > 0, 'A collage must allow at least one preview');
 
   final List<ImageProvider> images;
   final ValueChanged<int> onOpenGallery;
   final int maxTiles;
+
+  /// Full photo count when [images] contains only a preview.
+  final int? totalCount;
 
   static const _gap = TenturaSpacing.photoGap;
   static const _tileCorners = BorderRadius.all(
@@ -33,7 +37,7 @@ class TenturaPhotoCollage extends StatelessWidget {
   Widget build(BuildContext context) {
     if (images.isEmpty) return const SizedBox.shrink();
     final visible = math.min(images.length, maxTiles);
-    final extra = images.length - visible;
+    final extra = (totalCount ?? images.length) - visible;
     final tiles = visible + (extra > 0 ? 1 : 0);
 
     return AspectRatio(
@@ -71,7 +75,8 @@ class TenturaPhotoCollage extends StatelessWidget {
     final tile = Stack(
       fit: StackFit.expand,
       children: [
-        TenturaPhoto(image: images[index], radius: TenturaRadii.photoInner),
+        if (index < images.length)
+          TenturaPhoto(image: images[index], radius: TenturaRadii.photoInner),
         if (overflow)
           ColoredBox(
             color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.65),

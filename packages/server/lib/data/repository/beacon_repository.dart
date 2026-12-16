@@ -96,8 +96,7 @@ class BeaconRepository implements BeaconRepositoryPort {
           // `post_my_posts` reports a mute's expiry only, which is null both
           // for «no mute» and for «muted for good»; the row tells them apart.
           '''
-SELECT posts.*, cover.image_id::text AS root_image_id,
-       cover.author_id AS root_image_author_id,
+SELECT posts.*, photos.image_ids, photos.image_authors, photos.root_image_count,
        COALESCE(posts.last_message_id = b.post_root_message_id, false)
          AS last_message_is_root,
        members.participant_count, members.not_opened_count,
@@ -158,7 +157,9 @@ LEFT JOIN LATERAL (
   LIMIT 1
 ) forwarder ON true
 LEFT JOIN LATERAL (
-  SELECT i.id AS image_id, i.author_id
+  SELECT count(*)::int AS root_image_count,
+         COALESCE((array_agg(i.id::text ORDER BY a.position, a.id))[1:3], '{}') AS image_ids,
+         COALESCE((array_agg(i.author_id::text ORDER BY a.position, a.id))[1:3], '{}') AS image_authors
   FROM (
     SELECT a.id, a.image_id, a.position
     FROM public.beacon_room_message_attachment a
@@ -169,9 +170,7 @@ LEFT JOIN LATERAL (
     WHERE b.status = 3 AND a.beacon_id = b.id AND a.kind = 1
   ) a
   JOIN public.image i ON i.id = a.image_id
-  ORDER BY a.position, a.id
-  LIMIT 1
-) cover ON true
+) photos ON true
 ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
           variables: [
             Variable<String>(viewerId),
@@ -186,6 +185,12 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
           .toUtc();
       final authorId = row.read<String>('author_id');
       final imageId = row.readNullable<String>('author_image_id');
+      final ids = row.readWithType(PgTypes.textArray, 'image_ids');
+      final authors = row.readWithType(PgTypes.textArray, 'image_authors');
+      final urls = [
+        for (final (index, id) in ids.indexed)
+          uploadedImageUrl(authors[index], id),
+      ];
       return PostSummary(
         participantCount: row.read<int>('participant_count'),
         notOpenedCount: row.read<int>('not_opened_count'),
@@ -201,12 +206,9 @@ ${beaconId == null ? '' : r'WHERE posts.id = $2'}''',
         authorAvatar: imageId == null
             ? kAvatarPlaceholderUrl
             : uploadedImageUrl(authorId, imageId),
-        rootImageUrl: row.readNullable<String>('root_image_id') == null
-            ? null
-            : uploadedImageUrl(
-                row.read<String>('root_image_author_id'),
-                row.read<String>('root_image_id'),
-              ),
+        rootImageUrl: urls.firstOrNull,
+        rootImageUrls: urls,
+        rootImageCount: row.read<int>('root_image_count'),
         rootExcerpt: row.readNullable<String>('root_excerpt'),
         lastMessageExcerpt: row.readNullable<String>('last_message_excerpt'),
         lastMessageIsRoot: row.read<bool>('last_message_is_root'),
