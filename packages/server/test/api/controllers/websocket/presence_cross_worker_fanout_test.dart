@@ -130,6 +130,7 @@ void main() {
         expect(cluster.presence.statuses[_bobId], UserPresenceStatus.online);
         expect(_statusesFor(alice, _bobId), isNot(contains('offline')));
       },
+      tags: ['timing'],
     );
 
     test(

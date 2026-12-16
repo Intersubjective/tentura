@@ -1470,6 +1470,7 @@ void main() {
         expect(unauthenticated.sent, isEmpty);
       },
       timeout: const Timeout(Duration(minutes: 1)),
+      tags: ['timing'],
     );
 
     test(
@@ -1505,6 +1506,7 @@ void main() {
         );
       },
       timeout: const Timeout(Duration(minutes: 2)),
+      tags: ['timing'],
     );
   });
 }

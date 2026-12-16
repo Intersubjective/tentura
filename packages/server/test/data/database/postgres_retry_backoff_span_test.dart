@@ -7,10 +7,16 @@ import '../../support/sentry_trace_capture.dart';
 const _backoff = 'db.retry.backoff';
 const _slept = Duration(milliseconds: 40);
 
-Future<void> _sleep(Duration _) => Future<void>.delayed(_slept);
+// Fake time: Sentry stamps spans with [_now], and a backoff "sleep" moves it
+// forward by [_slept] without waiting, so span durations are exact.
+var _now = DateTime.utc(2026);
+
+Future<void> _sleep(Duration _) async {
+  _now = _now.add(_slept);
+}
 
 void main() {
-  final capture = SentryTraceCapture();
+  final capture = SentryTraceCapture(clock: () => _now);
 
   setUp(capture.start);
   tearDown(capture.stop);
@@ -40,7 +46,7 @@ void main() {
         expect(span.status, const SpanStatus.ok());
         expect(
           span.elapsed,
-          greaterThanOrEqualTo(_slept - const Duration(milliseconds: 10)),
+          _slept,
           reason: 'backoff time must be visible apart from SQL time',
         );
       }

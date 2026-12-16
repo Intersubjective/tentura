@@ -549,6 +549,25 @@ Future<void> main() async {
     late StreamSubscription<String> subscription;
     final notifications = <Map<String, dynamic>>[];
 
+    // Explicit synchronization instead of a fixed pause: PostgreSQL delivers
+    // notifications in commit order, so once a sentinel sent after the
+    // setup's writes arrives, every earlier notification has arrived too.
+    Future<void> drainNotifications() async {
+      final sentinel = 'drain-${DateTime.now().microsecondsSinceEpoch}';
+      await writer.execute(
+        Sql.named("SELECT pg_notify('entity_changes', @payload)"),
+        parameters: {'payload': jsonEncode({'sentinel': sentinel})},
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while (!notifications.any((n) => n['sentinel'] == sentinel)) {
+        if (DateTime.now().isAfter(deadline)) {
+          fail('the drain sentinel never arrived');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      notifications.clear();
+    }
+
     setUpAll(() async {
       session = await setUpDisposablePgWriter(target: target);
       writer = session.writer;
@@ -574,8 +593,7 @@ Future<void> main() async {
         authorId: _author,
         candidates: [(userId: _a, tier: 1)],
       );
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      notifications.clear();
+      await drainNotifications();
     });
 
     tearDownAll(() async {
@@ -624,8 +642,7 @@ Future<void> main() async {
 UPDATE public.beacon SET status = ${BeaconStatus.closed.smallintValue}
 WHERE id = '$_request'
 ''');
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      notifications.clear();
+      await drainNotifications();
 
       await batons.cancel(
         batonId: _batonId,

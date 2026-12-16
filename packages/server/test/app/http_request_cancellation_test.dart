@@ -440,6 +440,7 @@ Future<void> main() async {
         expect(await fixture.rowCount('cancellation-lock-next-scope-owner'), 1);
         await fixture.assertUsable('cancellation-after-released-scope');
       },
+      tags: ['timing'],
     );
 
     test('a late disconnect cannot cancel SQL on a reused backend', () async {
@@ -494,7 +495,7 @@ Future<void> main() async {
       expect(await fixture.rowCount('cancellation-commit-completed'), 1);
       expect(await fixture.rowCount('cancellation-lock-surviving-request'), 1);
       expect(fixture.pool.admission.running, 0);
-    });
+    }, tags: ['timing']);
   });
 
   group('PostgreSQL retries share the HTTP request lifetime', () {

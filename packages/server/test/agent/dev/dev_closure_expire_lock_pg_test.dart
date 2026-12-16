@@ -72,9 +72,9 @@ SELECT EXISTS (
           await Future<void>.delayed(const Duration(milliseconds: 20));
         }
 
-        // Counting from an observed database wait avoids passing merely
-        // because the HTTP request was slow to reach the router.
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        // The expiry's backend is now blocked on our row lock (observed
+        // above, not assumed from a sleep): it has not returned and the
+        // epoch is unchanged while we hold the lock.
         expect(
           early,
           isNull,
