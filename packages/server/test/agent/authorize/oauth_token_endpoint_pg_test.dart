@@ -6,8 +6,24 @@ import 'dart:convert';
 import 'package:test/test.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../client/chatgpt_cimd_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
 import 'oauth_authorize_pg_fixture.dart';
+
+const _jwtBearerGrant = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
+const _assertionFields = {
+  'client_assertion_type':
+      'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+  'client_assertion': 'x.y.z',
+};
+
+String _unsignedClientAssertion() {
+  String encode(Map<String, String> json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  final header = encode({'alg': 'none'});
+  final claims = encode({'iss': chatGptClientId, 'sub': chatGptClientId});
+  return '$header.$claims.';
+}
 
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -23,8 +39,120 @@ Future<void> main() async {
   late OAuthAuthorizeFixture fixture;
   setUpAll(() async {
     fixture = await startTokenFixture(target, maxConnectionCount: 4);
+    await installChatGptCimdDocument();
   });
   setUp(() => fixture.reset());
+
+  group('ChatGPT CIMD token exchange', () {
+    Future<String> approveCode() =>
+        fixture.approveCode(authorizeOverrides: chatGptAuthorizeParams);
+
+    void expectBearerPair(Map<String, Object?> body) {
+      expect(body['token_type'], 'Bearer');
+      expect(
+        body['access_token'],
+        isA<String>().having((s) => s, 'value', isNotEmpty),
+      );
+      expect(
+        body['refresh_token'],
+        isA<String>().having((s) => s, 'value', isNotEmpty),
+      );
+      expect(body['scope'], tokenScopes.join(' '));
+    }
+
+    test('redeems an approved code without client authentication', () async {
+      final code = await approveCode();
+      final issued = await expectOAuthJson(
+        await fixture.redeem(code, overrides: chatGptAuthorizeParams),
+        200,
+      );
+      expectBearerPair(issued);
+    });
+
+    test(
+      'ignores malformed assertions on code and refresh exchanges',
+      () async {
+        final code = await approveCode();
+        final issued = await expectOAuthJson(
+          await fixture.redeem(
+            code,
+            overrides: {
+              ...chatGptAuthorizeParams,
+              ..._assertionFields,
+            },
+          ),
+          200,
+        );
+        expectBearerPair(issued);
+
+        final refreshed = await expectOAuthJson(
+          await fixture.postToken({
+            'grant_type': 'refresh_token',
+            'client_id': chatGptClientId,
+            'refresh_token': issued['refresh_token']! as String,
+            'resource': fixture.resource,
+            ..._assertionFields,
+          }),
+          200,
+        );
+        expectBearerPair(refreshed);
+        expect(refreshed['refresh_token'], isNot(issued['refresh_token']));
+      },
+    );
+
+    for (final (label, error, overrides)
+        in <(String, String, Map<String, String?> Function())>[
+          (
+            'does not replace the S256 verifier',
+            'invalid_grant',
+            () => {'code_verifier': 'x' * 43},
+          ),
+          (
+            'does not override the client bound to the code',
+            'invalid_grant',
+            () => {'client_id': fixture.clientId},
+          ),
+          (
+            'does not supply a missing client ID',
+            'invalid_request',
+            () => {'client_id': null},
+          ),
+        ]) {
+      test('an unsigned assertion $label', () async {
+        final code = await approveCode();
+        await expectOAuthError(
+          await fixture.redeem(
+            code,
+            overrides: {
+              ...chatGptAuthorizeParams,
+              ..._assertionFields,
+              'client_assertion': _unsignedClientAssertion(),
+              ...overrides(),
+            },
+          ),
+          error,
+        );
+        await fixture.expectTokenCounts(families: 0, tokens: 0);
+      });
+    }
+
+    test('does not enable the advertised JWT bearer grant', () async {
+      final code = await approveCode();
+      await expectOAuthError(
+        await fixture.redeem(
+          code,
+          overrides: {
+            ...chatGptAuthorizeParams,
+            ..._assertionFields,
+            'grant_type': _jwtBearerGrant,
+            'assertion': _unsignedClientAssertion(),
+          },
+        ),
+        'unsupported_grant_type',
+      );
+      await fixture.expectTokenCounts(families: 0, tokens: 0);
+    });
+  });
 
   group('OAuth authorization code exchange', () {
     test('replaying a used code revokes the family it issued', () async {

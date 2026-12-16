@@ -81,6 +81,9 @@ class ConstellationScreen extends StatefulWidget implements AutoRouteWrapper {
           return const Center(child: TenturaCircularProgress());
         }
         return BlocProvider(
+          // Recreate the whole Field session, including the screen state, and
+          // namespace the List’s PageStorage entry by viewer.
+          key: PageStorageKey(viewer.id),
           create: (_) {
             final layoutSlicer = FrameSliceScheduler(
               clock: GetIt.I<ClockPort>(),

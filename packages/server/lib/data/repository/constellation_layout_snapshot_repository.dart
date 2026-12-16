@@ -445,13 +445,20 @@ RETURNING target_kind, target_id
         .customSelect(
           r'''
 UPDATE public.constellation_anchor a
-SET x_units = s.x, y_units = s.y, coordinate_space_version = s.cs
+SET x_units = s.x, y_units = s.y, coordinate_space_version = s.cs,
+    person_id = CASE WHEN s.kind = 'person' THEN s.id END,
+    beacon_id = CASE WHEN s.kind = 'beacon' THEN s.id END,
+    phantom_id = CASE WHEN s.kind = 'phantom' THEN s.id END,
+    is_unpinned = false, tombstone_at = NULL
 FROM unnest($2::text[], $3::text[], $4::double precision[],
             $5::double precision[], $6::integer[]) AS s(kind, id, x, y, cs)
-WHERE a.viewer_id = $1 AND a.tombstone_at IS NULL
-  AND a.target_kind = upper(s.kind) AND a.target_id = s.id
-  AND (a.x_units, a.y_units, a.coordinate_space_version)
-      IS DISTINCT FROM (s.x, s.y, s.cs)
+WHERE a.viewer_id = $1 AND a.target_kind = upper(s.kind) AND a.target_id = s.id
+  AND ((a.tombstone_at IS NULL AND (a.x_units, a.y_units, a.coordinate_space_version)
+        IS DISTINCT FROM (s.x, s.y, s.cs))
+    OR (a.is_unpinned AND (
+      (s.kind = 'person' AND EXISTS (SELECT 1 FROM public."user" u WHERE u.id = s.id))
+      OR (s.kind = 'beacon' AND EXISTS (SELECT 1 FROM public.beacon b WHERE b.id = s.id))
+      OR s.kind = 'phantom')))
 RETURNING a.target_kind, a.target_id
 ''',
           variables: [

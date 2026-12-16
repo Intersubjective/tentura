@@ -304,6 +304,7 @@ base class BeaconThreadsCase {
       body: paint.body,
       createdAt: paint.createdAt,
       editedAt: paint.editedAt,
+      viaAgent: paint.viaAgent,
       author: author,
       mentions: paint.mentions,
       mentionSpans: paint.mentionSpans,

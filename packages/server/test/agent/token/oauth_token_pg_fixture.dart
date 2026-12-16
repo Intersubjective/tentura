@@ -47,11 +47,16 @@ extension OAuthTokenFixture on OAuthAuthorizeFixture {
     String? audience,
     List<String> scopes = tokenScopes,
     BrowserSession? browserSession,
+    Map<String, String?> authorizeOverrides = const {},
   }) async {
     final browser = browserSession ?? await session();
     final page = await authorize(
       session: browser,
-      overrides: {'resource': audience ?? resource, 'scope': scopes.join(' ')},
+      overrides: {
+        'resource': audience ?? resource,
+        'scope': scopes.join(' '),
+        ...authorizeOverrides,
+      },
     );
     final csrf = await expectConsentToken(page);
     final tx = await query(
@@ -79,8 +84,8 @@ extension OAuthTokenFixture on OAuthAuthorizeFixture {
 
   Future<Response> redeem(
     String code, {
-    Map<String, String> overrides = const {},
-  }) => _postForm('/oauth/token', {
+    Map<String, String?> overrides = const {},
+  }) => postToken({
     'grant_type': 'authorization_code',
     'code': code,
     'client_id': clientId,
@@ -89,6 +94,14 @@ extension OAuthTokenFixture on OAuthAuthorizeFixture {
     'resource': resource,
     ...overrides,
   });
+
+  Future<Response> postToken(Map<String, String?> fields) => _postForm(
+    '/oauth/token',
+    {
+      for (final entry in fields.entries)
+        if (entry.value != null) entry.key: entry.value!,
+    },
+  );
 
   Future<Response> revoke(String token) => _postForm('/oauth/revoke', {
     'client_id': clientId,

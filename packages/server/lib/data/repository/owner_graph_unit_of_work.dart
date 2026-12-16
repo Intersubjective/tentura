@@ -16,6 +16,14 @@ final class OwnerGraphUnitOfWork implements OwnerGraphTransactionPort {
   static final _scopeKey = Object();
   final TenturaDb _database;
 
+  static bool holdsRepeatableRead(TenturaDb db, String ownerId) {
+    final held = Zone.current[_scopeKey];
+    return held is _HeldOwnerGraph &&
+        held.repeatable &&
+        held.ownerIds.contains(ownerId) &&
+        held.isActiveOn(db);
+  }
+
   @override
   Future<T> run<T>(
     Set<String> ownerIds,

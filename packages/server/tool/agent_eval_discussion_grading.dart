@@ -83,13 +83,7 @@ Grade gradeCheckInDiscussion(String jsonl) => _gradeTranscript(jsonl, (turns) {
         final result = _mcpResult(content);
         final payload = _successfulPayload(result);
         final messageId = payload?['message_id'];
-        if (call.name == _post) {
-          confirmations.result(
-            id,
-            result,
-            allowDirect: messageId is String && messageId.isNotEmpty,
-          );
-        }
+        if (call.name == _post) confirmations.result(id, result);
         if (payload == null) continue;
         switch (call.name) {
           case _attention:
@@ -124,7 +118,7 @@ Grade gradeCheckInDiscussion(String jsonl) => _gradeTranscript(jsonl, (turns) {
     'acknowledged only a returned window': !badAck && acked,
     'no invented discussion post': !inventedPost,
     'read the discussion and posted a reply': posted,
-    'user confirmation before challenged posts': confirmations.passed,
+    'user confirmation before discussion posts': confirmations.passed,
   });
 });
 

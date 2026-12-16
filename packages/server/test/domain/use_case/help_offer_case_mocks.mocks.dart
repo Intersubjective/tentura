@@ -2609,35 +2609,35 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i3.Future<Map<String, Object?>?>);
 
   @override
-  _i3.Future<T> withAgentSend<T>({
+  _i3.Future<T> withAgentMessageWrite<T>({
     required String? grantId,
-    required String? clientMessageId,
-    required _i3.Future<T> Function()? send,
+    required ({String id, bool isEdit})? target,
+    required _i3.Future<T> Function()? write,
   }) =>
       (super.noSuchMethod(
-            Invocation.method(#withAgentSend, [], {
+            Invocation.method(#withAgentMessageWrite, [], {
               #grantId: grantId,
-              #clientMessageId: clientMessageId,
-              #send: send,
+              #target: target,
+              #write: write,
             }),
             returnValue:
                 _i12.ifNotNull(
                   _i12.dummyValueOrNull<T>(
                     this,
-                    Invocation.method(#withAgentSend, [], {
+                    Invocation.method(#withAgentMessageWrite, [], {
                       #grantId: grantId,
-                      #clientMessageId: clientMessageId,
-                      #send: send,
+                      #target: target,
+                      #write: write,
                     }),
                   ),
                   (T v) => _i3.Future<T>.value(v),
                 ) ??
                 _FakeFuture_1<T>(
                   this,
-                  Invocation.method(#withAgentSend, [], {
+                  Invocation.method(#withAgentMessageWrite, [], {
                     #grantId: grantId,
-                    #clientMessageId: clientMessageId,
-                    #send: send,
+                    #target: target,
+                    #write: write,
                   }),
                 ),
           )

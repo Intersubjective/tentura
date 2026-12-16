@@ -1,28 +1,18 @@
 import 'package:flutter/foundation.dart';
 
+import 'constellation_viewer_request.dart';
+
 /// One-shot request to open the Field in forward-tree mode (#774 31ve.6).
-final class ConstellationForwardTreeRequest {
+final class ConstellationForwardTreeRequest
+    extends ConstellationViewerRequest<ConstellationForwardTreeRequestPayload> {
   ConstellationForwardTreeRequest._();
 
   static final instance = ConstellationForwardTreeRequest._();
 
-  final _pending = ValueNotifier<ConstellationForwardTreeRequestPayload?>(null);
+  ConstellationForwardTreeRequestPayload? get pendingPayload => pending.value;
 
-  ValueListenable<ConstellationForwardTreeRequestPayload?> get pending =>
-      _pending;
-
-  ConstellationForwardTreeRequestPayload? get pendingPayload =>
-      _pending.value;
-
-  set pendingPayload(ConstellationForwardTreeRequestPayload payload) {
-    _pending.value = payload;
-  }
-
-  ConstellationForwardTreeRequestPayload? take() {
-    final v = _pending.value;
-    _pending.value = null;
-    return v;
-  }
+  set pendingPayload(ConstellationForwardTreeRequestPayload payload) =>
+      request(payload);
 }
 
 /// Parameters for [ConstellationForwardTreeRequest.pendingPayload].

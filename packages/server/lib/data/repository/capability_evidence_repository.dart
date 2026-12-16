@@ -144,8 +144,8 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
             r'''
             INSERT INTO public.person_capability_event (
               id, subject_user_id, observer_user_id, tag_slug, source_type,
-              beacon_id, visibility
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+              beacon_id, visibility, attribution
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT DO NOTHING
             ''',
             [
@@ -156,6 +156,7 @@ class CapabilityEvidenceRepository implements CapabilityEvidencePort {
               CapabilityEventSource.closeAcknowledgement.dbValue,
               beaconId,
               CapabilityEventVisibility.beaconScoped.dbValue,
+              emission.attribution.name,
             ],
           );
         }

@@ -27,8 +27,8 @@ VERSION = re.compile(r'\bversion\s*:?\s*(\d[\w.-]*)', re.I)
 # removing publication-only metadata. This pins the full legal text without
 # needing a second copy of each document in CI.
 APPROVED_CONTENT = {
-    'privacy.md': '426f410761778a1ce672648633b330dd3bb5c686937a22ee376a12e96b65c45d',  # Access-checked image disclosure
-    'terms-ai-assistants.md': 'fdc829729bd406c1fde85db94f91e0f8ed78f5b41748c39f8fb03bc49324db9e',  # legal/terms-ai-addendum-final.md
+    'privacy.md': '103f9e417e22601d06af2167e01e228c11004b34a4e5d40cf55e947b47c3ae10',  # Owner-approved bilingual help-tag evidence disclosure
+    'terms-ai-assistants.md': 'bd14c3e4dc64ce3e14f0a1f0f1b7d52b0f999e2bbc93d53abce2ecbfa3e2f545',  # Owner-approved assistant help-tag evidence disclosure
 }
 ENGLISH_PREVAILS = re.compile(
     r'(?=[^.!?]*\btranslat)(?=[^.!?]*\benglish)[^.!?]*\bprevails\b', re.I,
@@ -227,6 +227,20 @@ class LegalRenderTest(unittest.TestCase):
             for index, output in enumerate(self.render(checkout)):
                 self.assertIn(f'Legal renderer source change {index}.', LegalHtml(output.decode()).text)
 
+    def test_rendered_legal_translation_is_marked_as_russian(self):
+        render = runpy.run_path(str(ROOT / RENDERER))['render']
+        html = render(
+            '# Legal notice\n\nEnglish notice.\n\n<div lang="ru">\n\n'
+            'Текст уведомления.\n\n</div>\n\nEnglish continues.\n',
+        )
+        document = LegalHtml(html)
+        self.assertEqual(document.attributes('html', 'lang'), ['en'])
+        self.assertEqual(document.attributes('div', 'lang'), ['ru'])
+        self.assertRegex(
+            html, r'<div lang="ru">\s*<p>Текст уведомления\.</p>\s*</div>\s*'
+            r'<p>English continues\.</p>',
+        )
+
     def test_pages_are_static_english_html_with_working_contents_and_contact_links(self):
         for source_name, name, title in PAGES:
             with self.subTest(page=name):
@@ -283,11 +297,13 @@ class LegalRenderTest(unittest.TestCase):
                 source_date = EFFECTIVE_DATE.search(source)
                 self.assertIsNotNone(source_date, 'Record the effective date in the Markdown source')
                 self.assertEqual(visible_date[1], source_date[1])
+                self.assertEqual(source_date[1], '2026-12-16')
                 effective_dates.append(date.fromisoformat(visible_date[1]))
                 if source_name == 'terms-ai-assistants.md':
                     version = VERSION.search(source)
                     self.assertIsNotNone(version, 'Record the addendum version in the Markdown source')
                     self.assertIn(version[1], VERSION.findall(text))
+                    self.assertEqual(version[1], '2026-12-16-r6')
         if len(effective_dates) == 2:
             self.assertEqual(*effective_dates)
 

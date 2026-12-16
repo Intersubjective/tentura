@@ -1,6 +1,6 @@
 # Tentura Privacy Policy
 
-**Effective date: 2026-12-11**
+**Effective date: 2026-12-16**
 
 If a translation conflicts with this document, the English version prevails.
 
@@ -118,6 +118,26 @@ Questions can be read by eligible Request recipients, offerers and participants,
 Posts are shared with selected people. Forwarding can give another person access to a Post and its Chat. Eligible members can continue reading closed Posts and their Chat history.
 
 A person holding a valid invitation link can see a limited preview before signing in. The preview depends on the invitation’s type and state. Accepting an invitation can create a connection or grant access.
+
+### Help-tag evidence
+
+On a person’s profile, **View details** for a help tag can show capability confirmations after a Request closes, as well as who forwarded a Request to or picked the person for that tag. It can show who acted, when it happened and the circumstances, such as the person’s role in the Request or how the Request was forwarded or routed. We tell you when you forward a Request or confirm a capability that the action can be shown by name.
+
+You see the actor’s name only if you can view that person under Tentura’s profile visibility and blocking rules. Otherwise you see “someone in your network”. Separately, you see the Request only if you can read its content. Otherwise you see “a Request you cannot see”. People with access to both can see the name together with the Request. Events older than the applicable time limits are not shown.
+
+These details do not share the private labels you added, records marking removed evidence, or someone’s private routing mutes. Pairwise review notes, exact impact assessments and legacy review reasons are visible only to the person evaluated, not in help-tag details.
+
+<div lang="ru">
+
+**На чём основаны теги помощи**
+
+В профиле человека в разделе «Подробнее» у тега помощи могут быть видны подтверждения навыков после закрытия запроса, а также сведения о том, кто переслал запрос этому человеку или выбрал его по этому тегу. Там может быть указано, кто совершил действие, когда это произошло и при каких обстоятельствах — например, какую роль в запросе выполнял человек или как ему передали запрос. При пересылке запроса или подтверждении навыка мы предупреждаем, что действие может быть показано с вашим именем.
+
+Имя того, кто совершил действие, видно только если вам доступен профиль этого человека с учётом правил видимости и блокировок Tentura. Иначе вы увидите «кто-то из вашей сети». Сам запрос виден только если вы можете прочитать его содержание. Иначе вы увидите «запрос, который вам недоступен». Если вам доступны и профиль, и запрос, вы увидите имя вместе с запросом. События старше установленного срока не показываются.
+
+Здесь не показываются личные метки, которые вы добавили, записи об удалённых сведениях и личные настройки, ограничивающие подбор человека для запросов. Заметки из личных отзывов, точная оценка вклада и причины оценки, использованные в прежних версиях, видны только тому, кого оценили, и не отображаются в подробностях о теге помощи.
+
+</div>
 
 ### Public image URLs and attachments
 

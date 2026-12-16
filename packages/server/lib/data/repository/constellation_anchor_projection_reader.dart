@@ -222,6 +222,9 @@ SELECT target_kind, target_id, x_units, y_units, coordinate_space_version,
        revision::text AS revision, placed_at::text AS placed_at
 FROM public.constellation_anchor ca
 WHERE viewer_id = $1 AND (tombstone_at IS NOT NULL) = $2
+  -- Before m0395 all tombstones retained a placement. Only tombstone reads
+  -- need the optional release flag; live rows cannot be explicitly unpinned.
+  AND (NOT $2 OR (to_jsonb(ca)->>'is_unpinned') IS DISTINCT FROM 'true')
 ORDER BY ca.placed_at, target_id
 ''',
           variables: [

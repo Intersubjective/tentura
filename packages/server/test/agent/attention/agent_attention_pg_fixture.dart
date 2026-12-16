@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:uuid/uuid.dart';
@@ -89,21 +90,24 @@ ON CONFLICT DO NOTHING
     return result;
   }
 
+  Future<http.Response> callAck(JsonObject page, {List<Object?>? receipts}) =>
+      callPeopleReadTool(
+        api,
+        token,
+        'tentura_attention_ack',
+        {
+          'operation_id': const Uuid().v4(),
+          'window_id': page['window_id'],
+          'receipt_ids': ?receipts,
+        },
+      );
+
   Future<void> ack(
     JsonObject page, {
     List<String>? receipts,
     bool incomplete = false,
   }) async {
-    final response = await callPeopleReadTool(
-      api,
-      token,
-      'tentura_attention_ack',
-      {
-        'operation_id': const Uuid().v4(),
-        'window_id': page['window_id'],
-        'receipt_ids': ?receipts,
-      },
-    );
+    final response = await callAck(page, receipts: receipts);
     final result = requireResult(response);
     if (incomplete) {
       expect(result['isError'], isTrue, reason: response.body);
@@ -168,15 +172,16 @@ INSERT INTO public.notification_outbox (
     return [keys.last, keys.first, keys[1]];
   }
 
-  Future<void> offer() async {
+  Future<void> offer({String? helper}) async {
+    final offerer = helper ?? peer;
     await api.oauth.query(
       '''
 INSERT INTO public.beacon_forward_edge (beacon_id, sender_id, recipient_id)
 VALUES (@request, @owner, @peer)
 ''',
-      {'request': request, 'owner': owner, 'peer': peer},
+      {'request': request, 'owner': owner, 'peer': offerer},
     );
-    await getIt<HelpOfferCase>().offerHelp(beaconId: request, userId: peer);
+    await getIt<HelpOfferCase>().offerHelp(beaconId: request, userId: offerer);
   }
 
   Future<void> admit() => getIt<CoordinationCase>().acceptHelpOffer(

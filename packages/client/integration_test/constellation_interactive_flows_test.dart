@@ -2,12 +2,28 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
+import 'package:gql/ast.dart' as gql;
+import 'package:gql/language.dart' show printNode;
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/app/router/root_router.dart' show HomeRoute, RootRouter;
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura/features/constellation/data/gql/_g/constellation_layout_snapshots.req.gql.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/field_collapsing_app_bar.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
+    show ProfileCubit;
+import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -17,6 +33,7 @@ import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/e2e_test_helpers.dart';
+import 'support/field_viewer_reload.dart';
 
 // Issue #235 U40 web e2e for the interactive Constellation flows that
 // constellation_protocol_release_test.dart (drag, failure) does not cover:
@@ -93,7 +110,113 @@ List<Map<String, dynamic>> _appApplies(BrowserGraphqlTransportProbe network) =>
 ConstellationComposerCubit _composer(WidgetTester tester) =>
     tester.element(find.byType(ConstellationBody)).read();
 
-void main() {
+Future<void> _openArranging(WidgetTester tester) async {
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  await tapConstellationControl(tester, _arrangeControl);
+  await pumpUntilVisible(
+    tester,
+    find.byKey(const Key('constellation.arranging.toolbar')),
+  );
+}
+
+/// Replace Home, not just its selected tab (tabs retain their Cubit).
+Future<void> _remountHistory(
+  WidgetTester tester,
+  Size window,
+  String locale,
+) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-history'));
+  await loginAs(tester, fixture.authorEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  final person = ConstellationAnchorTarget.person(fixture.helperUserId);
+  await upsertConstellationAnchor(
+    targetKind: 'PERSON',
+    targetId: person.id,
+    xUnits: -2,
+    yUnits: 0,
+  );
+  addTearDown(tester.view.resetPhysicalSize);
+  Future<void> reloadAppAtWindow() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpBounded(tester, frames: 8);
+    tester.view.physicalSize = window * tester.view.devicePixelRatio;
+    await launchApp(app.main);
+    await pumpBounded(tester, frames: 12);
+    await openConstellation(tester);
+    final context = tester.element(find.byType(ConstellationBody));
+    expect(MediaQuery.sizeOf(context), window);
+    expect(Localizations.localeOf(context).languageCode, locale);
+    expect(readConstellationCubit(tester).viewerId, fixture.authorUserId);
+  }
+
+  await reloadAppAtWindow();
+  final first = readConstellationCubit(tester);
+  await _openArranging(tester);
+  await pumpUntilVisible(tester, _node(person));
+  final before = _position(tester, person);
+  _expectPoint(before, _anchorPoint(-2, 0));
+  await dragConstellationAnchorViaGraph(
+    tester: tester,
+    target: person,
+    dragDelta: const Offset(45, 50),
+  );
+  await pumpUntil(
+    tester,
+    () => first.canUndoArrangement && !first.state.hasPendingPlacementWrite,
+    label: 'person drag acknowledged',
+  );
+  final dropped = _position(tester, person);
+  expect((dropped - before).distance, greaterThan(1));
+
+  await GetIt.I<RootRouter>().replaceAll([
+    const HomeRoute(),
+  ], updateExistingRoutes: false);
+  await pumpUntil(tester, () => first.isClosed, label: 'old Field disposed');
+  await openConstellation(tester);
+  final next = readConstellationCubit(tester);
+  expect(next, isNot(same(first)));
+  expect(next.viewerId, fixture.authorUserId);
+  await _openArranging(tester);
+  _expectPoint(_position(tester, person), dropped);
+  final undo = find.byKey(const Key('constellation.arranging.undo'));
+  final redo = find.byKey(const Key('constellation.arranging.redo'));
+  expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+  await tapConstellationControl(tester, undo);
+  await pumpUntil(
+    tester,
+    () => next.canRedoArrangement && !next.state.hasPendingPlacementWrite,
+    label: 'inverse placement acknowledged',
+  );
+  _expectPoint(_position(tester, person), before);
+  // Observe the actual button before a refresh can rebuild the toolbar.
+  await pumpBounded(tester, frames: 12);
+  final redoAfterUndo = tester.widget<IconButton>(redo).onPressed != null;
+  await reloadConstellation(tester);
+  _expectPoint(_position(tester, person), before);
+  final redoAfterRefresh = tester.widget<IconButton>(redo).onPressed != null;
+
+  // A cold boot replaces the singleton. Only the persisted inverse, not
+  // the in-memory redo stack, must survive that boundary.
+  await reloadAppAtWindow();
+  expect(next.isClosed, isTrue);
+  expect(readConstellationCubit(tester), isNot(same(next)));
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  await pumpUntilVisible(tester, _node(person));
+  _expectPoint(_position(tester, person), before, reason: 'Undo after reload');
+  expect(
+    (afterUndo: redoAfterUndo, afterFieldReload: redoAfterRefresh),
+    (afterUndo: true, afterFieldReload: true),
+    reason: 'Redo must be enabled after Undo and stay enabled on Field reload',
+  );
+}
+
+Future<void> main() async {
+  if (isFieldInspection) return launchFieldInspection();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
@@ -513,4 +636,309 @@ void main() {
       );
     },
   );
+
+  registerFieldHistoryRemounts();
+  registerFieldViewerSwitch();
+}
+
+/// Shared with the focused browser entry point; no other flows are registered
+/// when running the remount matrix in isolation.
+void registerFieldHistoryRemounts() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Same-viewer Field remount keeps Undo, enables Redo and restores '
+      'the person after reload at $window $locale',
+      (tester) => _remountHistory(tester, window, locale),
+    );
+  }
+}
+
+/// Probe ownership without fetching either viewer's private layout contents.
+class _SnapshotIdentity extends gql.TransformingVisitor {
+  const _SnapshotIdentity();
+
+  @override
+  gql.SelectionSetNode visitSelectionSetNode(gql.SelectionSetNode node) {
+    final fields = node.selections.whereType<gql.FieldNode>();
+    if (!fields.any((field) => field.name.value == 'kind')) return node;
+    return gql.SelectionSetNode(
+      selections: [
+        for (final field in fields)
+          if (field.name.value == 'id' || field.name.value == 'kind') field,
+      ],
+    );
+  }
+}
+
+void registerFieldViewerSwitch() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets('Switching account opens a clean Field at $window $locale', (
+      tester,
+    ) async {
+      e2eDrainExceptions = false;
+      await launchApp(app.main);
+      // Each bootstrap creates mutually befriended accounts. Use separate
+      // pairs: friends legitimately see names of shared Field placeholders.
+      final alice = await bootstrapFixture(runId: uniqueRunId('field-alice'));
+      final bob = await bootstrapFixture(runId: uniqueRunId('field-bob'));
+      await loginAs(tester, alice.authorEmail);
+      final settings = GetIt.I<SettingsCubit>();
+      final previous = settings.state.localePreference;
+      addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+      await settings.setLocalePreference(locale);
+      final people = GetIt.I<PhantomRepositoryPort>();
+      final ids = <String>[];
+      for (var i = 0; i < 18; i++) {
+        ids.add(
+          await people.create(
+            name: 'Private contact ${i.toString().padLeft(2, '0')}',
+          ),
+        );
+      }
+      const note = 'Private delivery instructions';
+      await GetIt.I<PersonNoteRepositoryPort>().save(
+        PhantomNoteSubject(ids.last),
+        note,
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpBounded(tester, frames: 8);
+      tester.view.physicalSize = window * tester.view.devicePixelRatio;
+      await launchApp(app.main);
+      await pumpBounded(tester, frames: 12);
+      await openConstellation(tester);
+      final context = tester.element(find.byType(ConstellationBody));
+      expect(MediaQuery.sizeOf(context), window);
+      expect(Localizations.localeOf(context).languageCode, locale);
+      final first = readConstellationCubit(tester);
+      expect(first.viewerId, alice.authorUserId);
+      expect(first.shownField!.phantoms.map((p) => p.id), containsAll(ids));
+      // Check persisted ownership independently of the current cubit's cache.
+      Future<Iterable<dynamic>> favourites(String email) async {
+        final data = await runGraphQlAs(
+          email: email,
+          restoreEmail: email,
+          query: printNode(
+            gql.transform(
+              GConstellationLayoutSnapshotsReq().operation.document,
+              const [_SnapshotIdentity()],
+            ),
+          ),
+        );
+        return (data['constellationLayoutSnapshots'] as List).where(
+          (s) => (s as Map)['kind'] == 0,
+        );
+      }
+
+      await setConstellationViewMode(tester, ConstellationViewMode.text);
+      final query = find.byKey(const Key('constellation.text.search'));
+      final list = find.descendant(
+        of: find.byType(ConstellationTextView),
+        matching: find.byType(ListView),
+      );
+      double offset() => tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first,
+          )
+          .position
+          .pixels;
+      await tester.enterText(query, 'Private');
+      await pumpBounded(tester, frames: 24);
+      await tester.drag(list, const Offset(0, -240));
+      await pumpBounded(tester, frames: 12);
+      expect(offset(), greaterThan(0));
+      final row = find.byKey(Key('constellation.text.phantom.${ids.last}'));
+      first.selectPhantom(ids.last);
+      await pumpUntilVisible(tester, find.byType(PhantomContextPanel));
+      await pumpUntilVisible(tester, find.text(note));
+      expect(first.state.selectedPhantomId, ids.last);
+      bool expanded() => tester
+          .widget<FieldCollapsingAppBar>(find.byType(FieldCollapsingAppBar))
+          .collapsed;
+      if (window.width < 600) {
+        await tapConstellationControl(
+          tester,
+          find.byKey(const Key('field.context_sheet.handle')),
+        );
+        await pumpUntil(
+          tester,
+          expanded,
+          label: 'private context sheet expanded',
+        );
+      }
+      expect(expanded(), window.width < 600);
+
+      final probe = BrowserGraphqlTransportProbe()
+        ..install()
+        ..holdFavourite();
+      addTearDown(probe.dispose);
+      List<Map<String, dynamic>> saves() => probe.entries
+          .where((e) => e['operation'] == 'ConstellationLayoutSnapshotSave')
+          .toList();
+      var acknowledged = false;
+      final save = first.saveFavouriteLayout().then((_) {
+        acknowledged = true;
+      });
+      await pumpUntil(
+        tester,
+        () => saves().any((e) => e['response'] != null),
+        label: 'server saved A’s favourite, acknowledgement held',
+      );
+      expect(saves().single['completed'], isFalse);
+      expect(await favourites(alice.authorEmail), isNotEmpty);
+      expect(acknowledged, isFalse);
+      await loginAs(tester, bob.helperEmail);
+      await pumpUntil(
+        tester,
+        () => GetIt.I<ProfileCubit>().state.profile.id == bob.helperUserId,
+        label: 'second profile without logout',
+      );
+      // Switching credentials can detach the old Ferry listener. It is the
+      // actual HTTP response that must still be in flight, not the listener.
+      expect(saves().single['completed'], isFalse);
+      probe.release();
+      await pumpUntil(
+        tester,
+        () => saves().single['completed'] == true,
+        label: 'late favourite response delivered to the browser',
+      );
+      await save.timeout(const Duration(seconds: 15));
+      expect(saves().single['completed'], isTrue);
+      await pumpBounded(tester, frames: 20);
+      final second = readConstellationCubit(tester);
+      // Even if the mounted route is stale, exercise a real reload on B's
+      // cookie before reporting the live-route assertion failure.
+      final inspection = FieldViewerReload(window, locale);
+      try {
+        await inspection.reloadAndCheckViewer(bob.helperUserId, ids, note);
+      } finally {
+        inspection.close();
+      }
+      // Repeat the independent persisted-favourite check after reload, before
+      // the separate live-route assertions (including Undo) below.
+      expect(await favourites(bob.helperEmail), isEmpty);
+      expect(expanded(), isFalse);
+      expect(second.viewerId, bob.helperUserId);
+      expect(second.state.selectedPhantomId, isNull);
+      expect(find.byType(PhantomContextPanel), findsNothing);
+      expect(second.canUndoArrangement, isFalse);
+      expect(find.text(note), findsNothing);
+      expect(find.text('Private contact 17'), findsNothing);
+      await pumpUntil(
+        tester,
+        () => second.shownField != null,
+        label: 'second Field ready',
+      );
+      expect(
+        second.shownField!.phantoms
+            .map((p) => p.id)
+            .toSet()
+            .intersection(ids.toSet()),
+        isEmpty,
+      );
+      expect(await favourites(bob.helperEmail), isEmpty);
+      await setConstellationViewMode(tester, ConstellationViewMode.text);
+      expect(tester.widget<SearchBar>(query).controller!.text, isEmpty);
+      expect(offset(), 0);
+      expect(row, findsNothing);
+    });
+
+    // The composer lives on the map, whereas search and scroll belong to
+    // the List. Exercise the live map separately so neither mode is reset
+    // by a view-mode change before we inspect the new viewer's shell.
+    testWidgets(
+      'Switching account closes the map composer and collapses the legend at $window $locale',
+      (tester) async {
+        e2eDrainExceptions = false;
+        await launchApp(app.main);
+        final alice = await bootstrapFixture(runId: uniqueRunId('shell-alice'));
+        final bob = await bootstrapFixture(runId: uniqueRunId('shell-bob'));
+        await loginAs(tester, alice.authorEmail);
+        final settings = GetIt.I<SettingsCubit>();
+        final previous = settings.state.localePreference;
+        addTearDown(
+          () => GetIt.I<SettingsCubit>().setLocalePreference(previous),
+        );
+        await settings.setLocalePreference(locale);
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpBounded(tester, frames: 8);
+        tester.view.physicalSize = window * tester.view.devicePixelRatio;
+        await launchApp(app.main);
+        await pumpBounded(tester, frames: 12);
+        await openConstellation(tester);
+        await setConstellationViewMode(tester, ConstellationViewMode.map);
+        final body = find.byType(ConstellationBody);
+        expect(MediaQuery.sizeOf(tester.element(body)), window);
+        expect(
+          Localizations.localeOf(tester.element(body)).languageCode,
+          locale,
+        );
+        bool legend() => tester.widget<ConstellationBody>(body).legendExpanded;
+        bool expanded() => tester
+            .widget<FieldCollapsingAppBar>(find.byType(FieldCollapsingAppBar))
+            .collapsed;
+        final first = readConstellationCubit(tester);
+        expect(first.viewerId, alice.authorUserId);
+        final overflow = find.byKey(const Key('constellation.app_bar.more'));
+        if (overflow.evaluate().isNotEmpty) {
+          await tapConstellationControl(tester, overflow);
+          await tapConstellationControl(
+            tester,
+            find.byKey(const Key('constellation.app_bar.more.legend')),
+          );
+        } else {
+          await tapConstellationControl(
+            tester,
+            find.byKey(const Key('constellation.app_bar.legend')),
+          );
+        }
+        expect(legend(), isTrue);
+        _composer(tester).start(BeaconKind.post, Offset.zero);
+        await pumpUntilVisible(tester, find.byType(ConstellationComposerSheet));
+        expect(first.state.isComposing, isTrue);
+        expect(legend(), isTrue);
+        await loginAs(tester, bob.helperEmail);
+        await pumpUntil(
+          tester,
+          () => GetIt.I<ProfileCubit>().state.profile.id == bob.helperUserId,
+          label: 'map viewer switched without logout',
+        );
+        await pumpBounded(tester, frames: 20);
+        final second = readConstellationCubit(tester);
+        expect(
+          {
+            'legend': legend(),
+            'expanded': expanded(),
+            'composing': second.state.isComposing,
+            'composer sheet': find
+                .byType(ConstellationComposerSheet)
+                .evaluate()
+                .isNotEmpty,
+            'inspect panel': find
+                .byType(PhantomContextPanel)
+                .evaluate()
+                .isNotEmpty,
+          },
+          const {
+            'legend': false,
+            'expanded': false,
+            'composing': false,
+            'composer sheet': false,
+            'inspect panel': false,
+          },
+        );
+        expect(second.viewerId, bob.helperUserId);
+        expect(second.state.selectedPhantomId, isNull);
+      },
+    );
+  }
 }

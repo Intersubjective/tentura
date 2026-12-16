@@ -58,6 +58,8 @@
 # stays under 12 GB. server-files went 4 -> 8 (-11 %, 6.6 GB peak); server-unit
 # (8), client (8) and server-pg (6) stay, because a higher cap bought under
 # 10 % and, for client and server-pg, pushed the peak above 12 GB.
+# The server-affected multi-connection group went 1 -> 3 on 2026-12-15
+# (-59 % median, 5.1 GB peak, same failure set in every run).
 
 set -euo pipefail
 
@@ -71,6 +73,7 @@ declare -A BUDGET=(
   [server-files]="1500 8"
   [server-pg]="1500 6"
   [server-mr]="0 1"
+  [multi-connection]="1500 3"
   [client]="1500 8"
 )
 
@@ -187,6 +190,17 @@ run_gate() (
   [[ ! -s "$gate_dir/failed" ]]
 )
 
+# Merge a nonzero status without letting an ordinary failure mask an
+# incomplete run (timeout or kill).
+merge_test_failure() {
+  local -n merged_status="$1"
+  if (( $2 >= 124 )); then
+    merged_status=124
+  elif (( merged_status == 0 )); then
+    merged_status=1
+  fi
+}
+
 # `dart test` keeps every compiled kernel (~20-25 MB per test file) in TMPDIR
 # until it exits, and TMPDIR is RAM (see run_with_test_cleanup.sh): a full
 # server run in one call held 15-20 GB. Big file lists therefore run in
@@ -208,13 +222,12 @@ run_chunked() {
     run "$timeout" "${args[@]}" "${files[@]:i:size}" || chunk_rc=$?
     if (( chunk_rc != 0 )); then
       failed+=("$n")
-      (( rc == 124 )) || rc=1
+      merge_test_failure rc "$chunk_rc"
       # Timed out or killed: some tests never ran, so the failures it printed
       # are not the whole story. Exit 124 says so (never 1, which reads as
       # "these tests failed").
       if (( chunk_rc >= 124 )); then
         log "INCOMPLETE: chunk $n stopped with exit $chunk_rc before all its tests ran"
-        rc=124
       fi
     fi
     i=$((i + size))
@@ -424,23 +437,23 @@ server_files() {
     else rest+=("$f"); fi
   done
   if (( ${#unit[@]} > 0 )); then
-    server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || rc=1
+    server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || merge_test_failure rc "$?"
   fi
   if (( ${#rest[@]} > 0 )); then
     local budget=server-files
     if [[ "$profile" == server-affected* ]]; then budget=server-pg; fi
-    server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || rc=1
+    server_file_chunks "$(concurrency "$budget")" "${rest[@]}" || merge_test_failure rc "$?"
   fi
   if (( ${#multi_connection[@]} > 0 )); then
-    (test_lane=shared-instance; server_file_chunks 1 "${multi_connection[@]}") || rc=1
+    (test_lane=shared-instance; server_file_chunks "$(concurrency multi-connection)" "${multi_connection[@]}") || merge_test_failure rc "$?"
   fi
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || rc=1
+      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || merge_test_failure rc "$?"
   fi
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || rc=1
+      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || merge_test_failure rc "$?"
   done
   return "$rc"
 }

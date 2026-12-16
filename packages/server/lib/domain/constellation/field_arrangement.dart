@@ -8,6 +8,7 @@ import 'package:tentura_root/domain/constellation/constellation_path_resolution.
 import 'package:tentura_root/domain/constellation/constellation_rearrange_all.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 
+import '../entity/beacon_kind.dart';
 import '../entity/constellation_field.dart';
 import '../entity/constellation_tag_magnet.dart';
 
@@ -33,6 +34,100 @@ ConstellationPoint _units(ConstellationPoint p) {
   return (x: a.xUnits, y: a.yUnits);
 }
 
+/// The same nodes are available to Field reads and to pin operations.
+extension FieldNodes on ConstellationFieldSnapshot {
+  Iterable<ConstellationPeerRecord> fieldUsers(String viewerId) => peers.where(
+    (peer) => peer.id != viewerId && peer.displayName != null,
+  );
+
+  Map<String, ConstellationRequestRecord> get fieldRequests => {
+    for (final request in [...requests, ...anchorProjection.pinnedRequests])
+      if (request.kind == BeaconKind.request.value && !request.isPlaceholder)
+        request.id: request,
+  };
+
+  Map<String, ConstellationAnchorTarget> fieldTargets(String viewerId) => {
+    for (final p in fieldUsers(viewerId))
+      p.id: ConstellationAnchorTarget.person(p.id),
+    for (final p in phantoms) p.id: ConstellationAnchorPhantomTarget(p.id),
+    for (final id in fieldRequests.keys)
+      id: ConstellationAnchorTarget.beacon(id),
+  };
+}
+
+/// Resolve unspecified positions once, using the shared automatic layout for
+/// nodes without a stored anchor. The preview signs the resulting coordinates.
+FieldPoints fieldPinPositions({
+  required String viewerId,
+  required ConstellationFieldSnapshot field,
+  required Set<String> ids,
+  required FieldPoints positions,
+  required Map<String, ConstellationAnchorPosition> pins,
+}) {
+  final result = {
+    for (final id in ids)
+      if (pins[id] case final pin?) id: (x: pin.xUnits, y: pin.yUnits),
+    ...positions,
+  };
+  if (result.length == ids.length) return result;
+  final requests = field.fieldRequests;
+  final people = {
+    for (final p in field.fieldUsers(viewerId)) p.id,
+    for (final p in field.phantoms) p.id,
+  };
+  final satellites = <String, List<String>>{};
+  for (final request in requests.values) {
+    if (request.authorId != viewerId) {
+      (satellites[request.authorId] ??= []).add(request.id);
+    }
+  }
+  final layout = computeConstellationLayout(
+    egoId: viewerId,
+    paths: _paths(viewerId, people, field),
+    keptPeerIds: people,
+    visibleRequestsByAuthor: satellites,
+    egoOwnRequestIds: {
+      for (final r in requests.values)
+        if (r.authorId == viewerId) r.id,
+    },
+    pinnedPersonIds: people.intersection(pins.keys.toSet()),
+    pinnedRequestIds: requests.keys.toSet().intersection(pins.keys.toSet()),
+    anchorByNodeId: pins,
+    nodeSizes: {
+      for (final id in [viewerId, ...people, ...requests.keys])
+        id: (width: _body, height: _body),
+    },
+  );
+  final occupied = {
+    ...result.values,
+    for (final p in pins.values) (x: p.xUnits, y: p.yUnits),
+  };
+  for (final id in ids.where((id) => !result.containsKey(id))) {
+    final point = layout.positions[id];
+    final proposed = point == null ? (x: 0.0, y: 0.0) : _units(point);
+    final free = _freeCell(proposed, occupied, occupied);
+    result[id] = free;
+    occupied.add(free);
+  }
+  return result;
+}
+
+ConstellationPathResolution _paths(
+  String viewerId,
+  Set<String> people,
+  ConstellationFieldSnapshot field,
+) {
+  final all = {viewerId, ...people};
+  return resolveConstellationPaths(
+    egoId: viewerId,
+    visiblePeerIds: all,
+    holderIds: all,
+    edges: [
+      for (final e in field.edges) (src: e.src, dst: e.dst, tier: e.tier),
+    ],
+  );
+}
+
 /// Resolve memberships only against people on this owner's Field. A synthetic
 /// group key is local to this layout; it must never become a tag magnet.
 FieldArrangement arrangeField({
@@ -45,8 +140,7 @@ FieldArrangement arrangeField({
   required bool movePins,
 }) {
   final people = {
-    for (final p in field.peers)
-      if (p.id != viewerId && p.displayName != null) p.id: p.ownTagIds,
+    for (final p in field.fieldUsers(viewerId)) p.id: p.ownTagIds,
     for (final p in field.phantoms) p.id: p.ownTagIds,
   };
   final members = <String, Set<String>>{};
@@ -71,14 +165,7 @@ FieldArrangement arrangeField({
   final all = {viewerId, ...people.keys};
   final ConstellationPlacedLayoutInput input = (
     egoId: viewerId,
-    paths: resolveConstellationPaths(
-      egoId: viewerId,
-      visiblePeerIds: all,
-      holderIds: all,
-      edges: [
-        for (final e in field.edges) (src: e.src, dst: e.dst, tier: e.tier),
-      ],
-    ),
+    paths: _paths(viewerId, people.keys.toSet(), field),
     automaticKeptPeerIds: people.keys.toSet(),
     pinnedPersonIds: {},
     pinnedRequestIds: {},

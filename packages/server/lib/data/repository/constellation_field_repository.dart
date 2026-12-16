@@ -17,6 +17,7 @@ import 'package:tentura_server/domain/request_context.dart';
 import '../database/tentura_db.dart';
 import 'constellation_field_snapshot_reader.dart';
 import 'constellation_new_people_repository.dart';
+import 'owner_graph_unit_of_work.dart';
 import 'room_unread_sql.dart';
 
 /// Effective activity of beacon alias `b` in Field reads.
@@ -141,6 +142,11 @@ final class ConstellationFieldRepository
       _profiles,
       snapshotOpenProbe: _snapshotOpenProbe,
     );
+    // A Field write rechecks membership against its locked snapshot. Opening
+    // another read transaction here would lose that isolation boundary.
+    if (OwnerGraphUnitOfWork.holdsRepeatableRead(_database, viewerId)) {
+      return reader.read(viewerId: viewerId, context: context, params: params);
+    }
     final snapshot = await _database.withConnectionScope(
       () => _readSnapshotInTx(reader, viewerId, context, params),
       actorUserId: viewerId,

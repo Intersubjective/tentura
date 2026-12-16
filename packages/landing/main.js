@@ -965,6 +965,8 @@ function renderNoInvite() {
       el('a', { href: '/privacy' }, t('Privacy policy')),
       ' · ',
       el('a', { href: '/terms/ai-assistants' }, t('AI assistant terms')),
+      ' · ',
+      el('a', { href: '/connect-ai-assistant' }, t('Connect an AI assistant')),
     ),
     privacyContact,
   );

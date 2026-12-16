@@ -717,10 +717,10 @@ class BeaconRoomCase extends UseCaseBase {
         write: true,
       )).lobbyId,
     };
-    final message = await _room.withAgentSend(
+    final message = await _room.withAgentMessageWrite(
       grantId: grantId,
-      clientMessageId: clientMessageId,
-      send: () => createMessage(
+      target: (id: clientMessageId, isEdit: false),
+      write: () => createMessage(
         beaconId: beaconId,
         userId: userId,
         body: body,
@@ -2153,6 +2153,25 @@ class BeaconRoomCase extends UseCaseBase {
       await _room.deleteRoomMessage(messageId: messageId);
       return true;
     },
+  );
+
+  Future<bool> editAgentMessage({
+    required String beaconId,
+    required String messageId,
+    required String userId,
+    required String newBody,
+    required RoomHistoryScope scope,
+    required String grantId,
+  }) => _room.withAgentMessageWrite(
+    grantId: grantId,
+    target: (id: messageId, isEdit: true),
+    write: () => editMessage(
+      beaconId: beaconId,
+      messageId: messageId,
+      userId: userId,
+      newBody: newBody,
+      scope: scope,
+    ),
   );
 
   Future<bool> editMessage({

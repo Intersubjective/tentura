@@ -529,6 +529,12 @@ class InvalidationService implements RealtimeSyncPort {
       if (replyToHasAttachmentsRaw is! bool) return null;
       replyToHasAttachments = replyToHasAttachmentsRaw;
     }
+    final viaAgent = switch (message['viaAgent']) {
+      final bool marker => marker,
+      null => false,
+      _ => null,
+    };
+    if (viaAgent == null) return null;
     final semanticMarkerRaw = message['semanticMarker'];
     if (semanticMarkerRaw != null && semanticMarkerRaw is! int) {
       return null;
@@ -553,6 +559,7 @@ class InvalidationService implements RealtimeSyncPort {
       body: body,
       createdAt: createdAt,
       editedAt: editedAt,
+      viaAgent: viaAgent,
       mentions: mentions,
       mentionSpans: mentionSpans,
       threadItemId: threadItemId,

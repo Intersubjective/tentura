@@ -28,7 +28,7 @@ import 'trust_ledger_repository.dart';
 
 import '../database/tentura_db.dart';
 
-/// A11: raw-SQL persistence for the nine `beacon_closure*` tables (m0203,
+/// A11: raw-SQL persistence for the `beacon_closure*` tables (m0203 onward,
 /// no Drift table classes — same pattern as the m0202 trust ledger).
 /// One SQL statement per method; no business rules (those live in A12).
 @Injectable(
@@ -1253,37 +1253,97 @@ VALUES ($1, $2, $3)
     variables: [
       Variable<String>(beaconId),
       Variable<String>(body),
-      Variable<int>(BeaconRoomSystemMessageKind.closureStory),
+      const Variable<int>(BeaconRoomSystemMessageKind.closureStory),
+    ],
+  );
+
+  @override
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  }) async {
+    final tags = await _database
+        .customSelect(
+          r'''
+SELECT DISTINCT tag_slug FROM public.beacon_closure_acknowledgement
+WHERE beacon_id = $1 AND epoch = $2 AND subject_id = $3 AND evaluator_id <> $4
+''',
+          variables: [
+            Variable<String>(beaconId),
+            Variable<int>(epoch),
+            Variable<String>(subjectId),
+            Variable<String>(evaluatorId),
+          ],
+        )
+        .map((row) => row.read<String>('tag_slug'))
+        .get();
+    return tags.toSet();
+  }
+
+  @override
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+    required ConfirmationAttribution attribution,
+  }) => _database.customUpdate(
+    r'''
+WITH removed AS (
+  DELETE FROM public.beacon_closure_acknowledgement
+  WHERE beacon_id = $1 AND epoch = $2 AND subject_id = $3 AND evaluator_id = $4
+    AND tag_slug <> ALL($5::text[])
+)
+INSERT INTO public.beacon_closure_acknowledgement
+  (beacon_id, epoch, subject_id, evaluator_id, tag_slug, attribution)
+SELECT $1, $2, $3, $4, slug, $6 FROM unnest($5::text[]) AS slug
+ON CONFLICT (beacon_id, epoch, subject_id, evaluator_id, tag_slug)
+DO UPDATE SET attribution = EXCLUDED.attribution
+''',
+    variables: [
+      Variable<String>(beaconId),
+      Variable<int>(epoch),
+      Variable<String>(subjectId),
+      Variable<String>(evaluatorId),
+      Variable<List<String>>(slugs.toList(), PgTypes.textArray),
+      Variable<String>(attribution.name),
     ],
   );
 
   @override
   Future<void> insertCloseAcknowledgements({
     required String beaconId,
-    required String authorId,
+    required int epoch,
     required Set<String> helperIds,
   }) async {
     if (helperIds.isEmpty) return;
-    final offers = await _database
+    final emissions = await _database
         .customSelect(
           r'''
-SELECT user_id, help_type
-FROM public.beacon_help_offer
-WHERE beacon_id = $1 AND help_type IS NOT NULL AND help_type <> ''
-ORDER BY user_id
+SELECT evaluator_id, subject_id, tag_slug, attribution
+FROM public.beacon_closure_acknowledgement
+WHERE beacon_id = $1 AND epoch = $2 AND subject_id = ANY($3::text[])
 ''',
-          variables: [Variable<String>(beaconId)],
+          variables: [
+            Variable<String>(beaconId),
+            Variable<int>(epoch),
+            Variable<List<String>>(helperIds.toList(), PgTypes.textArray),
+          ],
+        )
+        .map(
+          (row) => OutcomeEmission(
+            observerUserId: row.read<String>('evaluator_id'),
+            subjectUserId: row.read<String>('subject_id'),
+            tagSlug: row.read<String>('tag_slug'),
+            attribution: ConfirmationAttribution.values.byName(
+              row.read<String>('attribution'),
+            ),
+          ),
         )
         .get();
-    final emissions = [
-      for (final row in offers)
-        if (helperIds.contains(row.read<String>('user_id')))
-          OutcomeEmission(
-            observerUserId: authorId,
-            subjectUserId: row.read<String>('user_id'),
-            tagSlug: row.read<String>('help_type'),
-          ),
-    ];
     await CapabilityEvidenceRepository(
       _database,
     ).emitOutcomeEvidenceBatch(beaconId: beaconId, emissions: emissions);

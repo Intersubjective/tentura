@@ -7,8 +7,12 @@ import 'package:html/dom.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
+
 import '../../support/disposable_pg_target.dart';
 import '../auth/oauth_google_test_support.dart' show setUpGoogleDatabase;
+import '../client/chatgpt_cimd_fixture.dart';
 import 'oauth_authorize_pg_fixture.dart';
 import 'oauth_page_test_support.dart';
 
@@ -32,6 +36,7 @@ Future<void> main() async {
       clientName: _clientName,
       setUpDatabase: (target) => setUpGoogleDatabase(target, preload: false),
     );
+    await installChatGptCimdDocument();
   });
   setUp(() => fixture.reset());
 
@@ -307,6 +312,37 @@ Future<void> main() async {
       },
     );
   }
+
+  test(
+    'ChatGPT CIMD consent labels the client unverified in EN and RU',
+    () async {
+      final session = await fixture.session();
+      for (final (language, unverified, verified) in [
+        ('en', 'Unverified client', 'Verified client'),
+        ('ru', 'Непроверенный клиент', 'Проверенный клиент'),
+      ]) {
+        final page = await expectOAuthHtml(
+          await fixture.authorize(
+            session: session,
+            acceptLanguage: language,
+            overrides: chatGptAuthorizeParams,
+          ),
+        );
+        final text = pageText(page.body?.text);
+        expect(text, contains('ChatGPT'), reason: language);
+        expect(text, contains(unverified), reason: language);
+        expect(text, isNot(contains(verified)), reason: language);
+        expect(
+          await getIt<AgentAuthRepositoryPort>().readClient(chatGptClientId),
+          (
+            id: chatGptClientId,
+            kind: 'cimd',
+            verified: false,
+          ),
+        );
+      }
+    },
+  );
 
   test(
     'the consent client badge reflects the current verification state',

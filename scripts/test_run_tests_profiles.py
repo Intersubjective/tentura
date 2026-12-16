@@ -1,4 +1,4 @@
-"""Exercise the fast profiles through the public runner in a disposable checkout."""
+"""Exercise the fast and affected profiles in a disposable checkout."""
 
 import json
 import os
@@ -37,7 +37,9 @@ with open(os.environ['WRAPPER_CALLS'], 'a', encoding='utf-8') as calls:
         'cwd': os.getcwd(),
         'pg_required': os.environ.get('TENTURA_PG_TESTS_REQUIRED'),
     }), file=calls)
-raise SystemExit(int(os.environ['STUB_RC']))
+overrides = json.loads(os.environ['STUB_RC_BY_FILE'])
+raise SystemExit(next((overrides[arg] for arg in sys.argv[1:] if arg in overrides),
+                      int(os.environ['STUB_RC'])))
 """
 
 
@@ -72,7 +74,7 @@ class FastProfileTest(unittest.TestCase):
             "XDG_CACHE_HOME": str(tmp / "cache"),
             "RUN_TESTS_GREEN_TTL_MIN": "240",
         }
-        for name in ("RUN_TESTS_FRESH", "TENTURA_PG_TESTS_REQUIRED"):
+        for name in ("RUN_TESTS_FRESH", "TENTURA_PG_TESTS_REQUIRED", "ALLOY_GATE_BASE"):
             self.env.pop(name, None)
 
     def write_test(self, package, path, tags=""):
@@ -85,12 +87,17 @@ class FastProfileTest(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def invoke(self, profile, *paths, dry_run=False, stub_rc=0, chunk=2):
+    def invoke(self, profile, *paths, dry_run=False, stub_rc=0, stub_rc_by_file=None, chunk=2):
         options = ["--dry-run"] if dry_run else []
         return subprocess.run(
             ["bash", str(self.runner), *options, "-j", "1", profile, *paths],
             cwd=self.repo,
-            env={**self.env, "STUB_RC": str(stub_rc), "TENTURA_TEST_CHUNK": str(chunk)},
+            env={
+                **self.env,
+                "STUB_RC": str(stub_rc),
+                "STUB_RC_BY_FILE": json.dumps(stub_rc_by_file or {}),
+                "TENTURA_TEST_CHUNK": str(chunk),
+            },
             capture_output=True,
             text=True,
             timeout=15,
@@ -282,6 +289,83 @@ class FastProfileTest(unittest.TestCase):
         again = self.invoke("server-affected", chunk=80)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertNotIn("nothing changed since the last green", again.stderr)
+
+    def test_server_affected_db_reports_a_timed_out_or_killed_pg_chunk_as_incomplete(self):
+        self.seed_and_touch_every_server_test()
+        for stub_rc in (124, 137):
+            with self.subTest(stub_rc=stub_rc):
+                result = self.invoke("server-affected-db", stub_rc_by_file={SERVER_PG: stub_rc})
+                self.assertIn("INCOMPLETE: chunk", result.stderr)
+                self.assertEqual(result.returncode, 124, result.stderr)
+
+    def test_server_affected_db_propagates_timeouts_from_each_other_batch(self):
+        multi_connection = "test/shared_database_test.dart"
+        mr = "test/merit_rank_test.dart"
+        isolated = "test/memory_growth_test.dart"
+        self.write_test("server", multi_connection, "@Tags(['pg', 'multi-connection'])\n")
+        self.write_test("server", mr, "@Tags(['pg', 'mr'])\n")
+        self.write_test("server", isolated, "@Tags(['pg', 'rss-isolated'])\n")
+        self.write_test("server", "test/memory_cleanup_test.dart", "@Tags(['pg', 'rss-isolated'])\n")
+        self.seed_and_touch_every_server_test()
+
+        for batch, path in (
+            ("unit", SERVER_OTHER),
+            ("multi-connection", multi_connection),
+            ("mr", mr),
+            ("rss-isolated", isolated),
+        ):
+            with self.subTest(batch=batch):
+                self.calls_path.write_text("", encoding="utf-8")
+                result = self.invoke("server-affected-db", stub_rc_by_file={path: 124})
+                matching_calls = [
+                    [arg for arg in call["argv"] if arg.endswith("_test.dart")]
+                    for call in self.wrapper_calls() if path in call["argv"]
+                ]
+                self.assertEqual(len(matching_calls), 1, result.stderr)
+                if batch == "rss-isolated":
+                    self.assertEqual(matching_calls[0], [path], result.stderr)
+                self.assertEqual(result.returncode, 124, result.stderr)
+
+    def test_server_affected_db_prioritizes_timeouts_over_test_failures(self):
+        self.seed_and_touch_every_server_test()
+        for unit_rc, pg_rc in ((1, 124), (124, 1)):
+            with self.subTest(unit_rc=unit_rc, pg_rc=pg_rc):
+                self.calls_path.write_text("", encoding="utf-8")
+                result = self.invoke(
+                    "server-affected-db",
+                    stub_rc_by_file={SERVER_OTHER: unit_rc, SERVER_PG: pg_rc},
+                )
+                calls = self.wrapper_calls()
+                unit_calls = [call for call in calls if SERVER_OTHER in call["argv"]]
+                pg_calls = [call for call in calls if SERVER_PG in call["argv"]]
+                self.assertTrue(unit_calls and pg_calls, result.stderr)
+                self.assertTrue(all(call not in pg_calls for call in unit_calls), calls)
+                self.assertEqual(result.returncode, 124, result.stderr)
+
+    def test_server_affected_db_reports_ordinary_failures_without_a_failing_file_report(self):
+        self.seed_and_touch_every_server_test()
+        result = self.invoke("server-affected-db", stub_rc=1)
+        called_files = {arg for call in self.wrapper_calls() for arg in call["argv"]}
+        self.assertIn(SERVER_OTHER, called_files, result.stderr)
+        self.assertIn(SERVER_PG, called_files, result.stderr)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertNotIn("INCOMPLETE", result.stderr)
+
+    def test_server_affected_and_server_files_propagate_incomplete_status(self):
+        self.seed_and_touch_every_server_test()
+        for profile, paths in (("server-affected", ()), ("server-files", (SERVER_PG,))):
+            with self.subTest(profile=profile):
+                self.calls_path.write_text("", encoding="utf-8")
+                result = self.invoke(profile, *paths, stub_rc=124)
+                called_files = [
+                    arg for call in self.wrapper_calls() for arg in call["argv"]
+                    if arg.endswith("_test.dart")
+                ]
+                self.assertIn(SERVER_PG, called_files, result.stderr)
+                if profile == "server-files":
+                    self.assertEqual(called_files, [SERVER_PG], result.stderr)
+                self.assertIn("INCOMPLETE: chunk", result.stderr)
+                self.assertEqual(result.returncode, 124, result.stderr)
 
     def stub_selector(self, fail_when):
         """Replace the test-file selector with one exiting 42 when

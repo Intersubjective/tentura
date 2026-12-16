@@ -178,24 +178,22 @@ void main() {
       expect(ownRoute, greaterThan(netSeed));
     });
 
-    test('C3: profile is outcome-only; seed-only subject empty on profile', () async {
+    test('C3: network seeds appear on both profile and forward band', () async {
       final w = ModelWorld()
         ..vouches('alice', 'bob')
         ..seed(witness: 'bob', subject: 'carol', tag: ModelWorld.transport);
 
-      expect(
-        await w.hasProjection(
-          'alice',
-          'carol',
-          ModelWorld.transport,
-          surface: ProjectionSurface.profile,
-        ),
-        isFalse,
-      );
-      expect(
-        await w.hasProjection('alice', 'carol', ModelWorld.transport),
-        isTrue,
-      );
+      for (final surface in [ProjectionSurface.profile, ProjectionSurface.forwardBand]) {
+        final rows = await w.project(
+          egoId: 'alice',
+          subjectIds: ['carol'],
+          tagSlugs: [ModelWorld.transport],
+          surface: surface,
+        );
+        expect(rows.single.subjectUserId, 'carol');
+        expect(rows.single.tagSlug, ModelWorld.transport);
+        expect(rows.single.tier, ProjectionTier.networkSeed);
+      }
     });
 
     test('C4: Alice worked case — transport beats manual_work', () async {

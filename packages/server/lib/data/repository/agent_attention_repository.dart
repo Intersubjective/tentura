@@ -16,7 +16,11 @@ final class AgentAttentionRepository implements AgentAttentionPort {
   // the checkpoint is not lost. Carry only the still-overlapping part forward.
   static const _lag = Duration(seconds: 5);
   static const _open = r'''
-WITH cutoff AS (
+WITH expired AS (
+  DELETE FROM public.agent_attention_window
+  WHERE grant_id = $1::text::uuid
+    AND last_fetched_at < now() - interval '24 hours'
+), cutoff AS (
   SELECT least(now() - $2::text::interval,
                min(xact_start) - interval '1 second') AS upper
   FROM pg_stat_activity WHERE datname = current_database()
@@ -109,7 +113,7 @@ ORDER BY live, CASE WHEN live THEN array_position(
           ],
         )
         .getSingleOrNull();
-    if (window == null) throw const FormatException('Invalid window cursor');
+    if (window == null) throw const AgentAttentionInvalidCursor();
     final id = window.read<String>('id');
     final upper = DateTime.parse(window.read<String>('upper')).toUtc();
     final rows = await _db
@@ -149,6 +153,7 @@ UPDATE public.agent_attention_window
 SET after_at = coalesce($3::text::timestamptz, after_at),
     after_id = coalesce($4, after_id),
     boundary_ids = boundary_ids || $5::jsonb,
+    last_fetched_at = statement_timestamp(),
     cursor = CASE WHEN $6 THEN gen_random_uuid() END
 WHERE grant_id = $1::text::uuid AND id::text = $2
 RETURNING cursor::text

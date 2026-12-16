@@ -99,12 +99,13 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
           );
           return {'message_id': id};
         }
-        await room.editMessage(
+        await room.editAgentMessage(
           beaconId: request,
           userId: userId,
           messageId: message,
           newBody: body,
           scope: scope,
+          grantId: key.grantId,
         );
       }
       return {'message_id': message};

@@ -4,12 +4,19 @@ part 'capability_evidence_models.freezed.dart';
 
 enum EvidenceChannel { outcome, seed }
 
+/// Controls disclosure in evidence details, not the weight of the outcome.
+enum ConfirmationAttribution { named, anonymous }
+
 /// Declaration order is channel-first precedence (D2, architecture §5.4).
 enum ProjectionTier {
-  ownOutcome,
-  networkOutcome,
-  ownRouting,
-  networkSeed,
+  ownOutcome('own_experience'),
+  networkOutcome('network_results'),
+  ownRouting('you_forwarded'),
+  networkSeed('network_picked');
+
+  const ProjectionTier(this.explanationKey);
+
+  final String explanationKey;
 }
 
 enum ProjectionSurface { forwardBand, profile }
@@ -121,6 +128,7 @@ abstract class OutcomeEmission with _$OutcomeEmission {
     required String observerUserId,
     required String subjectUserId,
     required String tagSlug,
+    @Default(ConfirmationAttribution.named) ConfirmationAttribution attribution,
   }) = _OutcomeEmission;
 }
 

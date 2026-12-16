@@ -1,6 +1,7 @@
 // Runtime config — there is NO build step, so values are read at runtime instead
 // of injected by a bundler. Edit per-deploy, or substitute at deploy time (CI sed).
 //   apiBase  '' = same origin (landing host proxies /api to Tentura)
+//   mcpConnectorUrl  public MCP connector URL; '' = this site's origin + /mcp
 //   googleEnabled  show Google OAuth CTA when true (requires server GOOGLE_CLIENT_ID)
 //   emailOnlyQa  hide Google in QA sessions that must exercise email auth
 //   qaTestLogin  show QA "Test login" button (non-prod deploys only; server must have QA_SIMPLE_LOGIN_MODE=true)
@@ -15,6 +16,7 @@ window.TENTURA = {
   sentryEnvironment: '',
   sentryRelease: '',
   apiBase: '',
+  mcpConnectorUrl: '',
   googleEnabled: false,
   emailOnlyQa: false,
   qaTestLogin: false,

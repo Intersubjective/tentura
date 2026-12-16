@@ -1,3 +1,4 @@
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/closure/membership_reducer.dart';
@@ -231,11 +232,27 @@ abstract class ClosureRepositoryPort {
     required String body,
   });
 
-  /// Close-acknowledgement capability events `author → helper` over each
-  /// helper's offer help type (none when the offer carries no help type).
+  /// Distinct tags selected for this subject by everyone except [evaluatorId].
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  });
+
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+    required ConfirmationAttribution attribution,
+  });
+
+  /// Emit this epoch's explicit selections for helpers who finished Done.
   Future<void> insertCloseAcknowledgements({
     required String beaconId,
-    required String authorId,
+    required int epoch,
     required Set<String> helperIds,
   });
 }
