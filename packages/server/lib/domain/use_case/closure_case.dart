@@ -4,6 +4,7 @@ import 'package:tentura_root/domain/entity/beacon_status_transition.dart';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/commitment_consts.dart';
+import 'package:tentura_server/domain/capability/capability_consts.dart';
 import 'package:tentura_server/domain/closure/author_split.dart';
 import 'package:tentura_server/domain/closure/closure_entities.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
@@ -17,6 +18,7 @@ import 'package:tentura_server/domain/commitment/commitment_state.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/attention_system_settlement_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
@@ -475,6 +477,70 @@ final class ClosureCase extends UseCaseBase {
           newA: await _setA(beaconId, members),
           beaconId: beaconId,
         ),
+      );
+    },
+  );
+
+  /// ADR 0012 D8/D16/D21: draft selections belong to the evaluator, not
+  /// the author of the outcome. The epoch includes former committers too.
+  Future<void> saveAcknowledgements({
+    required String evaluatorId,
+    required String subjectId,
+    required String beaconId,
+    required int expectedEpoch,
+    required List<String> slugs,
+  }) => _inClosureTx<void>(
+    actorId: evaluatorId,
+    beaconId: beaconId,
+    expectedEpoch: expectedEpoch,
+    body: (_) async {
+      final beacon = await _beacons.getBeaconById(beaconId: beaconId);
+      BeaconKindPolicy.requireRequest(beacon);
+      final members = await _repo.members(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+      );
+      if (evaluatorId == subjectId ||
+          !members.any((m) => m.userId == subjectId) ||
+          (evaluatorId != beacon.author.id &&
+              !members.any((m) => m.userId == evaluatorId))) {
+        throw const ClosureException.notMember();
+      }
+
+      final selected = slugs.toSet();
+      final candidates = {
+        ...beacon.needs,
+        ...await _helpOffers.fetchActiveHelpTypes(
+          beaconId: beaconId,
+          userId: subjectId,
+        ),
+      };
+      if (!candidates.containsAll(selected)) {
+        throw const ExceptionBase(
+          code: CapabilityExceptionCodes(CapabilityExceptionCode.invalidSlug),
+          description: 'Tag is not a request need or active offer type',
+        );
+      }
+
+      // D12: under the request lock, replace rather than count this
+      // evaluator's old set. Corroboration consumes no additional slot.
+      final others = await _repo.otherAcknowledgementTags(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+        subjectId: subjectId,
+        evaluatorId: evaluatorId,
+      );
+      if (others.union(selected).length > kCapMaxTagsPerSubjectBeacon) {
+        throw const PayloadTooLargeException(
+          description: 'Too many distinct acknowledgement tags for this helper',
+        );
+      }
+      await _repo.replaceAcknowledgements(
+        beaconId: beaconId,
+        epoch: expectedEpoch,
+        subjectId: subjectId,
+        evaluatorId: evaluatorId,
+        slugs: selected,
       );
     },
   );

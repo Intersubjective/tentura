@@ -261,9 +261,26 @@ class ClosureRepositoryMock implements ClosureRepositoryPort {
   }) async {}
 
   @override
+  Future<Set<String>> otherAcknowledgementTags({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+  }) async => {};
+
+  @override
+  Future<void> replaceAcknowledgements({
+    required String beaconId,
+    required int epoch,
+    required String subjectId,
+    required String evaluatorId,
+    required Set<String> slugs,
+  }) async {}
+
+  @override
   Future<void> insertCloseAcknowledgements({
     required String beaconId,
-    required String authorId,
+    required int epoch,
     required Set<String> helperIds,
   }) async {}
 }

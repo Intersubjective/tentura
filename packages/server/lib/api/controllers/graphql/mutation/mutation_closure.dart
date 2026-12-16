@@ -65,6 +65,11 @@ final class MutationClosure extends GqlNodeBase {
     defaultsToNull: true,
   );
 
+  final _slugs = GraphQLFieldInput(
+    'slugs',
+    GraphQLListType(graphQLString.nonNullable()).nonNullable(),
+  );
+
   final _split = GraphQLFieldInput<List<Map<String, dynamic>>, dynamic>(
     'split',
     _NullableSplitType(),
@@ -77,6 +82,7 @@ final class MutationClosure extends GqlNodeBase {
     beaconExtendClosure,
     beaconReopen,
     closureSaveOutcome,
+    closureSaveAcknowledgements,
     closureSaveAuthorSplit,
     closureToggleSupport,
     closureDone,
@@ -154,6 +160,18 @@ final class MutationClosure extends GqlNodeBase {
         'cantJudge' => ClosureOutcome.cantJudge,
         _ => null,
       },
+    ),
+  );
+
+  GraphQLObjectField<dynamic, dynamic> get closureSaveAcknowledgements => _ok(
+    'closureSaveAcknowledgements',
+    [_beaconId, _expectedEpoch, _helperId, _slugs],
+    (args, userId) => _closureCase.saveAcknowledgements(
+      evaluatorId: userId,
+      subjectId: args[_helperId.name] as String,
+      beaconId: _beacon(args),
+      expectedEpoch: _epoch(args),
+      slugs: List<String>.from(args[_slugs.name] as List<dynamic>),
     ),
   );
 
