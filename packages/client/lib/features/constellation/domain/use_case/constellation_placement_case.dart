@@ -89,12 +89,32 @@ final class ConstellationPlacementCase extends UseCaseBase {
   /// apply batch in flight (whose echo may beat its acknowledgement) settles.
   Completer<void>? _applyBarrier;
 
-  /// Cubit assigns this to apply local tag-magnet positions when undo/redo
-  /// replays an entry that bundled magnet moves with anchors.
-  Future<void> Function(Map<String, LPoint> positions)? tagMagnetUndo;
+  Future<void> Function(Map<String, LPoint> positions)? _tagMagnetUndo;
+  Future<void> Function(Map<String, LPoint>)? get tagMagnetUndo =>
+      _tagMagnetUndo;
 
-  /// Screen-session undo / redo of drags, unpins and resets.
-  late final history = ConstellationArrangementHistory(
+  /// Both local effects belong to the same mounted Field. Its unique magnet
+  /// callback acts as the token, so an outgoing route cannot detach its heir.
+  void Function() attachHistoryEffects({
+    required Future<void> Function(Map<String, LPoint>) applyTagMagnets,
+    required Future<void> Function(Map<String, LPoint>) applyTidyOffsets,
+  }) {
+    history.applyTidyOffsets = applyTidyOffsets;
+    _tagMagnetUndo = applyTagMagnets;
+    return () {
+      if (!identical(tagMagnetUndo, applyTagMagnets)) return;
+      _tagMagnetUndo = null;
+      _history.applyTidyOffsets = null;
+    };
+  }
+
+  /// A store event may still be queued when the new viewer first acts.
+  ConstellationArrangementHistory get history {
+    _syncGeneration();
+    return _history;
+  }
+
+  late final _history = ConstellationArrangementHistory(
     applyOps: _applyHistoryOps,
     restoreSnapshot: _restoreSnapshot,
     applyLocalLayout: (_) async {},
@@ -115,20 +135,26 @@ final class ConstellationPlacementCase extends UseCaseBase {
       _snapshots.listLayoutSnapshots();
 
   Future<void> saveFavourite() async {
+    final generation = _store.current.generation;
     await flushPendingPlacements();
+    if (!_isCurrent(generation)) return;
     final previous = (await listLayoutSnapshots())
         .where((s) => s.kind == 0)
         .firstOrNull;
+    if (!_isCurrent(generation)) return;
     final saved = await _snapshots.saveFavourite(clientOpId: _uuid.v4());
+    if (!_isCurrent(generation)) return;
     history.record(
       FavouriteSnapshotEntry(beforeId: previous?.id ?? '', afterId: saved),
     );
   }
 
   Future<bool> restoreLayoutSnapshot(String id) async {
+    final generation = _store.current.generation;
     await flushPendingPlacements();
+    if (!_isCurrent(generation)) return false;
     final inverse = await _restoreSnapshot(id);
-    if (inverse == null) return false;
+    if (inverse == null || !_isCurrent(generation)) return false;
     history.record(SnapshotRestoreEntry(snapshotId: inverse));
     return true;
   }
@@ -136,6 +162,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
   /// Await the actual acknowledgements, including queued writes coalesced in
   /// this turn. Unknown outcomes cannot be captured safely by a bulk action.
   Future<void> flushPendingPlacements() async {
+    _syncGeneration();
     while (_flushing) {
       await _flushCompletion?.future;
     }
@@ -200,8 +227,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
   /// in one step; the id of the layout it replaced undoes it, null when the
   /// server refused.
   Future<String?> _restoreSnapshot(String snapshotId) async {
+    final generation = _store.current.generation;
     final applying = _applyBarrier;
     if (applying != null) await applying.future;
+    if (!_isCurrent(generation)) return null;
     try {
       return await _repository.restoreLayoutSnapshot(
         snapshotId: snapshotId,
@@ -226,6 +255,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
               <ConstellationAnchor>[])
         anchor.target: anchor.position,
     };
+    final generation = _store.current.generation;
     final handle = history.record(
       AnchorBatchEntry.placement(
         changes: {
@@ -239,7 +269,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     );
     unawaited(
       _watch(ops).then((ok) {
-        if (!ok) history.markFailed(handle);
+        if (!ok && _isCurrent(generation)) history.markFailed(handle);
       }),
     );
   }
@@ -409,7 +439,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
             clientOpId: clientOpId,
             saveHistory: saveHistory,
           );
-          if (!_disposed && _store.current.generation == generation) {
+          if (_isCurrent(generation)) {
             _store.applyReset(result.afterRevision);
             if (saveHistory) {
               history.record(
@@ -419,9 +449,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
           }
           return result;
         } on Object catch (error, stackTrace) {
-          if (_disposed ||
-              attempt >= _maxAttempts ||
-              _store.current.generation != generation) {
+          if (attempt >= _maxAttempts || !_isCurrent(generation)) {
             rethrow;
           }
           logger.warning('Constellation reset failed', error, stackTrace);
@@ -437,9 +465,12 @@ final class ConstellationPlacementCase extends UseCaseBase {
     }
   }
 
+  bool _isCurrent(int generation) =>
+      !_disposed && _store.current.generation == generation;
+
   /// A reset belongs to the account that asked for it.
   void _requireAccount(int generation) {
-    if (_disposed || _store.current.generation != generation) {
+    if (!_isCurrent(generation)) {
       throw StateError('The account changed before the reset was sent');
     }
   }
@@ -666,6 +697,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
               if (!_isLive(token)) return;
               _lastManualSnapshotAt = now;
             } on Object catch (error, stackTrace) {
+              if (!_isLive(token)) return;
               logger.warning(
                 'Could not save manual layout history',
                 error,
@@ -865,6 +897,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
 
   void _syncGeneration() {
     if (_store.current.generation == _state.generation) return;
+    _history.clear();
     _lastManualSnapshotAt = null;
     _manualSnapshotDue = false;
     // Another account: drop its writes, wake-ups and in-flight completions.
@@ -975,7 +1008,11 @@ final class ConstellationPlacementCase extends UseCaseBase {
     _changes.add(state);
   }
 
-  Future<void> dispose() async {
+  // Repeated callers await the same cleanup, including while it is in flight.
+  late final Future<void> _disposal = _dispose();
+  Future<void> dispose() => _disposal;
+
+  Future<void> _dispose() async {
     _disposed = true;
     _failOutcomes();
     _retryHandle?.cancel();
@@ -991,6 +1028,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
+    await _history.dispose();
     await _changes.close();
     await _notices.close();
   }

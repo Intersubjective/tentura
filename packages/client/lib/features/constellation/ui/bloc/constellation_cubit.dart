@@ -16,6 +16,7 @@ import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
 import 'package:tentura/ui/bloc/reload_when_online.dart';
 import 'package:tentura/ui/util/post_expiry_clock.dart';
 import '../util/constellation_presentation_frame.dart';
+import '../util/constellation_viewer_request.dart';
 
 import '../../domain/constellation_anchor_composition.dart';
 import '../../domain/constellation_consts.dart';
@@ -196,18 +197,21 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
        _fieldOwnTagIdsOf = ownTagIdsOf ?? _noTagViewOwnTags,
        _peopleInTagForLayout = peopleInTag,
        super(const ConstellationState()) {
-    _placementCase?.history.applyTidyOffsets = (offsets) async {
-      if (isClosed) return;
-      _tidyOffsets.replaceAll(offsets);
-      _reconcileLayout(immediateHandoff: true);
-    };
-    _placementCase?.tagMagnetUndo = (positions) async {
-      if (isClosed) return;
-      for (final MapEntry(:key, :value) in positions.entries) {
-        _putTagMagnet(key, Offset(value.x, value.y));
-      }
-      _reconcileLayout(immediateHandoff: true);
-    };
+    ConstellationViewerRequest.bindStore(_case);
+    _detachHistoryEffects = _placementCase?.attachHistoryEffects(
+      applyTidyOffsets: (offsets) async {
+        if (isClosed) return;
+        _tidyOffsets.replaceAll(offsets);
+        _reconcileLayout(immediateHandoff: true);
+      },
+      applyTagMagnets: (positions) async {
+        if (isClosed) return;
+        for (final MapEntry(:key, :value) in positions.entries) {
+          _putTagMagnet(key, Offset(value.x, value.y));
+        }
+        _reconcileLayout(immediateHandoff: true);
+      },
+    );
     _anchorLifecycleToken = _anchorCase?.activate(viewerAccountId: viewer.id);
     _storeLease = _case.lease();
     _storeSub = _case.changes.listen(_onStoreChanged);
@@ -281,6 +285,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   bool _expiryTickHeld = false;
   final ConstellationAnchorCase? _anchorCase;
   final ConstellationPlacementCase? _placementCase;
+  late final VoidCallback? _detachHistoryEffects;
   final ConstellationMemberWebsCase? _memberWebsCase;
   final ConstellationVisibilityCase? _visibilityCase;
   final ConstellationFieldHideCase? _fieldHideCase;
@@ -1262,7 +1267,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     unawaited(_contactNameSub?.cancel());
     _contactNameSub = null;
     unawaited(_reloadWhenOnline.close());
-    _placementCase?.tagMagnetUndo = null;
+    _detachHistoryEffects?.call();
     _clearClusterPresentations();
     _finishDropReflowSpans(abandon: true);
     // Test hook: detach scene listener registered in the constructor.
@@ -4196,8 +4201,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (placement == null) return false;
     if (!placement.recordAutomaticHistory) return true;
     try {
-      await placement.history.saveSnapshotBeforeBulkAction(reason);
-      return !isClosed;
+      final id = await placement.history.saveSnapshotBeforeBulkAction(reason);
+      return id != null && !isClosed;
     } on Object catch (error, stackTrace) {
       if (!isClosed) addError(error, stackTrace);
       return false;
@@ -4624,7 +4629,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
     _writeCount++;
     try {
-      await placement.history.saveSnapshotBeforeBulkAction('rebuild');
+      final id = await placement.history.saveSnapshotBeforeBulkAction(
+        'rebuild',
+      );
+      if (id == null) return false;
     } on Object catch (error, stackTrace) {
       if (!isClosed) {
         _endRearrangeLayoutPreview(restore: true);
@@ -4675,6 +4683,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return false;
     }
   }
+
+  Stream<void> get arrangementHistoryChanges =>
+      _placementCase?.history.changes ?? const Stream.empty();
 
   bool get canUndoArrangement => _placementCase?.history.canUndo ?? false;
 

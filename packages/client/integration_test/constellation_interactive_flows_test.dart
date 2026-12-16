@@ -2,12 +2,15 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/app/router/root_router.dart' show HomeRoute, RootRouter;
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -92,6 +95,111 @@ List<Map<String, dynamic>> _appApplies(BrowserGraphqlTransportProbe network) =>
 
 ConstellationComposerCubit _composer(WidgetTester tester) =>
     tester.element(find.byType(ConstellationBody)).read();
+
+Future<void> _openArranging(WidgetTester tester) async {
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  await tapConstellationControl(tester, _arrangeControl);
+  await pumpUntilVisible(
+    tester,
+    find.byKey(const Key('constellation.arranging.toolbar')),
+  );
+}
+
+/// Replace Home, not just its selected tab (tabs retain their Cubit).
+Future<void> _remountHistory(
+  WidgetTester tester,
+  Size window,
+  String locale,
+) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-history'));
+  await loginAs(tester, fixture.authorEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  final person = ConstellationAnchorTarget.person(fixture.helperUserId);
+  await upsertConstellationAnchor(
+    targetKind: 'PERSON',
+    targetId: person.id,
+    xUnits: -2,
+    yUnits: 0,
+  );
+  addTearDown(tester.view.resetPhysicalSize);
+  Future<void> reloadAppAtWindow() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpBounded(tester, frames: 8);
+    tester.view.physicalSize = window * tester.view.devicePixelRatio;
+    await launchApp(app.main);
+    await pumpBounded(tester, frames: 12);
+    await openConstellation(tester);
+    final context = tester.element(find.byType(ConstellationBody));
+    expect(MediaQuery.sizeOf(context), window);
+    expect(Localizations.localeOf(context).languageCode, locale);
+    expect(readConstellationCubit(tester).viewerId, fixture.authorUserId);
+  }
+
+  await reloadAppAtWindow();
+  final first = readConstellationCubit(tester);
+  await _openArranging(tester);
+  await pumpUntilVisible(tester, _node(person));
+  final before = _position(tester, person);
+  _expectPoint(before, _anchorPoint(-2, 0));
+  await dragConstellationAnchorViaGraph(
+    tester: tester,
+    target: person,
+    dragDelta: const Offset(45, 50),
+  );
+  await pumpUntil(
+    tester,
+    () => first.canUndoArrangement && !first.state.hasPendingPlacementWrite,
+    label: 'person drag acknowledged',
+  );
+  final dropped = _position(tester, person);
+  expect((dropped - before).distance, greaterThan(1));
+
+  await GetIt.I<RootRouter>().replaceAll([
+    const HomeRoute(),
+  ], updateExistingRoutes: false);
+  await pumpUntil(tester, () => first.isClosed, label: 'old Field disposed');
+  await openConstellation(tester);
+  final next = readConstellationCubit(tester);
+  expect(next, isNot(same(first)));
+  expect(next.viewerId, fixture.authorUserId);
+  await _openArranging(tester);
+  _expectPoint(_position(tester, person), dropped);
+  final undo = find.byKey(const Key('constellation.arranging.undo'));
+  final redo = find.byKey(const Key('constellation.arranging.redo'));
+  expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+  await tapConstellationControl(tester, undo);
+  await pumpUntil(
+    tester,
+    () => next.canRedoArrangement && !next.state.hasPendingPlacementWrite,
+    label: 'inverse placement acknowledged',
+  );
+  _expectPoint(_position(tester, person), before);
+  // Observe the actual button before a refresh can rebuild the toolbar.
+  await pumpBounded(tester, frames: 12);
+  final redoAfterUndo = tester.widget<IconButton>(redo).onPressed != null;
+  await reloadConstellation(tester);
+  _expectPoint(_position(tester, person), before);
+  final redoAfterRefresh = tester.widget<IconButton>(redo).onPressed != null;
+
+  // A cold boot replaces the singleton. Only the persisted inverse, not
+  // the in-memory redo stack, must survive that boundary.
+  await reloadAppAtWindow();
+  expect(next.isClosed, isTrue);
+  expect(readConstellationCubit(tester), isNot(same(next)));
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  await pumpUntilVisible(tester, _node(person));
+  _expectPoint(_position(tester, person), before, reason: 'Undo after reload');
+  expect(
+    (afterUndo: redoAfterUndo, afterFieldReload: redoAfterRefresh),
+    (afterUndo: true, afterFieldReload: true),
+    reason: 'Redo must be enabled after Undo and stay enabled on Field reload',
+  );
+}
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -513,4 +621,22 @@ void main() {
       );
     },
   );
+
+  registerFieldHistoryRemounts();
+}
+
+/// Shared with the focused browser entry point; no other flows are registered
+/// when running the remount matrix in isolation.
+void registerFieldHistoryRemounts() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Same-viewer Field remount keeps Undo, enables Redo and restores '
+      'the person after reload at $window $locale',
+      (tester) => _remountHistory(tester, window, locale),
+    );
+  }
 }

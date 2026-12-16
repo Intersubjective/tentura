@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../port/constellation_anchor_repository_port.dart';
 
-/// Most entries the screen-session history keeps; the oldest falls off.
+/// Most entries the viewer’s history keeps; the oldest falls off.
 const int kConstellationArrangementHistoryLimit = 50;
 
 /// One undoable arrangement action.
@@ -50,10 +52,10 @@ final class AnchorBatchEntry extends ArrangementEntry {
             position: position,
           ),
         null => ConstellationAnchorApplyOp(
-            clientOpId: newOpId(),
-            kind: ConstellationAnchorOpKind.delete,
-            target: entry.key,
-          ),
+          clientOpId: newOpId(),
+          kind: ConstellationAnchorOpKind.delete,
+          target: entry.key,
+        ),
       },
   ];
 }
@@ -88,7 +90,7 @@ final class TidyOffsetEntry extends ArrangementEntry {
   final Map<String, LPoint> after;
 }
 
-/// Bounded undo / redo stack of Field arrangement for one screen session.
+/// Bounded undo / redo stack of Field arrangement for one viewer.
 final class ConstellationArrangementHistory {
   ConstellationArrangementHistory({
     required this.applyOps,
@@ -123,6 +125,24 @@ final class ConstellationArrangementHistory {
 
   final _undo = <ArrangementEntry>[];
   final _redo = <ArrangementEntry>[];
+  int _generation = 0;
+
+  // Outbox settlement can precede the inverse reaching the other stack.
+  final _changes = StreamController<void>.broadcast();
+  Stream<void> get changes => _changes.stream;
+
+  Future<void> dispose() {
+    clear();
+    return _changes.close();
+  }
+
+  /// Invalidate in-flight replays as well as the entries still on the stacks.
+  void clear() {
+    _generation++;
+    _undo.clear();
+    _redo.clear();
+    _changes.add(null);
+  }
 
   int get length => _undo.length;
   ArrangementEntry? get nextUndo => _undo.lastOrNull;
@@ -137,36 +157,42 @@ final class ConstellationArrangementHistory {
     if (_undo.length > kConstellationArrangementHistoryLimit) {
       _undo.removeAt(0);
     }
+    _changes.add(null);
     return entry;
   }
 
   /// The entry's write failed: it can be neither undone nor redone.
   void markFailed(ArrangementEntry handle) {
-    _undo.remove(handle);
-    _redo.remove(handle);
+    if (_undo.remove(handle) || _redo.remove(handle)) _changes.add(null);
   }
 
   /// Flushes the placement outbox so the snapshot sees every pending write.
-  Future<String> saveSnapshotBeforeBulkAction(String reason) async {
+  Future<String?> saveSnapshotBeforeBulkAction(String reason) async {
+    final generation = _generation;
     await flushPlacementOutbox();
-    return saveSnapshot(reason);
+    if (generation != _generation) return null;
+    final id = await saveSnapshot(reason);
+    return generation == _generation ? id : null;
   }
 
-  Future<bool> undo() async {
-    if (_undo.isEmpty) return false;
-    final entry = _undo.removeLast();
-    final inverse = await _run(entry, undo: true);
-    if (inverse == null) return false;
-    _redo.add(inverse);
-    return true;
-  }
+  Future<bool> undo() => _replay(undo: true);
 
-  Future<bool> redo() async {
-    if (_redo.isEmpty) return false;
-    final entry = _redo.removeLast();
-    final inverse = await _run(entry, undo: false);
-    if (inverse == null) return false;
-    _undo.add(inverse);
+  Future<bool> redo() => _replay(undo: false);
+
+  Future<bool> _replay({required bool undo}) async {
+    final source = undo ? _undo : _redo;
+    if (source.isEmpty) return false;
+    final generation = _generation;
+    final entry = source.removeLast();
+    _changes.add(null);
+    final inverse = await _run(
+      entry,
+      undo: undo,
+      generation: generation,
+    );
+    if (inverse == null || generation != _generation) return false;
+    (undo ? _redo : _undo).add(inverse);
+    _changes.add(null);
     return true;
   }
 
@@ -174,13 +200,17 @@ final class ConstellationArrangementHistory {
   Future<ArrangementEntry?> _run(
     ArrangementEntry entry, {
     required bool undo,
+    required int generation,
   }) async {
     switch (entry) {
       case final AnchorBatchEntry e:
         final ops = e._ops(undo: undo);
         for (var i = 0; i < ops.length; i += _batchCap) {
           final end = i + _batchCap < ops.length ? i + _batchCap : ops.length;
-          if (!await applyOps(ops.sublist(i, end))) return null;
+          if (!await applyOps(ops.sublist(i, end)) ||
+              generation != _generation) {
+            return null;
+          }
         }
         final before = e.tagMagnetsBefore;
         final after = e.tagMagnetsAfter;
