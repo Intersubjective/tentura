@@ -376,6 +376,7 @@ final class McpRequestWrites {
         if (id is! String || user is! String) {
           throw const FormatException('Expected request_id and user_id');
         }
+        final output = <String, Object?>{'request_id': id};
         if (negative) {
           final reason = args['reason'];
           if (reason is! String) throw const FormatException('Expected reason');
@@ -396,12 +397,36 @@ final class McpRequestWrites {
               throw _admissionDenied;
             }
           }
-          final respond = args['standby'] == true
-              ? _coordination.keepHelpOfferAsStandby
-              : _coordination.acceptHelpOffer;
-          await respond(beaconId: id, offerUserId: user, actorUserId: owner);
+          if (args['standby'] == true) {
+            await _coordination.keepHelpOfferAsStandby(
+              beaconId: id,
+              offerUserId: user,
+              actorUserId: owner,
+            );
+          } else {
+            final result = await _coordination.acceptHelpOffer(
+              beaconId: id,
+              offerUserId: user,
+              actorUserId: owner,
+            );
+            if (result.joinedRoom) {
+              final batch = (
+                output: output,
+                audit: AgentOperationResult(output),
+                units: 1,
+                effects: [
+                  AgentOperationEffect(
+                    kind: AgentEffectKind.admission,
+                    entityId: user,
+                    outcome: AgentEffectOutcome.accepted,
+                  ),
+                ],
+              );
+              return {'batch': batch};
+            }
+          }
         }
-        return {'request_id': id};
+        return output;
       },
       scope: 'admission.write',
       destructive: negative,

@@ -13,9 +13,11 @@ import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/env.dart';
 
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
+import '../metrics/agent_cohort_metrics_pg_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
@@ -208,6 +210,102 @@ WHERE occ.event_type = 'helpOfferSubmitted' AND o.beacon_id = @id
       expect(await settlement(), 'resolved');
       await offer.expectPending(backup: true);
       expect(await offer.snapshot(), before);
+    },
+  );
+
+  Future<JsonObject> completedOperation(
+    AdmissionOffer offer,
+    String key,
+  ) async {
+    final rows = await fixture().oauth.query(
+      """
+SELECT state, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
+FROM public.agent_operation
+WHERE grant_id = @grant::uuid AND tool = @tool AND operation_id = @key
+""",
+      {'grant': offer.data.grant.id, 'tool': acceptTool, 'key': key},
+    );
+    final operation = rows.single.toColumnMap();
+    expect(operation['state'], 'done');
+    return operation;
+  }
+
+  Future<List<String>> grantRows(AdmissionOffer offer) async {
+    final csv = await runCohortReport(getIt<Env>());
+    return csv
+        .skip(1)
+        .where((line) => line.startsWith('${offer.data.grant.id},'))
+        .toList();
+  }
+
+  Future<void> expectSingleAdmission(AdmissionOffer offer) async {
+    final day = (await completedOperation(offer, 'admit'))['day'];
+    expect(await grantRows(offer), ['${offer.data.grant.id},$day,0,0,0,0,1,0']);
+  }
+
+  test(
+    'cohort excludes completed standby decisions for pending backups',
+    () async {
+      final offer = await AdmissionOffer.create(fixture(), backup: true);
+      final args = {...offer.args, 'standby': true};
+      final first = expectApplied(
+        await offer.data.call(acceptTool, 'standby', args),
+      );
+      expect(first['structuredContent'], {'request_id': offer.id});
+      await completedOperation(offer, 'standby');
+      await offer.expectPending(backup: true);
+
+      final pending = await offer.snapshot();
+      expect(
+        expectApplied(await offer.data.call(acceptTool, 'standby', args)),
+        first,
+      );
+      expect(await offer.snapshot(), pending);
+
+      final counts = (await grantRows(offer)).map((line) => line.split(',')[6]);
+      expect(counts, everyElement('0'), reason: 'Standby did not admit anyone');
+    },
+  );
+
+  test(
+    'cohort counts only the admission when a backup leaves standby',
+    () async {
+      final offer = await AdmissionOffer.create(fixture(), backup: true);
+      expectApplied(
+        await offer.data.call(acceptTool, 'standby', {
+          ...offer.args,
+          'standby': true,
+        }),
+      );
+      await completedOperation(offer, 'standby');
+      await offer.expectPending(backup: true);
+
+      await accept(offer);
+      await expectSingleAdmission(offer);
+    },
+  );
+
+  test(
+    'cohort counts the first room admission but not a fresh repeat accept',
+    () async {
+      final offer = await AdmissionOffer.create(fixture());
+      final first = await accept(offer);
+      expect(first['structuredContent'], {'request_id': offer.id});
+      await expectSingleAdmission(offer);
+
+      final admitted = await offer.snapshot();
+      expect(
+        expectApplied(await offer.data.call(acceptTool, 'admit', offer.args)),
+        first,
+      );
+      final repeat = expectApplied(
+        await offer.data.call(acceptTool, 'admit-again', offer.args),
+      );
+      expect(repeat['structuredContent'], {'request_id': offer.id});
+      await completedOperation(offer, 'admit-again');
+      expect(await offer.isAdmitted(), isTrue);
+      expect(await offer.snapshot(), admitted);
+      await expectSingleAdmission(offer);
     },
   );
 
