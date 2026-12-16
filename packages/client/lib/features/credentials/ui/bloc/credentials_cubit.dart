@@ -7,6 +7,8 @@ import 'package:tentura/domain/exception/credential_exception.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/message/common_messages.dart';
+import 'package:tentura/ui/util/copy_text_to_clipboard.dart';
 
 import '../../domain/entity/agent_grant.dart';
 import '../../domain/use_case/credentials_case.dart';
@@ -203,6 +205,20 @@ class CredentialsCubit extends Cubit<CredentialsState> {
       emit(state.copyWith(status: StateStatus.isSuccess));
     } catch (e) {
       _emitSnackError(_case.mapLinkError(e));
+    }
+  }
+
+  Future<void> copyAssistantConnector(String url) async {
+    if (await copyTextToClipboard(url) && !isClosed) {
+      _effects.emit(const ShowMessage(ClipboardCopiedMessage()));
+    }
+  }
+
+  Future<void> openAssistantGuide(Uri guide) async {
+    try {
+      await _platformRepository.launchUserLink(guide);
+    } on Exception catch (error) {
+      if (!isClosed) _effects.emit(ShowError(error));
     }
   }
 

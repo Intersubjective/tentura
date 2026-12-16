@@ -2,12 +2,17 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/port/platform_repository_port.dart';
 import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
 import 'package:tentura/features/credentials/ui/screen/credentials_screen.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/relative_time.dart';
 
@@ -20,6 +25,100 @@ const _english = Locale('en');
 const _scopeList = [retainedScope, removableScope];
 
 void main() {
+  group('Assistant connection actions', () {
+    for (final locale in assistantDiscoveryLocales) {
+      final language = locale.languageCode;
+      accessWidgetTest(
+        'Copy writes the connector URL and confirms success on a $language phone',
+        (tester, app) async {
+          final writes = _recordClipboard(tester);
+          await _openList(tester, app, [], locale: locale);
+          expectDiscoveryPhone(tester, find.byType(CredentialsScreen));
+          final empty = _assistantEmptyState(locale);
+          final l10n = lookupL10n(locale);
+          final button = _connectorCopyButton(empty, l10n);
+          final messages = <String>[];
+          final effects = GetIt.I<UiEffectPort>().effects.listen((effect) {
+            if (effect is ShowMessage) {
+              messages.add(effect.message.toL10n(l10n.localeName));
+            }
+          });
+          addTearDown(effects.cancel);
+          expect(writes, isEmpty);
+
+          await tapVisibleDiscoveryControl(tester, button);
+
+          expect(writes, [serverAbsoluteUri('/mcp').toString()]);
+          final confirmation = l10n.beaconRoomCopiedToClipboard;
+          expect(messages, [confirmation]);
+          expect(_copyConfirmation(confirmation), findsOneWidget);
+        },
+      );
+
+      accessWidgetTest(
+        'the guide opens the configured public URL on a $language phone',
+        (tester, app) async {
+          final launcher = _RecordingPlatformRepository();
+          await _openList(
+            tester,
+            app,
+            [],
+            locale: locale,
+            platformRepository: launcher,
+          );
+          expect(GetIt.I<PlatformRepositoryPort>(), same(launcher));
+          expectDiscoveryPhone(tester, find.byType(CredentialsScreen));
+          final empty = _assistantEmptyState(locale);
+          final initialRoutes = app.router.stackData
+              .map((r) => r.name)
+              .toList();
+          expect(launcher.urls, isEmpty);
+
+          await tapVisibleDiscoveryControl(
+            tester,
+            _in(
+              empty,
+              find.text(AssistantDiscoveryMessage.guide.localized(locale)),
+            ),
+          );
+
+          // Deliberately configured to a different host from the connector.
+          // The landing-page config key is supplied by the test environment.
+          const configured = String.fromEnvironment(
+            'ASSISTANT_CONNECTION_HELP_URL',
+          );
+          expect(Uri.tryParse(configured)?.scheme, 'https');
+          expect(launcher.urls, [Uri.parse(configured)]);
+          expect(app.router.stackData.map((r) => r.name), initialRoutes);
+          expect(find.byType(CredentialsScreen), findsOneWidget);
+        },
+      );
+    }
+
+    accessWidgetTest('a rejected clipboard write never confirms success', (
+      tester,
+      app,
+    ) async {
+      final writes = _recordClipboard(tester, reject: true);
+      await _openList(tester, app, []);
+      await tapVisibleDiscoveryControl(
+        tester,
+        _connectorCopyButton(
+          _assistantEmptyState(_english),
+          lookupL10n(_english),
+        ),
+      );
+
+      expect(writes, [serverAbsoluteUri('/mcp').toString()]);
+      expect(
+        _copyConfirmation(lookupL10n(_english).beaconRoomCopiedToClipboard),
+        findsNothing,
+      );
+      expect(find.byType(CredentialsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   // The spec requires a localized live count but does not quote its copy.
   // Pin the proposed singular and plural strings, not just a number or stem.
   for (final (locale, activeCopy, revokedCopy) in const [
@@ -526,8 +625,13 @@ Future<void> _openList(
   AccessApp app,
   List<Map<String, Object?>> grants, {
   Locale locale = _english,
+  PlatformRepositoryPort? platformRepository,
 }) async {
-  await app.start(locale: locale, grants: grants);
+  await app.start(
+    locale: locale,
+    grants: grants,
+    platformRepository: platformRepository,
+  );
   expect(find.byType(CredentialsScreen), findsOneWidget);
   expect(
     accessSectionHeading(lookupL10n(locale).signInMethodsYours),
@@ -641,3 +745,70 @@ Map<String, Object?> _update({
     'dailyOutwardBudget': budget,
   },
 };
+
+Finder _assistantEmptyState(Locale locale) {
+  final empty = find.widgetWithText(
+    TenturaEmptyState,
+    lookupL10n(locale).assistantGrantEmpty,
+  );
+  expect(
+    empty,
+    findsOneWidget,
+    reason: 'the server returned zero assistant grants',
+  );
+  return empty;
+}
+
+Finder _connectorCopyButton(Finder empty, L10n l10n) {
+  final label = _in(empty, find.text(l10n.copyToClipboard, findRichText: true));
+  expect(
+    label,
+    findsOneWidget,
+    reason: 'the empty state offers to copy the connector URL',
+  );
+  // Reuse the empty state's built-in action or an existing DS action.
+  return find.ancestor(
+    of: label,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is TenturaCommandButton ||
+          widget is TenturaTextAction ||
+          (widget is FilledButton && widget.key == TenturaEmptyState.actionKey),
+    ),
+  );
+}
+
+Finder _copyConfirmation(String label) => _in(
+  find.byType(SnackBar),
+  find.text(label, findRichText: true),
+);
+
+List<Object?> _recordClipboard(WidgetTester tester, {bool reject = false}) {
+  final writes = <Object?>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      writes.add((call.arguments as Map<Object?, Object?>)['text']);
+      if (reject) throw PlatformException(code: 'clipboard-not-allowed');
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return writes;
+}
+
+final class _RecordingPlatformRepository extends Fake
+    implements PlatformRepositoryPort {
+  final urls = <Uri>[];
+
+  @override
+  Future<String> getAppVersion() async => '1.0.0';
+
+  @override
+  Future<void> launchUri(Uri uri) async => urls.add(uri);
+
+  @override
+  Future<void> launchUserLink(Uri uri) async => urls.add(uri);
+}

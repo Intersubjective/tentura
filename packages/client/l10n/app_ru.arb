@@ -2065,6 +2065,8 @@
   },
   "signInsAndAccess": "Входы и доступы",
   "connectedAssistants": "Подключённые ассистенты",
+  "assistantConnectionGuide": "Как подключить ассистента",
+  "assistantConnectionHint": "В разделе «Входы и доступы» можно подключить ассистента.",
   "assistantGrantEmpty": "Нет активных ассистентов",
   "assistantGrantConnect": "Подключите ассистента, указав в его настройках адрес подключения: {url}",
   "assistantGrantUnnamed": "Ассистент без названия",

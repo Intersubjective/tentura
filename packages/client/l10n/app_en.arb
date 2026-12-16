@@ -2291,6 +2291,10 @@
   },
   "signInsAndAccess": "Sign-ins and access",
   "connectedAssistants": "Connected assistants",
+  "assistantConnectionGuide": "How to connect an assistant",
+  "@assistantConnectionGuide": {"description": "Link to the public guide for connecting an assistant"},
+  "assistantConnectionHint": "You can connect an assistant in Sign-ins and access.",
+  "@assistantConnectionHint": {"description": "Dismissible hint beside the Sign-ins and access entry in Settings"},
   "assistantGrantEmpty": "No active assistants",
   "assistantGrantConnect": "To connect an assistant, use this connector URL in its settings: {url}",
   "@assistantGrantConnect": {

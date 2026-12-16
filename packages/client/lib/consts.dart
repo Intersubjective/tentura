@@ -204,6 +204,19 @@ const kBeaconAllowForceCloseWhenBlocked = false;
 /// First part of FQDN: `https://dev.tentura.io` (single public origin).
 const kServerName = String.fromEnvironment('SERVER_NAME');
 
+/// Public guide published by the landing site. Unconfigured builds omit it.
+final assistantConnectionHelpUri = _readAssistantConnectionHelpUri();
+
+Uri? _readAssistantConnectionHelpUri() {
+  const configured = String.fromEnvironment('ASSISTANT_CONNECTION_HELP_URL');
+  final uri = Uri.tryParse(configured);
+  return uri != null &&
+          (uri.scheme == 'https' || uri.scheme == 'http') &&
+          uri.host.isNotEmpty
+      ? uri
+      : null;
+}
+
 /// True when the app runs under `integration_test` (flutter drive). Set via
 /// `--dart-define=QA_INTEGRATION_TEST_MODE=true`; never in production builds.
 ///

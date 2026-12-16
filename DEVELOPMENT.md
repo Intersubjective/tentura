@@ -44,6 +44,12 @@ bash ../../scripts/with_web_compiler_tmp.sh flutter run -d web-server --web-port
 
 Open <http://localhost:8888> in a browser.
 
+To enable the guide link under **Sign-ins and access → Connected assistants**,
+set the client Dart define `ASSISTANT_CONNECTION_HELP_URL` to the absolute
+public URL published by the landing site. For the dev web deployment, include
+it in `CLIENT_DART_DEFINES`; for local builds use `--dart-define`. If the guide
+URL is not configured, users can still copy the connector URL.
+
 ## Architecture Overview
 
 ```

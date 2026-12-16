@@ -536,4 +536,15 @@ class FakeSettings implements SettingsRepositoryPort {
   Future<void> setNotificationPromptDismissed(bool value) async {
     notificationPromptDismissed = value;
   }
+
+  bool _assistantConnectionHintDismissed = false;
+
+  @override
+  Future<bool> getAssistantConnectionHintDismissed() async =>
+      _assistantConnectionHintDismissed;
+
+  @override
+  Future<void> setAssistantConnectionHintDismissed(bool value) async {
+    _assistantConnectionHintDismissed = value;
+  }
 }

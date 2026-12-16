@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
+import 'package:tentura/features/credentials/domain/entity/agent_grant.dart';
+import 'package:tentura/features/credentials/domain/use_case/credentials_case.dart';
 import 'package:tentura/ui/dialog/show_seed_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -48,6 +50,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _isDebugRevealed = false;
 
   Future<bool>? _mapsChoice;
+
+  Future<List<AgentGrant>>? _assistantGrants;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!GetIt.I<SettingsCubit>().state.assistantConnectionHintDismissed) {
+      _assistantGrants = GetIt.I
+          .maybeGet<CredentialsCase>()
+          ?.fetchAgentGrants();
+    }
+  }
 
   Future<void> _setMapsChoice(GeoRepository geo, bool enabled) async {
     final saving = geo.setMapsAndLocationEnabled(enabled).then((_) => enabled);
@@ -147,6 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     peopleTagsEnabled:
                         widget.peopleTagsEnabled ?? kPeopleTagsEnabled,
                     onConfirmResetLocal: () => _confirmResetLocal(context),
+                    assistantGrants: _assistantGrants,
                   ),
                   if (visibleVersion != null && visibleVersion.isNotEmpty)
                     Center(
@@ -177,6 +192,7 @@ class _SettingsCommandList extends StatelessWidget {
     required this.isDebugRevealed,
     required this.peopleTagsEnabled,
     required this.onConfirmResetLocal,
+    required this.assistantGrants,
   });
 
   final L10n l10n;
@@ -185,6 +201,7 @@ class _SettingsCommandList extends StatelessWidget {
   final bool isDebugRevealed;
   final bool peopleTagsEnabled;
   final VoidCallback onConfirmResetLocal;
+  final Future<List<AgentGrant>>? assistantGrants;
 
   @override
   Widget build(BuildContext context) {
@@ -201,48 +218,63 @@ class _SettingsCommandList extends StatelessWidget {
               future: settingsCubit.tryGetCurrentAccountSeed(),
               builder: (context, snapshot) {
                 final seed = snapshot.data;
-                return TenturaMenuGroup(
-                  title: l10n.settingsSectionAccount,
-                  children: [
-                    if (seed != null && seed.isNotEmpty)
-                      TenturaMenuTile(
-                        icon: Icons.remove_red_eye_outlined,
-                        title: l10n.showSeed,
-                        onTap: () async {
-                          if (context.mounted) {
-                            await ShowSeedDialog.show(context, seed: seed);
-                          }
-                        },
-                      ),
-                    TenturaMenuTile(
-                      icon: Icons.key_outlined,
-                      title: l10n.signInsAndAccess,
-                      onTap: () => context.router.push(CredentialsRoute()),
+                return BlocSelector<SettingsCubit, SettingsState, bool>(
+                  bloc: settingsCubit,
+                  selector: (state) => state.assistantConnectionHintDismissed,
+                  builder: (context, dismissed) => FutureBuilder(
+                    future: assistantGrants,
+                    builder: (context, grants) => TenturaMenuGroup(
+                      title: l10n.settingsSectionAccount,
+                      children: [
+                        if (seed != null && seed.isNotEmpty)
+                          TenturaMenuTile(
+                            icon: Icons.remove_red_eye_outlined,
+                            title: l10n.showSeed,
+                            onTap: () async {
+                              if (context.mounted) {
+                                await ShowSeedDialog.show(context, seed: seed);
+                              }
+                            },
+                          ),
+                        TenturaMenuTile(
+                          icon: Icons.key_outlined,
+                          title: l10n.signInsAndAccess,
+                          onTap: () => context.router.push(CredentialsRoute()),
+                        ),
+                        if (!dismissed && grants.hasData)
+                          TenturaNotice.bar(
+                            message: l10n.assistantConnectionHint,
+                            actionLabel: l10n.buttonDismiss,
+                            onAction: () => unawaited(
+                              settingsCubit.dismissAssistantConnectionHint(),
+                            ),
+                          ),
+                        TenturaMenuTile(
+                          icon: Icons.notifications_outlined,
+                          title: l10n.notificationSettings,
+                          onTap: () => context.router.push(
+                            const NotificationSettingsRoute(),
+                          ),
+                        ),
+                        TenturaMenuTile(
+                          icon: Icons.alt_route_outlined,
+                          title: l10n.settingsRoutingMute,
+                          onTap: () =>
+                              context.router.push(const RoutingMuteRoute()),
+                        ),
+                        if (peopleTagsEnabled)
+                          TenturaMenuTile(
+                            key: const Key('settings.people_tags'),
+                            icon: Icons.sell_outlined,
+                            title: l10n.peopleTagsScreenTitle,
+                            onTap: () =>
+                                context.router.push(const PeopleTagsRoute()),
+                          ),
+                        const NoisyWallTile(),
+                        EmailDiscoverabilityControl(l10n: l10n),
+                      ],
                     ),
-                    TenturaMenuTile(
-                      icon: Icons.notifications_outlined,
-                      title: l10n.notificationSettings,
-                      onTap: () => context.router.push(
-                        const NotificationSettingsRoute(),
-                      ),
-                    ),
-                    TenturaMenuTile(
-                      icon: Icons.alt_route_outlined,
-                      title: l10n.settingsRoutingMute,
-                      onTap: () =>
-                          context.router.push(const RoutingMuteRoute()),
-                    ),
-                    if (peopleTagsEnabled)
-                      TenturaMenuTile(
-                        key: const Key('settings.people_tags'),
-                        icon: Icons.sell_outlined,
-                        title: l10n.peopleTagsScreenTitle,
-                        onTap: () =>
-                            context.router.push(const PeopleTagsRoute()),
-                      ),
-                    const NoisyWallTile(),
-                    EmailDiscoverabilityControl(l10n: l10n),
-                  ],
+                  ),
                 );
               },
             ),
