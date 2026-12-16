@@ -22,6 +22,7 @@ import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 
+import '../../support/eventually.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _kBeaconId = 'b-threads-test';
@@ -408,7 +409,10 @@ void main() {
       expect(repo.listThreadsCallCount, 1);
 
       watermark.observeServerCursor(_kBeaconId, DateTime.utc(2030));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await eventually(
+        () =>
+            cubit.state.resolvedUnreadByThreadId[RequestThread.generalId] == 0,
+      );
 
       expect(cubit.state.resolvedUnreadByThreadId[RequestThread.generalId], 0);
       expect(repo.listThreadsCallCount, 1);
@@ -477,7 +481,7 @@ void main() {
           _kReadThrough,
           threadId: RequestThread.generalId,
         );
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await eventually(() => cubit.state.threadsTabUnreadCount == 0);
 
         expect(repo.listThreadsCallCount, 1);
         expect(cubit.state.resolvedUnreadFor(cubit.state.general!), 0);

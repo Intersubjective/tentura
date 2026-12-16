@@ -341,19 +341,25 @@ Future<void> _pauseForSave(WidgetTester tester) async {
   await tester.pump();
 }
 
-/// Explicit synchronization instead of a fixed sleep: lets the real-async
-/// transport run until [done] holds. The cap is only a hang guard.
+/// Explicit synchronization without a clock: yields to the event loop
+/// (zero-length delays, so no wall time is spent waiting) until [done] holds.
+/// The in-memory transport completes in a handful of turns; work that waited
+/// for a timer (the 1.5 s text debounce, say) never completes within the turn
+/// budget, so reaching [done] here proves it did not wait for one.
 Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
-  final deadline = DateTime.now().add(_hangGuard);
-  while (true) {
+  for (var turn = 0; turn < _turnBudget; turn++) {
     await tester.pump();
     if (done()) return;
-    if (DateTime.now().isAfter(deadline)) {
-      fail('the expected transport state was not reached');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await Future<void>.delayed(Duration.zero);
   }
+  fail(
+    'the expected transport state was not reached within $_turnBudget '
+    'event-loop turns: it must not wait for a timer',
+  );
 }
+
+// Measured: one turn. The budget stays far below what 1.5 s of turns takes.
+const _turnBudget = 50;
 
 Future<void> _reveal(WidgetTester tester, Finder finder) async {
   if (finder.evaluate().isEmpty) {

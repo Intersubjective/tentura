@@ -35,6 +35,7 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
 import 'package:tentura/ui/message/action_message_base.dart';
 
+import '../../support/eventually.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -241,7 +242,9 @@ void main() {
       expect(port.revertedDeclines, isEmpty);
 
       offer.onPressed();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(
+        () => port.revertedDeclines.isNotEmpty && cubit.state.invite != null,
+      );
 
       expect(port.revertedDeclines, ['I1']);
       expect(cubit.state.invite?.id, 'I1');

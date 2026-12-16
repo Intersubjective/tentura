@@ -16,6 +16,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../support/eventually.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_realtime_sync.dart';
@@ -91,7 +92,7 @@ void main() {
       )..lease();
       await Future<void>.delayed(Duration.zero);
       unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => store.current.field != null);
       expect(store.current.field?.posts.single.hasUnread, isTrue);
     });
 
@@ -115,7 +116,7 @@ void main() {
         )..lease();
         await Future<void>.delayed(Duration.zero);
         unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await eventually(() => store.current.field != null);
         expect(repo.fetchCount, 1);
 
         realtime.port.emitChange(_message(beaconId: 'p1', authorId: 'other'));
@@ -144,7 +145,7 @@ void main() {
       )..lease();
       await Future<void>.delayed(Duration.zero);
       unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => store.current.field != null);
 
       realtime.port.emitChange(
         _message(beaconId: 'p1', authorId: 'other', systemMessageKind: 5),
@@ -175,7 +176,7 @@ void main() {
       )..lease();
       await Future<void>.delayed(Duration.zero);
       unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => store.current.field != null);
 
       realtime.port.emitChange(
         RealtimeEntityChange(
@@ -213,7 +214,7 @@ void main() {
       )..lease();
       await Future<void>.delayed(Duration.zero);
       unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => store.current.field != null);
       final before = store.current.field;
 
       realtime.port.emitChange(
@@ -244,7 +245,7 @@ void main() {
       )..lease();
       await Future<void>.delayed(Duration.zero);
       unawaited(store.requestRefresh(ConstellationRefreshReason.load));
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await eventually(() => store.current.field != null);
 
       store.applyOpenedFieldBeacon('p1');
 

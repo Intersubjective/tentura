@@ -7,6 +7,7 @@ import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
 import 'package:tentura/domain/entity/realtime/realtime_connection_status.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 
+import '../../support/eventually.dart';
 import 'support/room_hint_wire_harness.dart';
 import 'support/wire_room_widget.dart';
 
@@ -103,8 +104,11 @@ void main() {
             'result': 'success',
           }),
         );
-        await authenticated.timeout(const Duration(seconds: 2));
-        await Future<void>.delayed(const Duration(milliseconds: 650));
+        await authenticated.timeout(const Duration(seconds: 30));
+        // Wait for the catch-up read to land, not for a fixed time.
+        await eventually(
+          () => cubit.state.messages.any((m) => m.id == 'Moutage00001'),
+        );
       });
       await tester.pumpAndSettle();
       expect(

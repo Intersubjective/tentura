@@ -13,6 +13,7 @@ import '../../support/test_realtime_sync.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/eventually.dart';
 import 'fixtures/constellation_case_builders.dart';
 
 const _viewer = 'ego';
@@ -151,7 +152,7 @@ void main() {
         expect(emissions, 0);
         expect(fieldRepo.fetchCount, 0);
         anchorHint();
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await eventually(() => emissions >= 1);
         expect(emissions, 1);
         expect(fieldRepo.fetchProjections, [ConstellationProjection.anchors]);
       },
