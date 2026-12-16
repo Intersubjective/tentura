@@ -3,6 +3,7 @@ import 'package:logging/logging.dart';
 import 'package:mockito/mockito.dart';
 import 'package:test/test.dart';
 
+import 'package:tentura_server/api/controllers/graphql/custom_types.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/query/query_capability_projection.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
@@ -160,37 +161,64 @@ void main() {
     });
   }
 
-  group('subjectiveTags', () {
-    test('blocked viewer gets empty list', () async {
+  group('subjectiveTags profile surface', () {
+    void stubAccess({bool blocked = false, bool visible = true}) {
       when(
         userBlock.isBlockedPair(a: actor, b: target),
-      ).thenAnswer((_) async => true);
-
-      final result = await resolveSubjectiveTags();
-
-      expect(result, isEmpty);
-      verifyNever(
-        witnessWindow.cachedWindow(
-          egoId: anyNamed('egoId'),
-          normalizedContext: anyNamed('normalizedContext'),
-        ),
-      );
-    });
-
-    test('visible viewer receives mapped projections without score', () async {
-      when(
-        userBlock.isBlockedPair(a: anyNamed('a'), b: anyNamed('b')),
-      ).thenAnswer((_) async => false);
+      ).thenAnswer((_) async => blocked);
       when(
         personVisibility.mutuallyVisiblePeerIds(
           viewerId: actor,
           peerIds: [target],
           context: '',
         ),
-      ).thenAnswer((_) async => {target});
-      when(
-        witnessWindow.cachedWindow(egoId: actor, normalizedContext: ''),
-      ).thenAnswer((_) async => const []);
+      ).thenAnswer((_) async => <String>{if (visible) target});
+    }
+
+    for (final blocked in [true, false]) {
+      final reason = blocked ? 'blocked' : 'not mutually visible';
+      test('$reason viewer gets no tags or explanation until access is granted',
+          () async {
+        // Deny through exactly one gate at a time.
+        stubAccess(blocked: blocked, visible: blocked);
+        when(
+          ownEvidencePort.fetchOwnEvidence(
+            egoId: actor,
+            subjectIds: [target],
+            tagSlugs: anyNamed('tagSlugs'),
+          ),
+        ).thenAnswer(
+          (_) async => const [
+            OwnEvidenceRow(
+              subjectUserId: target,
+              tagSlug: 'transport',
+              channel: EvidenceChannel.seed,
+            ),
+          ],
+        );
+
+        expect(await resolveSubjectiveTags(), const []);
+        expect(await resolveTagExplanation(), isNull);
+        verifyZeroInteractions(witnessWindow);
+        verifyZeroInteractions(cellPort);
+        verifyZeroInteractions(ownEvidencePort);
+
+        stubAccess();
+        expect(await resolveTagExplanation(), ProjectionTier.ownRouting.name);
+        expect(await resolveSubjectiveTags(), [
+          {
+            'subjectUserId': target,
+            'tagSlug': 'transport',
+            'tier': 'ownRouting',
+            'explanationKey': 'you_forwarded',
+          },
+        ]);
+      });
+    }
+
+    test('visible viewer receives mapped projections without score or '
+        'evidence identities', () async {
+      stubAccess();
       when(
         ownEvidencePort.fetchOwnEvidence(
           egoId: actor,
@@ -214,11 +242,113 @@ void main() {
         'subjectUserId': target,
         'tagSlug': 'transport',
         'tier': ProjectionTier.ownOutcome.name,
+        'explanationKey': 'own_experience',
       });
-      expect(result.single.keys, containsAll(['subjectUserId', 'tagSlug', 'tier']));
-      expect(result.single.keys, isNot(contains('score')));
-      expect(result.single.keys, isNot(contains('count')));
-      expect(result.single.keys, isNot(contains('witnessUserId')));
+      expect(
+        result.single.keys,
+        unorderedEquals(['subjectUserId', 'tagSlug', 'tier', 'explanationKey']),
+      );
+    });
+
+    test('one query explains each tier without exposing network evidence '
+        'identities or scores', () async {
+      stubAccess();
+      when(
+        witnessWindow.cachedWindow(egoId: actor, normalizedContext: ''),
+      ).thenAnswer(
+        (_) async => const [
+          WitnessWeight(witnessUserId: 'bob', m: 1.0, admitted: true),
+        ],
+      );
+      when(
+        cellPort.fetchCells(
+          subjectIds: [target],
+          tagSlugs: anyNamed('tagSlugs'),
+          admittedWitnesses: anyNamed('admittedWitnesses'),
+        ),
+      ).thenAnswer(
+        (_) async => const [
+          WitnessCellRow(
+            observerUserId: 'bob',
+            subjectUserId: target,
+            tagSlug: 'calls',
+            eOut: 0,
+            eSeed: 0.35,
+            m: 1.0,
+          ),
+          WitnessCellRow(
+            observerUserId: 'bob',
+            subjectUserId: target,
+            tagSlug: 'storage',
+            eOut: 0.40,
+            eSeed: 0,
+            m: 1.0,
+          ),
+        ],
+      );
+      when(
+        ownEvidencePort.fetchOwnEvidence(
+          egoId: actor,
+          subjectIds: [target],
+          tagSlugs: anyNamed('tagSlugs'),
+        ),
+      ).thenAnswer(
+        (_) async => const [
+          OwnEvidenceRow(
+            subjectUserId: target,
+            tagSlug: 'pets',
+            channel: EvidenceChannel.seed,
+          ),
+          OwnEvidenceRow(
+            subjectUserId: target,
+            tagSlug: 'transport',
+            channel: EvidenceChannel.outcome,
+          ),
+        ],
+      );
+
+      expect(await resolveSubjectiveTags(), [
+        {
+          'subjectUserId': target,
+          'tagSlug': 'transport',
+          'tier': 'ownOutcome',
+          'explanationKey': 'own_experience',
+        },
+        {
+          'subjectUserId': target,
+          'tagSlug': 'storage',
+          'tier': 'networkOutcome',
+          'explanationKey': 'network_results',
+        },
+        {
+          'subjectUserId': target,
+          'tagSlug': 'pets',
+          'tier': 'ownRouting',
+          'explanationKey': 'you_forwarded',
+        },
+        {
+          'subjectUserId': target,
+          'tagSlug': 'calls',
+          'tier': 'networkSeed',
+          'explanationKey': 'network_picked',
+        },
+      ]);
+    });
+
+    test('clients can select a non-null explanation key but no evidence '
+        'metadata on v2_TagProjection', () {
+      expect(
+        {
+          for (final field in gqlTypeTagProjection.fields)
+            field.name: field.type.toString(),
+        },
+        {
+          'subjectUserId': 'String!',
+          'tagSlug': 'String!',
+          'tier': 'String!',
+          'explanationKey': 'String!',
+        },
+      );
     });
   });
 

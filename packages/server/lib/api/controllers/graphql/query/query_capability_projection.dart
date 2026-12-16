@@ -104,6 +104,12 @@ final class QueryCapabilityProjection extends GqlNodeBase {
         'subjectUserId': row.subjectUserId,
         'tagSlug': row.tagSlug,
         'tier': row.tier.name,
+        'explanationKey': switch (row.tier) {
+          ProjectionTier.ownOutcome => 'own_experience',
+          ProjectionTier.networkOutcome => 'network_results',
+          ProjectionTier.ownRouting => 'you_forwarded',
+          ProjectionTier.networkSeed => 'network_picked',
+        },
       };
 
   static Map<String, dynamic> _forwardBandRowToGql(ForwardBandRow row) => {

@@ -328,16 +328,8 @@ final class CapabilityProjectionCase extends UseCaseBase {
   }
 
   List<ScoredProjection> _applyProfileCap(List<ScoredProjection> rows) {
-    final outcomeRows = rows
-        .where(
-          (r) =>
-              r.tier == ProjectionTier.ownOutcome ||
-              r.tier == ProjectionTier.networkOutcome,
-        )
-        .toList(growable: false);
-
     final bySubject = <String, List<ScoredProjection>>{};
-    for (final row in outcomeRows) {
+    for (final row in rows) {
       bySubject.putIfAbsent(row.subjectUserId, () => []).add(row);
     }
 
@@ -345,7 +337,7 @@ final class CapabilityProjectionCase extends UseCaseBase {
     for (final subjectRows in bySubject.values) {
       subjectRows.sort(_profileRowOrder);
       capped.addAll(
-        subjectRows.take(kCapMaxTagsPerSubjectBeacon),
+        subjectRows.take(kCapMaxTagsPerProfileSubject),
       );
     }
     return capped;

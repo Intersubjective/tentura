@@ -1970,6 +1970,7 @@ final gqlTypeTagProjection = GraphQLObjectType('v2_TagProjection', null)
     field('subjectUserId', graphQLString.nonNullable()),
     field('tagSlug', graphQLString.nonNullable()),
     field('tier', graphQLString.nonNullable()),
+    field('explanationKey', graphQLString.nonNullable()),
   ]);
 
 final gqlTypeForwardBandRow = GraphQLObjectType('v2_ForwardBandRow', null)
