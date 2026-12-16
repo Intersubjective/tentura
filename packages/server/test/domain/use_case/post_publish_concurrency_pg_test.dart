@@ -1,4 +1,4 @@
-@Tags(['pg', 'repo-files'])
+@Tags(['pg', 'repo-files', 'multi-connection'])
 @Timeout(Duration(minutes: 3))
 library;
 

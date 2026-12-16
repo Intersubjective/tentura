@@ -353,7 +353,6 @@ void main() {
       PlanListNow() => 'now',
       PlanListStep(:final step) => step.id,
       PlanEditStep(:final step) => step.id,
-      _ => 'other',
     };
 
     test('Plan tab shows one header for a day stored out of order', () {

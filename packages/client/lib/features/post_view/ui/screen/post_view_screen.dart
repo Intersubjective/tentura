@@ -216,7 +216,6 @@ class _PostViewScreenState extends State<PostViewScreen> {
   Future<void> _run(BuildContext context, PostAction action) async {
     final cubit = context.read<PostViewCubit>();
     final screenCubit = context.read<ScreenCubit>();
-    final room = context.read<ThreadHostCubit>().roomCubit;
     final id = cubit.beaconId;
     switch (action) {
       case PostAction.info:
