@@ -102,6 +102,29 @@ class BuildCachePressureTest(unittest.TestCase):
             self.assertIn(path.resolve(), targets, "old test caches are the ones to remove")
 
 
+class RelativeTmpdirTest(unittest.TestCase):
+    def test_a_relative_tmpdir_gives_only_absolute_removal_targets(self):
+        repo = Repo(self)
+        repo.env["TMPDIR"] = "tmp"
+        repo.env["TENTURA_TEST_CLEANUP_SYSTEM_TMP"] = str(repo.tmp)
+        run_id = "fedcba9876543210fedcba9876543210"
+        # A stale marker (no live pid): every run reclaims it with rm -rf.
+        stale = repo.tmp / "tentura-test-cleanup" / "0123456789abcdef0123456789abcdef"
+        for arguments in (("--no-lock", "--inactivity", "0", "--", "true"),
+                          ("--reaper", "--run-id", run_id, "--deadline", "0")):
+            with self.subTest(arguments=arguments):
+                repo.rm_log.write_text("")
+                stale.mkdir(parents=True, exist_ok=True)
+                result = repo.wrapper(*arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                operands = [arg for call in repo.removals() for arg in call
+                            if arg not in ("-f", "-rf", "-r", "--")]
+                self.assertTrue(operands, "expected some cleanup")
+                for operand in operands:
+                    self.assertTrue(operand.startswith("/"), f"relative removal target {operand!r}")
+        self.assertIn(["-rf", str(repo.tmp / "tentura-test-cleanup" / run_id)], repo.removals())
+
+
 class ReaperRunIdTest(unittest.TestCase):
     def test_a_missing_or_malformed_run_id_removes_nothing(self):
         for arguments in ((), ("--run-id", ""), ("--run-id", ".."), ("--run-id", "../x"),

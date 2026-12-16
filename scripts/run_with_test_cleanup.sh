@@ -943,6 +943,11 @@ main() {
   local inactivity="${TEST_INACTIVITY_TIMEOUT:-10m}"
   local private_dart_workspace=0
   local -a cmd=()
+  # Marker, staging and workspace removal targets all derive from TMPDIR:
+  # make it absolute once, before any of them is built.
+  if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then
+    export TMPDIR="$PWD/$TMPDIR"
+  fi
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --reaper) shift; STATE_ROOT="${TMPDIR:-/tmp}/tentura-test-cleanup"; run_reaper "$@"; exit 0 ;;
