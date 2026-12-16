@@ -24,7 +24,7 @@ import '../model/constellation_field_mapper.dart';
 )
 final class ConstellationAnchorRepository
     implements
-        ConstellationAnchorRepositoryPort,
+        AccountBoundAnchorRepositoryPort,
         ConstellationLayoutSnapshotRepositoryPort {
   ConstellationAnchorRepository(this._remoteApiService);
 
@@ -34,9 +34,22 @@ final class ConstellationAnchorRepository
   Future<ConstellationAnchorApplyResult> apply({
     required List<ConstellationAnchorApplyOp> ops,
     required ConstellationFieldMembershipFilters params,
+  }) => _apply(ops);
+
+  @override
+  BoundAnchorApply? bindApply(String accountId) {
+    final context = _remoteApiService.pendingWriteContext(accountId);
+    if (context == null) return null;
+    return (ops) => _apply(ops, context: context);
+  }
+
+  Future<ConstellationAnchorApplyResult> _apply(
+    List<ConstellationAnchorApplyOp> ops, {
+    Context? context,
   }) => _remoteApiService
       .request(
         GConstellationAnchorsApplyReq((b) {
+          b.context = context;
           b.vars.ops.replace([for (final op in ops) _opToWire(op)]);
         }),
       )

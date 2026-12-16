@@ -1,12 +1,69 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import 'fixtures/constellation_arrange_harness.dart';
 import 'fixtures/constellation_layout_history_harness.dart';
+import 'fixtures/field_viewer_session.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'Switching the mounted Field keeps pending favourite and placement writes on the original bearer',
+    (tester) async {
+      final h = FieldViewerSession(tester);
+      await h.run(() async {
+        final save = h.alice.snapshotGate = Completer<void>();
+        final apply = h.alice.applyGate = Completer<void>();
+        var saved = false;
+        unawaited(
+          h.field.saveFavouriteLayout().then((_) {
+            saved = true;
+          }),
+        );
+        await h.pump();
+        expect(h.alice.favourite, isNotNull);
+        expect(saved, isFalse);
+        void place(String id) => h.placement.place(
+          parent: ConstellationAnchorTarget.person(id),
+          companions: const [],
+          position: arrangePosition(30, 40),
+          saveManualHistory: false,
+        );
+        place('a-0');
+        await h.pump();
+        expect(h.count('a', 'ConstellationAnchorsApply'), 1);
+        place('a-1'); // queued behind the first acknowledgement
+        await h.pump();
+        expect(h.placement.history.canUndo, isTrue);
+        Iterable<String> targets() => h.alice.batches.expand(
+          (batch) => batch.map((op) => op['targetId'] as String),
+        );
+        expect(targets(), ['a-0']);
+        await h.switchViewer();
+        save.complete();
+        apply.complete();
+        await h.pump();
+        await h.refreshBob();
+        expect(saved, isTrue);
+        expect(h.count('a', 'ConstellationLayoutSnapshotSave'), 1);
+        expect(h.count('b', 'ConstellationLayoutSnapshotSave'), 0);
+        expect(h.count('b', 'ConstellationAnchorsApply'), 0);
+        expect(
+          targets(),
+          ['a-0', 'a-1'],
+          reason:
+              'The second placement must survive the pending first acknowledgement',
+        );
+        expect(h.count('a', 'ConstellationAnchorsApply'), 2);
+        expect(h.placement.history.canUndo, isFalse);
+        expect(h.field.canUndoArrangement, isFalse);
+        expect(h.field.viewerId, 'b');
+      });
+    },
+  );
+
   group('viewer generation', () {
     late LayoutHistoryServer server;
     late LayoutHistoryHarness h;

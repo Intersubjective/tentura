@@ -73,6 +73,17 @@ abstract class ConstellationAnchorResetResult
 /// whose id the reset does not return.
 const kLatestLayoutSnapshotId = '';
 
+/// A sender pinned to the issuing account, safe to use after a live switch.
+typedef BoundAnchorApply =
+    Future<ConstellationAnchorApplyResult> Function(
+      List<ConstellationAnchorApplyOp> ops,
+    );
+
+abstract interface class AccountBoundAnchorRepositoryPort
+    implements ConstellationAnchorRepositoryPort {
+  BoundAnchorApply? bindApply(String accountId);
+}
+
 abstract interface class ConstellationAnchorRepositoryPort {
   Future<ConstellationAnchorApplyResult> apply({
     required List<ConstellationAnchorApplyOp> ops,

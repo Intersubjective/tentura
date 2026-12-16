@@ -67,6 +67,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
   final _changes = StreamController<PlacementOutboxState>.broadcast();
   final _notices = StreamController<LazyWriteNotice>.broadcast();
   PlacementOutboxState _state;
+  BoundAnchorApply? _pendingApply;
 
   /// One timer per first dispatch; a retry never adds one.
   final _overdueHandles = <WakeUpHandle>{};
@@ -483,7 +484,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     }
   }
 
-  void _dropAllWrites() {
+  void _dropAllWrites({int? generation}) {
     _failOutcomes();
     _retryHandle?.cancel();
     _retryHandle = null;
@@ -496,7 +497,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
       PlacementOutboxState(
         targets: const {},
         hasUserPlacements: false,
-        generation: _state.generation,
+        generation: generation ?? _state.generation,
       ),
     );
   }
@@ -627,10 +628,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
   void _kick() {
     if (_flushing || _resetting) return;
     _flushing = true;
-    _flushCompletion = Completer<void>();
+    final completed = _flushCompletion = Completer<void>();
     final token = _loopToken = Object();
     // Coalesce synchronous inputs without a real-time timer.
-    scheduleMicrotask(() => unawaited(_flush(token)));
+    scheduleMicrotask(() => unawaited(_flush(token, completed)));
   }
 
   /// Unknown writes that are due for a replay, then queued writes.
@@ -646,8 +647,17 @@ final class ConstellationPlacementCase extends UseCaseBase {
       }
     }
     _dueIds.retainAll(unknownIds);
-    final retry = _fill(unknown.values, checkInFlight: false);
-    if (retry.isNotEmpty) return (slots: retry, retry: true);
+    final retry = _batches(unknown.values).firstOrNull;
+    if (retry != null) return (slots: retry, retry: true);
+    final ready = _queuedClusters.where(
+      (cluster) => cluster.every(
+        (slot) => _state.targets[slot.op.target]?.inFlight == null,
+      ),
+    );
+    return (slots: _batches(ready).firstOrNull ?? [], retry: false);
+  }
+
+  Iterable<List<PlacementSlot>> get _queuedClusters {
     final clusters = <String, List<PlacementSlot>>{};
     for (final target in _state.targets.values) {
       final slot = target.latestPending;
@@ -655,25 +665,21 @@ final class ConstellationPlacementCase extends UseCaseBase {
         clusters.putIfAbsent(slot!.op.clusterId, () => []).add(slot);
       }
     }
-    return (slots: _fill(clusters.values, checkInFlight: true), retry: false);
+    return clusters.values;
   }
 
-  List<PlacementSlot> _fill(
-    Iterable<List<PlacementSlot>> clusters, {
-    required bool checkInFlight,
-  }) {
-    final batch = <PlacementSlot>[];
+  Iterable<List<PlacementSlot>> _batches(
+    Iterable<List<PlacementSlot>> clusters,
+  ) sync* {
+    var batch = <PlacementSlot>[];
     for (final cluster in clusters) {
-      if (checkInFlight &&
-          cluster.any(
-            (slot) => _state.targets[slot.op.target]!.inFlight != null,
-          )) {
-        continue;
+      if (batch.length + cluster.length > _batchCap) {
+        yield batch;
+        batch = [];
       }
-      if (batch.length + cluster.length > _batchCap) break;
       batch.addAll(cluster);
     }
-    return batch;
+    if (batch.isNotEmpty) yield batch;
   }
 
   bool _isLive(Object token) {
@@ -682,8 +688,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     return identical(token, _loopToken);
   }
 
-  Future<void> _flush(Object token) async {
-    final completed = _flushCompletion!;
+  Future<void> _flush(Object token, Completer<void> completed) async {
     try {
       while (_isLive(token)) {
         if (_manualSnapshotDue) {
@@ -900,24 +905,32 @@ final class ConstellationPlacementCase extends UseCaseBase {
     _history.clear();
     _lastManualSnapshotAt = null;
     _manualSnapshotDue = false;
-    // Another account: drop its writes, wake-ups and in-flight completions.
-    _retryHandle?.cancel();
-    _retryHandle = null;
-    _replayScheduled = false;
-    _dueIds.clear();
-    _cancelOverdue();
-    _failOutcomes();
+    // A direct switch (not logout) leaves already-issued writes with the
+    // outgoing account. Detach only unsent operations, never retries or the
+    // incoming viewer's store, history or acknowledgement barrier.
+    final send = _pendingApply;
+    if (send != null && _store.accountId.isNotEmpty) {
+      unawaited(_finishQueued(send, _queuedClusters, _applyBarrier?.future));
+    }
+    _applyBarrier = null;
     _loopToken = null;
     _flushing = false;
-    _replayBarrier?.complete();
-    _replayBarrier = null;
-    _emit(
-      PlacementOutboxState(
-        targets: const {},
-        hasUserPlacements: false,
-        generation: _store.current.generation,
-      ),
-    );
+    _dropAllWrites(generation: _store.current.generation);
+  }
+
+  Future<void> _finishQueued(
+    BoundAnchorApply send,
+    Iterable<List<PlacementSlot>> clusters,
+    Future<void>? applying,
+  ) async {
+    if (applying != null) await applying;
+    for (final batch in _batches(clusters)) {
+      try {
+        await send([for (final slot in batch) _applyOp(slot.op)]);
+      } on Object catch (error, stackTrace) {
+        logger.warning('Outgoing Field placement failed', error, stackTrace);
+      }
+    }
   }
 
   ConstellationAnchorApplyOp _applyOp(PlacementOp op) =>
@@ -1001,6 +1014,15 @@ final class ConstellationPlacementCase extends UseCaseBase {
 
   void _emit(PlacementOutboxState state) {
     _state = state;
+    if (_repository case final AccountBoundAnchorRepositoryPort repository) {
+      if (state.targets.values.any(
+        (target) => target.latestPending?.status == PlacementSlotStatus.queued,
+      )) {
+        _pendingApply ??= repository.bindApply(_store.accountId);
+      } else {
+        _pendingApply = null;
+      }
+    }
     // The episode ends once nothing is left unacknowledged.
     if (state.targets.values.every((t) => t.inFlight == null)) {
       _noticeRaised = false;

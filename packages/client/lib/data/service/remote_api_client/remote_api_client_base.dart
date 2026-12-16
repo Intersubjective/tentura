@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 import 'package:ferry/ferry.dart' show OperationRequest, OperationResponse;
+import 'package:gql_exec/gql_exec.dart' show Context, HttpLinkHeaders;
 import 'package:http/http.dart' as http;
 
 import 'package:tentura_root/consts.dart';
@@ -13,6 +14,7 @@ import 'package:tentura/features/auth/domain/exception.dart';
 import 'package:tentura/features/auth/domain/port/auth_session_account_change_source.dart';
 
 import 'auth_box.dart';
+import 'auth_link.dart';
 import 'credentials.dart';
 import 'exception.dart';
 import 'session_fetch.dart';
@@ -85,6 +87,26 @@ abstract base class RemoteApiClientBase
 
   /// Sends a frame on the realtime socket; dropped without one.
   void webSocketSend(Object message) {}
+
+  /// Pin the current bearer for a queued write. Never refresh it from a
+  /// different account's session when that write reaches the transport.
+  Context? pendingWriteContext(String accountId) {
+    final credentials = _sessionAuth
+        ? _sessionCredentials
+        : _authBox?.credentials;
+    if (credentials == null || credentials.userId != accountId) return null;
+    // Provide the captured header instead of resolving the active session
+    // in AuthLink at dispatch time.
+    return const Context()
+        .withEntry(const HttpAuthHeaders.noAuth())
+        .withEntry(
+          HttpLinkHeaders(
+            headers: {
+              'Authorization': 'Bearer ${credentials.accessToken}',
+            },
+          ),
+        );
+  }
 
   bool get hasValidToken => _sessionAuth
       ? (_sessionCredentials?.hasValidToken ?? false)
