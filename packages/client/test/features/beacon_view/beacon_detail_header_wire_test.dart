@@ -6,6 +6,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
+import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
@@ -155,6 +156,30 @@ Future<BeaconViewCubit> _loadRequest(
 
 void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
+
+  testWidgets('a Request loaded from GraphQL opens with a wide Discussion', (
+    tester,
+  ) async {
+    resetBeaconSplitNowPaneWidth();
+    addTearDown(resetBeaconSplitNowPaneWidth);
+    final cubit = await _loadRequest(tester);
+    await pumpBeaconViewHarness(
+      tester,
+      size: const Size(1440, 900),
+      beaconState: cubit.state,
+      beaconViewCubit: cubit,
+      threadsState: beaconViewHarnessThreadsState(authorId: _author.id),
+      host: beaconViewHarnessHost(beaconId: _requestId),
+      viewTab: 'now',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(BeaconRoomSurface)).width,
+      closeTo(540.4, 0.5),
+    );
+  });
 
   testWidgets(
     'A Request read from GraphQL puts its title, status and photo in the body',

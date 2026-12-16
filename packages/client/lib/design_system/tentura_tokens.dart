@@ -202,6 +202,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get listRowHeight => 72;
   double get settingRowHeight => 56;
   double get discussionPaneWidth => 400;
+  double get discussionPaneTargetShare => 0.4;
 
   double get listPaneWidth => TenturaSpacing.listPaneWidth;
 

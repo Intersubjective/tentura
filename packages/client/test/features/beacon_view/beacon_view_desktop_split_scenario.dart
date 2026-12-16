@@ -172,7 +172,7 @@ void requestDesktopSplitScrollScenario() {
           // the old two-scrollbar layout with a chat that occupied most of the body.
           expect(
             tester.getSize(find.byType(BeaconRoomSurface)).width,
-            closeTo(400, 12),
+            closeTo(540.4, 0.5),
           );
         },
         hierarchy: hierarchy,
