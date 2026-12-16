@@ -599,11 +599,15 @@ PY
 # caches are ever removed, never other build output (benchmark results,
 # native_assets, ...). Only reached when no wrapped run is active.
 sweep_client_build_cache() {
-  local build max_age used_pct entry f
+  local build max_age used_pct entry
+  # The build path is never resolved: a symlink anywhere on the way would
+  # make its target the trusted root, so a symlinked build is not swept.
   build="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/packages/client/build"
+  if [[ -L "$build" ]]; then
+    log "not sweeping $build: it is a symlink"
+    return 0
+  fi
   [[ -d "$build" ]] || return 0
-  build="$(realpath -e -- "$build" 2>/dev/null)" || return 0
-  [[ -n "$build" && "$build" != / ]] || return 0
   max_age="${TENTURA_BUILD_CACHE_MAX_AGE_MIN:-120}"
   while IFS= read -r -d '' entry; do
     remove_build_cache_file "$build" "${entry#* }"
@@ -623,26 +627,31 @@ sweep_client_build_cache() {
 
 # NUL-terminated "<mtime> <path>" of the flutter test caches under build $1
 # idle for more than $2 minutes: incremental kernels and test_cache files.
+# find -P never follows a symlink, and -type f skips symlinked files.
 build_cache_files() {
   local build="$1" minutes="$2"
-  find "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) \
+  find -P "$build" -maxdepth 3 -type f \( -name '*.cache.dill.track.dill' -o -name 'pack.dill' \) \
     -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
   if [[ -d "$build/test_cache" && ! -L "$build/test_cache" ]]; then
-    find "$build/test_cache" -type f -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
+    find -P "$build/test_cache" -type f -mmin +"$minutes" -printf '%T@ %p\0' 2>/dev/null || true
   fi
 }
 
-# Removes file $2 only when it resolves to a regular file strictly inside
-# build dir $1 (non-empty, not the dir itself, no escape through links).
+# Removes one cache file by its exact (NUL-delimited, never re-read) path,
+# only if it is a regular file below $build with no symlink or `..` between.
 remove_build_cache_file() {
-  local build="$1" path="$2" real
-  [[ -n "$build" && "$build" != / && -n "$path" ]] || return 0
-  real="$(realpath -e -- "$path" 2>/dev/null)" || return 0
-  if [[ -z "$real" || "$real" == "$build" || "$real" != "$build"/?* || ! -f "$real" ]]; then
-    log "not removing $path: not a test cache file inside $build"
-    return 0
-  fi
-  rm -f -- "$real"
+  local build="$1" path="$2" dir
+  [[ -n "$build" && "$build" != / && "$path" == "$build"/?* ]] || return 0
+  dir="$path"
+  while [[ "$dir" != "$build" ]]; do
+    if [[ -L "$dir" || "${dir##*/}" == .. || "${dir##*/}" == . ]]; then
+      log "not removing $path: not a test cache file inside $build"
+      return 0
+    fi
+    dir="${dir%/*}"
+  done
+  [[ -f "$path" ]] || return 0
+  rm -f -- "$path"
 }
 
 sweep_run() {

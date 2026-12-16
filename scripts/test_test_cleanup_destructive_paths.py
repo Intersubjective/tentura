@@ -102,6 +102,50 @@ class BuildCachePressureTest(unittest.TestCase):
             self.assertIn(path.resolve(), targets, "old test caches are the ones to remove")
 
 
+    def sweep(self, repo):
+        result = repo.wrapper("--no-lock", "--inactivity", "0", "--", "true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result, [arg for call in repo.removals() for arg in call]
+
+    def test_a_symlinked_build_root_is_not_swept(self):
+        repo = Repo(self)
+        outside = [repo.file("outside/test_cache/a.dill", 10),
+                   repo.file("outside/app.cache.dill.track.dill", 10),
+                   repo.file("outside/x/pack.dill", 10)]
+        (repo.root / "packages/client").mkdir(parents=True)
+        (repo.root / "packages/client/build").symlink_to("../../outside")
+        result, removed = self.sweep(repo)
+        self.assertEqual(removed, [], "a symlinked build root redirects nothing")
+        self.assertIn("is a symlink", result.stderr)
+        for path in outside:
+            self.assertTrue(path.exists())
+
+    def test_symlinked_caches_inside_the_build_are_not_followed(self):
+        repo = Repo(self)
+        build = repo.root / "packages/client/build"
+        repo.file("packages/client/build/real.cache.dill.track.dill", 10)
+        repo.file("outside/tc/a.dill", 10)
+        repo.file("outside/pack.dill", 10)
+        repo.file("outside/kernels/b.cache.dill.track.dill", 10)
+        (build / "test_cache").symlink_to("../../../outside/tc")
+        (build / "x").mkdir()
+        (build / "x/pack.dill").symlink_to("../../../../outside/pack.dill")
+        (build / "kernels").symlink_to("../../../outside/kernels")
+        _, removed = self.sweep(repo)
+        # The sweep runs before and after the command; the logging rm keeps files.
+        self.assertEqual({arg for arg in removed if not arg.startswith("-")},
+                         {str(build / "real.cache.dill.track.dill")})
+
+    def test_a_name_ending_in_a_newline_is_removed_exactly(self):
+        repo = Repo(self)
+        build = repo.root / "packages/client/build"
+        old = repo.file("packages/client/build/test_cache/foo\n", 10)
+        repo.file("packages/client/build/test_cache/foo", 1)  # fresh: kept
+        _, removed = self.sweep(repo)
+        self.assertEqual({arg for arg in removed if not arg.startswith("-")}, {str(old)})
+        self.assertTrue(str(build / "test_cache/foo") not in removed)
+
+
 class RelativeTmpdirTest(unittest.TestCase):
     def test_a_relative_tmpdir_gives_only_absolute_removal_targets(self):
         repo = Repo(self)
