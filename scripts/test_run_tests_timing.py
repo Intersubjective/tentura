@@ -359,11 +359,22 @@ class EmptyBatchesTest(unittest.TestCase):
         # regression this test detects can never delete anything else.
         allowed = f"{fixture.repo / 'tmp'}/run-tests-selection."
         fixture.executable("bin/rm", f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{calls}"\n'
+                                     'options=1\n'
                                      'for arg in "$@"; do\n'
-                                     '  [[ "$arg" == -* ]] && continue\n'
+                                     '  if (( options )); then\n'
+                                     '    [[ "$arg" == -- ]] && { options=0; continue; }\n'
+                                     '    [[ "$arg" == -* ]] && continue\n'
+                                     '  fi\n'
                                      f'  [[ "$arg" == "{allowed}"?* && "$arg" != *..* ]] || exit 1\n'
                                      'done\n'
                                      'exec /bin/rm "$@"\n')
+        # Operands after `--` are checked too, dash or not.
+        unrelated = fixture.repo / "-unrelated"
+        unrelated.write_text("keep")
+        guard = subprocess.run([str(fixture.repo / "bin/rm"), "-f", "--", "-unrelated"],
+                               cwd=fixture.repo, capture_output=True)
+        self.assertNotEqual(guard.returncode, 0)
+        self.assertTrue(unrelated.exists(), "the guard must not reach the real rm")
         for arguments in (("--dry-run", "server-files", "-N", "a", "-N", "b", "test/unit_test.dart"),
                           ("server-files", "-N", "a", "-N", "a", "test/unit_test.dart"),
                           ("--dry-run", "server-files", "-N", "a", "test/unit_test.dart")):
