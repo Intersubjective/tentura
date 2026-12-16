@@ -354,7 +354,15 @@ class EmptyBatchesTest(unittest.TestCase):
         # remove the run-tests-selection directory the profile made.
         fixture = Fixture(self)
         calls = fixture.repo / "rm.log"
+        # Logs first, then delegates to the real rm only when every target
+        # is inside the fixture's run-tests-selection directories: a
+        # regression this test detects can never delete anything else.
+        allowed = f"{fixture.repo / 'tmp'}/run-tests-selection."
         fixture.executable("bin/rm", f'#!/bin/bash\nprintf "%s\\n" "$*" >> "{calls}"\n'
+                                     'for arg in "$@"; do\n'
+                                     '  [[ "$arg" == -* ]] && continue\n'
+                                     f'  [[ "$arg" == "{allowed}"?* && "$arg" != *..* ]] || exit 1\n'
+                                     'done\n'
                                      'exec /bin/rm "$@"\n')
         for arguments in (("--dry-run", "server-files", "-N", "a", "-N", "b", "test/unit_test.dart"),
                           ("server-files", "-N", "a", "-N", "a", "test/unit_test.dart"),
