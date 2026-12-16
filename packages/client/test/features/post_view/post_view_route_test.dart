@@ -227,7 +227,6 @@ Future<RootStackRouter> _pumpRoute(
   bool withThrowingRequestCollaborators = false,
   PostsCubit? postsCubit,
   Size activitySize = kBeaconViewHarnessExpanded,
-  HomeTabReselectCubit? homeReselect,
   FakeBeaconThreadsRepository? roomRepo,
   RootRouter? rootRouter,
   String? initialLocation,
@@ -337,10 +336,7 @@ Future<RootStackRouter> _pumpRoute(
   if (postsCubit != null) {
     app = MultiBlocProvider(
       providers: [
-        if (homeReselect == null)
-          BlocProvider(create: (_) => HomeTabReselectCubit())
-        else
-          BlocProvider.value(value: homeReselect),
+        BlocProvider(create: (_) => HomeTabReselectCubit()),
         BlocProvider(create: (_) => ScreenCubit.local()),
         BlocProvider.value(value: postsCubit),
       ],
@@ -709,23 +705,14 @@ class _ConversationPosts implements PostsRepositoryPort {
       id == post.id ? post : null;
 }
 
-class _ConversationLinkDispatch extends HomeTabReselectCubit {
-  final results = <({String postId, String messageId, bool handled})>[];
-
-  @override
-  bool openConversationMessage(String postId, String messageId) {
-    final handled = super.openConversationMessage(postId, messageId);
-    results.add((postId: postId, messageId: messageId, handled: handled));
-    return handled;
-  }
-}
-
 final _postScreen = find.byType(PostViewScreen);
 
 enum _OpeningMessageAvailability { loaded, fetchable, absent }
 
-Future<({RootRouter router, _ConversationLinkDispatch dispatch})>
-_pumpWideConversation(WidgetTester tester, RoomHintWireServer server) async {
+Future<RootRouter> _pumpWideConversation(
+  WidgetTester tester,
+  RoomHintWireServer server,
+) async {
   final repo = await _wirePostRoom(tester, server);
   final sync = buildTestRealtimeSync();
   addTearDown(sync.port.dispose);
@@ -742,8 +729,7 @@ _pumpWideConversation(WidgetTester tester, RoomHintWireServer server) async {
   );
 }
 
-Future<({RootRouter router, _ConversationLinkDispatch dispatch})>
-_pumpConversationHome(
+Future<RootRouter> _pumpConversationHome(
   WidgetTester tester, {
   required PostsCubit posts,
   required FakeBeaconThreadsRepository repo,
@@ -752,12 +738,6 @@ _pumpConversationHome(
   bool animateRouteOnWeb = false,
 }) async {
   addTearDown(posts.close);
-  final dispatch = _ConversationLinkDispatch();
-  await _register<HomeTabReselectCubit>(dispatch);
-  addTearDown(() async {
-    await GetIt.I.unregister<HomeTabReselectCubit>();
-    await dispatch.close();
-  });
   final router = animateRouteOnWeb
       ? _AnimatedConversationRouter()
       : RootRouter(
@@ -780,7 +760,6 @@ _pumpConversationHome(
     withRequestCollaborators: true,
     postsCubit: posts,
     activitySize: size,
-    homeReselect: dispatch,
     roomRepo: repo,
     rootRouter: router,
     initialLocation: kPathConversations,
@@ -793,13 +772,12 @@ _pumpConversationHome(
     ),
   );
   await tester.pumpAndSettle();
-  return (router: router, dispatch: dispatch);
+  return router;
 }
 
 /// Exercise the real MyPosts query, tab, root stack and detail page. Activity
 /// can switch tabs behind the pushed detail without loading its own feed.
-Future<({RootRouter router, _ConversationLinkDispatch dispatch})>
-_pumpPostsFeed(
+Future<RootRouter> _pumpPostsFeed(
   WidgetTester tester,
   Size size, {
   List<String> authored = const [_postId],
@@ -871,10 +849,8 @@ void _expectPostAboveHome(
 Future<void> _deliverConversationLink(
   WidgetTester tester,
   RootRouter router,
-  _ConversationLinkDispatch dispatch,
   String messageId,
 ) async {
-  final previousCount = dispatch.results.length;
   await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
     'flutter/navigation',
     const JSONMethodCodec().encodeMethodCall(
@@ -889,8 +865,6 @@ Future<void> _deliverConversationLink(
     EnginePhase.sendSemanticsUpdate,
     const Duration(seconds: 3),
   );
-  // A link may go straight to the mounted route; no hidden pane can claim it.
-  expect(dispatch.results.skip(previousCount).where((r) => r.handled), isEmpty);
   _expectPostAboveHome(tester, router, messageId: messageId);
 }
 
@@ -1019,7 +993,7 @@ void main() {
       testWidgets('a card pushes just one Post over the feed at $size', (
         tester,
       ) async {
-        final home = await _pumpPostsFeed(tester, size);
+        final router = await _pumpPostsFeed(tester, size);
         final feed = tester.getSize(find.byType(PostsTabView));
         final hasPane = find
             .byKey(TenturaListDetailLayout.listPaneKey)
@@ -1031,14 +1005,14 @@ void main() {
             .isNotEmpty;
         await tester.tap(postFeedEntry(_postId));
         await tester.pumpAndSettle();
-        _expectPostAboveHome(tester, home.router);
+        _expectPostAboveHome(tester, router);
         expect(hasPane, isFalse);
         expect(hasPlaceholder, isFalse);
         expect(feed.width, inInclusiveRange(1, 720));
 
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(home.router.stackData.last.name, HomeRoute.name);
+        expect(router.stackData.last.name, HomeRoute.name);
         expect(postFeedEntry(_postId).hitTestable(), findsOneWidget);
         expect(find.byType(TenturaListDetailSelection), findsNothing);
         final cards = tester.widgetList<PostFeedCard>(
@@ -1067,7 +1041,7 @@ void main() {
       tester,
     ) async {
       final ids = [for (var i = 0; i < 24; i++) i == 10 ? _postId : 'Bmine$i'];
-      final home = await _pumpPostsFeed(tester, desktop, authored: ids);
+      final router = await _pumpPostsFeed(tester, desktop, authored: ids);
       await tester.tap(postsFilterChip('Mine'));
       await tester.pumpAndSettle();
       expect(selectedPostsChip('Mine'), findsOneWidget);
@@ -1091,7 +1065,7 @@ void main() {
       expect(before, greaterThan(1));
       await tester.tap(target);
       await tester.pumpAndSettle();
-      _expectPostAboveHome(tester, home.router);
+      _expectPostAboveHome(tester, router);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(firstVisible(), closeTo(before, 1));
@@ -1106,11 +1080,35 @@ void main() {
       expect(selectedPostsChip('Mine').hitTestable(), findsOneWidget);
     });
 
+    for (final source in ['platform', 'notification']) {
+      testWidgets('$source message link opens a root Post from the feed', (
+        tester,
+      ) async {
+        final router = await _pumpPostsFeed(tester, desktop);
+        expect(
+          router.activeHomeTabIndex,
+          HomeTabSpec.forTab(HomeTab.conversations).index,
+        );
+        // The feed provides a cubit for tab reselection, but opening a Post
+        // above it must not look up a globally registered pane handler.
+        expect(GetIt.I.isRegistered<HomeTabReselectCubit>(), isFalse);
+        if (source == 'platform') {
+          await _deliverConversationLink(tester, router, _firstReply);
+        } else {
+          unawaited(
+            router.openFromNotificationLink('$_postUrl?message=$_firstReply'),
+          );
+          await tester.pumpAndSettle();
+          _expectPostAboveHome(tester, router, messageId: _firstReply);
+        }
+      });
+    }
+
     for (final size in [desktop, phone]) {
       testWidgets('Activity pushes a reply to a revisited Post at $size', (
         tester,
       ) async {
-        final (:router, :dispatch) = await _pumpPostsFeed(tester, size);
+        final router = await _pumpPostsFeed(tester, size);
         // A fresh tab with no selection already falls back to push. Revisit
         // the same Post so a retained pane cannot consume the message.
         await tester.tap(postFeedEntry(_postId));
@@ -1122,11 +1120,9 @@ void main() {
         final reselect = tester
             .element(find.byType(ConversationsScreen))
             .read<HomeTabReselectCubit>();
-        expect(reselect, same(dispatch));
-        final consumed = reselect.openConversationMessage(_postId, _firstReply);
-        await tester.pumpAndSettle();
-        // Check the real Activity dispatch independently of the direct probe.
-        dispatch.results.clear();
+        // Activity uses the shared cubit to open the receipts tab.
+        await _register<HomeTabReselectCubit>(reselect);
+        addTearDown(() => GetIt.I.unregister<HomeTabReselectCubit>());
         final receipt = await mapStreamRowThroughRepository({
           ...attentionStreamRowWire(
             id: 'post-reply',
@@ -1142,10 +1138,7 @@ void main() {
         });
         unawaited(router.openFromUpdate(receipt));
         await tester.pumpAndSettle();
-        expect(dispatch.results, [
-          (postId: _postId, messageId: _firstReply, handled: false),
-        ]);
-        expect(consumed, isFalse);
+        expect(reselect.state.inboxReceiptsOpenCount, 1);
         _expectPostAboveHome(tester, router, messageId: _firstReply);
         expect(
           find.byType(TenturaListDetailSelection, skipOffstage: false),
@@ -1193,7 +1186,7 @@ void main() {
             for (var i = 1; i <= latestReply; i++)
               _postMessageRow(_numberedReplyId(i), 'Reply $i', i),
           ];
-        final (:router, :dispatch) = await _pumpWideConversation(
+        final router = await _pumpWideConversation(
           tester,
           server,
         );
@@ -1224,7 +1217,7 @@ void main() {
           ).hitTestable(at: const Alignment(-0.65, 0));
           expect(targetBubble, findsNothing);
 
-          await _deliverConversationLink(tester, router, dispatch, target);
+          await _deliverConversationLink(tester, router, target);
           locationResults.add((
             highlight: _chatState(tester).highlightedMessageId.value,
             visible: targetBubble.evaluate().isNotEmpty,
@@ -1271,7 +1264,7 @@ void main() {
           if (availability == _OpeningMessageAvailability.fetchable) {
             server.messageTargets[_openingMessageId] = opening;
           }
-          final (:router, :dispatch) = await _pumpWideConversation(
+          final router = await _pumpWideConversation(
             tester,
             server,
           );
@@ -1298,7 +1291,6 @@ void main() {
             await _deliverConversationLink(
               tester,
               router,
-              dispatch,
               _openingMessageId,
             );
             expect(listController.offset, closeTo(listOffset, 1));
@@ -1497,7 +1489,7 @@ void main() {
         );
         final sync = buildTestRealtimeSync();
         addTearDown(sync.port.dispose);
-        final (:router, dispatch: _) = await _pumpConversationHome(
+        final router = await _pumpConversationHome(
           tester,
           posts: PostsCubit(
             postsCase: buildTestPostsCase(_ConversationPosts(), sync.case_),
