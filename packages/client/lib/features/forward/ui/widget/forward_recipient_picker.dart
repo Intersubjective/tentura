@@ -28,6 +28,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
@@ -917,6 +918,19 @@ class _ForwardRecipientPickerState extends State<ForwardRecipientPicker> {
                           child: CustomScrollView(
                             controller: _scrollController,
                             slivers: [
+                              if (!widget.embedded &&
+                                  profile == ForwardTargetProfile.request)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: tt.screenHPadding,
+                                    ),
+                                    child: helpTagVisibilityNotice(
+                                      context,
+                                      message: l10n.helpTagVisibilityForward,
+                                    ),
+                                  ),
+                                ),
                               if (widget.showPreapproval && cubit.canPreapprove)
                                 SliverToBoxAdapter(
                                   child: CheckboxListTile(

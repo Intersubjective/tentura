@@ -15,6 +15,8 @@
 //    `closure.author.story.save`.
 //  - strings are Russian (locale `ru`), keys `closureAuthor*` in both ARBs.
 
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -35,12 +37,16 @@ import 'package:tentura/features/closure/ui/widget/closure_footer.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/transparency_hint_expectations.dart';
+import 'support/closure_transparency_harness.dart';
 
 const _beaconId = 'Bclosure00001';
 const _epoch = 4;
 
 final class _FakeClosureRepository implements ClosureRepository {
-  _FakeClosureRepository(this.state);
+  _FakeClosureRepository(this.state, {this.persistOutcomes = false});
+
+  final bool persistOutcomes;
 
   ClosureState state;
   int fetchCount = 0;
@@ -66,11 +72,22 @@ final class _FakeClosureRepository implements ClosureRepository {
     required int expectedEpoch,
     required String helperId,
     required ClosureOutcome? outcome,
-  }) => _write('saveOutcome', {
-    'expectedEpoch': expectedEpoch,
-    'helperId': helperId,
-    'outcome': outcome,
-  });
+  }) async {
+    await _write('saveOutcome', {
+      'expectedEpoch': expectedEpoch,
+      'helperId': helperId,
+      'outcome': outcome,
+    });
+    if (persistOutcomes) {
+      final outcomes = {...?state.outcomes};
+      if (outcome == null) {
+        outcomes.remove(helperId);
+      } else {
+        outcomes[helperId] = outcome;
+      }
+      state = state.copyWith(outcomes: outcomes);
+    }
+  }
 
   @override
   Future<void> saveAuthorSplit({
@@ -296,6 +313,132 @@ Future<void> _finishNonReopenableCheck(WidgetTester tester) async {
 }
 
 void main() {
+  group('Outcome visibility disclosure', () {
+    Future<_FakeClosureRepository> openReview(
+      WidgetTester tester, {
+      _FakeClosureRepository? repository,
+      Locale locale = const Locale('en'),
+      NavigatorObserver? observer,
+    }) async {
+      final fake =
+          repository ??
+          _FakeClosureRepository(
+            _state(members: [_member('u1')]).copyWith(status: 0),
+            persistOutcomes: true,
+          );
+      final cubit = ClosureAuthorCubit(
+        ClosureCase(fake),
+        beaconId: closureRequestId,
+      );
+      addTearDown(cubit.close);
+      await pumpClosureTransparencyPage(
+        tester,
+        cubit,
+        locale: locale,
+        observer: observer,
+      );
+      expect(_name('u1'), findsOneWidget);
+      return fake;
+    }
+
+    Future<void> choose(WidgetTester tester, String label) async {
+      final option = find.text(label);
+      expect(option, findsOneWidget);
+      await tester.ensureVisible(option);
+      await tester.pumpAndSettle();
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(option).flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+    }
+
+    for (final (label, outcome) in [
+      ('unset', null),
+      ('Done', ClosureOutcome.done),
+      ('Not done', ClosureOutcome.notDone),
+      ("Can't judge", ClosureOutcome.cantJudge),
+    ]) {
+      testWidgets(
+        'the confirmation disclosure cannot be dismissed when the outcome is $label',
+        (tester) async {
+          final repository = await openReview(tester);
+          expect(repository.state.outcomes, isEmpty);
+          if (outcome != null) {
+            await choose(tester, label);
+            expect(repository.calls['saveOutcome']?['outcome'], outcome);
+          }
+          expectPersistentVisibilityDisclosure(
+            tester,
+            confirmationVisibilityCopy,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'the disclosure cannot be dismissed and returns after reopening a saved review',
+      (tester) async {
+        final repository = await openReview(tester);
+        final before = hasVisibilityDisclosure(confirmationVisibilityCopy);
+        await choose(tester, 'Done');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await openReview(tester, repository: repository);
+        expect(
+          tester.getSemantics(find.text('Done')).flagsCollection.isSelected,
+          Tristate.isTrue,
+        );
+        expectPersistentVisibilityDisclosure(
+          tester,
+          confirmationVisibilityCopy,
+        );
+        expect(
+          before,
+          isTrue,
+          reason: 'The notice also precedes the confirmation',
+        );
+      },
+    );
+
+    testWidgets(
+      'the visibility sheet explains access and preserves the chosen outcome',
+      (tester) async {
+        useDisclosurePhoneSurface(tester);
+        final observer = VisibilityRouteObserver();
+        await openReview(tester, observer: observer);
+        await choose(tester, 'Done');
+        await openVisibilitySheet(tester, observer);
+        expect(
+          tester.getSemantics(find.text('Done')).flagsCollection.isSelected,
+          Tristate.isTrue,
+        );
+      },
+    );
+
+    testWidgets(
+      'Russian closure review discloses by-name confirmation and localizes the explanation',
+      (tester) async {
+        useDisclosurePhoneSurface(tester);
+        final observer = VisibilityRouteObserver();
+        await openReview(
+          tester,
+          locale: const Locale('ru'),
+          observer: observer,
+        );
+        expectRussianVisibilityDisclosure(confirmationVisibilityCopy);
+        final russian = await openVisibilitySheet(
+          tester,
+          observer,
+          language: 'ru',
+        );
+        await openReview(tester, observer: observer);
+        final english = await openVisibilitySheet(tester, observer);
+        expectRussianVisibilitySheet(english, russian);
+      },
+    );
+  });
+
   group('Final check action hierarchy', () {
     testWidgets('Save is secondary and Finish now is the filled action', (
       tester,

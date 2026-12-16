@@ -11,6 +11,7 @@ import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart'
 import 'package:tentura_root/domain/entity/localizable.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
+import 'package:tentura/ui/widget/help_tag_visibility_notice.dart';
 
 import '../bloc/closure_author_cubit.dart';
 import '../widget/closure_footer.dart';
@@ -115,6 +116,13 @@ class _Body extends StatelessWidget {
                   Text(
                     l10n.closureAuthorTwoMembers,
                     style: theme.textTheme.bodySmall,
+                  ),
+                ],
+                if (members.isNotEmpty) ...[
+                  SizedBox(height: tt.rowGap),
+                  helpTagVisibilityNotice(
+                    context,
+                    message: l10n.helpTagVisibilityConfirmation,
                   ),
                 ],
                 for (final (i, m) in members.indexed)
