@@ -102,5 +102,42 @@ class BuildCachePressureTest(unittest.TestCase):
             self.assertIn(path.resolve(), targets, "old test caches are the ones to remove")
 
 
+class ReaperRunIdTest(unittest.TestCase):
+    def test_a_missing_or_malformed_run_id_removes_nothing(self):
+        for arguments in ((), ("--run-id", ""), ("--run-id", ".."), ("--run-id", "../x"),
+                          ("--run-id", "a/b")):
+            with self.subTest(arguments=arguments):
+                repo = Repo(self)
+                state = repo.tmp / "tentura-test-cleanup"
+                # Another live run: the reaper's sweep must leave it alone.
+                other = state / "0123456789abcdef0123456789abcdef"
+                other.mkdir(parents=True)
+                (other / "wrapper.pid").write_text(str(os.getpid()))
+                result = repo.wrapper("--reaper", *arguments, "--deadline", "0", timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for call in repo.removals():
+                    for arg in call:
+                        if arg.startswith("-"):
+                            continue
+                        target = Path(arg).resolve()
+                        self.assertNotIn(target, {state.resolve(), repo.tmp.resolve()},
+                                         f"reaper removal of a shared directory: {call}")
+                        self.assertNotEqual(target.parent, state.parent,
+                                            f"reaper removal outside its marker: {call}")
+                self.assertFalse((state / "reaper.pid").exists(),
+                                 "the reaper wrote into the state directory itself")
+
+    def test_a_valid_run_id_reaps_its_own_marker(self):
+        repo = Repo(self)
+        state = repo.tmp / "tentura-test-cleanup"
+        other = state / "0123456789abcdef0123456789abcdef"
+        other.mkdir(parents=True)
+        (other / "wrapper.pid").write_text(str(os.getpid()))
+        run_id = "fedcba9876543210fedcba9876543210"
+        result = repo.wrapper("--reaper", "--run-id", run_id, "--deadline", "0", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["-rf", str(state / run_id)], repo.removals())
+
+
 if __name__ == "__main__":
     unittest.main()

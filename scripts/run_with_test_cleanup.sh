@@ -713,6 +713,13 @@ run_reaper() {
       *) shift ;;
     esac
   done
+  # The marker is $STATE_ROOT/<run id> and is removed recursively at the
+  # end: an empty or path-like id would make it the state directory itself
+  # or a path outside it. Run ids are uuid4 hex (main).
+  if [[ ! "$run_id" =~ ^[0-9a-f]{32}$ ]]; then
+    log "reaper: refusing malformed run id '$run_id'"
+    exit 0
+  fi
   local marker="$STATE_ROOT/$run_id"
   # Bookkeeping is best-effort (tentura-ah4): with no marker dir the run has
   # no reaper, but the wrapped command must not care.
