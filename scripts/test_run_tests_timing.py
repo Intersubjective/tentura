@@ -117,12 +117,19 @@ tool = os.path.basename(sys.argv[0])
 args = sys.argv[1:]
 while args and args[0].startswith("-"):
     args = args[1:]  # global flags such as --no-version-check
-for head in (["test"], ["run", "test"], ["run", "test:test"], ["pub", "run", "test"]):
-    if args[:len(head)] == head:
-        args = args[len(head):]
-        break
+for prefix in (["run"], ["pub", "run"]):
+    if args[:len(prefix)] == prefix:
+        args = args[len(prefix):]
+        while args and args[0].startswith("-"):  # VM options such as --enable-asserts
+            args = args[2:] if args[0] in ("-D", "--define", "--packages", "--verbosity") else args[1:]
+        if args[:1] in (["test"], ["test:test"]):
+            args = args[1:]
+            break
+        raise SystemExit(f"fake runner: not a test command: {sys.argv}")
 else:
-    raise SystemExit(f"fake runner: not a test command: {sys.argv}")
+    if args[:1] != ["test"]:
+        raise SystemExit(f"fake runner: not a test command: {sys.argv}")
+    args = args[1:]
 selections, exclusions, names, patterns, platform, files = [], [], [], [], "vm", []
 i = 0
 while i < len(args):
@@ -513,6 +520,10 @@ class RealWrapperTest(unittest.TestCase):
                            "test/mixed_timing_test.dart"],
             ["bash", "-c", f"env PATH={system_path} dart test test/mixed_timing_test.dart"],
             ["bash", "-c", f"env -u FOO PATH={system_path} dart run test test/mixed_timing_test.dart"],
+            # VM options between `run` and the executable.
+            ["dart", "run", "--enable-asserts", "test", "test/mixed_timing_test.dart"],
+            ["bash", "-c", "dart run --enable-vm-service=0 --no-pause-isolates-on-exit -DX=1 "
+                           "test:test test/mixed_timing_test.dart"],
         ):
             with self.subTest(command=command):
                 rc, output, ran = self.wrapped(fixture, "server", *command)
@@ -521,6 +532,8 @@ class RealWrapperTest(unittest.TestCase):
             [str(bin_dir / "dart"), "run", "test", "--tags", "timing", "test/mixed_timing_test.dart"],
             ["flutter", "--no-version-check", "test", "-ttiming", "test/mixed_timing_test.dart"],
             ["bash", "-c", f"env PATH={system_path} dart test --tags timing test/mixed_timing_test.dart"],
+            ["dart", "run", "--enable-asserts", "test", "--tags", "timing", "test/mixed_timing_test.dart"],
+            ["bash", "-c", "dart run --observe -D X=1 test --tags timing test/mixed_timing_test.dart"],
         ):
             with self.subTest(command=command):
                 rc, output, ran = self.wrapped(fixture, "server", *command)
@@ -610,6 +623,11 @@ class TagParserTest(unittest.TestCase):
             ("dart", "--enable-experiment=x", "test", "a_test.dart"): 3,
             ("env", "PATH=/sdk/bin:/usr/bin", "dart", "test", "a_test.dart"): 4,
             ("env", "-u", "X", "FOO=1", "--", "/sdk/bin/flutter", "test", "a_test.dart"): 7,
+            ("dart", "run", "--enable-asserts", "test", "a_test.dart"): 4,
+            ("dart", "run", "--enable-vm-service=8181", "--observe", "-DX=1", "test:test",
+             "a_test.dart"): 6,
+            ("dart", "run", "-D", "X=1", "--define", "Y=2", "test", "a_test.dart"): 7,
+            ("dart", "pub", "run", "--enable-asserts", "test", "a_test.dart"): 5,
         }
         for command, head in cases.items():
             with self.subTest(command=command):
@@ -621,6 +639,11 @@ class TagParserTest(unittest.TestCase):
                 self.assertEqual(test_tags.exclude("timing", command), command)
         with self.assertRaises(ValueError):
             test_tags.exclude("timing", ["env", "A=1", "/sdk/dart", "run", "test", "-t", "timing"])
+        with self.assertRaises(ValueError):
+            test_tags.exclude("timing", ["dart", "run", "--enable-asserts", "test", "--tags", "timing"])
+        # Options before another executable: not a test runner.
+        self.assertEqual(test_tags.exclude("timing", ["dart", "run", "--enable-asserts", "bin/x.dart"]),
+                         ["dart", "run", "--enable-asserts", "bin/x.dart"])
 
 
 if __name__ == "__main__":

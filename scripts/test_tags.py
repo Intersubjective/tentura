@@ -283,8 +283,10 @@ def _top_level_alternatives(expression: str) -> list[str]:
 _GLOBAL_VALUE_FLAGS = ("-d", "--device-id", "--local-engine", "--local-engine-host",
                        "--local-engine-src-path", "--local-web-sdk")
 _ENV_VALUE_FLAGS = ("-u", "--unset", "-C", "--chdir")
-_TEST_COMMANDS = (["test"], ["run", "test"], ["run", "test:test"],
-                  ["pub", "run", "test"], ["pub", "run", "test:test"])
+# `dart run` / `pub run` options that take a separate value (before the
+# executable); every other option there (`--enable-asserts`, `-DX=1`,
+# `--enable-vm-service=0`, `--observe`, ...) is a single word.
+_RUN_VALUE_FLAGS = ("-D", "--define", "--packages", "--verbosity")
 
 
 def _runner_head(command: list[str]) -> int:
@@ -294,7 +296,8 @@ def _runner_head(command: list[str]) -> int:
     Best effort, for the common and accidental spellings: dart/flutter by
     basename (any path), global options before the command
     (`flutter --no-version-check test`), `test`, `run test`, `run test:test`,
-    `pub run test`, all optionally after `env` with its options and
+    `pub run test`, VM options after `run` (`dart run --enable-asserts
+    test`), all optionally after `env` with its options and
     assignments (`env PATH=... dart test`). A deliberately crafted command
     line (`env -S`, an alias, a copied binary) is out of scope."""
     i = 0
@@ -316,9 +319,14 @@ def _runner_head(command: list[str]) -> int:
     i += 1
     while i < len(command) and command[i].startswith("-"):
         i += 2 if command[i] in _GLOBAL_VALUE_FLAGS else 1
-    for head in _TEST_COMMANDS:
-        if command[i:i + len(head)] == head:
-            return i + len(head)
+    if command[i:i + 1] == ["test"]:
+        return i + 1
+    for prefix in (["run"], ["pub", "run"]):
+        if command[i:i + len(prefix)] == prefix:
+            i += len(prefix)
+            while i < len(command) and command[i].startswith("-"):
+                i += 2 if command[i] in _RUN_VALUE_FLAGS else 1
+            return i + 1 if command[i:i + 1] in (["test"], ["test:test"]) else 0
     return 0
 
 

@@ -128,8 +128,9 @@ turns these red, and a landing gate runs many suites at once.
   timing selection, unless `timing-sweep` launched it
   (`TENTURA_TEST_TIMING_SWEEP=1`). A runner is `dart` / `flutter` by basename
   (any path), after optional global options (`flutter --no-version-check`),
-  running `test`, `run test`, `run test:test` or `pub run test`, optionally
-  after `env` with options and assignments (`env PATH=... dart test`).
+  running `test`, `run test`, `run test:test` or `pub run test` (VM options
+  after `run` included: `dart run --enable-asserts test`), optionally after
+  `env` with options and assignments (`env PATH=... dart test`).
   Nested runners are covered too: the wrapper puts `scripts/test_runner_shims`
   (`dart`, `flutter`, `env`) first on `PATH`, so `bash -c 'flutter test ...'`,
   `bash -c 'env PATH=... dart test'` and scripts that call a runner get the
