@@ -235,6 +235,7 @@ void main() {
               'helperId': _helper,
               'slugs': ['plumbing'],
               'attribution': expected,
+              'fitTagLimit': true,
             });
             if (rejected) expect(finish, findsOneWidget);
           },

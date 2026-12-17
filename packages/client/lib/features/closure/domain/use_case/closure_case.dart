@@ -103,6 +103,7 @@ final class ClosureCase {
           helperId: helperId,
           slugs: slugs,
           attribution: attribution,
+          fitTagLimit: true,
         );
       }
     }

@@ -491,6 +491,7 @@ final class ClosureCase extends UseCaseBase {
     required int expectedEpoch,
     required List<String> slugs,
     ConfirmationAttribution attribution = ConfirmationAttribution.named,
+    bool fitTagLimit = false,
   }) => _inClosureTx<void>(
     actorId: evaluatorId,
     beaconId: beaconId,
@@ -509,7 +510,7 @@ final class ClosureCase extends UseCaseBase {
         throw const ClosureException.notMember();
       }
 
-      final selected = slugs.toSet();
+      var selected = slugs.toSet();
       final candidates = {
         ...beacon.needs,
         ...await _helpOffers.fetchActiveHelpTypes(
@@ -533,9 +534,19 @@ final class ClosureCase extends UseCaseBase {
         evaluatorId: evaluatorId,
       );
       if (others.union(selected).length > kCapMaxTagsPerSubjectBeacon) {
-        throw const PayloadTooLargeException(
-          description: 'Too many distinct acknowledgement tags for this helper',
-        );
+        if (fitTagLimit) {
+          // Finish now uses offer order for new tags, but corroborating an
+          // existing tag never costs a slot. Fit and save under the same lock.
+          final freeSlots = kCapMaxTagsPerSubjectBeacon - others.length;
+          final fittingNewTags = selected.difference(others).take(freeSlots);
+          selected = {...selected.intersection(others), ...fittingNewTags};
+        }
+        if (!fitTagLimit || selected.isEmpty) {
+          throw const PayloadTooLargeException(
+            description:
+                'Too many distinct acknowledgement tags for this helper',
+          );
+        }
       }
       await _repo.replaceAcknowledgements(
         beaconId: beaconId,
