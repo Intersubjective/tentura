@@ -405,8 +405,17 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   @override
   Widget build(BuildContext context) {
     final composer = maybeConstellationComposer(context);
+    final selection = maybeConstellationSelection(context);
     return MultiBlocListener(
       listeners: [
+        // Only compact Home switches between map actions and bottom tabs.
+        if (selection != null && context.windowClass == WindowClass.compact)
+          BlocListener<ConstellationCubit, ConstellationState>(
+            listenWhen: (previous, current) =>
+                previous.viewMode != current.viewMode &&
+                current.viewMode == ConstellationViewMode.text,
+            listener: (_, _) => selection.clear(),
+          ),
         if (composer != null)
           BlocListener<ConstellationComposerCubit, RadiusRecipientSelection>(
             bloc: composer,
