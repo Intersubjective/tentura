@@ -27,33 +27,38 @@ class PeopleWithoutAccounts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (people.isEmpty) return const SizedBox.shrink();
     final tags = GetIt.I<PeopleTagsCase>();
     return StreamBuilder<void>(
       stream: tags.changes,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: context.tt.sectionGap),
-            child: Semantics(
-              header: true,
-              child: Text(
-                L10n.of(context)!.peopleWithoutAccounts,
-                style: TenturaText.titleSmall(context.tt.textMuted),
-              ),
+          TenturaSectionHeader(
+            label: L10n.of(context)!.peopleWithoutAccounts,
+            count: people.length,
+            uppercase: false,
+          ),
+          TenturaTechCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, person) in people.indexed) ...[
+                  if (index > 0) const Divider(height: 1),
+                  _PersonRow(
+                    key: ValueKey(person.id),
+                    person: person,
+                    tags: [
+                      for (final tag in tags.tags)
+                        if (person.ownTagIds.contains(tag.id)) tag,
+                    ],
+                    onInviteChanged: onInviteChanged,
+                    onTap: () => onOpenPerson(person),
+                  ),
+                ],
+              ],
             ),
           ),
-          for (final person in people)
-            _PersonRow(
-              key: ValueKey(person.id),
-              person: person,
-              tags: [
-                for (final tag in tags.tags)
-                  if (person.ownTagIds.contains(tag.id)) tag,
-              ],
-              onInviteChanged: onInviteChanged,
-              onTap: () => onOpenPerson(person),
-            ),
         ],
       ),
     );

@@ -427,6 +427,10 @@
   "@friendsPeopleSectionNew": {
     "context": "FriendsScreen"
   },
+  "friendsPeopleSectionTrusted": "Trusted",
+  "@friendsPeopleSectionTrusted": {
+    "context": "FriendsScreen"
+  },
   "friendsPeopleNewReasonInvite": "Joined via your invite · {relative}",
   "@friendsPeopleNewReasonInvite": {
     "context": "FriendsScreen",

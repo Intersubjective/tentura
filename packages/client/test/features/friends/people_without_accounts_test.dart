@@ -35,6 +35,7 @@ import 'package:tentura/features/friends/data/repository/friends_remote_reposito
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/friends/ui/widget/people_without_accounts.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -67,6 +68,7 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/people_section_expectations.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_row_semantics.dart';
 import '../../support/person_sheet_test_harness.dart';
@@ -229,7 +231,7 @@ void main() {
             const locale = Locale('ru');
             screen.people = [_anna(screen.now)];
             await screen.refreshField();
-            final heading = find.text(_ruHeading);
+            final heading = peopleSectionText(_ruHeading);
             final profile = _RequestProfileCubit(
               Profile(id: screen.viewer, displayName: 'Viewer'),
             );
@@ -410,7 +412,7 @@ void main() {
 
           final row = find.text('Anna K.');
           await _pumpUntil(tester, () => row.evaluate().isNotEmpty);
-          expect(find.text(_ruHeading), findsOneWidget);
+          expect(peopleSectionText(_ruHeading), findsOneWidget);
           expect(row.hitTestable(), findsOneWidget);
           expect(tester.takeException(), isNull);
           final context = tester.element(row);
@@ -532,6 +534,39 @@ void main() {
   });
 
   group('People who are not on Tentura yet', () {
+    testWidgets('saved placeholders share one card under a neutral count', (
+      tester,
+    ) async {
+      await _withPeopleScreen(tester, (screen) async {
+        screen.people = [
+          _anna(screen.now, inviteDaysAgo: 3),
+          constellationPhantomWire(_borisId, 'Boris', now: screen.now),
+        ];
+        await screen.refreshField();
+        await screen.pump();
+
+        expect(tester.takeException(), isNull);
+        final section = find.byType(PeopleWithoutAccounts);
+        expect(section, findsOneWidget);
+        final header = expectPeopleSectionHeader(
+          tester,
+          screen.l10n.peopleWithoutAccounts,
+          2,
+        );
+        final card = expectPeopleSectionCard(tester, [
+          find.text('Anna K.'),
+          find.text('Boris'),
+        ]);
+        expect(find.descendant(of: section, matching: header), findsOneWidget);
+        expect(find.descendant(of: section, matching: card), findsOneWidget);
+        expect(
+          find.descendant(of: section, matching: find.byType(TenturaTechCard)),
+          findsOneWidget,
+        );
+        expectPeopleVerticalOrder(tester, [header, card]);
+      });
+    });
+
     testWidgets('lists both active people with their own tags and invite status '
         'and hides the section when the Field has none', (tester) async {
       await _withPeopleScreen(tester, (screen) async {
@@ -540,7 +575,7 @@ void main() {
           find.text(lookupL10n(const Locale('en')).friendsTitle),
           findsOneWidget,
         );
-        expect(find.text(_heading), findsNothing);
+        expect(peopleSectionText(_heading), findsNothing);
 
         screen.people = [
           _anna(screen.now, inviteDaysAgo: 3),
@@ -551,7 +586,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           [
-            find.text(_heading),
+            peopleSectionText(_heading),
             find.text('Anna K.'),
             find.text('Boris'),
             find.text(_neighbours.name),
@@ -618,7 +653,7 @@ void main() {
           find.text(lookupL10n(const Locale('ru')).friendsTitle),
           findsOneWidget,
         );
-        expect(find.text(_ruHeading).hitTestable(), findsOneWidget);
+        expect(peopleSectionText(_ruHeading).hitTestable(), findsOneWidget);
         expect(find.text('Anna K.'), findsOneWidget);
         expect(find.textContaining(_notInvited), findsOneWidget);
         expect(find.textContaining(_internalWord), findsNothing);
@@ -716,7 +751,7 @@ void main() {
         await screen.refreshField();
         await screen.pump(locale: const Locale('ru'));
         expect(find.text('Anna K.'), findsOneWidget);
-        expect(find.text('Ещё не в Тентуре'), findsOneWidget);
+        expect(peopleSectionText(_ruHeading), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     },
@@ -1099,7 +1134,7 @@ void main() {
           tester,
           () => find.textContaining(_notInvited).evaluate().isNotEmpty,
         );
-        expect(find.text(_heading), findsOneWidget);
+        expect(peopleSectionText(_heading), findsOneWidget);
         expect(find.text('Anna K.'), findsOneWidget);
         expect(find.textContaining(_notInvited), findsOneWidget);
         expect(find.textContaining('invite sent'), findsNothing);

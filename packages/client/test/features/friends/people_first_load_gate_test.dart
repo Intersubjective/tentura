@@ -8,6 +8,8 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/friends/ui/widget/people_without_accounts.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
@@ -38,6 +40,8 @@ import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 
 import '../../support/avatar_rating_paints.dart';
+import '../../support/people_section_expectations.dart';
+import '../../support/people_tags_widget_harness.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/root_title_expectations.dart';
 import '../../support/profile_reach_wire.dart';
@@ -83,6 +87,175 @@ _Frame _frame() => (
 );
 
 void main() {
+  group('Trusted tab section cards', () {
+    testWidgets('orders all three groups on a Russian phone with larger text', (
+      tester,
+    ) async {
+      const viewport = Size(375, 667);
+      const scale = 1.3;
+      useTitleTestViewport(tester, viewport, scale);
+      await tester.runAsync(loadBundledBodyFont);
+      final now = DateTime.now().toUtc();
+      final harness = _FriendsHarness();
+      addTearDown(harness.dispose);
+      harness.friendsRepository
+        ..result = [_friend('Анна'), _friend('Борис')]
+        ..listMetaResult = {
+          'Анна': PersonListMeta(
+            id: 'Анна',
+            newSince: now.subtract(const Duration(days: 1)),
+            newReason: PersonNewReason.invite,
+          ),
+        };
+      await _loadSectionFriends(harness);
+      const locale = Locale('ru');
+      await _pumpTrustedSections(
+        tester,
+        harness,
+        locale: locale,
+        additionalPeople: PeopleWithoutAccounts(
+          people: [
+            for (final (id, name) in [
+              ('PHolga', 'Ольга'),
+              ('PHmaria', 'Мария'),
+            ])
+              Phantom(
+                id: id,
+                displayName: name,
+                hasPrivateAvatar: false,
+                ownTagIds: const [],
+                inviteState: PhantomInviteState.none,
+                createdAt: now,
+              ),
+          ],
+          onInviteChanged: () async {},
+          onOpenPerson: (_) {},
+        ),
+      );
+
+      final body = tester.element(find.byType(FriendsListBody));
+      expect(MediaQuery.sizeOf(body), viewport);
+      expect(MediaQuery.textScalerOf(body).scale(10), 10 * scale);
+      expect(tester.takeException(), isNull);
+      for (final name in ['Анна', 'Борис', 'Ольга', 'Мария']) {
+        expect(find.text(name), findsOneWidget);
+      }
+      final l10n = lookupL10n(locale);
+      final newHeader = expectPeopleSectionHeader(
+        tester,
+        l10n.friendsPeopleSectionNew,
+        1,
+      );
+      final trustedHeader = expectPeopleSectionHeader(tester, 'Доверенные', 1);
+      expect(
+        tester.widget<TenturaSectionHeader>(trustedHeader).label,
+        l10n.friendsPeopleSectionTrusted,
+      );
+      final placeholdersHeader = expectPeopleSectionHeader(
+        tester,
+        l10n.peopleWithoutAccounts,
+        2,
+      );
+      expect(find.byType(TenturaSectionHeader), findsNWidgets(3));
+      expect(find.byType(TenturaTechCard), findsNWidgets(3));
+      final newCard = expectPeopleSectionCard(tester, [accountRow('Анна')]);
+      final trustedCard = expectPeopleSectionCard(tester, [
+        accountRow('Борис'),
+      ]);
+      final placeholdersCard = expectPeopleSectionCard(tester, [
+        find.text('Ольга'),
+        find.text('Мария'),
+      ]);
+      expectPeopleVerticalOrder(tester, [
+        newHeader,
+        newCard,
+        trustedHeader,
+        trustedCard,
+        placeholdersHeader,
+        placeholdersCard,
+      ]);
+    });
+
+    testWidgets('wire metadata puts the invitee in New and the other person in '
+        'Trusted, with no placeholder section', (tester) async {
+      const invitedId = 'Ufriend000001';
+      const trustedId = 'Ufriend000002';
+      final now = DateTime.now().toUtc();
+      final sent = <WireSent>[];
+      final harness = await tester.runAsync(() async {
+        late final _FriendsHarness result;
+        await withRemoteWire(
+          {
+            'FriendsFetch': {
+              'vote_user': [
+                _trustedPersonWire(invitedId, 'Ada', trustsViewer: true),
+                _trustedPersonWire(trustedId, 'Boris', trustsViewer: true),
+              ],
+            },
+            'PeopleListMetaFetch': {
+              'peopleListMeta': [
+                {
+                  '__typename': 'v2_PersonListMeta',
+                  'id': invitedId,
+                  'newSince': now
+                      .subtract(const Duration(days: 1))
+                      .toIso8601String(),
+                  'newReason': 'invite',
+                  'lastInteractionAt': null,
+                },
+                {
+                  '__typename': 'v2_PersonListMeta',
+                  'id': trustedId,
+                  'newSince': null,
+                  'newReason': null,
+                  'lastInteractionAt': now.toIso8601String(),
+                },
+              ],
+            },
+          },
+          sent,
+          (remote) async {
+            result = _FriendsHarness(remote: remote);
+            addTearDown(result.dispose);
+            await _loadSectionFriends(result);
+          },
+        );
+        return result;
+      });
+      expect(
+        sent.map((request) => request.operationName),
+        contains('PeopleListMetaFetch'),
+      );
+      await _pumpTrustedSections(tester, harness!);
+
+      final l10n = lookupL10n(const Locale('en'));
+      expect(peopleSectionText(l10n.peopleWithoutAccounts), findsNothing);
+      expect(find.byType(PeopleWithoutAccounts), findsNothing);
+      expect(accountRow('Ada'), findsOneWidget);
+      expect(accountRow('Boris'), findsOneWidget);
+      expectUniqueAccountRows(tester, [invitedId, trustedId]);
+      expect(tester.takeException(), isNull);
+      final newHeader = expectPeopleSectionHeader(
+        tester,
+        l10n.friendsPeopleSectionNew,
+        1,
+      );
+      final trustedHeader = expectPeopleSectionHeader(tester, 'Trusted', 1);
+      expect(find.byType(TenturaSectionHeader), findsNWidgets(2));
+      expect(find.byType(TenturaTechCard), findsNWidgets(2));
+      final newCard = expectPeopleSectionCard(tester, [accountRow('Ada')]);
+      final trustedCard = expectPeopleSectionCard(tester, [
+        accountRow('Boris'),
+      ]);
+      expectPeopleVerticalOrder(tester, [
+        newHeader,
+        newCard,
+        trustedHeader,
+        trustedCard,
+      ]);
+    });
+  });
+
   testWidgets(
     'People moves its title from the list to the toolbar in Russian',
     (tester) async {
@@ -692,6 +865,50 @@ void main() {
       );
     }
   }
+}
+
+Future<void> _loadSectionFriends(_FriendsHarness harness) async {
+  final loaded = harness.cubit.stream
+      .firstWhere((state) => state.firstLoadDone || state.hasError)
+      .timeout(const Duration(seconds: 5));
+  harness.signIn();
+  final state = await loaded;
+  expect(state.loadError, isNull);
+  expect(state.friends, hasLength(2));
+}
+
+Future<void> _pumpTrustedSections(
+  WidgetTester tester,
+  _FriendsHarness harness, {
+  Locale locale = const Locale('en'),
+  Widget? additionalPeople,
+}) async {
+  final screen = ScreenCubit.local(harness.effects);
+  addTearDown(screen.close);
+  await tester.pumpPeopleTagsWidget(
+    MaterialApp(
+      locale: locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<ScreenCubit>.value(value: screen),
+            BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+            BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+          ],
+          child: Scaffold(
+            body: FriendsListBody(
+              friendsCubit: harness.cubit,
+              additionalPeople: additionalPeople,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
 }
 
 Map<String, dynamic> _trustedPersonWire(
