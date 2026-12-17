@@ -24,6 +24,7 @@ import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_people.dart';
 import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
+import 'package:tentura/features/friends/domain/people_list_order.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/invitation/ui/bloc/invitation_cubit.dart';
 import 'package:tentura/features/invitation/ui/dialog/invitation_addressee_dialog.dart';
@@ -226,22 +227,35 @@ class _FriendsScreenState extends State<FriendsScreen>
     final friendsCubit = GetIt.I<FriendsCubit>();
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
-    final compact = context.windowClass == WindowClass.compact;
     final tabBar = BlocSelector<InvitationCubit, InvitationState, int>(
       bloc: _invitationCubit,
       selector: (s) => s.pendingCount,
       builder: (context, inviteCount) {
+        final compact = context.windowClass == WindowClass.compact;
+        final style = TenturaText.labelLarge(scheme.onSurface);
+        final labelSize = style.fontSize ?? 0;
+        // Both destinations and the badge must fit a phone at large text
+        // sizes. Reserve room for two lines rather than shrinking the text.
+        final height = compact
+            ? (2 *
+                      MediaQuery.textScalerOf(context).scale(labelSize) *
+                      (style.height ?? 1))
+                  .clamp(kTextTabBarHeight, double.infinity)
+            : null;
+        Tab tab(String label) => compact
+            ? Tab(
+                height: height,
+                child: Text(label, textAlign: TextAlign.center),
+              )
+            : Tab(text: label);
         return TenturaPrimaryTabBar(
           controller: _tabController,
-          tabs: [
-            Tab(text: l10n.friendsTitle),
-            // No "(0)": a zero count reads as something to look at.
-            Tab(
-              text: inviteCount > 0
-                  ? '${l10n.invitationScreenTitle} ($inviteCount)'
-                  : l10n.invitationScreenTitle,
-            ),
-          ],
+          counts: [null, inviteCount],
+          isScrollable: !compact,
+          labelPadding: compact
+              ? EdgeInsetsDirectional.symmetric(horizontal: context.tt.tightGap)
+              : null,
+          tabs: [tab(l10n.friendsTitle), tab(l10n.invitationScreenTitle)],
         );
       },
     );
@@ -250,6 +264,9 @@ class _FriendsScreenState extends State<FriendsScreen>
         _peopleSearchOpen && _tabController.index == 0;
 
     Widget screen = Scaffold(
+      // Only inline search uses the keyboard on this route. Modal sheets
+      // handle their own insets without squeezing the chrome behind them.
+      resizeToAvoidBottomInset: peopleSearchOnPeopleTab,
       backgroundColor: scheme.surface,
       appBar: TenturaTopBar.of(
         context,
@@ -258,13 +275,8 @@ class _FriendsScreenState extends State<FriendsScreen>
           context,
           _titleTab == 0 && _titleScrolledOff ? l10n.network : null,
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(kTextTabBarHeight),
-          child: tabBar,
-        ),
         actions: [
           FriendsAppBarActions(
-            compact: compact,
             searchOpen: _peopleSearchOpen,
             onSearch: _togglePeopleSearch,
             onCreateInvitation: () =>
@@ -274,7 +286,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             onBlockedPeople: () => navigateToBlockedPeopleFromFriends(context),
           ),
         ],
-        account: homeTopBarAccount(context),
+        account: homeTopBarAccount(context) ?? const HomeAccountAvatarButton(),
         progress: BlocSelector<FriendsCubit, FriendsState, FriendsState>(
           bloc: friendsCubit,
           selector: (state) => state,
@@ -306,51 +318,81 @@ class _FriendsScreenState extends State<FriendsScreen>
           child: PhantomFieldBuilder(
             builder: (context, field) {
               final people = field?.phantoms ?? const <Phantom>[];
-              return TabBarView(
-                controller: _tabController,
-                children: [
-                  _watchPageTitle(
-                    FriendsListBody(
-                      friendsCubit: friendsCubit,
-                      pageTitle: TenturaPageTitle.sliver(
+              return _watchPageTitle(
+                NestedScrollView(
+                  headerSliverBuilder: (context, _) => [
+                    BlocBuilder<FriendsCubit, FriendsState>(
+                      bloc: friendsCubit,
+                      builder: (context, state) => TenturaPageTitle.sliver(
                         key: _pageTitleKey,
                         title: l10n.network,
+                        subtitle: state.firstLoadDone
+                            ? l10n.peopleRootSubtitle(
+                                state.friends.length,
+                                buildPeopleListSections(
+                                  friends: state.friends,
+                                  listMeta: state.listMeta,
+                                  optimisticNew: state.optimisticListMeta,
+                                ).newPeople.length,
+                              )
+                            : null,
                       ),
-                      peopleSearchOpen: _peopleSearchOpen,
-                      peopleSearchController: _peopleSearchController,
-                      peopleSearchFocusNode: _peopleSearchFocusNode,
-                      onClosePeopleSearch: _closePeopleSearch,
-                      onCreateInvitation: () =>
-                          unawaited(_addPerson(context, friendsCubit)),
-                      onAdditionalPeopleReady:
-                          widget.initialTab == kHomeTabPeopleWithoutAccounts
-                          ? _schedulePeopleWithoutAccountsReveal
-                          : null,
-                      additionalPeople: people.isEmpty
-                          ? null
-                          : PeopleWithoutAccounts(
-                              key: _peopleWithoutAccountsKey,
-                              people: people,
-                              onInviteChanged: _refreshPeopleWithoutAccounts,
-                              onOpenPerson: (person) => unawaited(
-                                _showPersonWithoutAccount(context, person),
-                              ),
-                            ),
                     ),
+                  ],
+                  body: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      tabBar,
+                      Expanded(
+                        child: TabBarView(
+                          controller: _tabController,
+                          children: [
+                            FriendsListBody(
+                              friendsCubit: friendsCubit,
+                              peopleSearchOpen: _peopleSearchOpen,
+                              peopleSearchController: _peopleSearchController,
+                              peopleSearchFocusNode: _peopleSearchFocusNode,
+                              onClosePeopleSearch: _closePeopleSearch,
+                              onCreateInvitation: () =>
+                                  unawaited(_addPerson(context, friendsCubit)),
+                              onAdditionalPeopleReady:
+                                  widget.initialTab ==
+                                      kHomeTabPeopleWithoutAccounts
+                                  ? _schedulePeopleWithoutAccountsReveal
+                                  : null,
+                              additionalPeople: people.isEmpty
+                                  ? null
+                                  : PeopleWithoutAccounts(
+                                      key: _peopleWithoutAccountsKey,
+                                      people: people,
+                                      onInviteChanged:
+                                          _refreshPeopleWithoutAccounts,
+                                      onOpenPerson: (person) => unawaited(
+                                        _showPersonWithoutAccount(
+                                          context,
+                                          person,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                            _InvitesTabBody(
+                              invitationCubit: _invitationCubit,
+                              l10n: l10n,
+                              segment: _invitesSegment,
+                              onSegmentChanged: (i) =>
+                                  setState(() => _invitesSegment = i),
+                              onCreateInvitation: () =>
+                                  unawaited(_addPerson(context, friendsCubit)),
+                              peopleWithoutAccounts: {
+                                for (final person in people) person.id: person,
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  _InvitesTabBody(
-                    invitationCubit: _invitationCubit,
-                    l10n: l10n,
-                    segment: _invitesSegment,
-                    onSegmentChanged: (i) =>
-                        setState(() => _invitesSegment = i),
-                    onCreateInvitation: () =>
-                        unawaited(_addPerson(context, friendsCubit)),
-                    peopleWithoutAccounts: {
-                      for (final person in people) person.id: person,
-                    },
-                  ),
-                ],
+                ),
               );
             },
           ),
@@ -397,7 +439,6 @@ class FriendsListBody extends StatelessWidget {
     this.onCreateInvitation,
     this.additionalPeople,
     this.onAdditionalPeopleReady,
-    this.pageTitle,
     this.peopleSearchOpen = false,
     this.peopleSearchController,
     this.peopleSearchFocusNode,
@@ -413,7 +454,6 @@ class FriendsListBody extends StatelessWidget {
   final VoidCallback? onCreateInvitation;
   final Widget? additionalPeople;
   final VoidCallback? onAdditionalPeopleReady;
-  final Widget? pageTitle;
   final bool peopleSearchOpen;
   final TextEditingController? peopleSearchController;
   final FocusNode? peopleSearchFocusNode;
@@ -449,9 +489,9 @@ class FriendsListBody extends StatelessWidget {
             onRefresh: friendsCubit.fetch,
             child: listEmpty && !searchActive
                 ? CustomScrollView(
+                    key: const PageStorageKey('people-trusted'),
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
-                      ?pageTitle,
                       SliverFillRemaining(
                         hasScrollBody: false,
                         child: TenturaEmptyState(
@@ -465,9 +505,9 @@ class FriendsListBody extends StatelessWidget {
                     ],
                   )
                 : CustomScrollView(
+                    key: const PageStorageKey('people-trusted'),
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
-                      ?pageTitle,
                       SliverList.list(
                         children: [
                           if (showSearchField)
@@ -742,7 +782,7 @@ class _InvitesSegmentList extends StatelessWidget {
     final beaconGroupKeys = beaconGroups.keys.toList()..sort();
 
     return CustomScrollView(
-      primary: false,
+      key: PageStorageKey(isAccepted ? 'people-accepted' : 'people-pending'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (segmentInvites.isEmpty)

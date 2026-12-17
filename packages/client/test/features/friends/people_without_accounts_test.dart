@@ -1440,8 +1440,19 @@ Finder _personRow(
   return find.byElementPredicate((element) => identical(element, row));
 }
 
-Finder _invitesTab(L10n l10n, int count) =>
-    find.text('${l10n.invitationScreenTitle} ($count)');
+Finder _invitesTab(L10n l10n, int count) => find.descendant(
+  of: find.ancestor(
+    of: find.descendant(
+      of: find.byType(TenturaPrimaryTabBar),
+      matching: find.text(l10n.invitationScreenTitle),
+    ),
+    matching: find.byType(Tab),
+  ),
+  matching: find.ancestor(
+    of: find.text('$count'),
+    matching: find.byType(TenturaCountBadge),
+  ),
+);
 
 Finder _linkedInviteTitle() {
   final name = find.text('Anna K.');

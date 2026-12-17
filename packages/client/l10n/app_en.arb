@@ -402,6 +402,15 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
+  "@peopleRootSubtitle": {
+    "description": "Counts of trusted and new people on the People screen",
+    "placeholders": {
+      "trusted": { "type": "int" },
+      "newCount": { "type": "int" }
+    }
+  },
+  "friendsHowTrustWorks": "How trust works",
   "friendsTitle": "Trusted",
   "@friendsTitle": {
     "context": "FriendsScreen"

@@ -238,6 +238,11 @@ Map<String, dynamic> _wirePendingRow({
   'beacon': null,
 };
 
+Finder _peopleInvitesHeading(L10n l10n) => find.descendant(
+  of: find.byType(TabBarView),
+  matching: find.text(l10n.friendsInvitesPeopleSection),
+);
+
 void main() {
   group('FriendsScreen invites segment (#1153)', () {
     late ScreenCubit screenCubit;
@@ -274,7 +279,7 @@ void main() {
           );
 
           expect(find.text(name), findsOneWidget);
-          expect(find.text(l10n.friendsInvitesPeopleSection), findsNothing);
+          expect(_peopleInvitesHeading(l10n), findsNothing);
           expect(
             find.byTooltip(l10n.invitationAddresseeEditTitle),
             findsOneWidget,
@@ -316,7 +321,7 @@ void main() {
           expect(find.text('Ann'), findsOneWidget);
           expect(find.text('Bob'), findsOneWidget);
           expect(find.text('Move on Saturday'), findsOneWidget);
-          expect(find.text(l10n.friendsInvitesPeopleSection), findsOneWidget);
+          expect(_peopleInvitesHeading(l10n), findsOneWidget);
           expect(find.text(l10n.friendsInvitesBeaconSection), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
@@ -421,7 +426,7 @@ void main() {
             find.text(l10n.friendsInviteAcceptedNewAccount(joinedName)),
             findsOneWidget,
           );
-          expect(find.text(l10n.friendsInvitesPeopleSection), findsOneWidget);
+          expect(_peopleInvitesHeading(l10n), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

@@ -134,7 +134,13 @@ void main() {
       await expectRootTitleHandoff(
         tester,
         screen: screen,
-        scroll: verticalRootScroll(screen),
+        // The outer scroll owns the heading; the inner scroll owns the rows.
+        scroll: verticalRootScroll(screen).first,
+        scrollDistance: tester
+            .state<NestedScrollViewState>(find.byType(NestedScrollView))
+            .outerController
+            .position
+            .maxScrollExtent,
         title: lookupL10n(const Locale('ru')).network,
         returnToTop: false,
       );
