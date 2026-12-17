@@ -1,5 +1,6 @@
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/deadline_date.dart';
+import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -164,6 +165,9 @@ Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'pinState': peer.pinState,
   'visible': peer.visible,
   'contactOnly': peer.contactOnly,
+  'autoTagKinds': peer.pinState == kConstellationPinStateTombstone
+      ? null
+      : _fieldTagKinds(peer.autoTagKinds),
   'isNew': peer.pinState == kConstellationPinStateTombstone ? null : peer.isNew,
   'presence': peer.presence.name,
   'temporaryBeaconId': peer.temporaryBeaconId,
@@ -175,6 +179,19 @@ Map<String, dynamic> _peerToGqlMap(ConstellationPeerRecord peer) => {
   'handle': peer.handle,
   'image': peer.image == null ? null : imagePublicToGqlMap(peer.image!),
 };
+
+// People groups mutual contacts separately. The Field chips overlap, just
+// as they do when a viewer relation changes while the Field is open.
+List<int> _fieldTagKinds(List<int> kinds) {
+  if (!kinds.contains(PersonAutoTagKind.mutualContact.smallintValue)) {
+    return kinds;
+  }
+  return {
+    ...kinds,
+    PersonAutoTagKind.iTrust.smallintValue,
+    PersonAutoTagKind.trustsMe.smallintValue,
+  }.toList()..sort();
+}
 
 Map<String, dynamic> _edgeToGqlMap(ConstellationEdgeRecord edge) => {
   'src': edge.src,

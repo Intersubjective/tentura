@@ -175,9 +175,11 @@ class _ConstellationFieldHiddenSheetBodyState
   }
 
   IconData _kindIcon(ConstellationFieldTargetKind kind) =>
-      kind == ConstellationFieldTargetKind.post
-      ? Icons.article_outlined
-      : Icons.assignment_outlined;
+      switch (kind) {
+        ConstellationFieldTargetKind.person => Icons.person_outline,
+        ConstellationFieldTargetKind.post => Icons.article_outlined,
+        ConstellationFieldTargetKind.request => Icons.assignment_outlined,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +199,9 @@ class _ConstellationFieldHiddenSheetBodyState
         return HiddenItemRow(
           icon: _kindIcon(item.targetKind),
           title: item.title,
-          subtitle: _authorLabel(cubit, item.authorId),
+          subtitle: item.targetKind == ConstellationFieldTargetKind.person
+              ? l10n.profile
+              : _authorLabel(cubit, item.authorId),
           hiddenOn: l10n.constellationHiddenByYouHiddenOn(
             dateFormatDay(item.hiddenAt, locale: l10n.localeName),
           ),

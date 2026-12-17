@@ -1398,6 +1398,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
+              if (personId != cubit.viewerId && cubit.fieldHideCase != null)
+                ConstellationFieldHideButton(
+                  targetKind: ConstellationFieldTargetKind.person,
+                  beaconId: personId,
+                ),
               if (mergedPhantom != null)
                 TextButton(
                   onPressed: () => unawaited(
@@ -1626,8 +1631,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.selectedMapPlaceholder !=
                   current.selectedMapPlaceholder ||
               previous.field?.linkHints != current.field?.linkHints ||
-              (current.selectedPersonId != null &&
-                  previous.field?.peers != current.field?.peers) ||
+              previous.field?.peers != current.field?.peers ||
+              previous.visibility != current.visibility ||
+              previous.hiddenPersonIds != current.hiddenPersonIds ||
               previous.expandedPersonIds != current.expandedPersonIds ||
               previous.viewMode != current.viewMode ||
               previous.tagView != current.tagView ||
@@ -2275,7 +2281,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 peopleTagsEnabled: widget.peopleTagsEnabled,
                 arrangeV2Enabled: widget.arrangeV2Enabled,
               );
-              final field = cubit.state.field;
+              final field = cubit.shownField;
+              if (field == null) return const SizedBox.shrink();
               final lens = _tagLensFor(cubit, lensCubit, filter);
               final people = {
                 ...lens.brightPersonIds,
@@ -2291,8 +2298,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 tagNames: tags,
                 peopleCount: people.length,
                 requestCount: [
-                  for (final request
-                      in field?.requests ?? const <ConstellationRequest>[])
+                  for (final request in field.requests)
                     if (people.contains(request.authorId)) request,
                 ].length,
                 onOpenTagView: canOpenTagView
@@ -3175,7 +3181,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationTagLensCubit lensCubit,
     ConstellationTagFilter filter,
   ) {
-    final field = cubit.state.field;
+    final field = cubit.shownField;
     final people = field?.peers ?? const <ConstellationPerson>[];
     final phantoms = field?.phantoms ?? const <Phantom>[];
     final cached = _tagLens;

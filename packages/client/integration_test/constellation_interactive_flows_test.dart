@@ -32,6 +32,7 @@ import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
@@ -648,6 +649,7 @@ Future<void> main() async {
   registerFieldInputRouting();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
+  registerFieldTrustCounts();
 }
 
 /// Keeps the interactive suite's diagonal layout in the focused entry point.
@@ -814,6 +816,71 @@ void _registerFieldRapidFitAll({
       expect(graph.cameraScale, settledScale);
     },
   );
+}
+
+void registerFieldTrustCounts() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'the trusted people summary, header and rows match visible wire members after reload at $window $locale',
+      (tester) async {
+        final (_, bob, _) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+          twoContacts: true,
+        );
+        final l10n = lookupL10n(Locale(locale));
+        final chip = find.text(l10n.constellationAutoTagITrust);
+        await tester.ensureVisible(chip);
+        await _tapFieldControl(tester, chip);
+        expect(find.byType(ConstellationTagLensPanel), findsOneWidget);
+        final inspection = FieldViewerReload(
+          window,
+          locale,
+          inspectTrust: true,
+        );
+        addTearDown(inspection.close);
+        final data = await inspection.reload(
+          readConstellationCubit(tester).viewerId,
+        );
+        expect(data['error'], isNull);
+        final trusted = (data['trusted'] as List).cast<String>().toSet();
+        final tag = l10n.constellationAutoTagITrust;
+        // Match the localized summary with the wire count, without parsing
+        // digits, assuming punctuation, or counting matching Text widgets.
+        expect(
+          data['summary'],
+          contains(
+            l10n.constellationTagLensSummary(
+              tag,
+              trusted.length,
+              data['requests'] as int,
+            ),
+          ),
+        );
+        expect(
+          data['header'],
+          contains(l10n.constellationTagViewHeader(tag, trusted.length)),
+        );
+        expect(data['resultsOpen'], isTrue);
+        expect(data['memberIds'], unorderedEquals(trusted));
+        final names = data['names'] as Map;
+        expect(data['rows'], unorderedEquals(trusted.map((id) => names[id])));
+        expect(
+          trusted,
+          contains(bob.id),
+          reason:
+              'Alice vouches for Bob; an empty wire and zero on screen '
+              'must not pass together. Reloaded lens: ${data['summary']}, '
+              'header: ${data['header']}, rows: ${data['rows']}',
+        );
+      },
+    );
+  }
 }
 
 void registerFieldInputRouting() {

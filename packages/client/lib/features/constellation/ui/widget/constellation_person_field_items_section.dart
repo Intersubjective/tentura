@@ -378,6 +378,7 @@ class _PersonFieldItemRow extends StatelessWidget {
     final cover = context.select<ConstellationCubit, ImageEntity?>((cubit) {
       final field = cubit.state.field;
       return switch (kind) {
+        ConstellationFieldTargetKind.person => null,
         ConstellationFieldTargetKind.request =>
           field?.requests.firstWhereOrNull((r) => r.id == id)?.coverThumb,
         ConstellationFieldTargetKind.post =>

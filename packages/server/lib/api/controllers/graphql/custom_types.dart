@@ -1201,6 +1201,7 @@ final gqlTypeConstellationPeer =
         field('contactOnly', graphQLBoolean.nonNullable()),
         // Deleted-person tombstones carry identity only, with no New flag.
         field('isNew', graphQLBoolean),
+        field('autoTagKinds', GraphQLListType(graphQLInt.nonNullable())),
         field('presence', graphQLString.nonNullable()),
         field('temporaryBeaconId', graphQLString),
         field(

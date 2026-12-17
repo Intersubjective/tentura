@@ -8632,6 +8632,7 @@ type v2_ConstellationBondContext {
 }
 
 type v2_ConstellationPeer {
+  autoTagKinds: [Int!]
   mergedPhantomId: String
   removalRequested: Boolean
   hasPrivateAvatar: Boolean

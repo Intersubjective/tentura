@@ -93,6 +93,7 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
 
     /// Effective personal Field hides (`fieldHiddenItems`), #255 l9k5.7.
     @Default(0) int hiddenByYouCount,
+    @Default(<String>{}) Set<String> hiddenPersonIds,
 
     /// Shared «Not on Tentura yet» entries hidden from this viewer's Field.
     @Default(0) int hiddenSharedPlaceholderCount,

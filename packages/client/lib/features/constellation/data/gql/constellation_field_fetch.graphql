@@ -32,6 +32,7 @@ query ConstellationFieldFetch(
       displayName
       handle
       isNew
+      autoTagKinds
       image {
         ...ImageModelV2
       }

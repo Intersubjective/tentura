@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
+import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
@@ -204,6 +205,7 @@ ConstellationPerson _mapPersonFields({
   String? presence,
   String? temporaryBeaconId,
   Iterable<({String beaconId, String title})> bondContexts = const [],
+  Iterable<int>? autoTagKinds,
   bool isNew = false,
   ({String id, bool removalRequested})? mergedPhantom,
   String? privateAvatarObjectKey,
@@ -224,6 +226,16 @@ ConstellationPerson _mapPersonFields({
   displayName: displayName,
   handle: handle,
   image: image?.asEntity,
+  autoTagKinds: {
+    if (autoTagKinds != null) ...[
+      if (autoTagKinds.contains(PersonAutoTagKind.mutualContact.smallintValue))
+        ConstellationAutoTagKind.mutualContact,
+      if (autoTagKinds.contains(PersonAutoTagKind.iTrust.smallintValue))
+        ConstellationAutoTagKind.iTrust,
+      if (autoTagKinds.contains(PersonAutoTagKind.trustsMe.smallintValue))
+        ConstellationAutoTagKind.trustsMe,
+    ],
+  },
   isNew: isNew,
   mergedPhantom: mergedPhantom,
   privateAvatarObjectKey: privateAvatarObjectKey,
@@ -258,6 +270,7 @@ ConstellationPerson _mapFieldFetchPerson(
   displayName: peer.displayName,
   handle: peer.handle,
   image: peer.image as ImageModelV2?,
+  autoTagKinds: peer.autoTagKinds,
   isNew: peer.isNew ?? false,
 );
 

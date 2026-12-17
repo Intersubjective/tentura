@@ -1510,13 +1510,28 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
   }
 
-  /// Locally hides a Request or Post before the server answers (#255).
+  // Person hides are a presentation filter, not a relationship change. Keep
+  // the peer in the store so Undo also sees any intervening trust patches.
+  void _setHiddenPeople(Set<String> ids) {
+    if (setEquals(state.hiddenPersonIds, ids)) return;
+    emit(state.copyWith(hiddenPersonIds: ids));
+    if (state.field != null) _recomposeAndLayout();
+  }
+
+  /// Locally hides a Field target before the server answers (#255).
   ConstellationFieldHideSnapshot? beginHideFromField({
     required ConstellationFieldTargetKind targetKind,
     required String beaconId,
   }) {
     if (isClosed) {
       return null;
+    }
+    if (targetKind == ConstellationFieldTargetKind.person) {
+      if (beaconId == viewerId || state.hiddenPersonIds.contains(beaconId)) {
+        return null;
+      }
+      _setHiddenPeople({...state.hiddenPersonIds, beaconId});
+      return ConstellationFieldHideSnapshot.person(beaconId);
     }
     final snapshot = _case.hideSnapshotForBeacon(beaconId);
     if (snapshot == null) {
@@ -1541,6 +1556,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     required String beaconId,
   }) {
     if (isClosed) {
+      return;
+    }
+    if (snapshot.personId case final id?) {
+      _setHiddenPeople({...state.hiddenPersonIds}..remove(id));
       return;
     }
     _case.restoreFieldHide(snapshot);
@@ -1626,10 +1645,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     try {
+      final previous = state.hiddenPersonIds;
       final items = await hideCase.fetchHiddenItems();
-      if (isClosed) {
+      if (isClosed || !setEquals(previous, state.hiddenPersonIds)) {
         return;
       }
+      _setHiddenPeople({
+        for (final item in items)
+          if (item.targetKind == ConstellationFieldTargetKind.person)
+            item.targetId,
+      });
       emit(state.copyWith(hiddenByYouCount: items.length));
     } on Object {
       // Count is optional; the filter row stays at the last known value.
@@ -1646,7 +1671,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     } on Object {
       return false;
     }
+    if (isClosed) return false;
     noteHiddenByYouCountDelta(-1);
+    if (item.targetKind == ConstellationFieldTargetKind.person) {
+      _setHiddenPeople({...state.hiddenPersonIds}..remove(item.targetId));
+      return true;
+    }
     final field = _case.current.field;
     if (field != null) {
       _applyLoadedField(field);
@@ -2028,7 +2058,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     _reconcileSelection(composition);
-    if (deferTargets.isEmpty && !unchangedLayout) {
+    if (state.tagView case final view?) {
+      _applyTagView(view.filter, view.others);
+    } else if (deferTargets.isEmpty && !unchangedLayout) {
       _reconcileLayout(immediateHandoff: true);
     } else if (deferTargets.isEmpty) {
       _scene.syncLabelDisplayPlan(composition.labelPlan);
@@ -5163,6 +5195,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     field,
     viewerId: _viewer.id,
     visibility: state.visibility,
+    hiddenPersonIds: state.hiddenPersonIds,
     asOfUtc: _shownAsOfUtc,
   );
 
@@ -6445,6 +6478,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     );
     droppedHolderIds = composition.droppedHolderIds;
     _reconcileSelection(composition);
+    if (state.tagView case final view?) {
+      _applyTagView(view.filter, view.others);
+      return;
+    }
     _reconcileLayout(
       deferAutomaticReflow: state.hasPendingPlacementWrite,
     );
@@ -6526,7 +6563,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     ConstellationTagFilter filter,
     ConstellationTagViewOthers others,
   ) {
-    final field = state.field!;
+    final field = shownField;
+    if (field == null) return;
     final scope = resolveConstellationTagViewScope(
       filter: filter,
       people: field.peers,

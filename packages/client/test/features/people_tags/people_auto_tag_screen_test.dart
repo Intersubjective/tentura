@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -7,20 +8,29 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart';
+import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../constellation/fixtures/auto_tag_field_wire.dart';
+import '../constellation/fixtures/constellation_reference_fixture.dart';
 
 /// `PersonAutoTagKind.helpedMe`, shown as "Helped me".
 const _kind = 3;
 
 const _profiles = {
   'Uann': Profile(id: 'Uann', displayName: 'Ann Archer'),
+  'Ubob': Profile(id: 'Ubob', displayName: 'Bob'),
+  'Udan': Profile(id: 'Udan', displayName: 'Dan'),
   'Ucat': Profile(id: 'Ucat', displayName: 'Cat Cooper'),
   'Uold': Profile(id: 'Uold', displayName: 'Old Timer'),
 };
@@ -65,9 +75,13 @@ final class _FakePeopleTagsRepository implements PeopleTagsRepositoryPort {
     ),
   ];
 
+  PeopleTagsRepository? wire;
+
   @override
-  Future<List<String>> personAutoTagMembers(int kind) async =>
-      kind == _kind ? autoMembers : const [];
+  Future<List<String>> personAutoTagMembers(int kind) async {
+    if (wire case final remote?) return remote.personAutoTagMembers(kind);
+    return kind == _kind ? autoMembers : const [];
+  }
 
   // The server snapshot: a tag made from an automatic tag holds its people.
   @override
@@ -137,6 +151,7 @@ void main() {
 
   Future<void> pumpAutoTagScreen(
     WidgetTester tester, {
+    int kind = _kind,
     Locale locale = const Locale('en'),
     Size surfaceSize = const Size(900, 1400),
   }) async {
@@ -153,12 +168,64 @@ void main() {
         builder: (context, child) =>
             TenturaResponsiveScope(child: child ?? const SizedBox.shrink()),
         routerConfig: router.config(
-          deepLinkBuilder: (_) => DeepLink([PeopleAutoTagRoute(kind: _kind)]),
+          deepLinkBuilder: (_) => DeepLink([PeopleAutoTagRoute(kind: kind)]),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'People lists all five trusted people while the Field counts only its two visible members',
+    (tester) async {
+      const ids = ['Uann', 'Ubob', 'Ucat', 'Udan', 'Uold'];
+      final sent = <WireSent>[];
+      await withRemoteWire(
+        {
+          'PersonAutoTagMembers': {
+            '__typename': 'query_root',
+            'personAutoTagMembers': ids,
+          },
+          'ConstellationFieldFetch': autoTagFieldWire(),
+        },
+        sent,
+        (remote) async {
+          repository.wire = PeopleTagsRepository(remote);
+          await pumpAutoTagScreen(tester, kind: 1);
+          expect(sent.single.operationName, 'PersonAutoTagMembers');
+          expect(sent.single.variables['kind'], 1);
+          expect(find.text('I trust'), findsWidgets);
+          expect(find.text('5'), findsOneWidget);
+          for (final id in ids) {
+            expect(find.byKey(_person(id)), findsOneWidget);
+          }
+
+          const viewer = Profile(id: 'ego', displayName: 'Ego');
+          final field = ConstellationStoreFixture(
+            ConstellationRepository(remote),
+            accountId: viewer.id,
+          ).createCubit(viewer: viewer);
+          await field.load();
+          await pumpConstellationBody(
+            tester,
+            field,
+            size: const Size(1280, 900),
+            locale: const Locale('en'),
+            arrangeV2Enabled: true,
+            wrapBody: (body) => BlocProvider(
+              create: (_) => ConstellationTagLensCubit(
+                ownTagIdsOf: peopleTags.tagsOfPerson,
+              ),
+              child: body,
+            ),
+          );
+          await tester.tap(find.text('I trust'));
+          await tester.pump();
+          expect(find.textContaining('I trust · 2 people'), findsOneWidget);
+        },
+      );
+    },
+  );
 
   group('automatic tag screen', () {
     testWidgets('shows the automatic tag name and the people in it', (
