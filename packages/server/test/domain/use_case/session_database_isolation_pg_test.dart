@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'timing'])
 library;
 
 import 'dart:async';

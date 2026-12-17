@@ -12085,6 +12085,8 @@
   "constellationTidyUp": "Tidy up",
   "constellationSaveFavourite": "Save as favourite",
   "constellationRestoreFavourite": "Restore favourite",
+  "constellationZoomIn": "Zoom in",
+  "constellationZoomOut": "Zoom out",
   "constellationLayoutHistory": "Layout history",
   "constellationFavouriteLayout": "Favourite",
   "constellationRestoreLayout": "Restore this",

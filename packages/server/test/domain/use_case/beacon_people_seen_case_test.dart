@@ -117,32 +117,30 @@ void main() {
 
   test('future readThroughAt is clamped to now', () async {
     room.author = true;
-    final future = DateTime.timestamp().add(const Duration(hours: 1));
+    final before = DateTime.timestamp();
+    final future = before.add(const Duration(hours: 1));
 
     await call(future.toIso8601String());
+    final after = DateTime.timestamp();
 
     final at = seen.calls.single.at;
     expect(at.isUtc, isTrue);
-    expect(
-      at.difference(DateTime.timestamp()).abs(),
-      lessThan(const Duration(seconds: 5)),
-    );
+    _expectBetween(at, before, after);
   });
 
   test('malformed and blank ISO fall back to now', () async {
     room.author = true;
 
+    final before = DateTime.timestamp();
     await call('not-a-date');
     await call('   ');
     await call();
+    final after = DateTime.timestamp();
 
     expect(seen.calls, hasLength(3));
     for (final c in seen.calls) {
       expect(c.at.isUtc, isTrue);
-      expect(
-        c.at.difference(DateTime.timestamp()).abs(),
-        lessThan(const Duration(seconds: 5)),
-      );
+      _expectBetween(c.at, before, after);
     }
   });
 
@@ -154,4 +152,11 @@ void main() {
 
     expect(seen.calls.single.at, past);
   });
+}
+
+/// "Now" as the use case read it: the same clock as [before] and [after]
+/// (`DateTime.timestamp()`), read around the call, so no wall-clock margin.
+void _expectBetween(DateTime at, DateTime before, DateTime after) {
+  expect(at.isBefore(before), isFalse, reason: '$at is before $before');
+  expect(at.isAfter(after), isFalse, reason: '$at is after $after');
 }

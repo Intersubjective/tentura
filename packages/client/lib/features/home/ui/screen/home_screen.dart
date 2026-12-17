@@ -153,6 +153,8 @@ class _HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<_HomeShell> {
   final _chrome = HomeShellChromeListenable();
+  // Reparent the existing tab navigators when switching rail and bottom bar.
+  final _pages = GlobalKey();
 
   @override
   void dispose() {
@@ -194,7 +196,11 @@ class _HomeShellState extends State<_HomeShell> {
             l10n: widget.l10n,
             useSideNav: widget.useSideNav,
             tabsRouter: tabsRouter,
-            content: content,
+            content: RepositoryProvider.value(
+              key: _pages,
+              value: _chrome.slot,
+              child: content,
+            ),
           ),
         );
       },
@@ -236,10 +242,15 @@ class _HomeShellState extends State<_HomeShell> {
     // The listener stays mounted on the body so tab-index sync survives.
     final activeBranch = tabsRouter.stackRouterOfIndex(tabsRouter.activeIndex);
     final branchShowsDetail = (activeBranch?.stackData.length ?? 1) > 1;
+    final actions = _chrome.slot.bottomFor(
+      HomeTabSpec.fromIndex(tabsRouter.activeIndex)?.tab,
+    );
     // «Skip to content», the bar, then the page, as beside the rail (#697).
     return HomeRailLayout.compact(
       bottomBar: branchShowsDetail
           ? null
+          : actions != null
+          ? SafeArea(top: false, child: actions)
           : HomeBottomNavigationBar(
               onDestinationSelected: (index) =>
                   _onDestinationSelected(context, tabsRouter, index),

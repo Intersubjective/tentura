@@ -159,7 +159,11 @@ class FieldViewerSession {
   final _trust = GraphTrustWriteFixture();
   final _clock = FakeClockPort(DateTime.utc(2026, 12, 1));
   final _wake = FakeWakeUpPort();
-  final _servers = {'a': LayoutHistoryServer(), 'b': LayoutHistoryServer()};
+  final _servers = {
+    for (final id in ['a', 'b'])
+      id: LayoutHistoryServer(gateResponseOnly: true)..anchors.clear(),
+  };
+  LayoutHistoryServer get bob => _servers['b']!;
   LayoutHistoryServer get alice => _servers['a']!;
   final requests = <({String viewer, String operation})>[];
   int count(String viewer, String operation) => requests
@@ -205,6 +209,8 @@ class FieldViewerSession {
           'data': constellationFieldWire(
             now: now,
             viewerId: viewer,
+            anchorRevision: _servers[viewer]!.revision,
+            anchors: _servers[viewer]!.wireAnchors,
             contacts: {
               for (var i = 0; i < 24; i++)
                 '$viewer-$i':
@@ -221,7 +227,10 @@ class FieldViewerSession {
         });
       case 'ConstellationTagMagnets':
         return json({
-          'data': {'__typename': 'query_root', 'constellationTagMagnets': <Object?>[]},
+          'data': {
+            '__typename': 'query_root',
+            'constellationTagMagnets': <Object?>[],
+          },
         });
       case 'FieldHiddenItems':
         return json({
@@ -248,10 +257,16 @@ class FieldViewerSession {
     }
   }
 
-  Future<void> pump() async {
+  Future<void> pump({bool advanceClock = false}) async {
     await tester.pump();
     for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+      const frame = Duration(milliseconds: 100);
+      if (advanceClock) {
+        // During animation the frame slicer waits for a wake-up, not a frame.
+        _clock.advance(frame);
+        _wake.elapse(frame);
+      }
+      await tester.pump(frame);
     }
   }
 
@@ -260,12 +275,15 @@ class FieldViewerSession {
     await pump();
   }
 
-  Future<void> switchViewer() async {
-    _session = 'b';
+  Future<void> switchViewer() => _switchTo('b', 'Bob');
+  Future<void> switchBackToAlice() => _switchTo('a', 'Alice');
+
+  Future<void> _switchTo(String id, String name) async {
+    _session = id;
     // Expiring credentials exercise a new bearer without disposing A’s in-flight Ferry requests.
-    fixture.account.add('b');
-    _trust.account.add('b');
-    _profile.show('b', 'Bob');
+    fixture.account.add(id);
+    _trust.account.add(id);
+    _profile.show(id, name);
     await pump();
   }
 

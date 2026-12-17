@@ -398,14 +398,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       ValueNotifier<
         ({
           int cameraRevision,
+          int? layoutRevision,
           Size? viewport,
           EdgeInsets insets,
           Map<String, Offset> fittedTags,
         })?
       >(null);
 
-  /// Saved tag magnets read after the last fit-all moved people; the fit is
-  /// due again once their layout lands. A user's own moves never set it.
+  bool _fieldOverlayVisible = false;
+  Size? _fieldPhysicalSize;
+
+  /// A window resize or late tag magnets need a fit after layout, unless
+  /// the camera now belongs to the user.
   bool _fieldFitAwaitsLayout = false;
 
   /// A store publication or an outbox change arrived while the scene was
@@ -607,6 +611,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || beaconId.isEmpty) return;
     _cancelForwardTreeReplay();
     final reduceMotion = _reduceMotionMedia();
+    _showViewerTrustEdges = false;
     emit(
       state.copyWith(
         forwardTreeOverlay: ConstellationForwardTreeOverlay(
@@ -966,6 +971,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   int get writeCount => _writeCount;
 
   SceneLayoutAlgorithm get graphSceneLayoutAlgorithm {
+    final restored = _restoredLayout;
+    if (restored != null) return restored;
     final normal =
         _layoutPreviewAlgorithm ??
         _withTidyOffsets(
@@ -1006,19 +1013,30 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   Listenable get fieldFitChanges => _lastFieldFit;
 
-  Rect? fittedTagViewport(String id, Offset position) {
+  Rect? get _fittedFieldViewport {
     final fit = _lastFieldFit.value;
     final viewport = graphController.viewportSize;
     if (fit == null ||
         fit.cameraRevision != graphController.cameraRevision.value ||
         viewport == null ||
-        fit.viewport != viewport ||
-        fit.fittedTags[id] != position) {
+        fit.viewport != viewport) {
       return null;
     }
     final safe = fit.insets.deflateRect(Offset.zero & viewport);
     return safe.isEmpty ? null : safe;
   }
+
+  // A new layout can move nodes outside the previous fit without moving
+  // the camera. Keep their labels and chips attached to the moving nodes.
+  Rect? fittedNodeViewport(int? layoutRevision) =>
+      _lastFieldFit.value?.layoutRevision == layoutRevision
+      ? _fittedFieldViewport
+      : null;
+
+  Rect? fittedTagViewport(String id, Offset position) =>
+      _lastFieldFit.value?.fittedTags[id] == position
+      ? _fittedFieldViewport
+      : null;
 
   Map<String, Size> Function()? _readTagMagnetControlSizes;
 
@@ -1330,8 +1348,19 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  /// Fits the loaded Field against the map's measured space before painting.
-  void prepareFieldMapLayout(Size viewport, EdgeInsets insets) {
+  /// Keep the camera tied to the window, not to the temporary space left
+  /// above a keyboard or context sheet. The loading shell, by contrast, must
+  /// still fit the actual map before its first paint.
+  void prepareFieldMapLayout(
+    Size viewport,
+    EdgeInsets insets, {
+    required Size physicalSize,
+    required bool overlayVisible,
+  }) {
+    final resized =
+        _fieldPhysicalSize != null && _fieldPhysicalSize != physicalSize;
+    _fieldPhysicalSize = physicalSize;
+    _fieldOverlayVisible = overlayVisible;
     final previous = graphController.viewportSize;
     if (previous == null ||
         previous == viewport ||
@@ -1340,7 +1369,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     graphController.setViewportSizeForLayout(viewport);
     _fieldCameraViewportSnapshot = insets;
-    _runAutomaticFieldFramingIfNeeded();
+    if (resized && _userMovedCameraSinceProgrammaticFrame) {
+      graphController.jumpToPosition(
+        graphController.viewportLocalToScene(previous.center(Offset.zero)),
+      );
+    } else {
+      _runAutomaticFieldFramingIfNeeded();
+    }
   }
 
   /// §C insets for widgets under the Field screen (may be outside ConstellationBody).
@@ -2340,6 +2375,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     cancelPersonFocusTimeout();
+    _showViewerTrustEdges = false;
     _composingCandidateIds = candidateIds;
     _composingSelectedIds = selectedIds;
     _composingDraftCentre = draftCentre;
@@ -3411,6 +3447,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     final previousId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     if (requestId != null) {
+      _showViewerTrustEdges = false;
       _selectedRequestMemberId = null;
     }
     emit(
@@ -3757,6 +3794,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _lastFieldFit.value = fitInsets != null
         ? (
             cameraRevision: graphController.cameraRevision.value,
+            layoutRevision: graphController.renderSnapshot.layout?.revision,
             viewport: graphController.viewportSize,
             insets: fitInsets,
             fittedTags: fittedTags,
@@ -3772,7 +3810,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return fit != null &&
         graphController.cameraRevision.value == fit.cameraRevision &&
         !_userMovedCameraSinceProgrammaticFrame &&
-        (_fieldFitAwaitsLayout || graphController.viewportSize != fit.viewport);
+        (_fieldFitAwaitsLayout ||
+            (!_fieldOverlayVisible &&
+                graphController.viewportSize != fit.viewport));
   }
 
   Set<String> _fieldPeerIdsExceptViewer() {
@@ -3818,6 +3858,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   void _runAutomaticFieldFramingIfNeeded() {
+    // The preview bar temporarily shrinks the viewport. A compact fit also
+    // moves nodes, so keep the original frame until the bar is gone.
+    if (state.rearrangePreview != null) return;
     if (state.field == null ||
         state.viewMode != ConstellationViewMode.map ||
         state.placementPhase != ConstellationPlacementPhase.idle) {
@@ -4045,6 +4088,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || viewport.isEmpty || !viewport.isFinite) {
       return;
     }
+    // A keyboard or sheet temporarily reduces the usable height, not the
+    // Field's density tier. Keep the existing satellites and their layout.
+    if (_fieldOverlayVisible) return;
     _labelBudgetViewport = viewport;
     _labelBudgetTextScale = textScaleFactor;
     final next = constellationLabelBudget(
@@ -4057,6 +4103,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (state.hasPendingPlacementWrite || _interaction.draggingNodeId != null) {
       _labelBudgetRecomposePending = true;
       return;
+    }
+    // A density tier change can replace grouped satellites after the first
+    // viewport fit. Refit the accepted layout if we still own the camera.
+    if (_fittedFieldViewport != null) {
+      _fieldFitAwaitsLayout = true;
     }
     _recomposeAndLayout();
   }
@@ -4160,7 +4211,25 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   final _tidyOffsets = ConstellationTidyOffsetLayer();
   final _tidyPriors = <String, ScenePoint>{};
+  // History (even before a snapshot is selected), sector and rearrangement
+  // share one layer above Arrange. Only the current owner can finish it.
+  bool Function()? sectorActive;
+  bool _layoutHistoryOpen = false;
+
+  bool get canStartLayoutPreview =>
+      !isClosed &&
+      !_layoutHistoryOpen &&
+      !_rearrangePreviewInFlight &&
+      state.rearrangePreview == null &&
+      sectorActive?.call() != true;
+
+  bool beginLayoutHistory() {
+    if (!canStartLayoutPreview) return false;
+    return _layoutHistoryOpen = true;
+  }
+
   SceneLayoutAlgorithm? _layoutPreviewAlgorithm;
+  ConstellationFixedLayout? _restoredLayout;
   Map<String, ScenePoint>? _positionsBeforeLayoutPreview;
 
   SceneLayoutAlgorithm _withTidyOffsets(SceneLayoutAlgorithm base) {
@@ -4322,13 +4391,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   void _restorePositionsBeforeLayoutPreview(
     Map<String, ScenePoint> positions,
   ) {
+    // Give GraphView the same instance until the next real layout request.
+    // Otherwise rebuilding without the preview restarts the automatic layout.
+    final restored = _restoredLayout = ConstellationFixedLayout(positions);
     _scene.requestLayout(
       releaseOnTerminal: _scene.activePresentationReleaseTokens(),
-      algorithm: ConstellationFixedLayout(positions),
+      algorithm: restored,
     );
   }
 
   void cancelLayoutPreview() {
+    _layoutHistoryOpen = false;
     final positions = _positionsBeforeLayoutPreview;
     _layoutPreviewAlgorithm = null;
     _positionsBeforeLayoutPreview = null;
@@ -4462,7 +4535,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// the Field back as it was.
   void previewRearrangeAll() {
     final composition = state.composition;
-    if (isClosed ||
+    if (!canStartLayoutPreview ||
         composition == null ||
         state.isComposing ||
         state.placementPhase != ConstellationPlacementPhase.idle) {
@@ -4593,10 +4666,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  void cancelRearrangePreview() {
+  bool cancelRearrangePreview() {
     if (isClosed ||
         (state.rearrangePreview == null && !_rearrangePreviewInFlight)) {
-      return;
+      return false;
     }
     _rearrangePreviewToken++;
     _rearrangePreviewInFlight = false;
@@ -4605,6 +4678,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (state.rearrangePreview != null) {
       emit(state.copyWith(rearrangePreview: null));
     }
+    return true;
   }
 
   /// Applies the previewed arrangement: saves the layout it replaces as a
@@ -4894,7 +4968,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (composition.keptPeerIds.isNotEmpty) {
       return true;
     }
-    return composition.eligibleRequestIds.isNotEmpty;
+    return composition.eligibleRequestIds.isNotEmpty ||
+        (shownField?.mapPlaceholders.isNotEmpty ?? false);
   }
 
   List<GraphNodeId> orderedNodeIdsForPaint() {
@@ -5516,6 +5591,22 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return null;
   }
 
+  // Ego shows the viewer's direct trust edges without inspecting a person.
+  bool _showViewerTrustEdges = false;
+
+  void clearInspection({bool showViewerTrustEdges = false}) {
+    final redraw = _showViewerTrustEdges != showViewerTrustEdges;
+    _showViewerTrustEdges = showViewerTrustEdges;
+    if (state.selectedPersonId != null) {
+      selectPerson(null);
+    } else if (state.selectedRequestId != null) {
+      selectRequest(null);
+    } else {
+      if (state.selectedPhantomId != null) selectPhantom(null);
+      if (redraw) _scene.rebuild(_rebuildGraphWithoutLayout);
+    }
+  }
+
   void selectMapNode(NodeDetails node) {
     if (isClosed) {
       return;
@@ -5527,10 +5618,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         }
         _toggleComposingPerson(person.id);
       case FieldPersonNode(:final person):
-        if (person.id == viewerId && !phantomsEnabled) {
-          return;
+        if (person.id == viewerId) {
+          clearInspection(showViewerTrustEdges: true);
+        } else {
+          selectPerson(person.id);
         }
-        selectPerson(person.id);
       case FieldBeaconNode(request: final request?):
         selectRequest(request.id);
       case FieldBeaconNode(post: final post?):
@@ -5594,6 +5686,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     if (personId != null) {
+      _showViewerTrustEdges = false;
       _clearSearchPickSession();
     }
     final sessionNewCleared = personId == null
@@ -5638,8 +5731,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   void selectPhantom(String? id) {
     if (isClosed || state.selectedPhantomId == id) return;
     if (id != null) {
-      if (state.selectedPersonId != null) selectPerson(null);
-      if (state.selectedRequestId != null) selectRequest(null);
+      if (state.selectedPhantomId == null) clearInspection();
       _clearSearchPickSession();
     }
     final sessionNewCleared = id == null
@@ -5908,6 +6000,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       context: state.field?.context ?? '',
     );
   }
+
+  bool isFieldSearchPick(String beaconId) => _searchPickBeaconId == beaconId;
 
   bool isSearchTemporaryOutlineBeacon(String beaconId) =>
       _searchTemporaryOutlineBeaconIds.contains(beaconId);
@@ -6476,6 +6570,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
             _interaction.draggingNodeId != null)) {
       return;
     }
+    _restoredLayout = null;
     _layoutReconciliationCount++;
     _immediateHandoff = immediateHandoff;
     _scene.rebuild(_buildGraphScene);
@@ -6526,7 +6621,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       composition: composition,
       plan: plan,
       keptPeerIds: state.keptPeerIds,
-      selectedPersonId: state.selectedPersonId,
+      selectedPersonId: _showViewerTrustEdges
+          ? viewerId
+          : state.selectedPersonId,
       selectedRequestId: state.selectedRequestId,
       forwardTree: state.forwardTreeOverlay,
       trustChain: selectedTrustChain,

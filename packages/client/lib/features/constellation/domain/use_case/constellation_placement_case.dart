@@ -37,7 +37,8 @@ final class ConstellationPlacementCase extends UseCaseBase {
     required super.env,
     required super.logger,
     @ignoreParam this.recordAutomaticHistory = kFieldArrangeV2Enabled,
-  }) : _state = PlacementOutboxState(
+  }) : _accountId = _store.accountId,
+       _state = PlacementOutboxState(
          targets: const {},
          hasUserPlacements: false,
          generation: _store.current.generation,
@@ -67,7 +68,12 @@ final class ConstellationPlacementCase extends UseCaseBase {
   final _changes = StreamController<PlacementOutboxState>.broadcast();
   final _notices = StreamController<LazyWriteNotice>.broadcast();
   PlacementOutboxState _state;
+  String _accountId;
   BoundAnchorApply? _pendingApply;
+
+  // A returning viewer's writes follow their outgoing queue, not another
+  // viewer's. Only the last drain for each account owns its entry.
+  final _outgoing = <String, Future<void>>{};
 
   /// One timer per first dispatch; a retry never adds one.
   final _overdueHandles = <WakeUpHandle>{};
@@ -690,6 +696,8 @@ final class ConstellationPlacementCase extends UseCaseBase {
 
   Future<void> _flush(Object token, Completer<void> completed) async {
     try {
+      final outgoing = _outgoing[_accountId];
+      if (outgoing != null) await outgoing;
       while (_isLive(token)) {
         if (_manualSnapshotDue) {
           _manualSnapshotDue = false;
@@ -908,9 +916,25 @@ final class ConstellationPlacementCase extends UseCaseBase {
     // A direct switch (not logout) leaves already-issued writes with the
     // outgoing account. Detach only unsent operations, never retries or the
     // incoming viewer's store, history or acknowledgement barrier.
+    final owner = _accountId;
+    _accountId = _store.accountId;
     final send = _pendingApply;
-    if (send != null && _store.accountId.isNotEmpty) {
-      unawaited(_finishQueued(send, _queuedClusters, _applyBarrier?.future));
+    if (send != null && _accountId.isNotEmpty) {
+      // Switching away again while the live flush is waiting transfers
+      // its place in line to the newly detached queue.
+      final drain = _finishQueued(
+        send,
+        _queuedClusters,
+        _applyBarrier?.future ?? _outgoing[owner],
+      );
+      _outgoing[owner] = drain;
+      unawaited(
+        drain.whenComplete(() {
+          if (identical(_outgoing[owner], drain)) {
+            unawaited(_outgoing.remove(owner));
+          }
+        }),
+      );
     }
     _applyBarrier = null;
     _loopToken = null;
@@ -1018,7 +1042,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
       if (state.targets.values.any(
         (target) => target.latestPending?.status == PlacementSlotStatus.queued,
       )) {
-        _pendingApply ??= repository.bindApply(_store.accountId);
+        _pendingApply ??= repository.bindApply(_accountId);
       } else {
         _pendingApply = null;
       }

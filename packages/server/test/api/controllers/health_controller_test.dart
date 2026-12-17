@@ -188,7 +188,7 @@ void main() {
         watch.elapsed,
         lessThan(kHealthStatusTimeout + const Duration(seconds: 1)),
       );
-    });
+    }, tags: ['timing']);
 
     test('unknown snapshot usage reports unknown pressure', () async {
       final body = await _health(

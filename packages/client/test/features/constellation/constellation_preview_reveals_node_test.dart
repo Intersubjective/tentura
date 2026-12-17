@@ -4,6 +4,7 @@
 // pan animates instead of jumping; a node already clear of the panel stays put.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -15,6 +16,7 @@ import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_inspection.dart';
 
 const _wide = Size(1280, 800);
 const _compact = Size(390, 844);
@@ -119,7 +121,447 @@ void _expectUnder(Rect panel, Offset before) {
   );
 }
 
+typedef _Camera = ({Offset translation, double scale});
+
+_Camera _camera(ConstellationCubit cubit) => (
+  translation: cubit.graphController.sceneToViewportLocal(Offset.zero),
+  scale: cubit.graphController.cameraScale,
+);
+
+Finder get _handle => find.byKey(const Key('field.context_sheet.handle'));
+Finder get _map => find.byType(InteractiveViewer);
+
+Offset _stripCenter(WidgetTester tester) {
+  final map = tester.getRect(_map);
+  return Offset(map.center.dx, (map.top + tester.getTopLeft(_handle).dy) / 2);
+}
+
+void _expectCentered(WidgetTester tester, String id) {
+  final marker = tester.getRect(_nodeFinder(id));
+  final center = _stripCenter(tester);
+  expect(marker.center.dx, closeTo(center.dx, 1), reason: 'map centre for $id');
+  expect(
+    marker.center.dy,
+    closeTo(center.dy, 1),
+    reason: 'visible strip for $id',
+  );
+  expect(marker.bottom, lessThanOrEqualTo(tester.getTopLeft(_handle).dy));
+  expect(marker.top, greaterThanOrEqualTo(tester.getTopLeft(_map).dy));
+}
+
+Future<void> _parkLow(WidgetTester tester, ConstellationCubit cubit) =>
+    _parkAtGlobal(
+      tester,
+      cubit,
+      finder: _person,
+      graphId: _personGraphId,
+      target: const Offset(90, 490),
+    );
+
+Future<void> _tapPerson(
+  WidgetTester tester,
+  ConstellationCubit cubit,
+  String id,
+) async {
+  await tester.tap(_nodeFinder(id));
+  await tester.pumpAndSettle();
+  expect(cubit.state.selectedPersonId, id);
+  expect(_personPanel, findsOneWidget);
+}
+
+/// Capture progress now but check it after the interruption so that even
+/// a missing second pan exercises the dismiss/drag path.
+Future<double> _halfReveal(
+  WidgetTester tester,
+  ConstellationCubit cubit,
+  String id, {
+  required bool tap,
+}) async {
+  final before = _camera(cubit);
+  final dx =
+      tester.getRect(_map).center.dx - tester.getCenter(_nodeFinder(id)).dx;
+  if (tap) {
+    final marker = _nodeFinder(id);
+    expect(marker.hitTestable(), findsOneWidget);
+    await tester.tap(marker);
+  } else {
+    cubit.selectPerson(id);
+  }
+  // Lay out the panel and start the ticker without advancing the clock.
+  await tester.pump();
+  await tester.pump();
+  for (var i = 0; i < 7; i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(cubit.state.selectedPersonId, id);
+  expect(_camera(cubit).scale, before.scale);
+  expect(
+    (tester.getCenter(_nodeFinder(id)) - _stripCenter(tester)).distance,
+    greaterThan(1),
+    reason: 'interrupt the pan before it arrives',
+  );
+  return (_camera(cubit).translation.dx - before.translation.dx) * dx.sign;
+}
+
+Future<void> _dismissPerson(WidgetTester tester, {required bool escape}) async {
+  if (escape) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+  } else {
+    await tester.tap(find.byKey(TestIds.key(TestIds.graphPersonContextClose)));
+  }
+}
+
+Future<_Camera> _fitAll(WidgetTester tester, ConstellationCubit cubit) async {
+  await tester.tap(find.byKey(TestIds.key(TestIds.constellationFitAll)));
+  await tester.pumpAndSettle();
+  final fit = _camera(cubit);
+  cubit.graphController.zoomBy(0.68 / fit.scale);
+  await tester.pumpAndSettle();
+  return fit;
+}
+
 void main() {
+  group('Field inspection: reveal without zoom', () {
+    testWidgets('phone centres each tapped person above the open sheet', (
+      tester,
+    ) async {
+      await withInspectionMap(tester, (cubit) async {
+        await _parkLow(tester, cubit);
+        final scale = _camera(cubit).scale;
+        for (final id in ['am', 'in']) {
+          await _tapPerson(tester, cubit, id);
+          _expectCentered(tester, id);
+          expect(_camera(cubit).scale, scale);
+        }
+      });
+    });
+
+    testWidgets('phone re-centres above the measured expanded sheet', (
+      tester,
+    ) async {
+      await withInspectionMap(tester, (cubit) async {
+        await _parkLow(tester, cubit);
+        final scale = _camera(cubit).scale;
+        await _tapPerson(tester, cubit, _personId);
+        final peek = tester.getTopLeft(_handle).dy;
+        final before = tester.getCenter(_person);
+        await tester.tap(_handle);
+        await tester.pumpAndSettle();
+        final top = tester.getTopLeft(_handle).dy;
+        expect(top, lessThan(peek - 50));
+        expect(tester.getCenter(_person).dy, lessThan(before.dy));
+        _expectCentered(tester, _personId);
+        expect(_camera(cubit).scale, scale);
+      });
+    });
+
+    testWidgets('phone reveals a person picked elsewhere just like a tap', (
+      tester,
+    ) async {
+      await withInspectionMap(tester, (cubit) async {
+        await _parkLow(tester, cubit);
+        final scale = _camera(cubit).scale;
+        await _tapPerson(tester, cubit, _personId);
+        final tapped = _camera(cubit);
+        cubit.selectPerson(null);
+        await tester.pumpAndSettle();
+        await _parkLow(tester, cubit);
+        cubit.selectPerson(_personId);
+        await tester.pumpAndSettle();
+        expect(_personPanel, findsOneWidget);
+        _expectCentered(tester, _personId);
+        expect(_camera(cubit).scale, scale);
+        expect(
+          (_camera(cubit).translation - tapped.translation).distance,
+          lessThanOrEqualTo(1),
+        );
+      });
+    });
+
+    testWidgets(
+      'reduced motion reaches the phone target in one frame and stays there',
+      (tester) async {
+        await withInspectionMap(tester, (cubit) async {
+          await _parkLow(tester, cubit);
+          final graph = cubit.graphController;
+          final scale = graph.cameraScale;
+          final start = _camera(cubit);
+          final samples = <_Camera>[];
+          void record() {
+            final camera = _camera(cubit);
+            if (samples.isNotEmpty || camera != start) samples.add(camera);
+          }
+
+          graph.cameraRevision.addListener(record);
+          cubit.selectPerson(_personId);
+          await tester.pump();
+          final first = _camera(cubit);
+          // A post-layout camera write can precede the next paint. Project
+          // the marker with that first frame's camera, not a stale RenderBox.
+          final projected =
+              tester.getTopLeft(_map) + _viewportOf(cubit, _personGraphId);
+          expect(
+            (projected - _stripCenter(tester)).distance,
+            lessThanOrEqualTo(1),
+          );
+          expect(first.scale, scale);
+          for (var i = 0; i < 14; i++) {
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(_camera(cubit), first);
+          }
+          graph.cameraRevision.removeListener(record);
+          expect(samples, isNotEmpty);
+          expect(samples, everyElement(first));
+          _expectCentered(tester, _personId);
+        }, reduceMotion: true);
+      },
+    );
+
+    for (final escape in [false, true]) {
+      testWidgets(
+        '${escape ? 'Escape' : 'Close'} during a second marker reveal freezes the interrupted camera',
+        (tester) async {
+          await withInspectionMap(tester, (cubit) async {
+            await _parkLow(tester, cubit);
+            final first = await _halfReveal(
+              tester,
+              cubit,
+              _personId,
+              tap: true,
+            );
+            final second = await _halfReveal(tester, cubit, 'in', tap: true);
+            final interrupted = _camera(cubit);
+            await _dismissPerson(tester, escape: escape);
+            await tester.pump();
+            expect(cubit.state.hasContextPanel, isFalse);
+            final dismissed = _camera(cubit);
+            expect(dismissed, interrupted);
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(_camera(cubit), dismissed);
+            expect(_personPanel, findsNothing);
+            expect(
+              first,
+              greaterThan(0),
+              reason: 'first marker started a reveal',
+            );
+            expect(
+              second,
+              greaterThan(0),
+              reason: 'camera turned towards the second marker',
+            );
+          });
+        },
+      );
+    }
+
+    testWidgets('a manual pan takes over a running second reveal', (
+      tester,
+    ) async {
+      await withInspectionMap(tester, (cubit) async {
+        await _parkLow(tester, cubit);
+        await _tapPerson(tester, cubit, _personId);
+        final progress = await _halfReveal(tester, cubit, 'in', tap: false);
+        final before = _camera(cubit);
+        await tester.dragFrom(const Offset(55, 80), const Offset(60, 0));
+        await tester.pump();
+        final dragged = _camera(cubit);
+        expect(dragged.translation.dx, greaterThan(before.translation.dx));
+        expect(dragged.scale, before.scale);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(_camera(cubit), dragged);
+        expect(cubit.state.selectedPersonId, 'in');
+        expect(
+          progress,
+          greaterThan(0),
+          reason: 'drag interrupts a moving camera',
+        );
+      });
+    });
+
+    for (final escape in [false, true]) {
+      testWidgets(
+        '${escape ? 'Escape' : 'Close'} preserves the completed phone reveal instead of fitting',
+        (tester) async {
+          await withInspectionMap(tester, (cubit) async {
+            final fit = await _fitAll(tester, cubit);
+            await _parkLow(tester, cubit);
+            final scale = _camera(cubit).scale;
+            await _tapPerson(tester, cubit, _personId);
+            final revealed = _camera(cubit);
+            final center = tester.getCenter(_person);
+            final target = _stripCenter(tester);
+            var fits = 0;
+            cubit.fieldFitChanges.addListener(() => fits++);
+            await _dismissPerson(tester, escape: escape);
+            await tester.pumpAndSettle();
+            await tester.pump(const Duration(milliseconds: 600));
+            expect(_personPanel, findsNothing);
+            expect(cubit.state.hasContextPanel, isFalse);
+            expect(fits, 0);
+            expect(_camera(cubit), revealed);
+            expect(revealed.translation, isNot(fit.translation));
+            expect(revealed.scale, scale);
+            expect(
+              (center - target).distance,
+              lessThanOrEqualTo(1),
+              reason: 'preserve the centred reveal, not the pre-selection view',
+            );
+          });
+        },
+      );
+    }
+
+    testWidgets(
+      'opening and closing the keyboard never fits or zooms the inspected Field',
+      (tester) async {
+        await withInspectionMap(tester, (cubit) async {
+          addTearDown(tester.view.resetViewInsets);
+          final fit = await _fitAll(tester, cubit);
+          await _parkLow(tester, cubit);
+          final scale = _camera(cubit).scale;
+          await _tapPerson(tester, cubit, _personId);
+          final height = tester.getSize(_map).height;
+          final samples = <_Camera>[];
+          var fits = 0;
+          cubit.fieldFitChanges.addListener(() => fits++);
+          cubit.graphController.cameraRevision.addListener(
+            () => samples.add(_camera(cubit)),
+          );
+          for (final bottom in [300.0, 0.0]) {
+            tester.view.viewInsets = FakeViewPadding(bottom: bottom);
+            await tester.pumpAndSettle();
+            expect(tester.getSize(_map).height, closeTo(height - bottom, 1));
+            expect(cubit.state.selectedPersonId, _personId);
+            samples.add(_camera(cubit));
+          }
+          expect(fits, 0);
+          for (final sample in samples) {
+            expect(sample.scale, scale);
+            expect(sample.translation, isNot(fit.translation));
+          }
+          _expectCentered(tester, _personId);
+        });
+      },
+    );
+
+    testWidgets(
+      'a search pick supersedes a person reveal and keeps its own framing',
+      (tester) async {
+        final cubit = await _pump(tester);
+        await _parkAtGlobal(
+          tester,
+          cubit,
+          finder: _person,
+          graphId: _personGraphId,
+          target: Offset(_railCentreX(tester, _wide), _wide.height / 2),
+        );
+        final before = _camera(cubit);
+        cubit.selectPerson(_personId);
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 140));
+        final moving = _camera(cubit);
+        final insets = cubit.fieldCameraViewportInsets(
+          tester.element(_map),
+          contextPanelVisible: true,
+        );
+        cubit.focusFieldSearchBeacon(
+          beaconId: _requestId,
+          authorId: 'in',
+          hidden: false,
+          insets: insets,
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(cubit.state.selectedRequestId, _requestId);
+        expect(_preview, findsOneWidget);
+        final usable = insets.deflateRect(Offset.zero & tester.getSize(_map));
+        expect(
+          (_viewportOf(cubit, _requestGraphId) - usable.center).distance,
+          lessThanOrEqualTo(1),
+        );
+        expect(
+          moving.translation.dx,
+          lessThan(before.translation.dx),
+          reason: 'search must take over a running pan',
+        );
+      },
+    );
+
+    for (final size in [_wide, const Size(900, 1100)]) {
+      testWidgets(
+        '$size leaves a clear person still and pans only to the rail for a covered person',
+        (tester) async {
+          await withInspectionMap(tester, (cubit) async {
+            await _parkAtGlobal(
+              tester,
+              cubit,
+              finder: _person,
+              graphId: _personGraphId,
+              target: Offset(size.width * 0.25, size.height / 2),
+            );
+            final clear = _camera(cubit);
+            cubit.selectPerson(_personId);
+            await tester.pumpAndSettle();
+            final panel = tester.getRect(_personPanel);
+            expect(tester.getRect(_person).right, lessThan(panel.left));
+            expect(_camera(cubit), clear);
+            cubit.selectPerson(null);
+            await tester.pumpAndSettle();
+
+            await _tapPerson(tester, cubit, _personId);
+            expect(_camera(cubit), clear);
+            cubit.selectPerson(null);
+            await tester.pumpAndSettle();
+
+            final second = _nodeFinder('in');
+            final target = Offset(panel.center.dx, size.height / 2);
+            _expectUnder(panel, target);
+            _Camera? picked;
+            for (final tap in [false, true]) {
+              await _parkAtGlobal(
+                tester,
+                cubit,
+                finder: second,
+                graphId: '${TenturaGraphNodeKind.fieldPerson}:in',
+                target: target,
+              );
+              final before = _camera(cubit);
+              if (tap) {
+                await _tapPerson(tester, cubit, 'in');
+              } else {
+                cubit.selectPerson('in');
+                await tester.pumpAndSettle();
+              }
+              final after = _camera(cubit);
+              expect(after.scale, before.scale);
+              expect(after.translation.dy, before.translation.dy);
+              final marker = tester.getRect(second);
+              final map = tester.getRect(_map);
+              final rail = tester.getRect(_personPanel);
+              final tt = tester.element(_map).tt;
+              // Leave room for the column of camera buttons and its edge gap,
+              // not a second column or a gratuitous pan to the map centre.
+              final edge =
+                  rail.left - tt.screenHPadding - tt.buttonHeight - tt.rowGap;
+              expect(
+                marker.right,
+                inInclusiveRange(edge - tt.rowGap * 2, edge + 1),
+              );
+              expect(marker.left, greaterThanOrEqualTo(map.left));
+              expect(marker.top, greaterThanOrEqualTo(map.top));
+              expect(marker.bottom, lessThanOrEqualTo(map.bottom));
+              if (picked != null) expect(after, picked);
+              picked = after;
+              cubit.selectPerson(null);
+              await tester.pumpAndSettle();
+            }
+          }, size: size);
+        },
+      );
+    }
+  });
+
   group('request preview keeps the selected node visible (#458)', () {
     testWidgets('a node under the side sheet is panned beside it', (
       tester,

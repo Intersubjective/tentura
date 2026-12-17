@@ -30,6 +30,7 @@ import 'package:vm_service/vm_service.dart' show Instance, InstanceRef;
 import 'package:vm_service/vm_service_io.dart';
 
 import '../../support/person_sheet_test_harness.dart';
+import 'fixtures/constellation_arrange_harness.dart';
 import 'fixtures/field_viewer_session.dart';
 
 // The panel stores its viewer privately and has no identity getter. Read the
@@ -91,6 +92,157 @@ Future<void> _expectPanelViewer(
 }
 
 void main() {
+  group('Field placements across viewer switches', () {
+    final x = ConstellationAnchorTarget.person('a-0');
+    final y = ConstellationAnchorTarget.person('a-1');
+    final p1 = arrangePosition(1, 2);
+    final p2 = arrangePosition(3, 4);
+    final p3 = arrangePosition(5, 6);
+
+    Future<void> switchWithQueuedWrite(
+      FieldViewerSession h, {
+      bool unpin = false,
+      ConstellationAnchorTarget? moveOnReturn,
+    }) async {
+      void drag(
+        ConstellationAnchorTarget target,
+        ConstellationAnchorPosition at,
+      ) => h.placement.place(
+        parent: target,
+        position: at,
+        companions: const [],
+        saveManualHistory: false,
+      );
+
+      final gate = h.alice.applyGate = Completer<void>();
+      try {
+        drag(x, p1);
+        await h.pump();
+        expect(h.alice.anchors[x], p1);
+        if (unpin) {
+          h.placement.unpin(x);
+        } else {
+          drag(x, p2);
+        }
+        await h.pump();
+        expect(h.alice.batches, hasLength(1));
+        final pending = h.placement.current.targets[x];
+        expect(pending?.inFlight, isNotNull);
+        expect(pending?.latestPending, isNotNull);
+
+        await h.switchViewer();
+        expect(h.field.viewerId, 'b');
+        if (moveOnReturn != null) {
+          await h.switchBackToAlice();
+          expect(h.field.viewerId, 'a');
+          expect(
+            h.field.state.field!.peers.map((p) => p.id),
+            contains(moveOnReturn.id),
+          );
+          drag(moveOnReturn, p3);
+          await h.pump();
+        }
+      } finally {
+        gate.complete();
+      }
+      // The outgoing queue is not part of the current viewer's flush.
+      await h.pump();
+      await h.placement.flushPendingPlacements();
+      await h.pump();
+    }
+
+    testWidgets(
+      'A detached drag cannot overwrite a newer placement after switching back',
+      (tester) async {
+        final h = FieldViewerSession(tester);
+        await h.run(() async {
+          await switchWithQueuedWrite(h, moveOnReturn: x);
+          final positions = [
+            for (final batch in h.alice.batches)
+              for (final op in batch)
+                if (op['targetKind'] == 'PERSON' && op['targetId'] == x.id)
+                  op['position'],
+          ];
+          expect(
+            h.alice.anchors[x]?.toFixtureMap(),
+            p3.toFixtureMap(),
+            reason: 'Positions received by Alice: $positions',
+          );
+          expect(positions.last, p3.toFixtureMap());
+          expect(
+            positions,
+            isNot(containsAllInOrder([p3.toFixtureMap(), p2.toFixtureMap()])),
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'Reloading the returning viewer’s Field shows the newest drag without a pending write or warning',
+      (tester) async {
+        final h = FieldViewerSession(tester);
+        await h.run(() async {
+          await switchWithQueuedWrite(h, moveOnReturn: x);
+          final reads = h.count('a', 'ConstellationFieldFetch');
+          await h.field.load();
+          await h.pump();
+          expect(h.count('a', 'ConstellationFieldFetch'), greaterThan(reads));
+          expect(h.field.state.loadError, isNull);
+          expect(h.placement.current.targets[x], isNull);
+          expect(h.placement.cues.cues[x], isNull);
+          final projection = h.field.state.field!.resolvedAnchorProjection;
+          expect(
+            projection.anchors
+                .where((a) => a.target == x)
+                .map((a) => a.position.toFixtureMap()),
+            [p3.toFixtureMap()],
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'A detached unpin cannot remove a node re-placed after switching back',
+      (tester) async {
+        final h = FieldViewerSession(tester);
+        await h.run(() async {
+          await switchWithQueuedWrite(h, unpin: true, moveOnReturn: x);
+          expect(h.alice.anchors[x]?.toFixtureMap(), p3.toFixtureMap());
+        });
+      },
+    );
+
+    testWidgets(
+      'Moving a different person on return preserves both placements',
+      (tester) async {
+        final h = FieldViewerSession(tester);
+        await h.run(() async {
+          await switchWithQueuedWrite(h, moveOnReturn: y);
+          expect(h.alice.anchors[x], p2);
+          expect(h.alice.anchors[y], p3);
+        });
+      },
+    );
+
+    testWidgets(
+      'A queued drag reaches only Alice when Bob remains signed in',
+      (tester) async {
+        final h = FieldViewerSession(tester);
+        h.bob.anchors[ConstellationAnchorTarget.person('b-0')] =
+            arrangePosition(-2, -3);
+        final before = Map.of(h.bob.anchors);
+        await h.run(() async {
+          await switchWithQueuedWrite(h);
+          expect(h.field.viewerId, 'b');
+          expect(h.alice.anchors[x], p2);
+          expect(h.count('b', 'ConstellationAnchorsApply'), 0);
+          expect(h.bob.batches, isEmpty);
+          expect(h.bob.anchors, before);
+        });
+      },
+    );
+  });
+
   testWidgets('A mounted Field replaces and closes all viewer-bound cubits', (
     tester,
   ) async {

@@ -19,6 +19,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/app/platform/landing_redirect.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
@@ -603,6 +604,11 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   ];
 
   FutureOr<DeepLink> deepLinkBuilder(PlatformDeepLink deepLink) {
+    // AutoRoute already popped the pageless sheet in setNewRoutePath.
+    // Replaying the same Field URL would replace the underlying Home stack.
+    if (!deepLink.initial && fieldModalBack && deepLink.uri == urlState.uri) {
+      return DeepLink.none;
+    }
     // Platform history can remove an editor without invoking PopScope.
     final pending = _saveBeforeDraftRouteLeave(deepLink.uri);
     if (pending == null) return _resolveDeepLink(deepLink);

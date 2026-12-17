@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/domain/constellation_multi_selection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
@@ -21,8 +23,12 @@ import 'package:tentura_root/domain/constellation/constellation_sector_arrangeme
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
+import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
+import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back_sync.dart';
+import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
@@ -35,12 +41,15 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
+import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/people_tags_widget_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/field_choose_caller.dart';
 
 // Field multi-select (#642): the rubber-band box is the main tool — with the
 // select tool on a one-finger or mouse drag on empty map draws it and two
@@ -64,8 +73,11 @@ class _StubContextCubit extends Cubit<GraphPersonContextState>
   @override
   final void Function(Profile profile)? onProfilePatched = null;
 
+  final openedProfiles = <String>[];
+
   @override
   void selectProfile(Profile profile, {required bool intentional}) {
+    if (intentional) openedProfiles.add(profile.id);
     emit(state.copyWith(selectedProfile: profile, dismissedFocusId: null));
   }
 
@@ -98,6 +110,7 @@ const _people = [
 /// and resets.
 final class _Server implements ConstellationAnchorRepositoryPort {
   int revision = 7;
+  final people = [..._people];
 
   /// Requests on the field (none unless a test adds them).
   final requests = <ConstellationRequest>[];
@@ -212,7 +225,9 @@ final class _Server implements ConstellationAnchorRepositoryPort {
 
 /// A FULL read of the field, with whatever the server has stored.
 final class _Fields implements ConstellationRepositoryPort {
-  _Fields(this.server);
+  _Fields(this.server, {required this.includePosts});
+
+  final bool includePosts;
 
   final _Server server;
 
@@ -224,26 +239,27 @@ final class _Fields implements ConstellationRepositoryPort {
   }) async => ConstellationField(
     loadedAt: DateTime.utc(2026, 10, 22),
     context: '',
-    peers: _people,
-    edges: const [
-      ConstellationTrustEdgeEntity(src: 'ego', dst: 'a', tier: 1),
-      ConstellationTrustEdgeEntity(src: 'ego', dst: 'b', tier: 1),
+    peers: server.people,
+    edges: [
+      for (final person in server.people)
+        ConstellationTrustEdgeEntity(src: 'ego', dst: person.id, tier: 1),
     ],
     requests: List.of(server.requests),
     posts: [
-      for (final person in _people)
-        ConstellationPost(
-          id: 'post-${person.id}',
-          authorId: person.id,
-          rootExcerpt: 'Hello',
-          lastActivityAt: DateTime.utc(2026, 10, 22),
-        ),
+      if (includePosts)
+        for (final person in server.people)
+          ConstellationPost(
+            id: 'post-${person.id}',
+            authorId: person.id,
+            rootExcerpt: 'Hello',
+            lastActivityAt: DateTime.utc(2026, 10, 22),
+          ),
     ],
     anchorProjection: ConstellationAnchorProjection(
       revision: _revision(server.revision),
       anchors: server.anchors.values.toList(),
       pinnedPeers: [
-        for (final person in _people)
+        for (final person in server.people)
           if (server.anchors.containsKey(
             ConstellationAnchorTarget.person(person.id),
           ))
@@ -286,12 +302,15 @@ final class _Harness {
 Future<_Harness> _mount(
   WidgetTester tester, {
   void Function(_Server server)? seed,
+  bool withScreen = false,
+  bool includePosts = true,
+  bool phoneRu = false,
 }) async {
   final server = _Server();
   seed?.call(server);
   final sync = buildTestRealtimeSync();
   final store = ConstellationStoreFixture(
-    _Fields(server),
+    _Fields(server, includePosts: includePosts),
     accountId: 'ego',
     realtime: sync.case_,
   ).store;
@@ -319,16 +338,20 @@ Future<_Harness> _mount(
   await tester.runAsync(
     () => cubit.stream.firstWhere((state) => state.status is StateIsSuccess),
   );
-  await tester.binding.setSurfaceSize(_size);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  if (phoneRu) {
+    await usePhoneSurface(tester);
+  } else {
+    await tester.binding.setSurfaceSize(_size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  }
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: phoneRu ? const Locale('ru') : const Locale('en'),
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
-        data: const MediaQueryData(size: _size),
+        data: MediaQueryData(size: phoneRu ? kPhoneSurface : _size),
         child: TenturaResponsiveScope(
           child: MultiBlocProvider(
             providers: [
@@ -342,13 +365,17 @@ Future<_Harness> _mount(
               BlocProvider<ScreenCubit>(
                 create: (_) => ScreenCubit(FakeUiEffectPort()),
               ),
+              if (withScreen)
+                BlocProvider(create: (_) => HomeTabReselectCubit()),
             ],
-            child: Scaffold(
-              body: ConstellationBody(
-                legendExpanded: false,
-                onToggleLegend: () {},
-              ),
-            ),
+            child: withScreen
+                ? const ConstellationScreen()
+                : Scaffold(
+                    body: ConstellationBody(
+                      legendExpanded: false,
+                      onToggleLegend: () {},
+                    ),
+                  ),
           ),
         ),
       ),
@@ -441,7 +468,527 @@ Future<void> _drag(
   await _frames(tester);
 }
 
+final _cid = ConstellationAnchorTarget.person('c');
+
+// A vertical pair to the right of the viewer, with Ann well outside the box.
+void _seedThreePeople(_Server server) {
+  server.people.add(const ConstellationPerson(id: 'c', displayName: 'Cid'));
+  for (final (target, x, y) in [
+    (_ann, -1.3, 0.0),
+    (_bob, 1.3, -0.8),
+    (_cid, 1.3, 0.8),
+  ]) {
+    server.anchors[target] = ConstellationAnchor(
+      target: target,
+      position: ConstellationAnchorPosition(
+        xUnits: x,
+        yUnits: y,
+        coordinateSpaceVersion: kConstellationCoordinateSpaceVersionV1,
+      ),
+      revision: _revision(server.revision),
+      placedAt: DateTime.utc(2026, 10, 22),
+    );
+  }
+}
+
+CustomPainter? _boxPainter(WidgetTester tester) => tester
+    .widget<CustomPaint>(
+      find.byKey(const Key('constellation.selection.box_rect')),
+    )
+    .painter;
+
+Future<void> _boxPeople(
+  WidgetTester tester,
+  _Harness h, {
+  bool includeCid = false,
+  PointerDeviceKind kind = PointerDeviceKind.mouse,
+  LogicalKeyboardKey? modifier,
+}) async {
+  final bob = tester.getRect(_node('b'));
+  final bounds =
+      (includeCid ? bob.expandToInclude(tester.getRect(_node('c'))) : bob)
+          .inflate(36);
+  expect(bounds.contains(tester.getCenter(_node('a'))), isFalse);
+  final camera = _cameraMatrix(tester);
+  if (modifier != null) await tester.sendKeyDownEvent(modifier);
+  try {
+    // Do not use the node-drag helper: it enters Arrange on touch.
+    final gesture = await tester.startGesture(bounds.topLeft, kind: kind);
+    for (var i = 1; i <= 8; i++) {
+      await gesture.moveTo(
+        Offset.lerp(bounds.topLeft, bounds.bottomRight, i / 8)!,
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(_boxPainter(tester), isNotNull);
+    await gesture.up();
+    await _frames(tester);
+  } finally {
+    if (modifier != null) await tester.sendKeyUpEvent(modifier);
+  }
+  expect(_boxPainter(tester), isNull);
+  expect(_cameraMatrix(tester).storage, camera.storage);
+  expect(h.cubit.state.hasContextPanel, isFalse);
+}
+
 void main() {
+  group('Panning and selecting with mouse or touch', () {
+    for (final arranging in [false, true]) {
+      for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+        testWidgets('${arranging ? 'Arrange' : 'Browse'}: a blank ${kind.name} '
+            'drag pans every marker without selecting', (tester) async {
+          final h = await _mount(tester, includePosts: false);
+          if (arranging) h.selection.enterArranging();
+          await _settle(tester);
+          expect(h.selection.state.selecting, isFalse);
+          expect(h.selected, isEmpty);
+          final from = _emptyCorner(tester);
+          final pan = await tester.startGesture(from, kind: kind);
+          // Take up slop first, then measure before up to exclude inertia.
+          await pan.moveBy(const Offset(24, 0));
+          await tester.pump();
+          final before = {
+            for (final id in ['ego', 'a', 'b']) id: tester.getCenter(_node(id)),
+          };
+          const step = Offset(64, 32);
+          await pan.moveBy(step);
+          await _frames(tester);
+          expect(_boxPainter(tester), isNull);
+          for (final entry in before.entries) {
+            final delta = tester.getCenter(_node(entry.key)) - entry.value;
+            expect((delta - step).distance, lessThan(1), reason: entry.key);
+          }
+          await pan.up();
+          await _frames(tester);
+          expect(_boxPainter(tester), isNull);
+          expect(h.selected, isEmpty);
+          expect(h.selection.state.arranging, arranging);
+          expect(h.selection.state.selecting, isFalse);
+        });
+      }
+    }
+
+    for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+      testWidgets(
+        'a ${kind.name} press opens the map magnet menu without drawing a box',
+        (tester) async {
+          final selection = constellationSelectionForFieldBodyTests();
+          addTearDown(selection.close);
+          final body = await mountTagLensBody(
+            tester,
+            bodyBuilder: () => BlocProvider.value(
+              value: selection,
+              child: ConstellationBody(
+                legendExpanded: false,
+                onToggleLegend: () {},
+              ),
+            ),
+          );
+          body.field.placeTagMagnet(
+            tagId: tagLensEmpty.id,
+            position: body.field.graphController.viewportLocalToScene(
+              const Offset(250, 250),
+            ),
+            tagsOfPerson: body.rig.peopleTags.tagsOfPerson,
+          );
+          selection.setSelecting(true);
+          await _settle(tester);
+          final magnetMenu = find.descendant(
+            of: find.byType(ConstellationTagMagnetLayer),
+            matching: find.byIcon(Icons.more_vert),
+          );
+          expect(magnetMenu.hitTestable(), findsOneWidget);
+          final remove = find.text(
+            L10n.of(tester.element(magnetMenu))!.buttonRemove,
+          );
+          expect(remove, findsNothing);
+          final press = await tester.startGesture(
+            tester.getCenter(magnetMenu),
+            kind: kind,
+          );
+          await _frames(tester);
+          final duringPress = _boxPainter(tester);
+          await press.up();
+          await _settle(tester);
+          expect(remove, findsOneWidget);
+          expect(duringPress, isNull);
+          expect(_boxPainter(tester), isNull);
+          expect(selection.state.targets, isEmpty);
+          expect(selection.state.selecting, isTrue);
+        },
+      );
+    }
+
+    testWidgets('Shift boxes Bob into an existing Browse selection', (
+      tester,
+    ) async {
+      final h = await _mount(
+        tester,
+        seed: _seedThreePeople,
+        includePosts: false,
+      );
+      h.selection.toggle(_ann);
+      await _settle(tester);
+      expect(h.selected, {_ann});
+      expect(h.selection.state.selecting, isFalse);
+      await _boxPeople(tester, h, modifier: LogicalKeyboardKey.shiftLeft);
+      expect(h.selected, {_ann, _bob});
+      expect(h.selection.state.selecting, isFalse);
+    });
+
+    testWidgets(
+      'one finger adds Bob without entering Arrange or replacing Ann',
+      (tester) async {
+        final h = await _mount(
+          tester,
+          seed: _seedThreePeople,
+          includePosts: false,
+        );
+        h.selection
+          ..setSelecting(true)
+          ..toggle(_ann);
+        await _settle(tester);
+        expect(h.selected, {_ann});
+        // Hybrid device: the finger at down, not the presence of a mouse,
+        // determines whether this unmodified box adds or replaces.
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: const Offset(-1, -1));
+        addTearDown(mouse.removePointer);
+        await _boxPeople(tester, h, kind: PointerDeviceKind.touch);
+        expect(h.selected, {_ann, _bob});
+        expect(h.selection.state.arranging, isFalse);
+      },
+    );
+
+    group('box merge by pointer', () {
+      for (final platform in [
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+        TargetPlatform.macOS,
+      ]) {
+        final mac = platform == TargetPlatform.macOS;
+        for (final (label, key, expected) in [
+          ('no modifier replaces', null, {_bob, _cid}),
+          ('Shift adds', LogicalKeyboardKey.shiftLeft, {_ann, _bob, _cid}),
+          if (mac) ...[
+            ('Command toggles', LogicalKeyboardKey.metaLeft, {_ann, _cid}),
+            ('Control replaces', LogicalKeyboardKey.controlLeft, {_bob, _cid}),
+          ] else
+            ('Control toggles', LogicalKeyboardKey.controlLeft, {_ann, _cid}),
+        ]) {
+          testWidgets('${platform.name}: $label when boxing Bob and Cid', (
+            tester,
+          ) async {
+            final h = await _mount(
+              tester,
+              seed: _seedThreePeople,
+              includePosts: false,
+            );
+            enableConstellationBoxSelectionForTests(h.selection);
+            h.selection.addAll([_ann, _bob]);
+            await _settle(tester);
+            expect(h.selected, {_ann, _bob});
+            await _boxPeople(tester, h, includeCid: true, modifier: key);
+            expect(h.selected, expected);
+          }, variant: TargetPlatformVariant.only(platform));
+        }
+      }
+    });
+
+    testWidgets('macOS Control-click on Bob never selects or inspects him', (
+      tester,
+    ) async {
+      final h = await _mount(tester);
+      h.selection.setSelecting(true);
+      await _frames(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      try {
+        await tester.tapAt(
+          tester.getCenter(_node('b')),
+          kind: PointerDeviceKind.mouse,
+        );
+      } finally {
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      }
+      await _frames(tester);
+      expect(h.selected, isEmpty);
+      expect(h.cubit.state.hasContextPanel, isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets(
+      'a mouse click on the name outside the marker toggles its owner',
+      (tester) async {
+        final h = await _mount(tester);
+        h.selection.setSelecting(true);
+        await _frames(tester);
+        final label = tester.getCenter(find.text('Ann').first);
+        expect(tester.getRect(_node('a')).contains(label), isFalse);
+        final click = await tester.startGesture(
+          label,
+          kind: PointerDeviceKind.mouse,
+        );
+        await _frames(tester);
+        expect(_boxPainter(tester), isNull);
+        await click.up();
+        await _frames(tester);
+        expect(h.selected, {_ann});
+        expect(h.cubit.state.hasContextPanel, isFalse);
+      },
+    );
+
+    for (final action in ['toggle Bob', 'clear on blank', 'inspect Bob']) {
+      testWidgets('a sub-slop mouse release routes once: $action', (
+        tester,
+      ) async {
+        final h = await _mount(tester, includePosts: false);
+        final inspect = action == 'inspect Bob';
+        final blank = action == 'clear on blank';
+        if (!inspect) h.selection.setSelecting(true);
+        if (blank) h.selection.addAll([_ann, _bob]);
+        await _settle(tester);
+        final context = tester.element(find.byType(ConstellationBody));
+        final panels =
+            context.read<GraphPersonContextCubit>() as _StubContextCubit;
+        final changes = <Set<ConstellationAnchorTarget>>[];
+        final sub = h.selection.stream
+            .map((s) => s.targets)
+            .listen(changes.add);
+        addTearDown(sub.cancel);
+        final press = await tester.startGesture(
+          blank ? _emptyCorner(tester) : tester.getCenter(_node('b')),
+          kind: PointerDeviceKind.mouse,
+        );
+        await press.moveBy(const Offset(kTouchSlop - 1, 0));
+        await _frames(tester);
+        expect(changes, isEmpty);
+        expect(panels.openedProfiles, isEmpty);
+        await press.up();
+        await _settle(tester);
+        expect(panels.openedProfiles, inspect ? ['b'] : isEmpty);
+        expect(h.cubit.state.selectedPersonId, inspect ? 'b' : null);
+        expect(h.server.applies, isEmpty);
+        if (inspect) {
+          expect(changes, isEmpty);
+        } else {
+          expect(h.cubit.state.hasContextPanel, isFalse);
+          final expected = <ConstellationAnchorTarget>{if (!blank) _bob};
+          expect(changes, [expected]);
+          expect(h.selected, expected);
+        }
+      });
+    }
+  });
+
+  group('Field selection dismissal', () {
+    final toggle = find.byKey(const Key('constellation.app_bar.select'));
+    final bar = find.byKey(const Key('constellation.selection.bar'));
+    final count = find.byKey(const Key('constellation.selection.count'));
+    final done = find.byKey(const Key('constellation.arranging.done'));
+    final toolbar = find.byKey(const Key('constellation.arranging.toolbar'));
+
+    void expectDefaultField(_Harness h) {
+      expect(h.selection.state, ConstellationMultiSelection.empty);
+      expect(bar, findsNothing);
+      expect(toolbar, findsNothing);
+      expect(done, findsNothing);
+      expect(
+        find.byKey(const Key('constellation.app_bar.view_mode')),
+        findsOneWidget,
+      );
+      expect(h.cubit.state.hasContextPanel, isFalse);
+    }
+
+    testWidgets('one blank tap ends a two-person mouse box selection', (
+      tester,
+    ) async {
+      final h = await _mount(tester, withScreen: true, includePosts: false);
+      await tester.tap(toggle);
+      await _frames(tester);
+      expect(h.selection.state.selecting, isTrue);
+      expect(h.selection.state.arranging, isFalse);
+      final blank = _emptyCorner(tester);
+      await _drag(tester, blank, _farCorner(tester));
+      expect(h.selected, {_ann, _bob});
+      expect(bar, findsOneWidget);
+      expect(tester.widget<Text>(count).data, '2 selected');
+
+      await tester.tapAt(blank, kind: PointerDeviceKind.mouse);
+      await _settle(tester);
+      expectDefaultField(h);
+    });
+
+    testWidgets(
+      'toggling the last person off releases Select without inspecting them',
+      (tester) async {
+        final h = await _mount(tester, withScreen: true);
+        Tristate toggled() => tester
+            .getSemantics(toggle)
+            .getSemanticsData()
+            .flagsCollection
+            .isToggled;
+        await tester.tap(toggle);
+        await _frames(tester);
+        await tester.tap(_node('a'));
+        await _frames(tester);
+        expect(h.selected, {_ann});
+        expect(h.selection.state.arranging, isFalse);
+        expect(bar, findsOneWidget);
+        expect(toggled(), Tristate.isTrue);
+
+        await tester.tap(_node('a'));
+        await _settle(tester);
+        expectDefaultField(h);
+        expect(toggled(), Tristate.isFalse);
+      },
+    );
+
+    FieldArrangingBrowserBackSync bindScreenBack(
+      WidgetTester tester,
+      _Harness h,
+    ) {
+      final history = FieldArrangingBrowserBackSync(
+        pushState: () {},
+        back: () => fail('a user Back must not trigger a second traversal'),
+        replaceState: () {},
+      );
+      // Use the mounted screen's PopScope for the VM pop, not a direct
+      // call to the cubit. Chrome covers the actual JS listener.
+      final navigator = Navigator.of(
+        tester.element(find.byType(ConstellationBody)),
+      );
+      bindFieldHistory(h.selection, history, onPop: navigator.maybePop);
+      return history;
+    }
+
+    for (final arranging in [false, true]) {
+      testWidgets(
+        'Back cancels Choose ${arranging ? 'before leaving Arrange on the next Back' : 'without entering Arrange'}',
+        (tester) async {
+          final h = await _mount(tester, withScreen: true);
+          final selection = h.selection;
+          final history = bindScreenBack(tester, h);
+          if (arranging) {
+            selection
+              ..enterArranging()
+              ..setSelecting(true)
+              ..addAll([_ann, _bob]);
+            await _settle(tester);
+            expect(toolbar, findsOneWidget);
+          }
+          final before = selection.state;
+          expect(history.sentinelPushed, arranging);
+          final caller = {_ann};
+          var completed = false;
+          final result = beginFieldChoose(selection, caller).whenComplete(() {
+            completed = true;
+          });
+          await _frames(tester);
+          await tester.tap(_node('b'));
+          await _frames(tester);
+          expect(pendingFieldPicks(selection), {_ann, _bob});
+          expect(selection.state.arranging, arranging);
+          expect(selection.state.targets, before.targets);
+          expect(history.sentinelPushed, isTrue);
+          expect(history.onPopState(), isTrue);
+          await _settle(tester);
+          expect(pendingFieldPicks(selection), isNull);
+          expect(completed, isTrue);
+          expect(await result, isNull);
+          expect(caller, {_ann});
+          expect(selection.state, before);
+          expect(history.sentinelPushed, arranging);
+          if (arranging) {
+            expect(toolbar, findsOneWidget);
+            expect(tester.widget<Text>(count).data, '2 selected');
+            expect(history.onPopState(), isTrue);
+            await _settle(tester);
+          }
+          expect(history.sentinelPushed, isFalse);
+          expectDefaultField(h);
+        },
+      );
+    }
+
+    for (final action in ['done', 'close']) {
+      testWidgets(
+        'Arrange $action clears both targets and the select tool at 375×667 RU',
+        (tester) async {
+          final h = await _mount(tester, withScreen: true, phoneRu: true);
+          h.selection
+            ..enterArranging()
+            ..setSelecting(true)
+            ..addAll([_ann, _bob]);
+          await _settle(tester);
+          expect(
+            tester.widget<Text>(count).data,
+            lookupL10n(const Locale('ru')).constellationSelectionCount(2),
+          );
+          expect(toolbar, findsOneWidget);
+          expect(done, findsOneWidget);
+          await tester.tap(find.byKey(Key('constellation.arranging.$action')));
+          await _settle(tester);
+          expectDefaultField(h);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final exit in ['Escape', 'Back']) {
+      testWidgets(
+        '$exit restores the Arrange count before the next $exit restores the default app bar',
+        (tester) async {
+          final h = await _mount(tester, withScreen: true);
+          final history = exit == 'Back' ? bindScreenBack(tester, h) : null;
+          Future<void> dismiss() async {
+            if (history == null) {
+              await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            } else {
+              expect(history.sentinelPushed, isTrue);
+              expect(history.onPopState(), isTrue);
+            }
+            await _settle(tester);
+          }
+
+          h.selection
+            ..enterArranging()
+            ..setSelecting(true)
+            ..addAll([_ann, _bob]);
+          await _settle(tester);
+          final before = h.selection.state;
+          final items = constellationSectorItems(h.cubit, before);
+          h.selection.beginSector(
+            constellationSectorInitialDraft(
+              cubit: h.cubit,
+              items: items,
+              minSpacing: constellationSectorSpacing(
+                tester.element(find.byType(ConstellationBody)),
+                h.cubit,
+                items.targets.values,
+              ),
+            ),
+          );
+          await _settle(tester);
+          final editor = find.byKey(
+            const Key('constellation.selection.sector_editor'),
+          );
+          expect(editor, findsOneWidget);
+          expect(h.selection.state.sector, isNotNull);
+          expect(count, findsNothing);
+
+          await dismiss();
+          expect(editor, findsNothing);
+          expect(h.selection.state, before);
+          expect(toolbar, findsOneWidget);
+          expect(done, findsOneWidget);
+          expect(tester.widget<Text>(count).data, '2 selected');
+
+          await dismiss();
+          expectDefaultField(h);
+        },
+      );
+    }
+  });
+
   testWidgets('with the select tool on, a mouse drag on empty map draws a '
       'box that selects what it covers, and the map does not pan', (
     tester,
@@ -616,8 +1163,10 @@ void main() {
         'Draw a box or tap people, Requests and Posts. '
         'Move the map with two fingers.',
       ),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(h.selection.state, ConstellationMultiSelection.empty);
+    expect(h.cubit.state.hasContextPanel, isFalse);
   });
 
   testWidgets('with the tool off a plain tap opens the person; Shift-, '

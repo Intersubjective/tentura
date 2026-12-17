@@ -23,7 +23,7 @@ class ServerUnitRetryTest(unittest.TestCase):
         self.repo = Path(temporary.name)
         scripts = self.repo / "scripts"
         scripts.mkdir()
-        for name in ("run_tests.sh", "ci_select_tests.py"):
+        for name in ("run_tests.sh", "test_tags.py", "ci_select_tests.py"):
             shutil.copy2(ROOT / "scripts" / name, scripts / name)
         self.server = self.repo / "packages/server"
         (self.server / "test").mkdir(parents=True)

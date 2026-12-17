@@ -12,6 +12,7 @@ import 'package:tentura/features/closure/domain/entity/closure_role.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 
+import '../../support/eventually.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_initial_load_test.dart';
@@ -154,7 +155,9 @@ void main() {
         );
 
         await cubit.cancelBeacon();
-        await pumpEventQueue();
+        // The failed refresh read and its one retry, however long the retry
+        // timer takes on a busy machine; then room for a stray extra read.
+        await eventually(() => readsAfter >= 2);
         await Future<void>.delayed(_retrySettle);
 
         expect(closureRepo.cancelCalls, 1);
@@ -241,7 +244,9 @@ void main() {
         expect(cubit.state.closureState, isNotNull);
 
         await cubit.closeBeaconNow();
-        await pumpEventQueue();
+        // The failed refresh read and its one retry, however long the retry
+        // timer takes on a busy machine; then room for a stray extra read.
+        await eventually(() => readsAfter >= 2);
         await Future<void>.delayed(_retrySettle);
 
         expect(closureRepo.closeNowCalls, 1);

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Test-runner shim (also installed as `flutter` and `env`) that
+# scripts/run_with_test_cleanup.sh puts first on PATH for the command it runs.
+# A test runner started inside that command -- `dart test`, `dart run test`,
+# `flutter --no-version-check test`, `env PATH=... dart test`, inside
+# `bash -c '...'` or from a script -- excludes the `timing` tag (merged into
+# its one --exclude-tags selector) and refuses a timing selection, unless
+# scripts/run_tests.sh timing-sweep launched it (TENTURA_TEST_TIMING_SWEEP=1).
+# Best effort: scripts/test_tags.py (_runner_head) decides what is a runner;
+# an absolute path to the SDK inside a nested command bypasses PATH and is
+# out of scope. See docs/testing-resource-profile.md, "Timing-sensitive tests".
+set -u
+shim_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+name="${0##*/}"
+real=""
+IFS=: read -r -a path_dirs <<< "${PATH:-}"
+for dir in "${path_dirs[@]}"; do
+  [[ -n "$dir" && -x "$dir/$name" && ! -d "$dir/$name" ]] || continue
+  [[ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$shim_dir" ]] || continue
+  real="$dir/$name"
+  break
+done
+if [[ -z "$real" ]]; then
+  printf '%s: command not found (test-runner shim)\n' "$name" >&2
+  exit 127
+fi
+# Cheap prefilter before Python: a runner needs a `test` word (dart, flutter)
+# or a dart/flutter word (env).
+candidate=0
+if [[ "${TENTURA_TEST_TIMING_SWEEP:-0}" != 1 ]]; then
+  for arg in "$@"; do
+    case "$name:$arg" in
+      dart:test|dart:test:test|flutter:test|flutter:test:test) candidate=1; break ;;
+      env:dart|env:flutter|env:*/dart|env:*/flutter) candidate=1; break ;;
+    esac
+  done
+fi
+if (( candidate )); then
+  rewritten="$(python3 "$shim_dir/../test_tags.py" exclude timing -- "$name" "$@" | base64 -w0; exit "${PIPESTATUS[0]}")"
+  case $? in
+    0) ;;
+    3) printf '[test-cleanup] timing-tagged tests run only in scripts/run_tests.sh timing-sweep\n' >&2; exit 2 ;;
+    *) printf '[test-cleanup] could not apply the timing exclusion (scripts/test_tags.py)\n' >&2; exit 2 ;;
+  esac
+  mapfile -d '' -t args < <(printf '%s' "$rewritten" | base64 -d)
+  set -- "${args[@]:1}"
+fi
+exec "$real" "$@"

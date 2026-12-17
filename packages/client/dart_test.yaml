@@ -5,6 +5,12 @@ tags:
   bench:
   pg:
     description: Requires a live PostgreSQL instance.
+  # The verdict depends on wall-clock time (real elapsed-time bounds, frame or
+  # latency budgets, real sleeps that order events). Machine load alone can
+  # turn these red, so every scripts/run_tests.sh profile a bead gate uses
+  # excludes the tag; the timing-sweep profile, pre-push and CI run them
+  # serially. Prefer fake time (fake_async, tester.pump, an injected clock).
+  timing:
   # Reads files outside packages/client (docs/contracts, packages/server, ...).
   # The Pipeline runs only this tag when a push changes such files but not
   # packages/client itself; scripts/check_repo_files_tags.py keeps the tagging

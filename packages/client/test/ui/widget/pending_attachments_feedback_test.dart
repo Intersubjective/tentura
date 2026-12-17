@@ -300,7 +300,7 @@ void main() {
       lessThanOrEqualTo(const Duration(milliseconds: 250)),
       reason: 'validating the selected photo must not block the UI event loop',
     );
-  });
+  }, tags: ['timing']);
 
   testWidgets('Chat shows disabled Paste image with a clipboard explanation', (
     tester,

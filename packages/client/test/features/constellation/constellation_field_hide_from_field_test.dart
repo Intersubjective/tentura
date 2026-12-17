@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -18,6 +19,7 @@ import 'package:tentura/features/constellation/ui/widget/constellation_request_p
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
@@ -25,6 +27,8 @@ import '../../support/phone_surface.dart';
 import '../../support/popup_menu_geometry.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_case_builders.dart';
+import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/constellation_reference_fixture.dart';
 
 final class _RecordingHidePort implements ConstellationFieldHidePort {
   final hideCalls = <({int targetKind, String targetId})>[];
@@ -234,6 +238,61 @@ void main() {
   tearDown(() async {
     if (GetIt.I.isRegistered<Logger>()) {
       await GetIt.I.unregister<Logger>();
+    }
+  });
+
+  group('Opening Request actions without changing selection', () {
+    for (final selecting in [false, true]) {
+      for (final control in [false, true]) {
+        final click = control ? 'macOS Control-click' : 'right-click';
+        testWidgets('$click opens actions without inspecting or selecting '
+            'with Select several ${selecting ? 'on' : 'off'}', (tester) async {
+          const id = 'request-on-field';
+          final port = _RecordingHidePort();
+          final cubit = await _cubitWithHide(
+            field: _singleRequestField(requestId: id),
+            port: port,
+          );
+          addTearDown(cubit.close);
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: const Size(1200, 900),
+            locale: const Locale('en'),
+          );
+          final selection = tester.constellationSelectionUnderTest();
+          if (selecting) {
+            selection
+              ..setSelecting(true)
+              ..toggle(ConstellationAnchorTarget.person('am'));
+          }
+          await tester.pumpAndSettle();
+          final before = selection.state;
+          final at = tester.getCenter(
+            find.byKey(TestIds.key(TestIds.graphNode(id))),
+          );
+          if (control) {
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+          }
+          try {
+            await tester.tapAt(
+              at,
+              kind: PointerDeviceKind.mouse,
+              buttons: control ? kPrimaryMouseButton : kSecondaryMouseButton,
+            );
+          } finally {
+            if (control) {
+              await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+            }
+          }
+          await tester.pumpAndSettle();
+          expect(find.text('Hide from Field'), findsOneWidget);
+          expect(selection.state, before);
+          expect(cubit.state.hasContextPanel, isFalse);
+          expect(find.byType(ConstellationRequestPreviewSheet), findsNothing);
+          expect(port.hideCalls, isEmpty);
+        }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+      }
     }
   });
 

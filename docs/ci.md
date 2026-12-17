@@ -16,7 +16,12 @@ Paths are relative to `packages/server`.
 [`.github/workflows/ci-audit.yml`](../.github/workflows/ci-audit.yml) runs daily at
 03:15 UTC and can also be dispatched manually. It tests `main`: server `mr` tests
 run serially, excluding `perf` and `load`, and client `pg` tests run against a live
-PostgreSQL instance. The audit does not replace the required Pipeline checks above.
+PostgreSQL instance. A third job, `timing-sweep`, runs every test tagged `timing`
+(wall-clock bounds, real sleeps, latency budgets; server suites including `mr`,
+then client on the VM, then browser-only client suites in Chrome) serially with
+`-j 1` on its own runner. Bead gates never run those tests
+(`docs/testing-resource-profile.md`, "Timing-sensitive tests"); the Pipeline still
+runs them in its usual jobs. The audit does not replace the required Pipeline checks above.
 
 The run summary records each suite's result and checkout SHA. On failure the audit
 opens or comments on one `ci-audit` issue per UTC day, reusing even a closed issue

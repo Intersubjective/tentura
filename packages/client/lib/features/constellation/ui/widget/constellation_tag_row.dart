@@ -248,19 +248,16 @@ class ConstellationTagRow extends StatelessWidget {
     final semanticsLabel = selectedCount == 0
         ? l10n.constellationTagAllTags
         : l10n.constellationTagAllTagsSelected(selectedCount);
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: Tooltip(
-        message: l10n.constellationTagAllTags,
-        child: IconButton(
-          key: allTagsButtonKey,
-          onPressed: onShowAll,
-          icon: Badge(
-            isLabelVisible: selectedCount > 0,
-            label: Text('$selectedCount'),
-            child: const Icon(Icons.label_outline),
-          ),
+    return Tooltip(
+      excludeFromSemantics: true,
+      message: l10n.constellationTagAllTags,
+      child: IconButton(
+        key: allTagsButtonKey,
+        onPressed: onShowAll,
+        icon: Badge(
+          isLabelVisible: selectedCount > 0,
+          label: Text('$selectedCount'),
+          child: Icon(Icons.label_outline, semanticLabel: semanticsLabel),
         ),
       ),
     );

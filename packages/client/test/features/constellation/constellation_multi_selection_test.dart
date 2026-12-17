@@ -197,6 +197,49 @@ void main() {
       expect(cubit.state.sector, isNull);
     });
 
+    group('Field selection dismissal', () {
+      test('Escape cancels just the sector when Arrange owns the targets', () {
+        cubit
+          ..enterArranging()
+          ..setSelecting(true);
+        final before = cubit.state;
+        expect(before.targets, {_ann, _bob});
+        cubit.beginSector(draft);
+        expect(cubit.state.sector, isNotNull);
+
+        expect(cubit.escape(), isTrue);
+        expect(cubit.state, before);
+      });
+
+      test(
+        'Escape after sector cancellation clears tools and targets in one step',
+        () async {
+          cubit
+            ..enterArranging()
+            ..setSelecting(true)
+            ..beginSector(draft);
+          expect(cubit.state.sector, isNotNull);
+          final changes = <ConstellationMultiSelection>[];
+          final subscription = cubit.stream.listen(changes.add);
+          addTearDown(subscription.cancel);
+
+          expect(cubit.escape(), isTrue);
+          expect(cubit.escape(), isTrue);
+          await pumpEventQueue();
+          expect(changes, [
+            ConstellationMultiSelection(
+              arranging: true,
+              selecting: true,
+              targets: {_ann, _bob},
+            ),
+            ConstellationMultiSelection.empty,
+          ]);
+          expect(cubit.state, ConstellationMultiSelection.empty);
+          expect(cubit.escape(), isFalse);
+        },
+      );
+    });
+
     test('Escape backs out of the sector first, then the selection', () {
       cubit.beginSector(draft);
 

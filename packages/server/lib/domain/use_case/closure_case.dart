@@ -862,6 +862,8 @@ final class ClosureCase extends UseCaseBase {
           id: m.userId,
           displayName: m.displayName,
           avatarId: m.avatarId,
+          helpTypes: m.helpTypes,
+          offerText: m.offerText,
           notInRequest: m.departure != null || blocked.contains(m.userId),
           departure: isAuthor
               ? (m.departure ??

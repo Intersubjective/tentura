@@ -104,6 +104,8 @@ final class ClosureMemberRow {
     this.departure,
     this.displayName,
     this.avatarId,
+    this.helpTypes,
+    this.offerText,
   });
 
   final String userId;
@@ -116,6 +118,9 @@ final class ClosureMemberRow {
 
   /// The member's `user.image_id`, when they have one.
   final String? avatarId;
+
+  final List<String>? helpTypes;
+  final String? offerText;
 }
 
 final class ClosureOutcomeRow {

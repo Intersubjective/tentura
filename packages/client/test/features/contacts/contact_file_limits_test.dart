@@ -112,6 +112,7 @@ void main() {
       expect(await _parseUnterminated(vCard: true), isEmpty);
       expect(await _parseUnterminated(vCard: false), ['Before']);
     },
+    tags: ['timing'],
   );
 }
 

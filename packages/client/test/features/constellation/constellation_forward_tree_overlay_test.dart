@@ -368,7 +368,14 @@ void main() {
       expect(cubit.state.forwardTreeOverlay?.loading, isFalse);
       expect(cubit.state.forwardTreeOverlay?.replayVisibleCount, 0);
 
-      await Future<void>.delayed(const Duration(seconds: 4));
+      // Wait for the replay to finish, not for a margin past its length;
+      // the 30 s cap is only a hang guard.
+      final deadline = DateTime.now().add(const Duration(seconds: 30));
+      while ((cubit.forwardTreeVisibleEdgesForTest.length < 6 ||
+              (cubit.state.forwardTreeOverlay?.replaying ?? false)) &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
       expect(cubit.forwardTreeVisibleEdgesForTest.length, 6);
       expect(cubit.state.forwardTreeOverlay?.replaying, isFalse);
 

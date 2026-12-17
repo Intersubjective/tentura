@@ -11,6 +11,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/analyzer_sdk.dart';
 import '../support/client_l10n_generation.dart';
 
 const _badge = 'Badge';
@@ -75,14 +76,10 @@ Future<Set<String>> _referencesUsedByApp(
     return priority == 0 ? a.path.compareTo(b.path) : priority;
   });
 
-  final flutter = Process.runSync('which', ['flutter']);
-  expect(flutter.exitCode, 0, reason: flutter.stderr.toString());
-  final executable = File((flutter.stdout as String).trim());
-  final bin = File(executable.resolveSymbolicLinksSync()).parent.path;
   final lib = Directory('lib').absolute.path;
   final collection = AnalysisContextCollection(
     includedPaths: [lib],
-    sdkPath: '$bin/cache/dart-sdk',
+    sdkPath: analyzerSdkPath,
   );
   try {
     final remaining = {...messageKeys};

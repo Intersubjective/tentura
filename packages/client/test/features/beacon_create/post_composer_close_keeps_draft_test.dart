@@ -50,7 +50,17 @@ Future<void> _typeAndClose(WidgetTester tester, PostsTabHarness h) async {
   await settlePostsTab(tester);
   await tester.enterText(_textField, _typed);
   // Ferry uses real async in this harness, including the 1.5 s autosave.
-  await Future<void>.delayed(const Duration(milliseconds: 1700));
+  // Wait for the save to reach the wire, not for a margin past the debounce;
+  // the 30 s cap is only a hang guard.
+  final saveDeadline = DateTime.now().add(const Duration(seconds: 30));
+  while (h.wire.calls('BeaconCreate').isEmpty ||
+      h.wire.calls('PostUpdateDraft').isEmpty) {
+    if (DateTime.now().isAfter(saveDeadline)) {
+      fail('the Post draft autosave never reached the server');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await tester.pump();
+  }
   await settlePostsTab(tester);
   expect(h.wire.calls('BeaconCreate'), hasLength(1));
   expect(h.wire.calls('BeaconCreate').single.variables['kind'], 1);

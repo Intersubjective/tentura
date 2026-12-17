@@ -35,6 +35,18 @@ import 'package:tentura_server/utils/id.dart';
 import 'beacon_plan_case.dart';
 import '_use_case_base.dart';
 
+/// The status snapshot plus whether this acceptance granted Discussion access.
+final class HelpOfferAcceptanceResult extends BeaconStatusResult {
+  const HelpOfferAcceptanceResult({
+    required super.beaconId,
+    required super.status,
+    required super.statusChangedAt,
+    required this.joinedRoom,
+  });
+
+  final bool joinedRoom;
+}
+
 @Singleton(order: 2)
 final class CoordinationCase extends UseCaseBase {
   CoordinationCase(
@@ -473,7 +485,7 @@ final class CoordinationCase extends UseCaseBase {
     statusChangedAt: snap.statusChangedAt,
   );
 
-  Future<BeaconStatusResult> acceptHelpOffer({
+  Future<HelpOfferAcceptanceResult> acceptHelpOffer({
     required String beaconId,
     required String offerUserId,
     required String actorUserId,
@@ -492,21 +504,24 @@ final class CoordinationCase extends UseCaseBase {
           allowRemoved: true,
         );
         final beacon = prepared.beacon;
+        final participant = await _beaconRoomRepository.findParticipant(
+          beaconId: beaconId,
+          userId: offerUserId,
+        );
+        final alreadyInRoom =
+            participant?.roomAccess == RoomAccessBits.admitted;
         // Both admission outcomes must still hold. An acknowledged helper
         // who lost Discussion access can need readmission, not a retry no-op.
         if (!prepared.removed &&
+            alreadyInRoom &&
             prepared.offer.stakeState ==
                 CommitmentStakeState.acknowledged.index) {
-          final participant = await _beaconRoomRepository.findParticipant(
+          return HelpOfferAcceptanceResult(
             beaconId: beaconId,
-            userId: offerUserId,
+            status: beacon.status.smallintValue,
+            statusChangedAt: beacon.statusChangedAt,
+            joinedRoom: false,
           );
-          if (participant?.roomAccess == RoomAccessBits.admitted) {
-            return _statusResult(
-              beaconId,
-              (status: beacon.status, statusChangedAt: beacon.statusChangedAt),
-            );
-          }
         }
         if (prepared.removed) {
           // Letting a removed helper back in: their offer counts again.
@@ -542,7 +557,12 @@ final class CoordinationCase extends UseCaseBase {
           helperId: offerUserId,
           actorUserId: actorUserId,
         );
-        return _statusResult(beaconId, snap);
+        return HelpOfferAcceptanceResult(
+          beaconId: beaconId,
+          status: snap.status.smallintValue,
+          statusChangedAt: snap.statusChangedAt,
+          joinedRoom: !alreadyInRoom,
+        );
       },
     );
   }

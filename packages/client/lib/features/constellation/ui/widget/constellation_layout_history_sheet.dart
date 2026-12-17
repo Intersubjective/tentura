@@ -11,11 +11,15 @@ Future<void> showConstellationLayoutHistorySheet(
   BuildContext context, {
   required ConstellationCubit cubit,
 }) async {
-  await showTenturaAdaptiveSheet<void>(
-    context: context,
-    builder: (_) => ConstellationLayoutHistorySheet(cubit: cubit),
-  );
-  cubit.cancelLayoutPreview();
+  if (!cubit.beginLayoutHistory()) return;
+  try {
+    await showTenturaAdaptiveSheet<void>(
+      context: context,
+      builder: (_) => ConstellationLayoutHistorySheet(cubit: cubit),
+    );
+  } finally {
+    cubit.cancelLayoutPreview();
+  }
 }
 
 class ConstellationLayoutHistorySheet extends StatefulWidget {

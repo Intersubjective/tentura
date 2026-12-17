@@ -459,7 +459,7 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
       reason:
           'Both unrelated requests must finish within 250 ms while the owner scope is held.',
     );
-  });
+  }, tags: ['timing']);
 
   test(
     'Field sightings across locked viewers commit without blocking unrelated requests',
@@ -618,6 +618,7 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
         }
       }
     },
+    tags: ['timing'],
   );
 }
 

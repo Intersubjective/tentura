@@ -18,6 +18,7 @@ import 'package:test/test.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/pg_wait.dart';
 
 const _viewer = 'Ufsviewer001';
 const _otherViewer = 'Ufsviewer002';
@@ -142,11 +143,11 @@ FROM public.person_field_first_seen WHERE viewer_id = @viewer
     final clock = Stopwatch()..start();
     do {
       final rows = await firstSeenRows().timeout(
-        ownerGraphWriteLimit - clock.elapsed,
+        kStableStateWait - clock.elapsed,
       );
       if (rows.keys.toSet().containsAll(peers)) return rows;
       await Future<void>.delayed(const Duration(milliseconds: 15));
-    } while (clock.elapsed < ownerGraphWriteLimit);
+    } while (clock.elapsed < kStableStateWait);
     fail('First-seen rows for $peers did not commit for $_viewer.');
   }
 

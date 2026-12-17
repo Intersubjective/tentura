@@ -345,6 +345,7 @@ WHERE blocker_id = '$viewer' AND blocked_id = '$blockedPeer'
       },
       skip: blackholeSkip,
       timeout: const Timeout(Duration(seconds: 60)),
+      tags: ['timing'],
     );
   });
 

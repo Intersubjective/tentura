@@ -291,7 +291,7 @@ Future<void> main() async {
       expect(attempts, 3);
       expect(clock.elapsed, lessThanOrEqualTo(_retryBudget));
       expect(await committedLabels(), isEmpty);
-    });
+    }, tags: ['timing']);
 
     test(
       'a nested owner subset keeps the same transaction and held owners',
@@ -576,6 +576,7 @@ Future<void> main() async {
           await holder.execute('ROLLBACK');
         }
       },
+      tags: ['timing'],
     );
   });
 }

@@ -28,7 +28,9 @@
 //   ./scripts/run_client_integration_web_local.sh \
 //     integration_test/constellation_field_cold_reload_frames_every_node_test.dart
 
+import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,8 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/test_ids.dart';
 import 'package:web/web.dart' as web;
 
+import '../test/support/field_framing_checks.dart';
+import '../test/support/field_toolbar_checks.dart';
 import 'support/e2e_test_helpers.dart';
 
 /// The desktop window and the phone (iPhone SE) QA reloads the Field in.
@@ -388,8 +392,15 @@ Future<void> _expectCameraIsFitAllForThisWindow(
   );
 }
 
-void main() {
+Future<void> main() => runFieldReloadTests();
+
+Future<void> runFieldReloadTests({bool groupedOnly = false}) async {
+  if (Uri.base.queryParameters.containsKey(_inspection)) {
+    return _inspectReloadedField();
+  }
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  _groupedFieldReloadTests();
+  if (groupedOnly) return;
 
   testWidgets('a cold reload of the Field URL in a 1280×800 window draws '
       'every Field node inside the map viewport before any user input or '
@@ -435,4 +446,209 @@ void main() {
       when: 'resized back to 1280×800',
     );
   });
+}
+
+/// One private QA graph for all three cold boots. The compact budget draws
+/// one Request per person and groups two; wide layouts can draw two.
+void _groupedFieldReloadTests() {
+  testWidgets(
+    'Fit All frames both names and grouped Requests after reload and person search preserves the map',
+    (tester) async {
+      e2eDrainExceptions = false;
+      await launchApp(app.main);
+      final west = await bootstrapFixture(runId: uniqueRunId('west'));
+      final east = await bootstrapFixture(
+        runId: uniqueRunId('east'),
+        authorEmail: west.authorEmail,
+      );
+      for (final contact in [west, east]) {
+        await loginAs(tester, contact.helperEmail);
+        for (var i = 0; i < 3; i++) {
+          final request = await createPublishedBeacon(
+            title: uniqueRequestTitle('Field $i'),
+          );
+          final delivery = await deliverFieldRequest(
+            requestId: request,
+            recipientId: west.authorUserId,
+            senderEmail: contact.helperEmail,
+          );
+          expect(
+            delivery['data'],
+            containsPair(
+              'beaconForward',
+              containsPair('deliveredRecipientIds', [west.authorUserId]),
+            ),
+          );
+        }
+      }
+      await loginAs(tester, west.authorEmail);
+      final authors = [west.helperUserId, east.helperUserId];
+      for (final (id, side) in [
+        (authors.first, -1.0),
+        (authors.last, 1.0),
+      ]) {
+        await upsertConstellationAnchor(
+          targetKind: 'PERSON',
+          targetId: id,
+          xUnits: 0.53 * side,
+          yUnits: 0.86 * side,
+        );
+      }
+      final previous = GetIt.I<SettingsCubit>().state.localePreference;
+      // The driver keeps the session but need not paint a second live app.
+      await tester.pumpWidget(const SizedBox.shrink());
+      final frame = web.HTMLIFrameElement()
+        ..style.cssText = 'position:fixed;top:0;left:0;border:0'
+        ..src = Uri.base
+            .replace(
+              queryParameters: {_inspection: jsonEncode(authors)},
+              fragment: kPathConstellation,
+            )
+            .toString();
+      web.document.body!.appendChild(frame);
+      addTearDown(() {
+        frame.remove();
+        return GetIt.I<SettingsCubit>().setLocalePreference(previous);
+      });
+      final child = frame.contentWindow!;
+      String? result() => child.getProperty<JSString?>(_result.toJS)?.toDart;
+      await pumpUntil(
+        tester,
+        () => result() == 'ready',
+        label: 'Field document ready',
+        timeout: const Duration(seconds: 45),
+      );
+      final failures = <String>[];
+      for (final (size, locale) in const [
+        (Size(320, 568), kLocalePreferenceRu),
+        (_phoneWindow, kLocalePreferenceRu),
+        (_desktopWindow, kLocalePreferenceEn),
+      ]) {
+        await GetIt.I<SettingsCubit>().setLocalePreference(locale);
+        frame.style
+          ..width = '${size.width}px'
+          ..height = '${size.height}px';
+        expect(child.innerWidth, size.width);
+        expect(child.innerHeight, size.height);
+        // Reuse the same browsing context. Don't keep the old document and
+        // its entire Flutter runtime alive while the next one boots.
+        const marker = 'data-field-before-reload';
+        child.document.documentElement!.setAttribute(marker, '');
+        child.location.reload();
+        await pumpUntil(
+          tester,
+          () =>
+              child.document.documentElement?.hasAttribute(marker) == false &&
+              result() != null,
+          label: 'new Field document after browser reload at $size',
+          timeout: const Duration(seconds: 75),
+        );
+        final data = jsonDecode(result()!) as Map<String, dynamic>;
+        expect(data['error'], isNull, reason: '$size inspection failed');
+        expect(data['navigation'], 'reload');
+        expect(data['width'], size.width);
+        expect(data['height'], size.height);
+        expect(data['locale'], locale);
+        expect(data['viewer'], west.authorUserId);
+        failures.addAll(
+          (data['failures'] as List).map((error) => '$size $locale: $error'),
+        );
+      }
+      expect(failures, isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 6)),
+  );
+}
+
+const _inspection = 'groupedFieldInspection';
+const _result = 'groupedFieldResult';
+
+/// This runs in the inspected frame, before installing a driver binding. Only
+/// the new document may launch the app and interact with the persisted Field.
+Future<void> _inspectReloadedField() async {
+  final navigation =
+      web.window.performance.getEntriesByType('navigation').toDart.single
+          as web.PerformanceNavigationTiming;
+  if (navigation.type != 'reload') {
+    web.window.setProperty(_result.toJS, 'ready'.toJS);
+    return;
+  }
+  try {
+    final authors = (jsonDecode(Uri.base.queryParameters[_inspection]!) as List)
+        .cast<String>();
+    await app.main();
+    final live = LiveWidgetController(WidgetsBinding.instance);
+    final body = find.byType(ConstellationBody);
+    final deadline = DateTime.now().add(const Duration(seconds: 45));
+    // runApp schedules root attachment; finders need a painted frame.
+    while (true) {
+      await live.pump(const Duration(milliseconds: 100));
+      final context = body.evaluate().firstOrNull;
+      final field = context?.read<ConstellationCubit>();
+      if (field != null &&
+          authors.every(
+            (id) =>
+                _placedNodeIds(field).contains('fp:$id') &&
+                (field.overflowHiddenCountByAuthor[id] ?? 0) > 0,
+          )) {
+        break;
+      }
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError(
+          'Expected grouped authors $authors after reload, '
+          'got ${field?.overflowHiddenCountByAuthor} with '
+          '${field == null ? 'no Field' : _placedNodeIds(field)}',
+        );
+      }
+    }
+    final context = live.element(body);
+    final cubit = context.read<ConstellationCubit>()
+      ..setViewMode(ConstellationViewMode.map)
+      ..dismissFieldHoldHint();
+    await live.pump(const Duration(seconds: 1));
+    await live.tap(find.byKey(TestIds.key(TestIds.constellationFitAll)));
+    await live.pump(const Duration(seconds: 1));
+    final failures = fieldFitViolations(live, cubit, authors);
+    final scale = cubit.graphController.cameraScale;
+    final world = fieldWorldPositions(cubit);
+    void checkSearch(bool open) {
+      if (fieldSearchInput.evaluate().length != (open ? 1 : 0)) {
+        failures.add('Expected search open=$open');
+      }
+      if (cubit.graphController.cameraScale != scale ||
+          !mapEquals(fieldWorldPositions(cubit), world)) {
+        failures.add('Scale or world positions changed with search open=$open');
+      }
+    }
+
+    await live.tap(fieldButton('search'));
+    await live.pump(const Duration(milliseconds: 600));
+    checkSearch(true);
+    await live.tap(
+      find.descendant(
+        of: find.byType(SearchBar),
+        matching: find.byType(BackButton),
+      ),
+    );
+    await live.pump(const Duration(milliseconds: 600));
+    checkSearch(false);
+    final size = MediaQuery.sizeOf(context);
+    final result = jsonEncode({
+      'navigation': navigation.type,
+      'width': size.width,
+      'height': size.height,
+      'locale': Localizations.localeOf(context).languageCode,
+      'viewer': cubit.viewerId,
+      'failures': failures,
+    });
+    runApp(const SizedBox.shrink());
+    await live.pump();
+    await GetIt.I.reset();
+    web.window.setProperty(_result.toJS, result.toJS);
+  } catch (error, stack) {
+    web.window.setProperty(
+      _result.toJS,
+      jsonEncode({'error': '$error\n$stack'}).toJS,
+    );
+  }
 }

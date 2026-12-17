@@ -229,7 +229,7 @@ Future<void> main() => DevPuppetPgFixture.register('deadline', (fixture) {
           reason: 'Unselected Request $peer',
         );
       }
-    });
+    }, tags: ['timing']);
 
     test(
       'repeating $phase in the same notification period adds no duplicate',

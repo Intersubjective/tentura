@@ -550,11 +550,13 @@ void main() {
       );
     });
 
-    testWidgets('a wide window keeps the inline buttons', (tester) async {
+    testWidgets('a wide window keeps inline buttons alongside More', (
+      tester,
+    ) async {
       final cubit = await _loadCubit();
       addTearDown(cubit.close);
       await _pumpAppBar(tester, cubit: cubit, size: const Size(900, 800));
-      expect(more, findsNothing);
+      expect(more.hitTestable(), findsOneWidget);
       expect(find.byKey(const Key('constellation.app_bar.filters')), findsOne);
       expect(find.byKey(const Key('constellation.app_bar.legend')), findsOne);
     });

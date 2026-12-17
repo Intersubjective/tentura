@@ -118,7 +118,7 @@ void main() {
       // U2's hit is stale now, U1's are not.
       expect(limiter.tryAcquire('U2'), isTrue);
       expect(limiter.tryAcquire('U1'), isFalse);
-    });
+    }, tags: ['timing']);
   });
 
   group('SavedFactCase.search keeps the limit across pruning', () {
@@ -145,6 +145,6 @@ void main() {
         c.search(userId: 'U1', query: 'ab'),
         throwsA(isA<BeaconFactCardRateLimitedException>()),
       );
-    });
+    }, tags: ['timing']);
   });
 }

@@ -34,6 +34,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../../support/eventually.dart';
 import '../../support/test_realtime_sync.dart';
 import 'room_cubit_fakes.dart';
 
@@ -231,7 +232,11 @@ void main() {
           ),
         );
         await awaitRoomCubitLoad(c);
-        await Future<void>.delayed(const Duration(milliseconds: 30));
+        await eventually(
+          () =>
+              c.state.factCards.length == 1 &&
+              c.state.factCards.single.revisionSeq == 2,
+        );
         return c;
       }))!;
       addTearDown(cubit.close);
