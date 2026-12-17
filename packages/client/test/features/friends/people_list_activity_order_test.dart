@@ -68,6 +68,84 @@ class _PresenceCubit extends Mock implements PresenceCubit {
 }
 
 void main() {
+  group('Only the selected person fills the clipped section card', () {
+    for (final (surface, size) in [
+      ('phone', const Size(390, 844)),
+      ('desktop', const Size(1440, 900)),
+    ]) {
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          'selection reaches the clipped section edge only for the selected row on $surface in ${brightness.name}',
+          (tester) async {
+            await tester.binding.setSurfaceSize(size);
+            addTearDown(() => tester.binding.setSurfaceSize(null));
+            await _pumpSectionList(
+              tester,
+              TenturaListDetailSelection(
+                selectedId: 'ada',
+                child: _orderedList(
+                  FriendsState(
+                    friends: {
+                      'ada': _person('ada', name: 'Ada'),
+                      'boris': _person('boris', name: 'Boris'),
+                    },
+                  ),
+                ),
+              ),
+              theme: brightness == Brightness.dark
+                  ? TenturaTheme.dark()
+                  : TenturaTheme.light(),
+            );
+            expect(tester.takeException(), isNull);
+            final selected = accountRow('Ada');
+            final unselected = accountRow('Boris');
+            expect(selected, findsOneWidget);
+            expect(unselected, findsOneWidget);
+            final color = tester.element(selected).tt.selection;
+            final selectionPaint = find.byWidgetPredicate(
+              (widget) => widget is Material && widget.color == color,
+            );
+            final fill = find.descendant(
+              of: selected,
+              matching: selectionPaint,
+            );
+            expect(fill, findsOneWidget);
+            expect(
+              find.descendant(of: unselected, matching: selectionPaint),
+              findsNothing,
+            );
+            final group = find.byType(TenturaTechCard);
+            expect(group, findsOneWidget);
+            expect(find.descendant(of: group, matching: fill), findsOneWidget);
+            final clip = find.descendant(
+              of: group,
+              matching: find.ancestor(
+                of: fill,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Material &&
+                      widget.clipBehavior != Clip.none &&
+                      widget.shape is RoundedRectangleBorder,
+                ),
+              ),
+            );
+            expect(clip, findsOneWidget);
+            final clipRect = tester.getRect(clip);
+            final fillRect = tester.getRect(fill);
+            expect(
+              fillRect.top,
+              clipRect.top,
+              reason:
+                  'The card clips the first row fill at its rounded top edge, with no card-color inset',
+            );
+            expect(fillRect.left, clipRect.left);
+            expect(fillRect.right, clipRect.right);
+          },
+        );
+      }
+    }
+  });
+
   group('buildPeopleListSections', () {
     final t0 = DateTime.utc(2026, 11, 5, 12);
     final t1 = DateTime.utc(2026, 11, 4, 12);

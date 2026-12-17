@@ -404,7 +404,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Взаимное доверие · с {relative}",
+  "friendsPeopleNewReasonMutual": "Взаимное доверие · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {

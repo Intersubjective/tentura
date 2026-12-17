@@ -10,6 +10,9 @@ enum TenturaListRowInset {
   screen,
   indented,
 
+  /// Content inset for rows whose ink fills a section card to its edges.
+  card,
+
   /// Keeps the Material 3 list alignment on existing lists.
   material,
 }
@@ -29,6 +32,7 @@ class TenturaListRow extends StatelessWidget {
     this.semanticsLabel,
     this.inset = TenturaListRowInset.screen,
     this.verticalPadding,
+    this.minHeight,
     this.crossAxisAlignment = CrossAxisAlignment.center,
     super.key,
   });
@@ -46,6 +50,7 @@ class TenturaListRow extends StatelessWidget {
   final String? semanticsLabel;
   final TenturaListRowInset inset;
   final double? verticalPadding;
+  final double? minHeight;
 
   /// Aligns the leading and trailing slots with multi-line content.
   final CrossAxisAlignment crossAxisAlignment;
@@ -62,6 +67,9 @@ class TenturaListRow extends StatelessWidget {
       TenturaListRowInset.indented => EdgeInsetsDirectional.only(
         start: 2 * gutter,
         end: gutter,
+      ),
+      TenturaListRowInset.card => EdgeInsetsDirectional.symmetric(
+        horizontal: tt.cardPadding.horizontal / 2,
       ),
       TenturaListRowInset.material =>
         ListTileTheme.of(context).contentPadding ??
@@ -105,7 +113,9 @@ class TenturaListRow extends StatelessWidget {
     );
 
     final row = ConstrainedBox(
-      constraints: TenturaSpacing.interactiveMinConstraints,
+      constraints: TenturaSpacing.interactiveMinConstraints.copyWith(
+        minHeight: minHeight,
+      ),
       child: Padding(
         padding: horizontal.add(
           EdgeInsets.symmetric(vertical: verticalPadding ?? tt.tightGap),

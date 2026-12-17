@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/ui/widget/presence_avatar.dart';
 
 Finder _peopleSectionHeader(String label) => find.byWidgetPredicate(
   (widget) => widget is TenturaSectionHeader && widget.label == label,
@@ -42,6 +43,18 @@ Finder accountRow(String name) => find.ancestor(
   of: find.text(name),
   matching: find.byType(NetworkPersonCard),
 );
+
+/// The row's title and context copy, excluding avatar initials and icon glyphs.
+List<String> personRowCopy(Finder row) => find
+    .descendant(of: row, matching: find.byType(RichText))
+    .evaluate()
+    .where(
+      (element) =>
+          element.findAncestorWidgetOfExactType<PresenceAvatar>() == null &&
+          element.findAncestorWidgetOfExactType<Icon>() == null,
+    )
+    .map((element) => (element.widget as RichText).text.toPlainText())
+    .toList();
 
 /// Returns the one shared card after checking membership and row dividers.
 Finder expectPeopleSectionCard(WidgetTester tester, List<Finder> rows) {

@@ -471,13 +471,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('QA-FX 1389 Mlink'), findsOneWidget);
-      expect(find.text('QA-FX 1389 JuPU'), findsOneWidget);
+      final title = find.text('QA-FX 1389 Mlink · QA-FX 1389 JuPU');
+      expect(title, findsOneWidget);
 
       await tester.enterText(_searchField, 'jupu');
       await tester.pump();
 
-      expect(find.text('QA-FX 1389 Mlink'), findsOneWidget);
+      expect(title, findsOneWidget);
     });
 
     testWidgets('no match copy at 375×667 ru', (tester) async {

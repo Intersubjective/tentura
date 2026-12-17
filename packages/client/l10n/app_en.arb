@@ -449,7 +449,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Trust is mutual · since {relative}",
+  "friendsPeopleNewReasonMutual": "Trust is mutual · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {

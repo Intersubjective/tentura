@@ -38,6 +38,7 @@ import 'package:tentura/features/invitation/data/repository/invitation_repositor
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
 import '../../support/avatar_rating_paints.dart';
 import '../../support/people_section_expectations.dart';
@@ -87,6 +88,195 @@ _Frame _frame() => (
 );
 
 void main() {
+  group('Russian People list fits larger text on a compact phone', () {
+    testWidgets(
+      'repository-loaded Russian People rows show one context at 375×667 with larger text',
+      (tester) async {
+        const viewport = Size(375, 667);
+        const scale = 1.3;
+        const locale = Locale('ru');
+        const newId = 'Ufriend000001';
+        const trustedId = 'Ufriend000002';
+        const reachId = 'Ufriend000003';
+        const countedId = 'Ufriend000004';
+        final now = DateTime.utc(2026, 11, 5, 15);
+        RelativeTimestampTicker.debugClock = () => now;
+        addTearDown(() => RelativeTimestampTicker.debugClock = null);
+        useTitleTestViewport(tester, viewport, scale);
+        await tester.runAsync(loadBundledBodyFont);
+
+        final sent = <WireSent>[];
+        final harness = await tester.runAsync(() async {
+          late final _FriendsHarness result;
+          await withRemoteWire(
+            {
+              'FriendsFetch': {
+                'vote_user': [
+                  _trustedPersonWire(newId, 'Анна', trustsViewer: true),
+                  _trustedPersonWire(trustedId, 'Борис', trustsViewer: true),
+                  _trustedPersonWire(reachId, 'Вера', trustsViewer: false),
+                  _trustedPersonWire(countedId, 'Дарья', trustsViewer: true),
+                ],
+              },
+              'PeopleListMetaFetch': {
+                'peopleListMeta': [
+                  {
+                    '__typename': 'v2_PersonListMeta',
+                    'id': newId,
+                    'newSince': now
+                        .subtract(const Duration(minutes: 1))
+                        .toIso8601String(),
+                    'newReason': 'invite',
+                    'lastInteractionAt': null,
+                  },
+                  {
+                    '__typename': 'v2_PersonListMeta',
+                    'id': trustedId,
+                    'newSince': null,
+                    'newReason': null,
+                    'lastInteractionAt': now
+                        .subtract(const Duration(minutes: 1))
+                        .toIso8601String(),
+                  },
+                ],
+              },
+            },
+            sent,
+            (remote) async {
+              result = _FriendsHarness(remote: remote);
+              addTearDown(result.dispose);
+              result.capabilities.contexts = const {
+                newId: FriendContext(activeForwardsToCount: 7),
+                countedId: FriendContext(coInvolvedBeaconsCount: 2),
+              };
+              await _loadSectionFriends(result, count: 4);
+            },
+          );
+          return result;
+        });
+        expect(
+          sent.map((request) => request.operationName),
+          containsAll(['FriendsFetch', 'PeopleListMetaFetch']),
+        );
+
+        final loaded = harness!;
+        final screenCubit = ScreenCubit.local(loaded.effects);
+        GetIt.I
+          ..registerSingleton<FriendsCubit>(loaded.cubit)
+          ..registerSingleton<FriendsCase>(loaded.friendsCase)
+          ..registerSingleton<AuthCase>(loaded.authCase)
+          ..registerSingleton<InvitationRepository>(loaded.invitations)
+          ..registerSingleton<UiEffectPort>(loaded.effects);
+        addTearDown(() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await screenCubit.close();
+          await GetIt.I.unregister<FriendsCubit>();
+          await GetIt.I.unregister<FriendsCase>();
+          await GetIt.I.unregister<AuthCase>();
+          await GetIt.I.unregister<InvitationRepository>();
+          await GetIt.I.unregister<UiEffectPort>();
+        });
+        await tester.pumpPeopleTagsWidget(
+          MaterialApp(
+            locale: locale,
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: TenturaResponsiveScope(
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ScreenCubit>.value(value: screenCubit),
+                  BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+                  BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+                ],
+                child: const FriendsScreen(),
+              ),
+            ),
+          ),
+        );
+        await _flush(tester);
+
+        final screen = tester.element(find.byType(FriendsScreen));
+        expect(MediaQuery.sizeOf(screen), viewport);
+        expect(MediaQuery.textScalerOf(screen).scale(10), 10 * scale);
+        expect(tester.takeException(), isNull);
+        final l10n = lookupL10n(locale);
+        final relative = l10n.relativeTimeMinutesAgo(1);
+        Map<String, List<String>> copyFor(List<String> names) => {
+          for (final name in names) name: personRowCopy(accountRow(name)),
+        };
+        const repositoryNames = ['Анна', 'Борис', 'Вера', 'Дарья'];
+        final screenCopy = copyFor(repositoryNames);
+        final repositoryCopy = {
+          'Анна': ['Анна', l10n.friendsPeopleNewReasonInvite(relative)],
+          'Борис': ['Борис', '${l10n.trustSentenceMutual} · $relative'],
+          'Вера': ['Вера', l10n.personReachViewerOnly],
+          'Дарья': ['Дарья', l10n.friendContextSharedShort(2)],
+        };
+
+        // The root's FriendsCubit supplies profiles, counts and New metadata,
+        // but does not supply cue or tag slugs. Exercise those two actual row
+        // variants through the same list body's additional-people slot, with
+        // the same loaded friends, viewport and text scale.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _pumpTrustedSections(
+          tester,
+          loaded,
+          locale: locale,
+          additionalPeople: const TenturaTechCard(
+            child: Column(
+              children: [
+                NetworkPersonCard(
+                  profile: Profile(id: 'cue-peer', displayName: 'Елена'),
+                  closeAckSlugs: ['Ремонт велосипеда'],
+                ),
+                NetworkPersonCard(
+                  profile: Profile(id: 'tag-peer', displayName: 'Жанна'),
+                  privateLabels: ['Соседи по району'],
+                ),
+              ],
+            ),
+          ),
+        );
+        final body = tester.element(find.byType(FriendsListBody));
+        expect(MediaQuery.sizeOf(body), viewport);
+        expect(MediaQuery.textScalerOf(body).scale(10), 10 * scale);
+        expect(tester.takeException(), isNull);
+        final bodyCopy = copyFor(repositoryNames);
+        final scroll = tester.state<ScrollableState>(
+          verticalRootScroll(find.byType(FriendsListBody)),
+        );
+        scroll.position.jumpTo(scroll.position.maxScrollExtent);
+        await _flush(tester);
+        expect(tester.takeException(), isNull);
+        for (final name in ['Елена', 'Жанна']) {
+          expect(accountRow(name), findsOneWidget);
+        }
+        bodyCopy.addAll(copyFor(['Елена', 'Жанна']));
+        expect(
+          {
+            'screen': screenCopy,
+            'list body': bodyCopy,
+          },
+          {
+            'screen': repositoryCopy,
+            'list body': {
+              ...repositoryCopy,
+              'Елена': [
+                'Елена',
+                l10n.capabilityCueAcknowledged('Ремонт велосипеда'),
+              ],
+              'Жанна': [
+                'Жанна',
+                l10n.capabilityCueMyLabels('Соседи по району'),
+              ],
+            },
+          },
+        );
+      },
+    );
+  });
+
   group('Trusted tab section cards', () {
     testWidgets('orders all three groups on a Russian phone with larger text', (
       tester,
@@ -668,14 +858,7 @@ void main() {
         await pumpPeople(FriendsListBody(friendsCubit: cubit));
         expect(cardLines('Борис'), ['Борис', 'Вы доверяете друг другу']);
         expect(cardLines('Женя'), ['Женя', 'Вы доверяете этому человеку']);
-        expect(
-          cardLines('Анна'),
-          unorderedEquals([
-            'Анна',
-            'Вы доверяете этому человеку',
-            'Не видит вас',
-          ]),
-        );
+        expect(cardLines('Анна'), ['Анна', 'Не видит вас']);
       },
     );
   });
@@ -867,14 +1050,17 @@ void main() {
   }
 }
 
-Future<void> _loadSectionFriends(_FriendsHarness harness) async {
+Future<void> _loadSectionFriends(
+  _FriendsHarness harness, {
+  int count = 2,
+}) async {
   final loaded = harness.cubit.stream
       .firstWhere((state) => state.firstLoadDone || state.hasError)
       .timeout(const Duration(seconds: 5));
   harness.signIn();
   final state = await loaded;
   expect(state.loadError, isNull);
-  expect(state.friends, hasLength(2));
+  expect(state.friends, hasLength(count));
 }
 
 Future<void> _pumpTrustedSections(

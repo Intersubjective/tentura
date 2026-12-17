@@ -85,6 +85,7 @@ class PeopleOrderedList extends StatelessWidget {
             uppercase: false,
           );
           yield TenturaTechCard(
+            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
