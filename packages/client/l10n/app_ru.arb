@@ -200,9 +200,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Ожидает",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Ссылка-приглашение создана {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Изменить имя",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Изменить имя в приглашении",
   "@invitationAddresseeEditTitle": {

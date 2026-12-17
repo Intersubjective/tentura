@@ -54,16 +54,17 @@ class AcceptedInviteListTile extends StatelessWidget {
       now: DateTime.now(),
     );
 
-    return ListTile(
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.sectionGap,
+    return Material(
+      type: MaterialType.transparency,
+      child: TenturaListRow(
+        inset: TenturaListRowInset.card,
+        minHeight: tt.listRowHeight,
+        verticalPadding: tt.cardGap,
+        leading: ExcludeSemantics(child: TenturaAvatar.small(profile: profile)),
+        title: Text(originLine, style: TenturaText.titleSmall(tt.text)),
+        subtitle: TenturaStatusText(subtitle, maxLines: null),
+        onTap: onTap,
       ),
-      leading: TenturaAvatar.small(profile: profile),
-      title: Text(originLine),
-      subtitle: Text(subtitle),
-      enabled: onTap != null,
-      onTap: onTap,
     );
   }
 }

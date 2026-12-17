@@ -9,6 +9,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/share_link.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
@@ -20,6 +21,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_field_builder.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/constellation_people.dart';
@@ -38,6 +40,7 @@ import '../invite_pending_subtitle.dart';
 import '../invite_pending_title.dart';
 import '../widget/accepted_invite_list_tile.dart';
 import '../widget/friends_app_bar_actions.dart';
+import '../widget/invite_copy_link_button.dart';
 import '../widget/people_ordered_list.dart';
 import '../widget/people_without_accounts.dart';
 
@@ -71,6 +74,7 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   /// 0 = Pending, 1 = Accepted.
   int _invitesSegment = 0;
+  final _invitesFilters = TenturaFilterChipRow<int>();
 
   var _peopleSearchOpen = false;
   final _peopleSearchController = TextEditingController();
@@ -379,6 +383,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                               invitationCubit: _invitationCubit,
                               l10n: l10n,
                               segment: _invitesSegment,
+                              filters: _invitesFilters,
                               onSegmentChanged: (i) =>
                                   setState(() => _invitesSegment = i),
                               onCreateInvitation: () =>
@@ -664,6 +669,7 @@ class _InvitesTabBody extends StatelessWidget {
     required this.invitationCubit,
     required this.l10n,
     required this.segment,
+    required this.filters,
     required this.onSegmentChanged,
     required this.onCreateInvitation,
     required this.peopleWithoutAccounts,
@@ -674,6 +680,7 @@ class _InvitesTabBody extends StatelessWidget {
 
   /// 0 = Pending, 1 = Accepted.
   final int segment;
+  final TenturaFilterChipRow<int> filters;
   final ValueChanged<int> onSegmentChanged;
   final VoidCallback onCreateInvitation;
   final Map<String, Phantom> peopleWithoutAccounts;
@@ -685,21 +692,21 @@ class _InvitesTabBody extends StatelessWidget {
 
     return Column(
       children: [
-        BlocSelector<InvitationCubit, InvitationState, int>(
-          bloc: invitationCubit,
-          selector: (state) => state.pendingCount,
-          builder: (context, pendingCount) => TenturaUnderlineTabs(
-            tabs: [
-              l10n.friendsInvitesSegmentPending,
-              l10n.friendsInvitesSegmentAccepted,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: filters.build(
+            context,
+            items: [
+              (value: 0, label: l10n.friendsInvitesSegmentPending, count: 0),
+              (value: 1, label: l10n.friendsInvitesSegmentAccepted, count: 0),
             ],
-            badges: [pendingCount, null],
-            selectedIndex: segment,
-            onChanged: onSegmentChanged,
-            tabIds: const [
-              'invites-segment-pending',
-              'invites-segment-accepted',
-            ],
+            selected: segment,
+            onSelected: onSegmentChanged,
+            itemKey: (value) => value == 0
+                ? const ValueKey('invites-segment-pending')
+                : const ValueKey('invites-segment-accepted'),
+            showCheckmark: true,
+            compact: true,
           ),
         ),
         SizedBox(height: tt.tightGap),
@@ -761,25 +768,27 @@ class _InvitesSegmentList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tt = context.tt;
-    final onSurfaceVariant = scheme.onSurfaceVariant;
-
-    final peopleInvites = segmentInvites
-        .where((i) => i.beaconId == null || i.beaconId!.isEmpty)
-        .toList();
-    final beaconInvites = segmentInvites
-        .where((i) => i.beaconId != null && i.beaconId!.isNotEmpty)
-        .toList();
-    final beaconGroups = <String, List<InvitationEntity>>{};
-    for (final invitation in beaconInvites) {
-      final key = invitation.beaconTitle?.trim().isNotEmpty == true
-          ? invitation.beaconTitle!.trim()
-          : (invitation.beaconId ?? invitation.id);
-      beaconGroups.putIfAbsent(key, () => []).add(invitation);
+    final peopleInvites = <InvitationEntity>[];
+    final requestInvites = <String, List<InvitationEntity>>{};
+    for (final invite in segmentInvites) {
+      final requestId = invite.beaconId;
+      if (requestId == null || requestId.isEmpty) {
+        peopleInvites.add(invite);
+      } else {
+        (requestInvites[requestId] ??= []).add(invite);
+      }
     }
-    final beaconGroupKeys = beaconGroups.keys.toList()..sort();
+    final requestGroups = [
+      for (final MapEntry(key: id, value: invites) in requestInvites.entries)
+        (
+          title: switch (invites.first.beaconTitle?.trim()) {
+            final title? when title.isNotEmpty => title,
+            _ => id,
+          },
+          invites: invites,
+        ),
+    ]..sort((a, b) => a.title.compareTo(b.title));
 
     return CustomScrollView(
       key: PageStorageKey(isAccepted ? 'people-accepted' : 'people-pending'),
@@ -807,80 +816,61 @@ class _InvitesSegmentList extends StatelessWidget {
                   ),
           )
         else ...[
-          if (peopleInvites.isNotEmpty &&
-              (isAccepted || beaconInvites.isNotEmpty))
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.sectionGap,
-                  tt.screenHPadding,
-                  tt.rowGap,
-                ),
-                child: Text(
-                  l10n.friendsInvitesPeopleSection,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
           if (peopleInvites.isNotEmpty)
-            SliverList.separated(
-              itemCount: peopleInvites.length,
-              separatorBuilder: separatorBuilder,
-              itemBuilder: (context, i) => _buildInviteTile(
-                context,
-                invitation: peopleInvites[i],
-                isBeaconSection: false,
+            _section(
+              l10n.friendsInvitesPeopleSection,
+              _rows(peopleInvites, isBeaconSection: false),
+            ),
+          if (requestGroups.isNotEmpty)
+            _section(
+              l10n.friendsInvitesBeaconSection,
+              SliverMainAxisGroup(
+                slivers: [
+                  for (final (:title, :invites) in requestGroups) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: tt.screenHPadding,
+                          top: tt.rowGap,
+                          end: tt.screenHPadding,
+                        ),
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.labelLarge,
+                        ),
+                      ),
+                    ),
+                    _rows(invites, isBeaconSection: true),
+                  ],
+                ],
               ),
             ),
-          if (beaconGroupKeys.isNotEmpty) ...[
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  tt.screenHPadding,
-                  tt.sectionGap,
-                  tt.screenHPadding,
-                  tt.rowGap,
-                ),
-                child: Text(
-                  l10n.friendsInvitesBeaconSection,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-            for (final groupTitle in beaconGroupKeys) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: tt.screenHPadding,
-                    top: tt.tightGap,
-                    right: tt.screenHPadding,
-                  ),
-                  child: Text(
-                    groupTitle,
-                    style: theme.textTheme.labelLarge,
-                  ),
-                ),
-              ),
-              SliverList.separated(
-                itemCount: beaconGroups[groupTitle]!.length,
-                separatorBuilder: separatorBuilder,
-                itemBuilder: (context, i) => _buildInviteTile(
-                  context,
-                  invitation: beaconGroups[groupTitle]![i],
-                  isBeaconSection: true,
-                ),
-              ),
-            ],
-          ],
         ],
       ],
     );
   }
+
+  Widget _section(String label, Widget rows) => SliverMainAxisGroup(
+    slivers: [
+      SliverToBoxAdapter(
+        child: TenturaSectionHeader(label: label, uppercase: false),
+      ),
+      TenturaTechCard.sliver(sliver: rows),
+    ],
+  );
+
+  Widget _rows(
+    List<InvitationEntity> invites, {
+    required bool isBeaconSection,
+  }) => SliverList.separated(
+    itemCount: invites.length,
+    separatorBuilder: (_, _) => const TenturaHairlineDivider(),
+    itemBuilder: (context, index) => _buildInviteTile(
+      context,
+      invitation: invites[index],
+      isBeaconSection: isBeaconSection,
+    ),
+  );
 
   Widget _buildInviteTile(
     BuildContext context, {
@@ -923,18 +913,20 @@ class _InvitesSegmentList extends StatelessWidget {
     final person = peopleWithoutAccounts[invitation.phantomId];
     final name =
         person?.displayName ?? pendingPeopleInviteTitle(l10n, invitation);
-    // "Waiting · Just now" keeps counting while the list is open (U092).
     return RelativeTimestampTicker(
       key: ValueKey(invitation),
       builder: (_) => _InviteListTile(
         title: name,
-        subtitle: isPersonal
-            ? null
-            : invitePendingSubtitle(
-                l10n: l10n,
-                when: invitation.createdAt,
-                now: RelativeTimestampTicker.now(),
-              ),
+        subtitle: invitePendingSubtitle(
+          l10n: l10n,
+          when: invitation.createdAt,
+          now: RelativeTimestampTicker.now(),
+        ),
+        person: person,
+        onCopy: () => copyShareLink(
+          context,
+          link: inviteShareUri(invitation.id).toString(),
+        ),
         onEdit: isPersonal
             ? null
             : () async {
@@ -995,13 +987,17 @@ class _InviteListTile extends StatelessWidget {
   const _InviteListTile({
     required this.title,
     required this.subtitle,
+    required this.person,
+    required this.onCopy,
     required this.onEdit,
     required this.onDelete,
     required this.onTap,
   });
 
   final String title;
-  final String? subtitle;
+  final String subtitle;
+  final Phantom? person;
+  final Future<void> Function() onCopy;
   final Future<void> Function()? onEdit;
   final Future<void> Function() onDelete;
   final VoidCallback? onTap;
@@ -1009,44 +1005,63 @@ class _InviteListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
-    const touchTarget = BoxConstraints(minWidth: 44, minHeight: 44);
 
-    return ListTile(
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: tt.screenHPadding,
-        vertical: tt.sectionGap,
-      ),
-      title: Text(title),
-      subtitle: switch (subtitle) {
-        final text? => Text(text),
-        null => null,
-      },
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (onEdit case final edit?)
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: touchTarget,
-              tooltip: l10n.invitationAddresseeEditTitle,
-              onPressed: () => unawaited(edit()),
-              icon: const Icon(Icons.edit_outlined),
-            ),
-          IconButton(
-            padding: EdgeInsets.zero,
-            constraints: touchTarget,
-            tooltip: l10n.buttonDelete,
-            onPressed: () => unawaited(onDelete()),
-            icon: Icon(
-              Icons.delete_outline_rounded,
-              color: scheme.error,
+    return Material(
+      type: MaterialType.transparency,
+      child: LayoutBuilder(
+        builder: (context, constraints) => TenturaListRow(
+          inset: TenturaListRowInset.card,
+          minHeight: tt.listRowHeight,
+          verticalPadding: tt.cardGap,
+          leading: ExcludeSemantics(
+            child: PrivatePersonAvatar.phantom(
+              size: tt.avatarSize,
+              displayName: title,
+              objectKey: person?.privateAvatarObjectKey,
+              emoji: person?.emoji,
+              backgroundColor: tt.neutralCounter,
+              initialsSwatch: TenturaSwatch(
+                container: tt.neutralCounter,
+                onContainer: tt.onNeutralCounter,
+              ),
             ),
           ),
-        ],
+          title: Text(
+            title,
+            style: TenturaText.titleSmall(tt.text),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          subtitle: TenturaStatusText(subtitle, maxLines: null),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              buildInviteCopyLinkButton(
+                context,
+                name: title,
+                rowWidth: constraints.maxWidth,
+                onPressed: () => unawaited(onCopy()),
+              ),
+              PopupMenuButton<Future<void> Function()>(
+                onSelected: (action) => unawaited(action()),
+                itemBuilder: (_) => [
+                  if (onEdit case final edit?)
+                    PopupMenuItem(
+                      value: edit,
+                      child: Text(l10n.inviteEditName),
+                    ),
+                  PopupMenuItem(
+                    value: onDelete,
+                    child: Text(l10n.buttonDelete),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          onTap: onTap,
+        ),
       ),
-      onTap: onTap,
     );
   }
 }

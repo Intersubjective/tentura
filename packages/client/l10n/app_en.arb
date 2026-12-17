@@ -238,9 +238,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Waiting",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Invite link created {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Edit name",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Edit invite name",
   "@invitationAddresseeEditTitle": {

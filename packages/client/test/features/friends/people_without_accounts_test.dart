@@ -59,6 +59,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/dialog/share_code_dialog.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura_root/domain/enums.dart';
 
@@ -73,6 +74,7 @@ import '../../support/people_section_expectations.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_row_semantics.dart';
 import '../../support/person_sheet_test_harness.dart';
+import '../../support/pending_invite_actions.dart';
 import '../../support/phone_surface.dart';
 import '../../support/production_receipt_transport.dart';
 import '../../support/remote_wire_harness.dart';
@@ -1244,13 +1246,11 @@ void main() {
 
           // The visible row's Delete action must act on the replacement link.
           if (rotate) {
-            await tester.tap(
-              find.descendant(
-                of: find.widgetWithText(ListTile, 'Anna K.'),
-                matching: find.byTooltip(screen.l10n.buttonDelete),
-              ),
+            await chooseInviteMenuAction(
+              tester,
+              pendingInviteRow(find.text('Anna K.')),
+              find.text(screen.l10n.buttonDelete),
             );
-            await tester.pumpAndSettle();
             await tester.tap(find.text(screen.l10n.buttonRemoveInvite));
             await _pumpUntil(
               tester,
@@ -1433,8 +1433,8 @@ void main() {
       },
     );
 
-    testWidgets('Pending counts and names an older personal invite and a fresh '
-        'ordinary invite without showing an expiry for the personal link', (
+    testWidgets('Pending names personal and ordinary invites without repeating '
+        'the tab count or showing an expiry for the personal link', (
       tester,
     ) async {
       await _withInvites(tester, (screen) async {
@@ -1456,7 +1456,7 @@ void main() {
                 .length,
             count: pendingCount.evaluate().length,
           ),
-          (named: 1, untitled: 0, count: 1),
+          (named: 1, untitled: 0, count: 0),
         );
         expect(
           find.descendant(
@@ -1504,13 +1504,11 @@ void main() {
     testWidgets('deleting the pending link keeps the person and changes their '
         'status to uninvited', (tester) async {
       await _withInvites(tester, (screen) async {
-        await tester.tap(
-          find.descendant(
-            of: _linkedInviteRow(tester),
-            matching: find.byTooltip(screen.l10n.buttonDelete),
-          ),
+        await chooseInviteMenuAction(
+          tester,
+          pendingInviteRow(_linkedInviteTitle()),
+          find.text(screen.l10n.buttonDelete),
         );
-        await tester.pumpAndSettle();
         final confirm = find.text(screen.l10n.buttonRemoveInvite);
         expect(confirm, findsOneWidget);
         await tester.tap(confirm);
@@ -1668,19 +1666,19 @@ void main() {
             );
             await finishAnimation();
 
-            final delete = find.descendant(
-              of: _personRow(tester, inviteName, otherName: 'Boris'),
-              matching: find.byTooltip(l10n.buttonDelete),
-            );
-            await tester.ensureVisible(delete);
+            final inviteRow = pendingInviteRow(inviteName);
+            final menu = inviteRowMenu(inviteRow);
+            await tester.ensureVisible(menu);
             await _pumpUntil(
               tester,
-              () => delete.hitTestable().evaluate().isNotEmpty,
+              () => menu.hitTestable().evaluate().isNotEmpty,
               attempts: 200,
             );
-            expect(delete.hitTestable(), findsOneWidget);
-            await tester.tap(delete.hitTestable());
-            await finishAnimation();
+            await chooseInviteMenuAction(
+              tester,
+              inviteRow,
+              find.text(l10n.buttonDelete),
+            );
             await tester.tap(find.text(l10n.buttonRemoveInvite));
             await _pumpUntil(
               tester,
@@ -2056,8 +2054,15 @@ Future<void> withRemovablePendingInvite(
   )
   exercise,
   LocalizationsDelegate<L10n>? localizationsOverride,
+  Duration? personalInviteAge,
 }) => _withPeopleScreen(tester, (screen) async {
   screen.includeInvites = true;
+  if (personalInviteAge != null) {
+    screen.personalInviteAge = personalInviteAge;
+    final oldClock = RelativeTimestampTicker.debugClock;
+    RelativeTimestampTicker.debugClock = () => screen.now;
+    addTearDown(() => RelativeTimestampTicker.debugClock = oldClock);
+  }
   screen.people = [_anna(screen.now, inviteDaysAgo: 8)];
   await screen.refreshField();
   await screen.pump(
@@ -2345,6 +2350,7 @@ class _PeopleWire {
   List<Map<String, dynamic>> people = [];
   bool includeInvites = false;
   bool inviteDeleted = false;
+  Duration personalInviteAge = const Duration(days: 8, hours: 1);
   String? personalInvite = _annaInvite;
   bool storePersonalLinkWrites = false;
   int? ensureError;
@@ -2380,7 +2386,7 @@ class _PeopleWire {
           if (includeInvites && !inviteDeleted && personalInvite != null)
             _inviteJson(
               personalInvite!,
-              now.subtract(const Duration(days: 8, hours: 1)),
+              now.subtract(personalInviteAge),
               phantomId: _annaId,
             ),
           if (includeInvites)
