@@ -14,12 +14,14 @@ class MutualTrustTagSuggestion extends StatefulWidget {
     required this.personId,
     required this.personName,
     required this.isMutual,
+    this.inline = false,
     super.key,
   });
 
   final String personId;
   final String personName;
   final bool isMutual;
+  final bool inline;
 
   @override
   State<MutualTrustTagSuggestion> createState() =>
@@ -51,6 +53,7 @@ class _MutualTrustTagSuggestionState extends State<MutualTrustTagSuggestion> {
     return TagSuggestionCard(
       event: PeopleTagSuggestionEvent.mutualTrust(id),
       personIds: [id],
+      inline: widget.inline,
       names: widget.personName,
     );
   }

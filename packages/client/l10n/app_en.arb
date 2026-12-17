@@ -5635,6 +5635,19 @@
   "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
+  "profilePrivateTagsTitle": "Your private tags",
+  "profilePrivateTagsHint": "Only you see these",
+  "profileCanHelpWith": "Can help with",
+  "profileTagSuggestionHint": "Select tags to add",
+  "profilePrivateTagsAdd": "+ Add tag",
+  "capabilityEditorTitle": "Your tags for {name}",
+  "@capabilityEditorTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "profileYourTagsFor": "Your tags for {name}",
   "@profileYourTagsFor": {
     "placeholders": {

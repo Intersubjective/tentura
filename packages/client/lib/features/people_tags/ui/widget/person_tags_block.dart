@@ -17,13 +17,14 @@ import 'person_own_tag_chip.dart';
 import 'people_tag_profiles.dart';
 
 /// The viewer's private tags on one person: own tags with ×, the automatic
-/// ones without, and "+ Tag" to edit the person's membership.
+/// ones without, and an action to edit the person's tag membership.
 class PersonTagsBlock extends StatefulWidget {
   const PersonTagsBlock({
     required this.personId,
     this.trust,
     this.showHeading = true,
     this.showAutomatic = true,
+    this.compact = true,
     super.key,
   }) : onChanged = null;
 
@@ -33,7 +34,8 @@ class PersonTagsBlock extends StatefulWidget {
     super.key,
   }) : trust = null,
        showHeading = false,
-       showAutomatic = false;
+       showAutomatic = false,
+       compact = false;
 
   final String personId;
 
@@ -45,6 +47,7 @@ class PersonTagsBlock extends StatefulWidget {
   final bool showHeading;
 
   final bool showAutomatic;
+  final bool compact;
   final Future<void> Function()? onChanged;
 
   @override
@@ -177,6 +180,13 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
     final runSpacing = tt.tightGap * 2;
     final maxChipWidth =
         MediaQuery.sizeOf(context).width - tt.screenHPadding * 2;
+    void addTag() => unawaited(
+      showAddToTagSheet(
+        context,
+        personId: widget.personId,
+        onChanged: widget.onChanged,
+      ),
+    );
     return StreamBuilder<void>(
       stream: _peopleTags.changes,
       builder: (context, _) {
@@ -207,19 +217,26 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
                       personId: widget.personId,
                       profiles: _profiles,
                       maxWidth: maxChipWidth,
+                      compact: widget.compact,
                       onKeep: () => unawaited(_keep(tag.id)),
                       onRemove: () => unawaited(_remove(tag)),
                     ),
-                TextButton(
-                  onPressed: () => unawaited(
-                    showAddToTagSheet(
-                      context,
-                      personId: widget.personId,
-                      onChanged: widget.onChanged,
+                if (widget.compact)
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: Size(0, tt.tagHeight),
+                      padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+                      side: BorderSide(color: tt.addTagOutline),
+                      textStyle: TenturaText.labelMedium(tt.text),
                     ),
+                    onPressed: addTag,
+                    child: Text(l10n.profilePrivateTagsAdd),
+                  )
+                else
+                  TextButton(
+                    onPressed: addTag,
+                    child: Text(l10n.constellationTagRowAdd),
                   ),
-                  child: Text(l10n.constellationTagRowAdd),
-                ),
               ],
             ),
             if (_auto case final auto?)

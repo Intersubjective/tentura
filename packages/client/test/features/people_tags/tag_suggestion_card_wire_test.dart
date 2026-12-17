@@ -5,6 +5,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggestion_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
@@ -104,6 +105,72 @@ void main() {
       );
     },
   );
+
+  testWidgets('an eligible suggestion explains why Add needs a selection', (
+    tester,
+  ) async {
+    final rig = await PeopleTagsTestRig.create(
+      FakePeopleTagsRepository(
+        tagList: const [
+          PersonTag(id: 'Ta', name: 'Neighbours', glyph: 'N', color: 0, ord: 0),
+        ],
+      ),
+    );
+    addTearDown(rig.dispose);
+    final sent = <WireSent>[];
+    await withRemoteWire(
+      const {'PersonTagSuggestionState': _eligible},
+      sent,
+      (remote) async {
+        GetIt.I
+          ..registerSingleton<PeopleTagsCase>(rig.peopleTags)
+          ..registerSingleton<PeopleTagSuggestionCase>(
+            PeopleTagSuggestionCase(PeopleTagsRepository(remote)),
+          );
+        addTearDown(GetIt.I.reset);
+
+        Widget profile({required bool isMutual}) => MaterialApp(
+          theme: TenturaTheme.light(),
+          locale: const Locale('en'),
+          localizationsDelegates: L10n.localizationsDelegates,
+          supportedLocales: L10n.supportedLocales,
+          home: Scaffold(
+            body: MutualTrustTagSuggestion(
+              personId: 'Uann00000001',
+              personName: 'Ann',
+              isMutual: isMutual,
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(profile(isMutual: false));
+        final add = find.widgetWithText(FilledButton, 'Add');
+        expect(add, findsNothing);
+        await tester.pumpWidget(profile(isMutual: true));
+        await tester.pumpAndSettle();
+        expect(sent.map((request) => request.operationName), [
+          'PersonTagSuggestionState',
+        ]);
+        expect(add, findsOneWidget);
+        expect(tester.widget<FilledButton>(add).onPressed, isNull);
+        final visibleHintsBeforeSelection = find
+            .descendant(
+              of: find.byType(MutualTrustTagSuggestion),
+              matching: find.text('Select tags to add'),
+            )
+            .hitTestable()
+            .evaluate()
+            .length;
+
+        final choice = find.text('Neighbours');
+        expect(choice, findsOneWidget);
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(add).onPressed, isNotNull);
+        expect(visibleHintsBeforeSelection, 1);
+      },
+    );
+  });
 
   for (final (size, locale) in const [
     (Size(320, 568), Locale('ru')),

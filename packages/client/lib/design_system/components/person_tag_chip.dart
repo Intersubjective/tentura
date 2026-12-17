@@ -102,6 +102,7 @@ class PersonTagChip extends StatelessWidget {
     this.tooltipMessage,
     this.maxWidth,
     this.selected = false,
+    this.compact = false,
     super.key,
   });
 
@@ -120,6 +121,9 @@ class PersonTagChip extends StatelessWidget {
   /// Tooltip for inherited chips; defaults to [semanticsLabel] when inherited.
   final String? tooltipMessage;
   final bool selected;
+
+  /// Uses the compact private-tag row density instead of standalone targets.
+  final bool compact;
 
   /// When set (e.g. in a wrapped tag list), the name ellipsizes instead of
   /// overflowing the line.
@@ -187,7 +191,12 @@ class PersonTagChip extends StatelessWidget {
       child: labelRow,
     );
     Widget actionTarget(Widget child) => ConstrainedBox(
-      constraints: TenturaSpacing.interactiveMinConstraints,
+      constraints: compact
+          ? BoxConstraints(
+              minWidth: kMinInteractiveDimension,
+              minHeight: tt.tagHeight,
+            )
+          : TenturaSpacing.interactiveMinConstraints,
       child: Center(widthFactor: 1, heightFactor: 1, child: child),
     );
     final row = Row(
@@ -243,7 +252,12 @@ class PersonTagChip extends StatelessWidget {
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: tt.tagHeight),
-        child: Padding(padding: _chipPadding(tt), child: row),
+        child: Padding(
+          padding: compact
+              ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
+              : _chipPadding(tt),
+          child: row,
+        ),
       ),
     );
     if (maxWidth != null) {

@@ -100,15 +100,10 @@ class ProfileViewBody extends StatelessWidget {
                   _buildProfileRequestAction(context, l10n, profile.id, policy),
                 ],
                 const _SeenHelpingWithSection(),
-                _ProfileCapabilitySection(
-                  profile: profile,
-                  peopleTagsEnabled: peopleTagsEnabled,
-                ),
-                if (peopleTagsEnabled && !isSelf && profile.id.isNotEmpty)
-                  MutualTrustTagSuggestion(
-                    personId: profile.id,
-                    personName: profile.shownName,
-                    isMutual: profile.isMutualFriend,
+                if (!isSelf && profile.id.isNotEmpty)
+                  _ProfileCapabilitySection(
+                    profile: profile,
+                    peopleTagsEnabled: peopleTagsEnabled,
                   ),
                 if (showNetwork) ProfileViewNetworkGroup(profile: profile),
               ],
@@ -354,70 +349,98 @@ class _ProfileCapabilitySection extends StatelessWidget {
     return BlocSelector<
       ProfileViewCubit,
       ProfileViewState,
-      (List<CapabilityWithSource>, bool)
+      List<CapabilityWithSource>
     >(
-      selector: (s) => (s.cues.viewerVisible, s.profile.isFriend),
-      builder: (context, rec) {
-        final (viewerVisible, isFriend) = rec;
-        final myId = context.read<ProfileCubit>().state.profile.id;
-        final isSelf = profile.id == myId;
-        final showPeopleTags =
-            peopleTagsEnabled && !isSelf && profile.id.isNotEmpty;
-        if (isSelf || profile.id.isEmpty) return const SizedBox.shrink();
-        if (!isFriend && !showPeopleTags) return const SizedBox.shrink();
-        final name = profile.shownName;
-        return Padding(
-          padding: kPaddingSmallT,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (isFriend)
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.profileYourTagsFor(name),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => _edit(context, viewerVisible),
-                      child: Text(l10n.profileEditLabels),
-                    ),
-                  ],
-                ),
-              if (isFriend && viewerVisible.isNotEmpty) ...[
-                SizedBox(height: tt.tightGap),
-                Wrap(
-                  spacing: tt.tightGap,
-                  runSpacing: tt.tightGap,
-                  children: [
-                    for (final c in viewerVisible)
-                      if (CapabilityTag.fromSlug(c.slug) case final tag?)
-                        CapabilityTagFilterChip(
-                          tag: tag,
-                          l10n: l10n,
-                          theme: theme,
-                          selected: true,
-                          isAutomatic: !c.hasManualLabel,
-                          readOnly: true,
-                          onSelected: null,
+      selector: (state) => state.cues.viewerVisible,
+      builder: (context, viewerVisible) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (peopleTagsEnabled) ...[
+            SizedBox(height: tt.rowGap),
+            TenturaTechCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: tt.rowGap,
+                children: [
+                  Row(
+                    spacing: tt.iconTextGap,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.profilePrivateTagsTitle,
+                          style: TenturaText.titleSmall(tt.text),
                         ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          l10n.profilePrivateTagsHint,
+                          textAlign: TextAlign.end,
+                          style: TenturaText.meta(tt.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                  PersonTagsBlock(
+                    personId: profile.id,
+                    showHeading: false,
+                    showAutomatic: false,
+                  ),
+                  MutualTrustTagSuggestion(
+                    personId: profile.id,
+                    personName: profile.shownName,
+                    isMutual: profile.isMutualFriend,
+                    inline: true,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (profile.isFriend) ...[
+            SizedBox(height: tt.rowGap),
+            TenturaTechCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.profileCanHelpWith,
+                          style: TenturaText.titleSmall(tt.text),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _edit(context, viewerVisible),
+                        child: Text(l10n.profileEditLabels),
+                      ),
+                    ],
+                  ),
+                  if (viewerVisible.isNotEmpty) ...[
+                    SizedBox(height: tt.tightGap),
+                    Wrap(
+                      spacing: tt.tightGap,
+                      runSpacing: tt.tightGap,
+                      children: [
+                        for (final c in viewerVisible)
+                          if (CapabilityTag.fromSlug(c.slug) case final tag?)
+                            CapabilityTagFilterChip(
+                              tag: tag,
+                              l10n: l10n,
+                              theme: theme,
+                              selected: true,
+                              isAutomatic: !c.hasManualLabel,
+                              readOnly: true,
+                              onSelected: null,
+                            ),
+                      ],
+                    ),
                   ],
-                ),
-              ],
-              if (showPeopleTags) ...[
-                if (isFriend) SizedBox(height: tt.rowGap),
-                PersonTagsBlock(
-                  personId: profile.id,
-                  showHeading: !isFriend,
-                  showAutomatic: false,
-                ),
-              ],
-            ],
-          ),
-        );
-      },
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -4892,6 +4892,19 @@
   "profileReachSubjectOnly": "Вы пока не видите этого человека — запрос ему не отправить",
   "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
+  "profilePrivateTagsTitle": "Ваши личные метки",
+  "profilePrivateTagsHint": "Видите только вы",
+  "profileCanHelpWith": "Может помочь с",
+  "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
+  "profilePrivateTagsAdd": "+ Добавить метку",
+  "capabilityEditorTitle": "Ваши теги для {name}",
+  "@capabilityEditorTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "profileYourTagsFor": "Ваши теги для {name}",
   "@profileYourTagsFor": {
     "placeholders": {

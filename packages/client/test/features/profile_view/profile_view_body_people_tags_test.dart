@@ -16,15 +16,21 @@ import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/capability/data/repository/capability_repository.dart';
+import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggestion_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
+import 'package:tentura/features/profile_view/ui/dialog/edit_capabilities_dialog.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -33,7 +39,9 @@ import 'package:tentura_root/domain/entity/person_auto_tag_kind.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_person_shared_context_port.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
 import '../block/support/controllable_block_case.dart';
@@ -113,6 +121,18 @@ void main() {
       await harness.dispose();
     });
 
+    void setViewSize(WidgetTester tester, Size size) {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+    }
+
+    Future<void> useProfilePhone(WidgetTester tester) async {
+      setViewSize(tester, kPhoneSurface);
+      await usePhoneSurface(tester);
+    }
+
     /// [peopleTagsEnabled] null leaves the body's own default (the gate).
     Future<void> pumpBody(
       WidgetTester tester, {
@@ -120,46 +140,55 @@ void main() {
       Profile viewer = _viewer,
       bool? peopleTagsEnabled,
       Locale locale = const Locale('en'),
+      Brightness brightness = Brightness.light,
+      double textScale = 1,
+      PersonCapabilityCues cues = const PersonCapabilityCues(
+        viewerVisible: [
+          CapabilityWithSource(slug: 'transport', hasManualLabel: true),
+        ],
+      ),
+      bool fetch = false,
     }) async {
       harness.start(id: subject.id, autoFetch: false);
-      harness.cubit.emit(
-        ProfileViewState(
-          profile: subject,
-          cues: const PersonCapabilityCues(
-            viewerVisible: [
-              CapabilityWithSource(slug: 'transport', hasManualLabel: true),
-            ],
-          ),
-        ),
-      );
+      if (fetch) {
+        harness.profiles.profile = subject;
+        await tester.runAsync(
+          () => harness.cubit.fetch().timeout(const Duration(seconds: 5)),
+        );
+      } else {
+        harness.cubit.emit(ProfileViewState(profile: subject, cues: cues));
+      }
 
       await tester.pumpWidget(
         MaterialApp(
           locale: locale,
-          theme: TenturaTheme.light(),
+          theme: brightness == Brightness.light
+              ? TenturaTheme.light()
+              : TenturaTheme.dark(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: MediaQuery(
-            data: const MediaQueryData(size: Size(400, 1400)),
-            child: TenturaResponsiveScope(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider<ProfileViewCubit>.value(value: harness.cubit),
-                  BlocProvider<ProfileCubit>(
-                    create: (_) => _FakeProfileCubit(viewer),
-                  ),
-                  BlocProvider<ScreenCubit>.value(value: screenCubit),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: TenturaResponsiveScope(child: child!),
+          ),
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileViewCubit>.value(value: harness.cubit),
+              BlocProvider<ProfileCubit>(
+                create: (_) => _FakeProfileCubit(viewer),
+              ),
+              BlocProvider<ScreenCubit>.value(value: screenCubit),
+            ],
+            child: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  if (peopleTagsEnabled == null)
+                    const ProfileViewBody()
+                  else
+                    ProfileViewBody(peopleTagsEnabled: peopleTagsEnabled),
                 ],
-                child: Scaffold(
-                  body: CustomScrollView(
-                    slivers: [
-                      if (peopleTagsEnabled == null)
-                        const ProfileViewBody()
-                      else
-                        ProfileViewBody(peopleTagsEnabled: peopleTagsEnabled),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),
@@ -168,8 +197,79 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    Finder capabilitySection(L10n l10n, String name) =>
-        find.text(l10n.profileYourTagsFor(name));
+    Finder inWidget(Finder parent, Finder child) =>
+        find.descendant(of: parent, matching: child);
+
+    Finder cardWith(String title) => find.ancestor(
+      of: find.text(title),
+      matching: find.byType(TenturaTechCard),
+    );
+
+    final tagsBlock = find.byType(PersonTagsBlock);
+    final suggestion = find.byType(MutualTrustTagSuggestion);
+    final addTagButton = inWidget(
+      tagsBlock,
+      find.bySubtype<ButtonStyleButton>(),
+    );
+
+    Future<void> withMutualTrustSuggestion(
+      WidgetTester tester,
+      Future<void> Function() verify, {
+      Locale locale = const Locale('en'),
+      Brightness brightness = Brightness.light,
+      double textScale = 1,
+    }) async {
+      // A person who already has a private tag is not a suggestion candidate.
+      rig.repository.memberList = const [];
+      await rig.peopleTags.load();
+      final sent = <WireSent>[];
+      await withRemoteWire(
+        const {
+          'PersonTagSuggestionState': {
+            '__typename': 'query_root',
+            'personTagSuggestionState': {
+              '__typename': 'v2_PersonTagSuggestionState',
+              'canSuggest': true,
+              'disabled': false,
+              'silencedUntil': null,
+            },
+          },
+        },
+        sent,
+        (remote) async {
+          GetIt.I.registerSingleton<PeopleTagSuggestionCase>(
+            PeopleTagSuggestionCase(PeopleTagsRepository(remote)),
+          );
+          await pumpBody(
+            tester,
+            subject: _friend.copyWith(subjectExplicitlyTrustsViewer: false),
+            locale: locale,
+            brightness: brightness,
+            textScale: textScale,
+            peopleTagsEnabled: true,
+          );
+          expect(sent, isEmpty);
+          harness.cubit.emit(
+            harness.cubit.state.copyWith(
+              profile: _friend.copyWith(isMutualFriend: true),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(sent.map((request) => request.operationName), [
+            'PersonTagSuggestionState',
+          ]);
+          final add = inWidget(
+            suggestion,
+            find.widgetWithText(
+              FilledButton,
+              lookupL10n(locale).peopleTagsSuggestionAdd,
+            ),
+          );
+          expect(add, findsOneWidget);
+          await verify();
+        },
+      );
+    }
 
     testWidgets(
       'automatic facts appear with the relationship while private tag controls stay in the tags block',
@@ -177,13 +277,8 @@ void main() {
         await pumpBody(tester, peopleTagsEnabled: true);
         final l10n = lookupL10n(const Locale('en'));
 
-        expect(
-          find.text(l10n.profileYourTagsFor(_friend.displayName)),
-          findsOneWidget,
-        );
+        expect(find.text('Your private tags'), findsOneWidget);
         expect(find.text(l10n.peopleTagsYourTags), findsNothing);
-        expect(find.textContaining('Only you see'), findsNothing);
-        expect(find.textContaining('видите только вы'), findsNothing);
         expect(find.text('Neighbours'), findsOneWidget);
         final mutualContact = find.text(l10n.constellationAutoTagMutualContact);
         expect(mutualContact, findsOneWidget);
@@ -214,7 +309,7 @@ void main() {
         );
         expect(find.byIcon(Icons.auto_awesome), findsNothing);
         expect(find.text(l10n.peopleTagsAutomatic), findsNothing);
-        expect(find.text(l10n.constellationTagRowAdd), findsOneWidget);
+        expect(inWidget(tagsBlock, find.text('+ Add tag')), findsOneWidget);
         expect(
           find.descendant(
             of: tagsBlock,
@@ -225,77 +320,93 @@ void main() {
       },
     );
 
-    testWidgets('+ Tag sheet has no only-you-see footer (EN)', (tester) async {
-      await pumpBody(tester, peopleTagsEnabled: true);
-      final l10n = lookupL10n(const Locale('en'));
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      testWidgets(
+        'the add-tag sheet has no privacy footer (${locale.languageCode})',
+        (
+          tester,
+        ) async {
+          await useProfilePhone(tester);
+          await pumpBody(tester, locale: locale, peopleTagsEnabled: true);
+          final l10n = lookupL10n(locale);
+          await tester.ensureVisible(addTagButton);
+          await tester.tap(addTagButton);
+          await tester.pumpAndSettle();
 
-      await tester.tap(find.text(l10n.constellationTagRowAdd));
-      await tester.pumpAndSettle();
-
-      expect(find.text(l10n.peopleTagsAddToTag), findsOneWidget);
-      expect(find.textContaining('Only you see'), findsNothing);
-      expect(find.textContaining('видите только вы'), findsNothing);
-    });
-
-    testWidgets('+ Тег sheet has no only-you-see footer (RU)', (tester) async {
-      await usePhoneSurface(tester);
-      await pumpBody(
-        tester,
-        locale: const Locale('ru'),
-        peopleTagsEnabled: true,
+          final sheet = find.ancestor(
+            of: find.text(l10n.peopleTagsAddToTag),
+            matching: find.byType(BottomSheet),
+          );
+          expect(sheet, findsOneWidget);
+          expect(
+            inWidget(sheet, find.textContaining('Only you see')),
+            findsNothing,
+          );
+          expect(
+            inWidget(sheet, find.textContaining('только вы')),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        },
       );
-      final l10n = lookupL10n(const Locale('ru'));
+    }
 
-      await tester.tap(find.text(l10n.constellationTagRowAdd));
-      await tester.pumpAndSettle();
+    Finder expectPrivateTagsHeader(Profile subject) {
+      final title = find.text('Your private tags');
+      expect(title, findsOneWidget);
+      final card = cardWith('Your private tags');
+      final header = find.ancestor(of: title, matching: find.byType(Row)).first;
+      expect(inWidget(card, header), findsOneWidget);
+      expect(inWidget(header, find.text('Only you see these')), findsOneWidget);
+      expect(
+        inWidget(header, find.textContaining(subject.shownName)),
+        findsNothing,
+      );
+      return card;
+    }
 
-      expect(find.text(l10n.peopleTagsAddToTag), findsOneWidget);
-      expect(find.textContaining('Only you see'), findsNothing);
-      expect(find.textContaining('видите только вы'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('non-friend profile: people tags only, no footer (#897)', (
+    testWidgets('a non-friend has private tags but no capability editor', (
       tester,
     ) async {
-      const stranger = Profile(id: 'U-stranger', displayName: 'Stranger');
-      await pumpBody(
-        tester,
-        subject: stranger,
-        peopleTagsEnabled: true,
-      );
-      final l10n = lookupL10n(const Locale('en'));
+      const subject = Profile(id: 'U-stranger', displayName: 'Stranger');
+      await pumpBody(tester, subject: subject, peopleTagsEnabled: true);
 
-      expect(find.text(l10n.profileEditLabels), findsNothing);
-      expect(find.text(l10n.peopleTagsYourTags), findsOneWidget);
-      expect(find.text(l10n.constellationTagRowAdd), findsOneWidget);
-      expect(find.textContaining('Only you see'), findsNothing);
-      expect(find.textContaining('видите только вы'), findsNothing);
+      final card = expectPrivateTagsHeader(subject);
+      expect(inWidget(card, tagsBlock), findsOneWidget);
+      expect(inWidget(tagsBlock, find.text('+ Add tag')), findsOneWidget);
+      expect(find.text('Can help with'), findsNothing);
+      expect(find.text('Edit'), findsNothing);
     });
 
-    testWidgets('375×667 RU: one section, long labels, chip semantics (#897)', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      const longPeer = 'Алиса с очень длинным именем для проверки переноса';
-      await pumpBody(
+    testWidgets(
+      'long profile names do not crowd capability labels on a phone',
+      (
         tester,
-        subject: _friend.copyWith(displayName: longPeer),
-        locale: const Locale('ru'),
-        peopleTagsEnabled: true,
-      );
-      final l10n = lookupL10n(const Locale('ru'));
-      expect(find.text(l10n.profileYourTagsFor(longPeer)), findsOneWidget);
-      expect(find.text(l10n.peopleTagsYourTags), findsNothing);
-      expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
-      final semantics = tester.getSemantics(
-        find.text(l10n.capabilityTagTransport),
-      );
-      expect(semantics.label, contains(l10n.capabilityTagTransport));
-      expect(tester.takeException(), isNull);
-    });
+      ) async {
+        await useProfilePhone(tester);
+        const longPeer = 'Алиса с очень длинным именем для проверки переноса';
+        await pumpBody(
+          tester,
+          subject: _friend.copyWith(displayName: longPeer),
+          locale: const Locale('ru'),
+          peopleTagsEnabled: true,
+        );
+        final l10n = lookupL10n(const Locale('ru'));
+        expect(find.text('Может помочь с'), findsOneWidget);
+        expect(find.text(l10n.peopleTagsYourTags), findsNothing);
+        final transport = find.text(l10n.capabilityTagTransport);
+        expect(transport, findsOneWidget);
+        await tester.ensureVisible(transport);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(transport).label,
+          contains(l10n.capabilityTagTransport),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('capability chips on profile are not disabled-styled (#897)', (
+    testWidgets('read-only capability labels retain at least 4.5:1 contrast', (
       tester,
     ) async {
       await pumpBody(tester, peopleTagsEnabled: true);
@@ -310,12 +421,9 @@ void main() {
     testWidgets('the × removes the tag from the person', (tester) async {
       await pumpBody(tester, peopleTagsEnabled: true);
 
-      await tester.tap(
-        find.descendant(
-          of: find.byType(PersonTagsBlock),
-          matching: find.byIcon(Icons.close),
-        ),
-      );
+      final remove = inWidget(tagsBlock, find.byIcon(Icons.close));
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
       await tester.pumpAndSettle();
 
       expect(find.text('Neighbours'), findsNothing);
@@ -327,33 +435,288 @@ void main() {
       );
     });
 
-    testWidgets('people tags live inside the capability section', (
+    testWidgets('the private tags header explains who can see the tags', (
       tester,
     ) async {
       await pumpBody(tester, peopleTagsEnabled: true);
-      final l10n = lookupL10n(const Locale('en'));
-      final section = capabilitySection(l10n, _friend.displayName);
-
-      expect(section, findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.ancestor(of: section, matching: find.byType(Column)).first,
-          matching: find.byType(PersonTagsBlock),
-        ),
-        findsOneWidget,
-      );
+      final card = expectPrivateTagsHeader(_friend);
+      expect(inWidget(card, tagsBlock), findsOneWidget);
+      expect(inWidget(card, find.text('Can help with')), findsNothing);
     });
 
-    testWidgets('is absent on the own profile', (tester) async {
+    testWidgets('a friend can edit capabilities even with no labels yet', (
+      tester,
+    ) async {
       await pumpBody(
         tester,
-        subject: const Profile(id: 'U-viewer', displayName: 'Viewer'),
+        peopleTagsEnabled: true,
+        cues: PersonCapabilityCues.empty,
+      );
+      expect(find.text('Can help with'), findsOneWidget);
+      final edit = inWidget(cardWith('Can help with'), find.text('Edit'));
+      expect(edit, findsOneWidget);
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      expect(find.byType(EditCapabilitiesDialog), findsOneWidget);
+    });
+
+    testWidgets('the viewer’s own profile hides both tags cards', (
+      tester,
+    ) async {
+      await pumpBody(
+        tester,
+        subject: _viewer.copyWith(myVote: 1),
         peopleTagsEnabled: true,
       );
 
-      expect(find.byType(PersonTagsBlock), findsNothing);
-      expect(find.text('Your tags'), findsNothing);
+      expect(find.text(_viewer.shownName), findsOneWidget);
+      expect(tagsBlock, findsNothing);
+      expect(find.text('Your private tags'), findsNothing);
+      expect(find.text('Can help with'), findsNothing);
+      expect(find.text('Edit'), findsNothing);
     });
+
+    testWidgets('the profile suggestion shows a hint while Add is disabled', (
+      tester,
+    ) async {
+      await withMutualTrustSuggestion(tester, () async {
+        final add = inWidget(
+          suggestion,
+          find.widgetWithText(FilledButton, 'Add'),
+        );
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(add).onPressed, isNull);
+        final hint = inWidget(suggestion, find.text('Select tags to add'));
+        final hintVisibleWhileDisabled = hint.hitTestable().evaluate().length;
+
+        final choice = inWidget(suggestion, find.text(_neighbours.name));
+        await tester.ensureVisible(choice);
+        await tester.pumpAndSettle();
+        await tester.tap(choice);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(add).onPressed, isNotNull);
+        expect(
+          hintVisibleWhileDisabled,
+          1,
+          reason: 'A visible hint explains why Add is disabled',
+        );
+        expect(
+          inWidget(cardWith('Your private tags'), suggestion),
+          findsOneWidget,
+        );
+      });
+    });
+
+    for (final brightness in Brightness.values) {
+      for (final size in const [Size(390, 844), Size(1440, 900)]) {
+        testWidgets('the mutual-trust suggestion is spaced inside private tags '
+            'at ${size.width.toInt()} px in ${brightness.name} mode', (
+          tester,
+        ) async {
+          setViewSize(tester, size);
+          await tester.binding.setSurfaceSize(size);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await withMutualTrustSuggestion(tester, () async {
+            expect(tester.takeException(), isNull);
+            final tagsRow = inWidget(tagsBlock, find.byType(Wrap));
+            expect(tagsRow, findsOneWidget);
+            final bottomOfTags = tester.getBottomLeft(tagsRow).dy;
+            final topOfSuggestion = tester.getTopLeft(suggestion).dy;
+            expect(
+              topOfSuggestion - bottomOfTags,
+              greaterThanOrEqualTo(12),
+              reason: 'Leave room between the tags and the suggestion',
+            );
+
+            expect(find.text('Your private tags'), findsOneWidget);
+            final card = cardWith('Your private tags');
+            expect(inWidget(card, suggestion), findsOneWidget);
+            expect(inWidget(card, tagsRow), findsOneWidget);
+          }, brightness: brightness);
+        });
+      }
+    }
+
+    for (final (locale, title, privacy, help, hint) in const [
+      (
+        Locale('en'),
+        'Your private tags',
+        'Only you see these',
+        'Can help with',
+        'Select tags to add',
+      ),
+      (
+        Locale('ru'),
+        'Ваши личные метки',
+        'Видите только вы',
+        'Может помочь с',
+        'Выберите метки, чтобы добавить',
+      ),
+    ]) {
+      for (final brightness in Brightness.values) {
+        testWidgets('the tags cards and suggestion show ${locale.languageCode} '
+            'copy in ${brightness.name} mode at 375×667 with larger text', (
+          tester,
+        ) async {
+          await tester.runAsync(loadBundledBodyFont);
+          await useProfilePhone(tester);
+          await withMutualTrustSuggestion(
+            tester,
+            () async {
+              final scrollable = inWidget(
+                find.byType(CustomScrollView),
+                find.byType(Scrollable),
+              );
+              final position = tester
+                  .state<ScrollableState>(scrollable)
+                  .position;
+              final context = tester.element(scrollable);
+              expect(MediaQuery.sizeOf(context), kPhoneSurface);
+              expect(MediaQuery.textScalerOf(context).scale(10), 13);
+              expect(Theme.of(context).brightness, brightness);
+              expect(position.maxScrollExtent, greaterThan(0));
+
+              final card = cardWith(title);
+              final notSeen = <String, Finder>{
+                title: find.text(title),
+                privacy: inWidget(card, find.text(privacy)),
+                'private tags row': inWidget(card, addTagButton),
+                hint: inWidget(suggestion, find.text(hint)),
+                'suggested tag chip': inWidget(
+                  suggestion,
+                  find.text(_neighbours.name),
+                ),
+                'suggestion Add button': inWidget(
+                  suggestion,
+                  find.widgetWithText(
+                    FilledButton,
+                    lookupL10n(locale).peopleTagsSuggestionAdd,
+                  ),
+                ),
+                help: find.text(help),
+                'capability chip': inWidget(
+                  cardWith(help),
+                  find.byType(CapabilityTagFilterChip),
+                ),
+              };
+              // Sweep overlapping viewports so no off-screen row is skipped.
+              // Here the assertion is about Flutter layout, not web gestures.
+              for (var offset = 0.0; ;) {
+                position.jumpTo(offset);
+                await tester.pumpAndSettle();
+                expect(
+                  tester.takeException(),
+                  isNull,
+                  reason: 'Scroll offset $offset',
+                );
+                notSeen.removeWhere(
+                  (_, finder) => finder.hitTestable().evaluate().isNotEmpty,
+                );
+                final end = position.maxScrollExtent;
+                if (offset >= end) break;
+                offset = math.min(end, offset + position.viewportDimension / 2);
+              }
+              expect(
+                notSeen.keys,
+                isEmpty,
+                reason: 'Profile content never visible',
+              );
+            },
+            locale: locale,
+            brightness: brightness,
+            textScale: 1.3,
+          );
+        });
+      }
+    }
+
+    testWidgets(
+      'a capability from the server is read-only under Can help with',
+      (
+        tester,
+      ) async {
+        final sent = <WireSent>[];
+        await withRemoteWire(
+          const {
+            'PersonCapabilityCues': {
+              '__typename': 'query_root',
+              'personCapabilityCues': {
+                '__typename': 'v2_v2_PersonCapabilityCuesPayload',
+                'privateLabels': <String>[],
+                'forwardReasonsByMe': <Object>[],
+                'commitRoles': <Object>[],
+                'closeAckByMe': <Object>[],
+                'closeAckAboutMe': <Object>[],
+                'viewerVisible': [
+                  {
+                    '__typename': 'v2_v2_CapabilityForViewer',
+                    'slug': 'transport',
+                    'hasManualLabel': true,
+                  },
+                ],
+              },
+            },
+            'SubjectiveTags': {
+              '__typename': 'query_root',
+              'subjectiveTags': <Object>[],
+            },
+          },
+          sent,
+          (remote) async {
+            harness.capabilities = CapabilityRepository(
+              remote,
+              harness.realtimePort,
+            );
+            await pumpBody(tester, peopleTagsEnabled: true, fetch: true);
+            expect(
+              sent
+                  .where(
+                    (request) =>
+                        request.operationName == 'PersonCapabilityCues',
+                  )
+                  .single
+                  .variables['subjectUserId'],
+              _friend.id,
+            );
+            final capability = find.byType(CapabilityTagFilterChip);
+            expect(capability, findsOneWidget);
+            final label = tester.widget<CapabilityTagFilterChip>(capability);
+            expect(label.tag.slug, 'transport');
+            expect(label.readOnly, isTrue);
+            expect(label.isAutomatic, isFalse);
+            expect(
+              inWidget(
+                capability,
+                find.text(
+                  lookupL10n(const Locale('en')).capabilityTagTransport,
+                ),
+              ),
+              findsOneWidget,
+            );
+            final chip = inWidget(capability, find.byType(FilterChip));
+            await tester.ensureVisible(chip);
+            await tester.pumpAndSettle();
+            expect(tester.widget<FilterChip>(chip).selected, isTrue);
+            await tester.tapAt(tester.getCenter(chip));
+            await tester.pumpAndSettle();
+            expect(tester.widget<FilterChip>(chip).selected, isTrue);
+            expect(find.byType(EditCapabilitiesDialog), findsNothing);
+            final title = find.text('Can help with');
+            expect(title, findsOneWidget);
+            expect(
+              inWidget(cardWith('Can help with'), capability),
+              findsOneWidget,
+            );
+            expect(
+              tester.getTopLeft(chip).dy,
+              greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+            );
+          },
+        );
+      },
+    );
 
     testWidgets('is absent when the feature is switched off', (tester) async {
       await pumpBody(tester, peopleTagsEnabled: false);
@@ -396,11 +759,11 @@ void main() {
       });
 
       testWidgets(
-        '375×667 RU: long own tag name fits without overflow (#897)',
+        'a long private tag fits on a narrow Russian profile',
         (
           tester,
         ) async {
-          await usePhoneSurface(tester);
+          await useProfilePhone(tester);
           await pumpBody(
             tester,
             locale: const Locale('ru'),
@@ -408,7 +771,7 @@ void main() {
           );
 
           expect(find.text(longTag.name), findsOneWidget);
-          expect(find.textContaining('видите только вы'), findsNothing);
+          expect(find.text('Видите только вы'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -448,31 +811,32 @@ class _Harness {
       env: const Env(),
       logger: Logger('test'),
     );
-    case_ = ProfileViewCase(
-      profiles,
-      likes,
-      capabilities,
-      contactsCase,
-      realtimeCase,
-      FakePersonSharedContextPort(),
-      env: const Env(),
-      logger: Logger('test'),
-    );
   }
+
+  ProfileViewCase _buildCase(CapabilityRepositoryPort capabilities) =>
+      ProfileViewCase(
+        profiles,
+        likes,
+        capabilities,
+        contactsCase,
+        realtimeCase,
+        FakePersonSharedContextPort(),
+        env: const Env(),
+        logger: Logger('test'),
+      );
 
   final authLocal = StreamingAuthLocal();
   final contactsRepository = FakeContactsRepository();
   final contactStore = ContactNameStore();
   final profiles = _FakeProfileRepository();
   final likes = _FakeLikeRepository();
-  final capabilities = _FakeCapabilityRepository();
+  late CapabilityRepositoryPort capabilities = _FakeCapabilityRepository();
   final blockCase = ControllableBlockCase();
 
   late final AuthCase authCase;
   late final TestRealtimeSyncPort realtimePort;
   late final RealtimeSyncCase realtimeCase;
   late final ContactsCase contactsCase;
-  late final ProfileViewCase case_;
   ProfileViewCubit? _cubit;
 
   ProfileViewCubit get cubit => _cubit!;
@@ -480,7 +844,7 @@ class _Harness {
   void start({required String id, bool autoFetch = true}) {
     _cubit = ProfileViewCubit.test(
       id: id,
-      profileViewCase: case_,
+      profileViewCase: _buildCase(capabilities),
       blockCase: blockCase,
       effects: FakeUiEffectPort(),
       autoFetch: autoFetch,
@@ -490,11 +854,11 @@ class _Harness {
   Future<void> dispose() async {
     await _cubit?.close();
     await contactsCase.dispose();
+    await capabilities.dispose();
     await realtimePort.dispose();
     await contactStore.dispose();
     await profiles.dispose();
     await likes.dispose();
-    await capabilities.dispose();
     await authLocal.dispose();
   }
 }
@@ -506,7 +870,9 @@ final class _FakeProfileRepository implements ProfileRepositoryPort {
   Stream<RepositoryEvent<Profile>> get changes => _changes.stream;
 
   @override
-  Future<Profile> fetchById(String id) async => const Profile();
+  Future<Profile> fetchById(String id) async => profile;
+
+  Profile profile = const Profile();
 
   @override
   Future<List<Profile>> fetchProfilesByIds(Set<String> ids) async => const [];

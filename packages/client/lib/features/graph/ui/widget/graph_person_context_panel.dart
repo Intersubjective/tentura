@@ -201,6 +201,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         if (peopleTagsEnabled) ...[
           SizedBox(height: tt.sectionGap),
           PersonTagsBlock(
+            compact: false,
             personId: profile.id,
             trust: contextState.selectedProfile?.id == profile.id
                 ? (

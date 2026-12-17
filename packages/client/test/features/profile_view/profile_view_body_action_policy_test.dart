@@ -441,7 +441,7 @@ void main() {
       );
     }
 
-    testWidgets('mutual trust shows your vote and a compact labels line', (
+    testWidgets('mutual trust shows your vote and the capability editor', (
       tester,
     ) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
@@ -461,7 +461,7 @@ void main() {
       expect(reachIcon(Icons.link), findsOneWidget);
       expect(countFilledButtons(tester), 1);
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
-      expect(find.text(l10n.profileYourTagsFor('Peer')), findsOneWidget);
+      expect(find.text('Can help with'), findsOneWidget);
       expect(find.text(l10n.profileEditLabels), findsOneWidget);
       expect(find.text(l10n.capabilityTagsDisclosure('Peer')), findsNothing);
 
@@ -473,7 +473,7 @@ void main() {
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
       testWidgets(
-        'tags: section title, chips, and Edit (${locale.languageCode})',
+        'capability title, chips, and Edit appear in ${locale.languageCode}',
         (tester) async {
           const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
           const subject = Profile(
@@ -495,7 +495,12 @@ void main() {
             ),
           );
           final l10n = lookupL10n(locale);
-          expect(find.text(l10n.profileYourTagsFor('Peer')), findsOneWidget);
+          expect(
+            find.text(
+              locale.languageCode == 'ru' ? 'Может помочь с' : 'Can help with',
+            ),
+            findsOneWidget,
+          );
           expect(find.text(l10n.profileEditLabels), findsOneWidget);
           expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
           expect(find.text(l10n.capabilityTagStorage), findsOneWidget);
@@ -519,39 +524,42 @@ void main() {
       );
     });
 
-    testWidgets('375×667 RU: one Your tags section with chips and Edit', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-      const subject = Profile(
-        id: 'U-peer',
-        displayName: 'Алиса Длинное Имя Для Проверки Переноса',
-        myVote: 1,
-        isMutualFriend: true,
-      );
-      await pumpBody(
+    testWidgets(
+      'capabilities remain editable on a Russian phone with private tags disabled',
+      (
         tester,
-        subject: subject,
-        viewer: viewer,
-        locale: const Locale('ru'),
-        peopleTagsEnabled: false,
-        cues: const PersonCapabilityCues(
-          viewerVisible: [
-            CapabilityWithSource(slug: 'transport', hasManualLabel: true),
-          ],
-        ),
-      );
-      final l10n = lookupL10n(const Locale('ru'));
-      expect(
-        find.text(l10n.profileYourTagsFor(subject.shownName)),
-        findsOneWidget,
-      );
-      expect(find.text(l10n.profileEditLabels), findsOneWidget);
-      expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
-      expect(find.textContaining('только вы'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+      ) async {
+        await usePhoneSurface(tester);
+        const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+        const subject = Profile(
+          id: 'U-peer',
+          displayName: 'Алиса Длинное Имя Для Проверки Переноса',
+          myVote: 1,
+          isMutualFriend: true,
+        );
+        await pumpBody(
+          tester,
+          subject: subject,
+          viewer: viewer,
+          locale: const Locale('ru'),
+          peopleTagsEnabled: false,
+          cues: const PersonCapabilityCues(
+            viewerVisible: [
+              CapabilityWithSource(slug: 'transport', hasManualLabel: true),
+            ],
+          ),
+        );
+        final l10n = lookupL10n(const Locale('ru'));
+        expect(
+          find.text('Может помочь с'),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.profileEditLabels), findsOneWidget);
+        expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
+        expect(find.textContaining('только вы'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('self profile hides policy actions', (tester) async {
       const viewer = Profile(id: 'U-self', displayName: 'Self');
