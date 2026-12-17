@@ -75,6 +75,11 @@
 
 set -euo pipefail
 
+# Selection markers are created here and written from package directories.
+if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then
+  export TMPDIR="$PWD/$TMPDIR"
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WRAP="$ROOT/scripts/run_with_test_cleanup.sh"
 SELECT="$ROOT/scripts/ci_select_tests.py"
