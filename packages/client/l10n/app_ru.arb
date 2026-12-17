@@ -7293,5 +7293,7 @@
   "postInfoNoFacts": "Фактов пока нет",
   "postInfoActionFieldHint": "Показать этот пост на поле",
   "postInfoLifetimeExpires": "{left} · до {date}",
-  "postInfoLifetimeExpired": "В архиве · срок истёк {date}"
+  "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
+  "profileUnavailableTitle": "Профиль недоступен",
+  "profileUnavailableBody": "Не удалось открыть этот профиль."
 }

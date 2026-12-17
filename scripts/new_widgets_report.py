@@ -46,6 +46,14 @@ POST_FEED_REMOVALS = frozenset({
     (POST_ROW, "_ParticipantsLine"),
     (POST_ROW, "_ConversationImage"),
 })
+# Both profiles share the hero that replaces the private avatar section.
+# Accept only this complete replacement, not an additional profile widget.
+PROFILE_HEADER_ADDITION = frozenset({
+    (f"{CLIENT_LIB}/features/profile/ui/widget/profile_identity_header.dart", "ProfileIdentityHeader"),
+})
+PROFILE_HEADER_REMOVAL = frozenset({
+    (f"{CLIENT_LIB}/features/profile_view/ui/widget/profile_view_body.dart", "_ProfileAvatarSection"),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -183,6 +191,9 @@ def main():
             return 0
         if added == POST_FEED_ADDITIONS and removed == POST_FEED_REMOVALS:
             print("Strict gate: exact Posts feed card replacement.")
+            return 0
+        if added == PROFILE_HEADER_ADDITION and removed == PROFILE_HEADER_REMOVAL:
+            print("Strict gate: exact shared profile hero replacement.")
             return 0
         return 1
     return 0

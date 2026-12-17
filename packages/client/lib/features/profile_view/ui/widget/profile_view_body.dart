@@ -12,21 +12,16 @@ import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
-import 'package:tentura/ui/util/profile_presence_line.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/other_profile_availability_line.dart';
-import 'package:tentura/ui/widget/show_more_text.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
-import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
-import 'package:tentura/ui/widget/tentura_selection_area.dart';
-import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/profile/ui/widget/profile_member_since_line.dart';
+import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 
 import '../../domain/port/person_shared_context_port.dart';
 import '../bloc/profile_view_cubit.dart';
@@ -39,12 +34,14 @@ import 'seen_helping_with_strip.dart';
 class ProfileViewBody extends StatelessWidget {
   const ProfileViewBody({
     this.showNetwork = true,
+    this.identityKey,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     super.key,
   });
 
   /// False when [ProfileViewNetworkGroup] is placed in a supporting pane.
   final bool showNetwork;
+  final Key? identityKey;
 
   /// Shows the viewer's private tags on another person; off with the gate.
   final bool peopleTagsEnabled;
@@ -76,49 +73,20 @@ class ProfileViewBody extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ProfileAvatarSection(profile: profile),
-                Padding(
-                  padding: kPaddingT,
-                  child: TenturaSelectionArea(
-                    child: ShowMoreText(
-                      profile.description,
-                      style: theme.textTheme.bodyMedium,
-                      colorClickableText: theme.colorScheme.primary,
-                      annotations: buildUrlAnnotations(
-                        linkColor: context.tt.info,
-                      ),
-                    ),
-                  ),
-                ),
-                ProfileMemberSinceLine(profile: profile),
-                Builder(
-                  builder: (ctx) {
-                    final line = profilePresenceDisplayLine(
-                      l10n: l10n,
-                      locale: Localizations.localeOf(ctx),
-                      status: profile.presenceStatus,
-                      lastSeenAt: profile.presenceLastSeenAt,
-                    );
-                    if (line.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: kPaddingSmallT,
-                      child: Text(
-                        line,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    );
-                  },
+                ProfileIdentityHeader(
+                  profile: profile,
+                  isSelf: isSelf,
+                  showSelfRing: false,
+                  identityKey: identityKey,
+                  availability: !isSelf && profile.id.isNotEmpty
+                      ? OtherProfileAvailabilityLine(
+                          profile: profile,
+                          todayUtc: todayUtc,
+                          padding: EdgeInsets.only(top: context.tt.tightGap),
+                        )
+                      : null,
                 ),
                 if (!isSelf && profile.id.isNotEmpty) ...[
-                  OtherProfileAvailabilityLine(
-                    profile: profile,
-                    todayUtc: todayUtc,
-                    padding: kPaddingSmallT,
-                  ),
                   _ProfileTrustRelationLine(l10n: l10n, profile: profile),
                   _ProfileVisibilitySection(
                     l10n: l10n,
@@ -157,26 +125,6 @@ class ProfileViewBody extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ProfileAvatarSection extends StatelessWidget {
-  const _ProfileAvatarSection({required this.profile});
-
-  final Profile profile;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: profile.hasAvatar
-        ? GestureDetector(
-            onTap: () => openProfileAvatarFullscreen(context, profile),
-            child: TenturaAvatar.big(
-              profile: profile,
-            ),
-          )
-        : TenturaAvatar.big(
-            profile: profile,
-          ),
-  );
 }
 
 /// Your own trust vote toward this person, with the toggle that casts or

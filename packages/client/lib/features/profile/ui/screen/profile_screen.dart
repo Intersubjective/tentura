@@ -12,8 +12,16 @@ import '../widget/profile_app_bar.dart';
 import '../widget/profile_body.dart';
 
 @RoutePage()
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  final _identityKey = GlobalKey();
+  bool _identityScrolledOff = false;
 
   @override
   Widget build(BuildContext context) =>
@@ -22,7 +30,11 @@ class ProfileScreen extends StatelessWidget {
         selector: (state) => state.profile,
         builder: (context, profile) => TenturaSupportingPaneScope(
           builder: (context) => Scaffold(
-            appBar: buildProfileAppBar(context, profile: profile),
+            appBar: buildProfileAppBar(
+              context,
+              profile: profile,
+              showTitle: _identityScrolledOff,
+            ),
             body: SafeArea(
               minimum: EdgeInsets.symmetric(
                 horizontal: context.tt.screenHPadding,
@@ -31,6 +43,16 @@ class ProfileScreen extends StatelessWidget {
               // a wide window, one column otherwise.
               child: TenturaSupportingPaneLayout(
                 onRefresh: GetIt.I<ProfileCubit>().fetch,
+                wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
+                  context,
+                  titleKey: _identityKey,
+                  onScrolledOff: (scrolled) {
+                    if (scrolled != _identityScrolledOff) {
+                      setState(() => _identityScrolledOff = scrolled);
+                    }
+                  },
+                  child: scroll,
+                ),
                 primarySlivers: [
                   if (JoinerReviewEntryScope.openReviewOf(context)
                       case final openReview?)
@@ -58,6 +80,7 @@ class ProfileScreen extends StatelessWidget {
                       profile: profile,
                       profileCubit: GetIt.I<ProfileCubit>(),
                       part: ProfileBodyPart.identity,
+                      identityKey: _identityKey,
                     ),
                   ),
                 ],

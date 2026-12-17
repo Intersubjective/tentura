@@ -12673,5 +12673,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "profileUnavailableTitle": "Profile unavailable",
+  "profileUnavailableBody": "This profile could not be opened."
 }

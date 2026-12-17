@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/entity/beacon_kind.dart';
-import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/features/profile/domain/exception.dart';
@@ -40,10 +39,7 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
                  loadError: 'Wrong id: $personId',
                ),
        ) {
-    if (state.loadError != null) {
-      _effects.emit(ShowError(state.loadError!));
-      return;
-    }
+    if (state.loadError != null) return;
     if (!debugSkipInitialLoad) {
       unawaited(load());
     }
@@ -110,10 +106,14 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
       );
     } catch (e) {
       if (isClosed) return;
+      final person = state.person;
+      if (person == null) {
+        emit(state.copyWith(status: const StateIsSuccess(), loadError: e));
+        return;
+      }
       if (e is ProfileFetchException) {
         // A missing profile means the recipient is no longer readable. Keep
         // their known identity, but remove stale reachability and selection.
-        final person = state.person ?? Profile(id: state.personId);
         emit(
           state.copyWith(
             person: person.copyWith(
@@ -131,11 +131,10 @@ class PersonForwardCubit extends Cubit<PersonForwardState> {
         );
         return;
       }
-      if (state.person != null &&
-          (e is ConnectionUplinkException ||
-              e is RequestTimeoutException ||
-              e is RemoteApiException ||
-              e is RemoteApiRetryLaterException)) {
+      if (e is ConnectionUplinkException ||
+          e is RequestTimeoutException ||
+          e is RemoteApiException ||
+          e is RemoteApiRetryLaterException) {
         // A failed read says nothing about current eligibility. Reuse the
         // unavailable row and its Retry action instead of replacing a send
         // result with a global error or leaving stale rows sendable.

@@ -34,13 +34,11 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
        super(switch (id) {
          _ when id.startsWith('U') => ProfileViewState(
            profile: Profile(id: id),
+           isPlaceholder: true,
          ),
          _ => ProfileViewState(loadError: 'Wrong id: $id'),
        }) {
-    if (state.loadError != null) {
-      _effects.emit(ShowError(state.loadError!));
-      return;
-    }
+    if (state.loadError != null) return;
     _projectionSub = _case
         .projectionChanges(id)
         .listen(
@@ -67,13 +65,11 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
        super(switch (id) {
          _ when id.startsWith('U') => ProfileViewState(
            profile: Profile(id: id),
+           isPlaceholder: true,
          ),
          _ => ProfileViewState(loadError: 'Wrong id: $id'),
        }) {
-    if (state.loadError != null) {
-      _effects.emit(ShowError(state.loadError!));
-      return;
-    }
+    if (state.loadError != null) return;
     if (autoFetch) {
       unawaited(fetch());
     }
@@ -87,7 +83,6 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   StreamSubscription<RepositoryEvent<BlockIntent>>? _blockChangesSub;
   Timer? _refreshTimer;
   int _fetchSequence = 0;
-  bool _hasLoaded = false;
   Profile? _profileBeforeBlock;
 
   static const _refreshDebounce = Duration(milliseconds: 100);
@@ -113,7 +108,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   }) async {
     final sequence = ++_fetchSequence;
     if (showLoading) {
-      emit(state.copyWith(status: StateStatus.isLoading));
+      emit(state.copyWith(status: StateStatus.isLoading, loadError: null));
     }
     try {
       final snapshot = await _case.load(_profileId);
@@ -126,59 +121,47 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           sharedContexts: snapshot.sharedContexts,
         ),
       );
-      _hasLoaded = true;
     } catch (e) {
       if (isClosed || sequence != _fetchSequence) return;
-      if (!_hasLoaded) {
-        final blockedProfile = await _blockedProfileForFetchFailure(e);
+      if (e is ProfileFetchException) {
+        final blocked = await _blockedProfileForFetchFailure();
         if (isClosed || sequence != _fetchSequence) return;
-        if (blockedProfile != null) {
+        if (blocked != null) {
+          final previous = state.profile;
+          final fallback = blocked.copyWith(
+            displayName: blocked.displayName.isEmpty
+                ? previous.displayName
+                : blocked.displayName,
+            image: blocked.image ?? previous.image,
+          );
           emit(
             ProfileViewState(
-              profile: blockedProfile,
-              blockedProfile: blockedProfile,
+              profile: fallback,
+              blockedProfile: fallback,
+              isPlaceholder: true,
             ),
           );
-          return;
-        }
-        emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
-      } else if (e is ProfileFetchException) {
-        // Not a transient failure: the server answered and no longer returns
-        // this profile (a block from either side or another session, or a
-        // deleted account). Keeping the loaded profile would leave trust and
-        // request actions the server now rejects (B056 review).
-        final blockedProfile = await _blockedProfileForFetchFailure(e);
-        if (isClosed || sequence != _fetchSequence) return;
-        if (blockedProfile != null) {
-          final current = state.profile;
-          final blocked = Profile(
-            id: _profileId,
-            displayName: blockedProfile.displayName.isNotEmpty
-                ? blockedProfile.displayName
-                : current.displayName,
-            image: blockedProfile.image ?? current.image,
+        } else {
+          // A definitive miss invalidates any previously loaded identity.
+          emit(
+            ProfileViewState(
+              profile: Profile(id: _profileId),
+              isPlaceholder: true,
+              loadError: e,
+            ),
           );
-          emit(ProfileViewState(profile: blocked, blockedProfile: blocked));
-          return;
         }
-        // Same state as opening a profile the server does not return.
-        _hasLoaded = false;
-        emit(
-          ProfileViewState(
-            profile: Profile(id: _profileId),
-            loadError: e,
-            status: const StateIsSuccess(),
-          ),
-        );
-      } else {
+      } else if (state.hasLoadedIdentity || state.isBlockedFallback) {
         emit(state.copyWith(status: const StateIsSuccess()));
+        if (showError) _effects.emit(ShowError(e));
+      } else {
+        // The screen owns first-load failures, including the retry action.
+        emit(state.copyWith(loadError: e, status: const StateIsSuccess()));
       }
-      if (showError) _effects.emit(ShowError(e));
     }
   }
 
-  Future<Profile?> _blockedProfileForFetchFailure(Object error) async {
-    if (error is! ProfileFetchException) return null;
+  Future<Profile?> _blockedProfileForFetchFailure() async {
     try {
       final blocks = await _blockCase.fetchMyBlocks();
       for (final intent in blocks) {
@@ -210,7 +193,13 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
             : event.value.blocked.displayName,
         image: current.image ?? event.value.blocked.image,
       );
-      emit(ProfileViewState(profile: blocked, blockedProfile: blocked));
+      emit(
+        ProfileViewState(
+          profile: blocked,
+          blockedProfile: blocked,
+          isPlaceholder: true,
+        ),
+      );
       return;
     }
     _scheduleSilentFetch();

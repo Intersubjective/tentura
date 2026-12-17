@@ -9,17 +9,12 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/ui/util/availability_line.dart';
-import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
-import 'package:tentura/ui/widget/show_more_text.dart';
-import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
-import 'package:tentura/ui/widget/tentura_selection_area.dart';
-import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import '../bloc/profile_cubit.dart';
 import '../sheet/availability_sheet.dart';
-import 'profile_member_since_line.dart';
+import 'profile_identity_header.dart';
 
 TenturaTone _ownAvailabilityPrimaryTone(
   Availability availability,
@@ -108,6 +103,7 @@ class ProfileBody extends StatelessWidget {
     required this.profile,
     this.profileCubit,
     this.clock,
+    this.identityKey,
     this.part = ProfileBodyPart.all,
     super.key,
   });
@@ -115,13 +111,12 @@ class ProfileBody extends StatelessWidget {
   final Profile profile;
   final ProfileCubit? profileCubit;
   final DateTime Function()? clock;
+  final Key? identityKey;
   final ProfileBodyPart part;
 
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
-    final textTheme = theme.textTheme;
     final tt = context.tt;
     final screenCubit = context.read<ScreenCubit>();
     final sectionTop = EdgeInsets.only(top: tt.sectionGap);
@@ -130,35 +125,13 @@ class ProfileBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (part != ProfileBodyPart.menus) ...[
-            // Avatar
-            Center(
-              child: profile.hasAvatar
-                  ? GestureDetector(
-                      onTap: () =>
-                          openProfileAvatarFullscreen(context, profile),
-                      child: SelfAwareAvatar.big(
-                        profile: profile,
-                      ),
-                    )
-                  : SelfAwareAvatar.big(
-                      profile: profile,
-                    ),
+            ProfileIdentityHeader(
+              profile: profile,
+              isSelf: true,
+              showSelfRing: false,
+              now: clock?.call(),
+              identityKey: identityKey,
             ),
-
-            // Description
-            Padding(
-              padding: sectionTop,
-              child: TenturaSelectionArea(
-                child: ShowMoreText(
-                  profile.description,
-                  style: textTheme.bodyMedium,
-                  colorClickableText: theme.colorScheme.primary,
-                  annotations: buildUrlAnnotations(linkColor: tt.info),
-                ),
-              ),
-            ),
-
-            ProfileMemberSinceLine(profile: profile, now: clock?.call()),
 
             Padding(
               padding: sectionTop,

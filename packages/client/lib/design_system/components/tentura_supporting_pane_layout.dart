@@ -17,6 +17,7 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
     required this.primarySlivers,
     required this.supportingSlivers,
     this.onRefresh,
+    this.wrapPrimaryScroll,
     super.key,
   });
 
@@ -29,9 +30,17 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
   /// Pull-to-refresh for the whole page (both panes).
   final Future<void> Function()? onRefresh;
 
-  Widget _refreshable(Widget child) => onRefresh == null
-      ? child
-      : RefreshIndicator.adaptive(onRefresh: onRefresh!, child: child);
+  /// Wraps only the primary viewport, even when the supporting pane scrolls
+  /// independently.
+  final Widget Function(Widget)? wrapPrimaryScroll;
+
+  Widget _primaryScroll(Widget child) {
+    final scroll = wrapPrimaryScroll?.call(child) ?? child;
+    final refresh = onRefresh;
+    return refresh == null
+        ? scroll
+        : RefreshIndicator.adaptive(onRefresh: refresh, child: scroll);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +59,7 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
       constraints: BoxConstraints(
         maxWidth: tt.contentMaxWidth ?? double.infinity,
       ),
-      child: _refreshable(
+      child: _primaryScroll(
         CustomScrollView(
           key: primaryKey,
           slivers: [...primarySlivers, ...supportingSlivers],
@@ -71,7 +80,7 @@ class TenturaSupportingPaneLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: _refreshable(
+            child: _primaryScroll(
               CustomScrollView(key: primaryKey, slivers: primarySlivers),
             ),
           ),

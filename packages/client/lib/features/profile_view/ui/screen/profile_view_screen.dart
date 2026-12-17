@@ -4,6 +4,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/widget/profile_unavailable.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
@@ -17,7 +18,7 @@ import '../widget/profile_view_app_bar.dart';
 import '../widget/profile_view_body.dart';
 
 @RoutePage()
-class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
+class ProfileViewScreen extends StatefulWidget implements AutoRouteWrapper {
   const ProfileViewScreen({
     @PathParam('id') this.id = '',
     @QueryParam(kQueryProfileEntry) this.entry,
@@ -49,23 +50,36 @@ class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
   );
 
   @override
+  State<ProfileViewScreen> createState() => _ProfileViewScreenState();
+}
+
+class _ProfileViewScreenState extends State<ProfileViewScreen> {
+  final _identityKey = GlobalKey();
+  bool _identityScrolledOff = false;
+
+  @override
   Widget build(BuildContext context) => HomeRailFrame(
     selectedTab: HomeTab.network,
     // Material 3 list-detail: opened from My people, a wide window keeps
     // the people list beside the profile; the profile keeps its own URL.
     child: TenturaListDetailLayout(
-      list: entry == kProfileEntryPeople
+      list: widget.entry == kProfileEntryPeople
           ? TenturaListDetailSelection(
-              selectedId: id,
+              selectedId: widget.id,
               child: const PeopleListPane(),
             )
           : null,
       detail: TenturaSupportingPaneScope(
         builder: (context) => Scaffold(
-          appBar: buildProfileViewAppBar(context),
+          appBar: buildProfileViewAppBar(
+            context,
+            showTitle: _identityScrolledOff,
+          ),
           body: BlocBuilder<ProfileViewCubit, ProfileViewState>(
             buildWhen: (previous, current) =>
-                previous.blockedProfile != current.blockedProfile,
+                previous.blockedProfile != current.blockedProfile ||
+                previous.hasLoadedIdentity != current.hasLoadedIdentity ||
+                previous.loadError != current.loadError,
             builder: (context, state) {
               if (state.isBlockedFallback) {
                 return TenturaContentColumn(
@@ -85,6 +99,15 @@ class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
                   ),
                 );
               }
+              if (!state.hasLoadedIdentity) {
+                final error = state.loadError;
+                if (error == null) return const SizedBox.shrink();
+                return buildProfileUnavailable(
+                  context,
+                  error: error,
+                  onRetry: context.read<ProfileViewCubit>().fetch,
+                );
+              }
               // Material 3 supporting pane: who they are and what you can do
               // with them beside your shared network with them.
               return TenturaSupportingPaneLayout(
@@ -92,6 +115,16 @@ class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
                   context.read<ProfileViewCubit>().fetch(),
                   context.read<ProfileSharedBeaconsCubit>().fetch(),
                 ]),
+                wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
+                  context,
+                  titleKey: _identityKey,
+                  onScrolledOff: (scrolled) {
+                    if (scrolled != _identityScrolledOff) {
+                      setState(() => _identityScrolledOff = scrolled);
+                    }
+                  },
+                  child: scroll,
+                ),
                 primarySlivers: [
                   SliverPadding(
                     padding: EdgeInsets.symmetric(
@@ -99,7 +132,10 @@ class ProfileViewScreen extends StatelessWidget implements AutoRouteWrapper {
                       horizontal: context.tt.screenHPadding,
                       vertical: context.tt.cardGap,
                     ),
-                    sliver: const ProfileViewBody(showNetwork: false),
+                    sliver: ProfileViewBody(
+                      showNetwork: false,
+                      identityKey: _identityKey,
+                    ),
                   ),
                 ],
                 supportingSlivers: const [

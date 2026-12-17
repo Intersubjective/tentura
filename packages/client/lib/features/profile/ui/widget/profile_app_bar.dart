@@ -13,6 +13,7 @@ import 'package:tentura/ui/widget/share_code_icon_button.dart';
 PreferredSizeWidget buildProfileAppBar(
   BuildContext context, {
   required Profile profile,
+  bool showTitle = false,
 }) {
   final l10n = L10n.of(context)!;
   final tt = context.tt;
@@ -21,7 +22,9 @@ PreferredSizeWidget buildProfileAppBar(
     context,
     key: Key('ProfileAppBar:${profile.id}'),
     tone: TenturaTopBarTone.primary,
-    title: ProfileAppBarTitle(profile: profile),
+    title: showTitle
+        ? ProfileAppBarTitle(profile: profile)
+        : const SizedBox.shrink(),
     actions: [
       IconButton(
         tooltip: l10n.profileOverflowEdit,

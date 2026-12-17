@@ -42,6 +42,7 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
@@ -56,6 +57,7 @@ class TenturaAvatar extends StatelessWidget {
     super.key,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
@@ -72,6 +74,7 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
@@ -87,6 +90,7 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
@@ -102,6 +106,7 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
@@ -116,6 +121,7 @@ class TenturaAvatar extends StatelessWidget {
   final double? size;
   final bool showAuthorStar;
   final bool isSelf;
+  final bool showSelfRing;
 
   /// Shows MeritRank arcs and the eye or mutual-trust mark on Rating.
   final bool meritDebugChrome;
@@ -215,7 +221,7 @@ class TenturaAvatar extends StatelessWidget {
     }
     inner = SizedBox.square(dimension: s, child: inner);
 
-    if (isSelf) {
+    if (isSelf && showSelfRing) {
       inner = TenturaAvatarRing(
         size: s,
         color: Theme.of(context).colorScheme.primary,
