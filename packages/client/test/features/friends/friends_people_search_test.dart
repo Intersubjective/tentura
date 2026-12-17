@@ -324,6 +324,7 @@ Future<void> _withPlaceholderSearch(
   Map<String, Map<String, dynamic>> friendsWire = const {},
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  bool openSearch = true,
 }) async {
   final now = DateTime.utc(2026, 6);
   final sent = <WireSent>[];
@@ -373,7 +374,9 @@ Future<void> _withPlaceholderSearch(
           contains(_lena),
           reason: 'The wire response reached the Field store',
         );
-        await _openSearch(tester, inline: viewport.width == 1440);
+        if (openSearch) {
+          await _openSearch(tester, inline: viewport.width == 1440);
+        }
         await exercise(lookupL10n(locale));
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -392,6 +395,30 @@ void _expectOnlyLena(L10n l10n) {
 }
 
 void main() {
+  testWidgets(
+    'a People list with only a wire-loaded placeholder is not empty',
+    (
+      tester,
+    ) async {
+      await _withPlaceholderSearch(
+        tester,
+        (l10n) async {
+          expectPeopleSectionHeader(tester, l10n.peopleWithoutAccounts, 1);
+          expectPeopleSectionCard(tester, [find.text(_lena)]);
+          expect(find.byType(TenturaEmptyState), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        locale: _ru,
+        textScale: 1.3,
+        openSearch: false,
+        friendsWire: const {
+          'FriendsFetch': {'vote_user': <Object>[]},
+          'PeopleListMetaFetch': {'peopleListMeta': <Object>[]},
+        },
+      );
+    },
+  );
+
   group('Friends people search', () {
     testWidgets('typing filters the list by display name', (tester) async {
       await _pumpFriendsScreen(tester);

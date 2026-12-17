@@ -13,7 +13,8 @@ import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 /// turns true once primary slices have arrived and **never goes back** —
 /// background refreshes update in place and must not re-open this gate. While
 /// `ready` is false, the gate shows `TenturaCircularProgress` only after 150 ms
-/// and `ScreenLoadErrorPanel` on a first-load error.
+/// (or a custom [loading] placeholder) and `ScreenLoadErrorPanel` on a
+/// first-load error.
 ///
 /// By default the gate does **not** reveal over unfinished primary data. Opt in
 /// with `revealOnTimeout: true` only when a **secondary** read may still be
@@ -28,6 +29,7 @@ class TenturaFirstLoadGate extends StatefulWidget {
     this.revealOnTimeout = false,
     this.frameBuilder,
     this.progress,
+    this.loading,
     super.key,
   });
 
@@ -51,6 +53,9 @@ class TenturaFirstLoadGate extends StatefulWidget {
 
   /// Optional step label and determinate progress while the gate is closed.
   final FirstLoadProgress? progress;
+
+  /// Optional placeholder in place of the spinner or progress panel.
+  final Widget? loading;
 
   @override
   State<TenturaFirstLoadGate> createState() => _TenturaFirstLoadGateState();
@@ -121,7 +126,9 @@ class _TenturaFirstLoadGateState extends State<TenturaFirstLoadGate> {
             onSignInAgain: widget.onSignInAgain,
           )
         else if (!revealed && _showSpinner)
-          if (widget.progress != null)
+          if (widget.loading case final loading?)
+            loading
+          else if (widget.progress != null)
             FirstLoadStatusPanel(progress: widget.progress)
           else
             const Center(child: TenturaCircularProgress()),

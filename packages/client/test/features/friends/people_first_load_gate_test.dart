@@ -13,6 +13,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/enums.dart';
@@ -47,6 +48,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/root_title_expectations.dart';
 import '../../support/profile_reach_wire.dart';
 import 'package:tentura/features/profile/data/repository/profile_repository.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
 import '../../support/typography_expectations.dart';
@@ -78,14 +80,6 @@ Future<void> _flush(WidgetTester tester) async {
     await tester.pump();
   }
 }
-
-typedef _Frame = ({int spinners, int ada, int boris});
-
-_Frame _frame() => (
-  spinners: find.byType(CircularProgressIndicator).evaluate().length,
-  ada: find.text('Ada').evaluate().length,
-  boris: find.text('Boris').evaluate().length,
-);
 
 void main() {
   group('Russian People list fits larger text on a compact phone', () {
@@ -863,94 +857,70 @@ void main() {
     );
   });
 
-  for (final locale in [const Locale('en'), const Locale('ru')]) {
-    for (final surface in [kPhoneSurface, const Size(1280, 800)]) {
+  for (final (locale, surface, scale) in [
+    (const Locale('ru'), kPhoneSurface, 1.3),
+    (const Locale('en'), const Size(390, 844), 1.0),
+    (const Locale('en'), const Size(1440, 900), 1.0),
+  ]) {
+    for (final brightness in Brightness.values) {
       testWidgets(
-        'People withholds the list past 2.5 s until primary data arrives '
-        '(${locale.languageCode}, ${surface.width.toInt()}×${surface.height.toInt()})',
+        'People shows count-free skeleton card groups until the first read '
+        '(${locale.languageCode}, $surface, $brightness)',
         (tester) async {
+          useTitleTestViewport(tester, surface, scale);
           final harness = _FriendsHarness();
-          final screen = ScreenCubit.local(harness.effects);
           final initial = Completer<Iterable<Profile>>();
           harness.friendsRepository.pending.add(initial);
-          GetIt.I
-            ..registerSingleton<FriendsCubit>(harness.cubit)
-            ..registerSingleton<FriendsCase>(harness.friendsCase)
-            ..registerSingleton<AuthCase>(harness.authCase)
-            ..registerSingleton<InvitationRepository>(harness.invitations)
-            ..registerSingleton<UiEffectPort>(harness.effects);
-          addTearDown(() async {
-            await tester.pumpWidget(const SizedBox.shrink());
-            await screen.close();
-            await harness.dispose();
-            GetIt.I
-              ..unregister<FriendsCubit>()
-              ..unregister<FriendsCase>()
-              ..unregister<AuthCase>()
-              ..unregister<InvitationRepository>()
-              ..unregister<UiEffectPort>();
-          });
-          await tester.binding.setSurfaceSize(surface);
-          addTearDown(() => tester.binding.setSurfaceSize(null));
+          harness.invitations.pendingCount = 2;
           harness.signIn();
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: TenturaTheme.light(),
-              locale: locale,
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              home: TenturaResponsiveScope(
-                child: MultiBlocProvider(
-                  providers: [
-                    BlocProvider<ScreenCubit>.value(value: screen),
-                    BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
-                    BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
-                  ],
-                  child: const FriendsScreen(),
-                ),
-              ),
-            ),
-          );
+          await _pumpPeopleScreen(tester, harness, locale, brightness);
           await _flush(tester);
           expect(harness.friendsRepository.fetchCalls, 1);
-          const gated = (spinners: 1, ada: 0, boris: 0);
-          expect(initial.isCompleted, isFalse);
-          expect(find.text('Ada'), findsNothing);
-          expect(find.text('Boris'), findsNothing);
-          // Allow ample time for the approximate spinner delay, while staying
-          // comfortably inside the first-load timeout.
+          final l10n = lookupL10n(locale);
+          void expectSkeleton() {
+            expect(initial.isCompleted, isFalse);
+            expect(find.byType(CircularProgressIndicator), findsNothing);
+            expect(find.byType(LinearProgressIndicator), findsNothing);
+            expect(find.byType(LinearPiActive), findsNothing);
+            expect(find.byType(TenturaEmptyState), findsNothing);
+            expect(find.byType(TenturaCountBadge), findsNothing);
+            expect(find.byType(NetworkPersonCard), findsNothing);
+            expect(
+              tester
+                  .widget<TenturaPageTitle>(find.byType(TenturaPageTitle))
+                  .subtitle,
+              isNull,
+            );
+            final cards = find.byType(TenturaTechCard);
+            expect(cards, findsNWidgets(2));
+            for (var i = 0; i < 2; i++) {
+              final rows = find.descendant(
+                of: cards.at(i),
+                matching: find.byType(TenturaListRow),
+              );
+              expect(rows, findsNWidgets(3));
+              for (final row in tester.widgetList<TenturaListRow>(rows)) {
+                expect(row.leading, isA<TenturaInsetBox>());
+                expect(row.title, isA<TenturaInsetBox>());
+                expect(row.minHeight, 72);
+              }
+            }
+            expect(tester.takeException(), isNull);
+          }
+
           await tester.pump(const Duration(milliseconds: 500));
-          expect(initial.isCompleted, isFalse);
-          expect(
-            _frame(),
-            gated,
-            reason:
-                'A pending first list eventually shows one spinner and no rows',
-          );
-          // 500 ms plus at most 64 ms above, then 2100 ms: beyond the
-          // proposal's 2.5 s escape without relying on a millisecond boundary.
+          expectSkeleton();
+          // Primary data must still be gated beyond the opt-in timeout.
           await tester.pump(const Duration(milliseconds: 2100));
+          expectSkeleton();
+          initial.complete([_friend('Ada'), _friend('Boris')]);
           await _flush(tester);
-          expect(initial.isCompleted, isFalse);
-          final l10n = L10n.of(tester.element(find.byType(FriendsScreen)))!;
-          expect(find.text(l10n.friendsEmptyTitle), findsNothing);
-          expect(find.text('Ada'), findsNothing);
-          expect(find.text('Boris'), findsNothing);
-          expect(
-            _frame(),
-            gated,
-            reason:
-                'No partial list or empty state before primary data; '
-                'spinner stays past 2.5 s',
-          );
-          initial.complete([
-            _friend('ada').copyWith(displayName: 'Ada'),
-            _friend('boris').copyWith(displayName: 'Boris'),
-          ]);
-          await _flush(tester);
-          expect(find.text('Ada'), findsOneWidget);
-          expect(find.text('Boris'), findsOneWidget);
-          expect(find.byType(CircularProgressIndicator), findsNothing);
+          expect(accountRow('Ada'), findsOneWidget);
+          expect(accountRow('Boris'), findsOneWidget);
+          expect(find.byType(TenturaInsetBox), findsNothing);
+          expect(find.text(l10n.peopleRootSubtitle(2, 0)), findsOneWidget);
+          expect(find.byType(TenturaCountBadge), findsNWidgets(2));
+          expect(tester.takeException(), isNull);
 
           // Let a local event's debounced reconciliation finish before testing
           // a separate catch-up from a missed server notification.
@@ -968,7 +938,9 @@ void main() {
           for (var i = 0; i < 30; i++) {
             await tester.pump(const Duration(milliseconds: 100));
             expect(refresh.isCompleted, isFalse);
-            expect(_frame(), (spinners: 0, ada: 1, boris: 1));
+            expect(accountRow('Ada'), findsOneWidget);
+            expect(accountRow('Boris'), findsOneWidget);
+            expect(find.byType(TenturaInsetBox), findsNothing);
           }
           refresh.complete([
             _friend('ada').copyWith(displayName: 'Ada refreshed'),
@@ -985,69 +957,115 @@ void main() {
     }
   }
 
-  for (final locale in [const Locale('ru'), const Locale('en')]) {
-    for (final surface in [kPhoneSurface, const Size(1280, 800)]) {
-      testWidgets(
-        'People shows no top linear bar while the gate spinner is active '
-        '(${locale.languageCode}, ${surface.width.toInt()}×${surface.height.toInt()})',
-        (tester) async {
-          final harness = _FriendsHarness();
-          final screen = ScreenCubit.local(harness.effects);
-          final initial = Completer<Iterable<Profile>>();
-          harness.friendsRepository.pending.add(initial);
-          GetIt.I
-            ..registerSingleton<FriendsCubit>(harness.cubit)
-            ..registerSingleton<FriendsCase>(harness.friendsCase)
-            ..registerSingleton<AuthCase>(harness.authCase)
-            ..registerSingleton<InvitationRepository>(harness.invitations)
-            ..registerSingleton<UiEffectPort>(harness.effects);
-          addTearDown(() async {
-            await tester.pumpWidget(const SizedBox.shrink());
-            await screen.close();
-            await harness.dispose();
-            GetIt.I
-              ..unregister<FriendsCubit>()
-              ..unregister<FriendsCase>()
-              ..unregister<AuthCase>()
-              ..unregister<InvitationRepository>()
-              ..unregister<UiEffectPort>();
-          });
-          await tester.binding.setSurfaceSize(surface);
-          addTearDown(() => tester.binding.setSurfaceSize(null));
-          harness.signIn();
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: TenturaTheme.light(),
-              locale: locale,
-              localizationsDelegates: L10n.localizationsDelegates,
-              supportedLocales: L10n.supportedLocales,
-              home: TenturaResponsiveScope(
-                child: MultiBlocProvider(
-                  providers: [
-                    BlocProvider<ScreenCubit>.value(value: screen),
-                    BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
-                    BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
-                  ],
-                  child: const FriendsScreen(),
-                ),
-              ),
-            ),
-          );
-          await _flush(tester);
-          await tester.pump(const Duration(milliseconds: 500));
-          expect(find.byType(LinearProgressIndicator), findsNothing);
-          expect(find.byType(LinearPiActive), findsNothing);
-          expect(
-            find.descendant(
-              of: find.byType(FriendsScreen),
-              matching: find.byType(CircularProgressIndicator),
-            ),
-            findsOneWidget,
-          );
+  testWidgets('a failed wire refresh keeps rows and Retry fetches fresh data '
+      'on a Russian phone', (tester) async {
+    const locale = Locale('ru');
+    useTitleTestViewport(tester, kPhoneSurface, 1.3);
+    registerFakeAppNavigator();
+    GetIt.I.registerSingleton<Logger>(Logger('people-refresh-test'));
+    addTearDown(() => GetIt.I.unregister<Logger>());
+    const id = 'Ufriend000001';
+    var fail = false;
+    var name = 'Анна';
+    final sent = <WireSent>[];
+    await withRemoteWire(
+      const {},
+      sent,
+      (remote) async {
+        final harness = _FriendsHarness(remote: remote)..signIn();
+        await _pumpPeopleScreen(tester, harness, locale, Brightness.dark);
+        await _flush(tester);
+        expect(accountRow('Анна'), findsOneWidget);
+        final reads = sent.where((r) => r.operationName == 'FriendsFetch');
+        final loadedReads = reads.length;
+
+        fail = true;
+        await tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh();
+        await tester.pumpAndSettle();
+        expect(reads.length, loadedReads + 1);
+        expect(accountRow('Анна'), findsOneWidget);
+        expect(find.byType(TenturaEmptyState), findsNothing);
+        expect(find.byType(TenturaInsetBox), findsNothing);
+        expect(find.byType(SnackBar), findsOneWidget);
+        final retry = find.widgetWithText(
+          SnackBarAction,
+          lookupL10n(locale).myWorkRetry,
+        );
+        expect(retry, findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        fail = false;
+        name = 'Вера';
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(reads.length, loadedReads + 2);
+        expect(accountRow('Вера'), findsOneWidget);
+        expect(accountRow('Анна'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+      errorFor: (r) => fail && r.operationName == 'FriendsFetch'
+          ? {'message': 'People temporarily unavailable'}
+          : null,
+      responseFor: (r) async => switch (r.operationName) {
+        'FriendsFetch' => {
+          'vote_user': [_trustedPersonWire(id, name, trustsViewer: true)],
         },
-      );
-    }
-  }
+        'PeopleListMetaFetch' => {'peopleListMeta': <Object>[]},
+        _ => throw StateError('Unexpected operation: ${r.operationName}'),
+      },
+    );
+  });
+}
+
+Future<void> _pumpPeopleScreen(
+  WidgetTester tester,
+  _FriendsHarness harness,
+  Locale locale,
+  Brightness brightness,
+) async {
+  final screen = ScreenCubit.local(harness.effects);
+  GetIt.I
+    ..registerSingleton<FriendsCubit>(harness.cubit)
+    ..registerSingleton<FriendsCase>(harness.friendsCase)
+    ..registerSingleton<AuthCase>(harness.authCase)
+    ..registerSingleton<InvitationRepository>(harness.invitations)
+    ..registerSingleton<UiEffectPort>(harness.effects);
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await screen.close();
+    await harness.dispose();
+    await GetIt.I.unregister<FriendsCubit>();
+    await GetIt.I.unregister<FriendsCase>();
+    await GetIt.I.unregister<AuthCase>();
+    await GetIt.I.unregister<InvitationRepository>();
+    await GetIt.I.unregister<UiEffectPort>();
+  });
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: brightness == Brightness.dark
+          ? TenturaTheme.dark()
+          : TenturaTheme.light(),
+      locale: locale,
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: UiEffectHandler(
+        effects: harness.effects,
+        child: TenturaResponsiveScope(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<ScreenCubit>.value(value: screen),
+              BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
+              BlocProvider<PresenceCubit>.value(value: _PresenceCubit()),
+            ],
+            child: const FriendsScreen(),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 Future<void> _loadSectionFriends(
@@ -1238,6 +1256,7 @@ final class _FakeCapabilityRepository implements CapabilityRepositoryPort {
 final class _FakeInvitationRepository implements InvitationRepository {
   final _changes = StreamController<void>.broadcast();
   final accepted = <String>[];
+  int pendingCount = 0;
 
   @override
   Stream<void> get changes => _changes.stream;
@@ -1251,7 +1270,7 @@ final class _FakeInvitationRepository implements InvitationRepository {
   }) async => (
     pending: <InvitationEntity>[],
     accepted: <InvitationEntity>[],
-    pendingCount: 0,
+    pendingCount: pendingCount,
   );
 
   @override

@@ -258,37 +258,45 @@ class PeopleListPaneState extends State<PeopleListPane>
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
     final split = widget.split;
-    final tabBar = BlocSelector<InvitationCubit, InvitationState, int>(
-      bloc: _invitationCubit,
-      selector: (s) => s.pendingCount,
-      builder: (context, inviteCount) {
-        final compact = split || context.windowClass == WindowClass.compact;
-        final style = TenturaText.labelLarge(scheme.onSurface);
-        final labelSize = style.fontSize ?? 0;
-        // Both destinations and the badge must fit a phone at large text
-        // sizes. Reserve room for two lines rather than shrinking the text.
-        final height = compact
-            ? (2 *
-                      MediaQuery.textScalerOf(context).scale(labelSize) *
-                      (style.height ?? 1))
-                  .clamp(kTextTabBarHeight, double.infinity)
-            : null;
-        Tab tab(String label) => compact
-            ? Tab(
-                height: height,
-                child: Text(label, textAlign: TextAlign.center),
-              )
-            : Tab(text: label);
-        return TenturaPrimaryTabBar(
-          controller: _tabController,
-          counts: [null, inviteCount],
-          isScrollable: !compact,
-          labelPadding: compact
-              ? EdgeInsetsDirectional.symmetric(horizontal: context.tt.tightGap)
-              : null,
-          tabs: [tab(l10n.friendsTitle), tab(l10n.invitationScreenTitle)],
-        );
-      },
+    final tabBar = BlocSelector<FriendsCubit, FriendsState, bool>(
+      bloc: friendsCubit,
+      selector: (state) => state.firstLoadDone,
+      builder: (context, ready) =>
+          BlocSelector<InvitationCubit, InvitationState, int>(
+            bloc: _invitationCubit,
+            selector: (s) => s.pendingCount,
+            builder: (context, inviteCount) {
+              final compact =
+                  split || context.windowClass == WindowClass.compact;
+              final style = TenturaText.labelLarge(scheme.onSurface);
+              final labelSize = style.fontSize ?? 0;
+              // Both destinations and the badge must fit a phone at large text
+              // sizes. Reserve room for two lines rather than shrinking the text.
+              final height = compact
+                  ? (2 *
+                            MediaQuery.textScalerOf(context).scale(labelSize) *
+                            (style.height ?? 1))
+                        .clamp(kTextTabBarHeight, double.infinity)
+                  : null;
+              Tab tab(String label) => compact
+                  ? Tab(
+                      height: height,
+                      child: Text(label, textAlign: TextAlign.center),
+                    )
+                  : Tab(text: label);
+              return TenturaPrimaryTabBar(
+                controller: _tabController,
+                counts: ready ? [null, inviteCount] : null,
+                isScrollable: !compact,
+                labelPadding: compact
+                    ? EdgeInsetsDirectional.symmetric(
+                        horizontal: context.tt.tightGap,
+                      )
+                    : null,
+                tabs: [tab(l10n.friendsTitle), tab(l10n.invitationScreenTitle)],
+              );
+            },
+          ),
     );
 
     final peopleSearchOnPeopleTab = _searchActive && _tabController.index == 0;
@@ -544,6 +552,45 @@ class FriendsListBody extends StatelessWidget {
   final String searchQuery;
   final VoidCallback? onClearSearch;
 
+  Widget _loadingRows(TenturaTokens tt) {
+    Widget block(double width, double height) => TenturaInsetBox(
+      padding: EdgeInsets.zero,
+      child: SizedBox(width: width, height: height),
+    );
+    return ExcludeSemantics(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: tt.sectionGap,
+          children: [
+            for (var group = 0; group < 2; group++)
+              TenturaTechCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (var row = 0; row < 3; row++) ...[
+                      if (row > 0) const Divider(height: 1),
+                      TenturaListRow(
+                        inset: TenturaListRowInset.card,
+                        minHeight: tt.listRowHeight,
+                        verticalPadding: tt.cardGap,
+                        leading: block(tt.avatarSize, tt.avatarSize),
+                        title: block(tt.avatarSize * 3, tt.iconTextGap),
+                        subtitle: Padding(
+                          padding: EdgeInsetsDirectional.only(top: tt.tightGap),
+                          child: block(tt.avatarSize * 2, tt.iconTextGap),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
@@ -568,6 +615,7 @@ class FriendsListBody extends StatelessWidget {
         return TenturaFirstLoadGate(
           ready: state.firstLoadDone,
           error: state.loadError,
+          loading: state.firstLoadDone ? null : _loadingRows(tt),
           onRetry: () => unawaited(friendsCubit.fetch()),
           child: RefreshIndicator.adaptive(
             onRefresh: friendsCubit.fetch,
