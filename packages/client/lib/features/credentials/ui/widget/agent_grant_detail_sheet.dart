@@ -6,6 +6,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_dispatcher.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/agent_operation.dart';
@@ -83,6 +84,7 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
     final confirmed = await TenturaConfirmDialog.show(
       context: context,
       title: l10n.assistantActivityUndoTitle,
+      content: _activityTimestamp(operation, l10n),
       confirmLabel: l10n.assistantActivityUndo,
       cancelLabel: l10n.buttonCancel,
     );
@@ -127,6 +129,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                           : effect.name ?? l10n.assistantActivityUnnamedEffect,
                     ),
                 ],
+              ),
+              subtitle: TenturaMetaText(
+                _activityTimestamp(operation, l10n),
+                maxLines: 2,
               ),
               supporting: switch (operation.undoStatus) {
                 AgentOperationUndoStatus.available => null,
@@ -333,6 +339,9 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
     },
   );
 }
+
+String _activityTimestamp(AgentOperation operation, L10n l10n) =>
+    formatDateWithYearAndTime(operation.createdAt, locale: l10n.localeName);
 
 Future<void> _confirmRevoke(
   BuildContext context,
