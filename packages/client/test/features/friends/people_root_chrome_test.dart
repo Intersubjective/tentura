@@ -16,6 +16,8 @@ import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
 import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
 import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
 import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/friends/ui/widget/people_detail_hint.dart';
+import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
@@ -60,6 +62,94 @@ Future<void> _advanceFrames(WidgetTester tester) async {
 }
 
 void main() {
+  group('People adapts from phone to desktop', () {
+    for (final (size, locale, scale, dark) in [
+      (const Size(390, 844), _en, 1.0, false),
+      (const Size(390, 844), _en, 1.0, true),
+      (kPhoneSurface, _ru, 1.3, false),
+    ]) {
+      testWidgets(
+        'single-column toggle becomes inline search at desktop width '
+        '(${locale.languageCode}, ${size.width.toInt()} px, $scale×, '
+        '${dark ? 'dark' : 'light'})',
+        (tester) async {
+          final hint = find.byWidget(peopleDetailHint);
+          final layout = find.byType(TenturaListDetailLayout);
+          final field = find.byType(TenturaSearchField);
+          final toggle = find.byKey(TestIds.key(TestIds.friendsPeopleSearch));
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            scale: scale,
+            dark: dark,
+            pending: 2,
+            (sent) async {
+              expect(tester.takeException(), isNull);
+              expect(
+                _in(
+                  _title,
+                  find.text(lookupL10n(locale).network),
+                ).hitTestable(),
+                findsOneWidget,
+              );
+              expect(
+                find.byType(NetworkPersonCard).hitTestable(),
+                findsWidgets,
+              );
+              expect(layout, findsNothing);
+              expect(hint, findsNothing);
+              expect(field, findsNothing);
+              await tester.tap(toggle);
+              await _advanceFrames(tester);
+              expect(field, findsOneWidget);
+              expect(_title, findsNothing);
+              expect(_tabs, findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.tap(toggle);
+              await _advanceFrames(tester);
+              expect(field, findsNothing);
+              expect(_title, findsOneWidget);
+              expect(tester.takeException(), isNull);
+
+              tester.view.physicalSize = const Size(1440, 900);
+              await _advanceFrames(tester);
+              expect(tester.takeException(), isNull);
+              expect(layout, findsOneWidget);
+              expect(hint, findsOneWidget);
+              final pane = _in(
+                _screen,
+                find.byKey(TenturaListDetailLayout.listPaneKey),
+              );
+              expect(pane, findsOneWidget);
+              expect(
+                tester.getSize(pane).width,
+                closeTo(360, tester.element(pane).tt.tightGap),
+              );
+              final (title, body) = locale == _ru
+                  ? ('Выберите человека', 'Здесь появятся профиль и действия')
+                  : (
+                      'Select a person',
+                      'Their profile and actions will appear here',
+                    );
+              expect(_in(hint, find.byType(Text)), findsNWidgets(2));
+              for (final line in [title, body]) {
+                final text = _in(hint, find.text(line));
+                expect(text.hitTestable(), findsOneWidget);
+                expect(
+                  tester.getTopLeft(text).dx,
+                  greaterThan(tester.getTopRight(pane).dx),
+                );
+              }
+              expect(_in(pane, field), findsOneWidget);
+              expect(_in(pane, toggle), findsNothing);
+            },
+          );
+        },
+      );
+    }
+  });
+
   for (final (size, locale, scale, dark) in [
     (kPhoneSurface, _ru, 2.0, false),
     (const Size(390, 844), _en, 1.0, false),
@@ -68,7 +158,7 @@ void main() {
     (const Size(1440, 900), _en, 1.0, true),
   ]) {
     testWidgets(
-      'People heads the scrolling content above the tabs at '
+      'People heads the content above the tabs at '
       '${size.width.toInt()} px (${locale.languageCode}, ${dark ? 'dark' : 'light'})',
       (tester) async {
         final l10n = lookupL10n(locale);
@@ -86,7 +176,31 @@ void main() {
               _in(_title, find.text(l10n.network)).hitTestable(),
               findsOneWidget,
             );
-            expect(_in(verticalRootScroll(_screen), _title), findsOneWidget);
+            if (size.width == 1440) {
+              final pane = _in(_screen, find.byType(PeopleListPane));
+              expect(_in(pane, _title), findsOneWidget);
+              expect(_topBar, findsNothing);
+              expect(
+                _in(pane, find.byType(TenturaSearchField)),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(TestIds.key(TestIds.friendsPeopleSearch)),
+                findsNothing,
+              );
+              for (final id in [
+                TestIds.friendsAddPerson,
+                TestIds.friendsMore,
+              ]) {
+                expect(
+                  _in(pane, find.byKey(TestIds.key(id))).hitTestable(),
+                  findsOneWidget,
+                );
+              }
+            } else {
+              expect(_in(verticalRootScroll(_screen), _title), findsOneWidget);
+              _expectRootActions();
+            }
             expect(_in(_topBar, find.text(l10n.network)), findsNothing);
             expect(_tabs, findsOneWidget);
             expect(_in(_topBar, _tabs), findsNothing);
@@ -96,7 +210,6 @@ void main() {
             );
             expect(_tabLabel(l10n.friendsTitle), findsOneWidget);
             expect(_tabLabel(l10n.invitationScreenTitle), findsOneWidget);
-            _expectRootActions();
           },
         );
       },

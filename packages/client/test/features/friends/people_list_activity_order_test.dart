@@ -26,6 +26,7 @@ import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import 'friends_people_search_test.dart' show registerFriendsScreenDeps;
 
 Profile _person(
   String id, {
@@ -36,18 +37,6 @@ Profile _person(
   displayName: name.isEmpty ? id : name,
   presenceLastSeenAt: lastSeen,
 );
-
-class _PaneFriendsCubit extends Mock implements FriendsCubit {
-  _PaneFriendsCubit(this._state);
-
-  final FriendsState _state;
-
-  @override
-  FriendsState get state => _state;
-
-  @override
-  Stream<FriendsState> get stream => Stream<FriendsState>.value(_state);
-}
 
 class _ViewerCubit extends Mock implements ProfileCubit {
   @override
@@ -352,9 +341,7 @@ void main() {
         },
         firstLoadDone: true,
       );
-      final cubit = _PaneFriendsCubit(state);
-      GetIt.I.registerSingleton<FriendsCubit>(cubit);
-      addTearDown(() => GetIt.I.unregister<FriendsCubit>());
+      registerFriendsScreenDeps(state, null);
       await usePhoneSurface(tester);
       await tester.pumpWidget(
         MaterialApp(
@@ -632,8 +619,7 @@ void main() {
             'eva': mixed.friends['eva']!,
           },
         );
-        GetIt.I.registerSingleton<FriendsCubit>(_PaneFriendsCubit(state));
-        addTearDown(() => GetIt.I.unregister<FriendsCubit>());
+        registerFriendsScreenDeps(state, null);
         await usePhoneSurface(tester);
 
         for (final surface in [const PeopleListPane(), _orderedList(state)]) {

@@ -10,16 +10,18 @@ import 'package:tentura/ui/widget/trust_info_sheet.dart';
 /// People top-bar actions: Search, Add person, and More.
 class FriendsAppBarActions extends StatelessWidget {
   const FriendsAppBarActions({
-    required this.onSearch,
     required this.onCreateInvitation,
     required this.onScanInvitationQr,
     required this.onBlockedPeople,
+    this.onSearch,
     this.searchOpen = false,
     super.key,
   });
 
   final bool searchOpen;
-  final VoidCallback onSearch;
+
+  /// Omitted when search already has a permanent place in the list.
+  final VoidCallback? onSearch;
   final VoidCallback onCreateInvitation;
   final VoidCallback onScanInvitationQr;
   final VoidCallback onBlockedPeople;
@@ -36,15 +38,16 @@ class FriendsAppBarActions extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          key: TestIds.key(TestIds.friendsPeopleSearch),
-          tooltip: l10n.friendsPeopleSearch,
-          isSelected: searchOpen,
-          onPressed: onSearch,
-          icon: const Icon(Icons.search),
-          padding: EdgeInsets.zero,
-          constraints: touchTarget,
-        ),
+        if (onSearch != null)
+          IconButton(
+            key: TestIds.key(TestIds.friendsPeopleSearch),
+            tooltip: l10n.friendsPeopleSearch,
+            isSelected: searchOpen,
+            onPressed: onSearch,
+            icon: const Icon(Icons.search),
+            padding: EdgeInsets.zero,
+            constraints: touchTarget,
+          ),
         IconButton(
           key: TestIds.key(TestIds.friendsAddPerson),
           tooltip: l10n.personCreateEntry,

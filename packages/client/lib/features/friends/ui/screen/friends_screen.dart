@@ -41,6 +41,8 @@ import '../invite_pending_title.dart';
 import '../widget/accepted_invite_list_tile.dart';
 import '../widget/friends_app_bar_actions.dart';
 import '../widget/invite_copy_link_button.dart';
+import '../widget/people_detail_hint.dart';
+import '../widget/people_list_pane.dart';
 import '../widget/people_ordered_list.dart';
 import '../widget/people_without_accounts.dart';
 
@@ -50,7 +52,7 @@ void navigateToBlockedPeopleFromFriends(BuildContext context) {
 }
 
 @RoutePage()
-class FriendsScreen extends StatefulWidget {
+class FriendsScreen extends StatelessWidget {
   const FriendsScreen({
     @QueryParam(kQueryHomeTab) this.initialTab,
     super.key,
@@ -59,11 +61,22 @@ class FriendsScreen extends StatefulWidget {
   final String? initialTab;
 
   @override
-  State<FriendsScreen> createState() => _FriendsScreenState();
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      if (!TenturaListDetailLayout.fits(constraints)) {
+        return PeopleListPane.singleColumn(initialTab: initialTab);
+      }
+      return TenturaListDetailLayout(
+        list: PeopleListPane(initialTab: initialTab),
+        detail: peopleDetailHint,
+      );
+    },
+  );
 }
 
-class _FriendsScreenState extends State<FriendsScreen>
+class PeopleListPaneState extends State<PeopleListPane>
     with SingleTickerProviderStateMixin {
+  static final _listStorage = Expando<PageStorageBucket>();
   late final TabController _tabController;
   late final InvitationCubit _invitationCubit;
   final _pageTitleKey = GlobalKey();
@@ -108,11 +121,14 @@ class _FriendsScreenState extends State<FriendsScreen>
     _tabController.addListener(_syncPeopleSearchBrowserBack);
   }
 
+  bool get _searchActive =>
+      widget.split ? _peopleSearchQuery.isNotEmpty : _peopleSearchOpen;
+
   void _syncPeopleSearchBrowserBack() {
     if (_titleTab != _tabController.index) {
       setState(() => _titleTab = _tabController.index);
     }
-    final blocking = _peopleSearchOpen && _tabController.index == 0 && mounted;
+    final blocking = _searchActive && _tabController.index == 0 && mounted;
     syncFieldArrangingBrowserBackSentinel(
       arranging: blocking,
       onPopWhileArranging: _closePeopleSearch,
@@ -122,7 +138,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   void _onPeopleSearchTextChanged(String query) {
     final trimmed = query.trim();
     if (_peopleSearchQuery != trimmed) {
+      final wasActive = _searchActive;
       setState(() => _peopleSearchQuery = trimmed);
+      if (wasActive != _searchActive) _syncPeopleSearchBrowserBack();
     }
   }
 
@@ -185,7 +203,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   void _closePeopleSearch() {
-    if (!_peopleSearchOpen) return;
+    if (!_searchActive) return;
     setState(() {
       _peopleSearchOpen = false;
       _peopleSearchQuery = '';
@@ -239,11 +257,12 @@ class _FriendsScreenState extends State<FriendsScreen>
     final friendsCubit = GetIt.I<FriendsCubit>();
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
+    final split = widget.split;
     final tabBar = BlocSelector<InvitationCubit, InvitationState, int>(
       bloc: _invitationCubit,
       selector: (s) => s.pendingCount,
       builder: (context, inviteCount) {
-        final compact = context.windowClass == WindowClass.compact;
+        final compact = split || context.windowClass == WindowClass.compact;
         final style = TenturaText.labelLarge(scheme.onSurface);
         final labelSize = style.fontSize ?? 0;
         // Both destinations and the badge must fit a phone at large text
@@ -272,12 +291,13 @@ class _FriendsScreenState extends State<FriendsScreen>
       },
     );
 
-    final peopleSearchOnPeopleTab =
-        _peopleSearchOpen && _tabController.index == 0;
+    final peopleSearchOnPeopleTab = _searchActive && _tabController.index == 0;
 
     final replaceTitle =
-        peopleSearchOnPeopleTab && context.windowClass == WindowClass.compact;
-    final searchField = peopleSearchOnPeopleTab
+        !split &&
+        peopleSearchOnPeopleTab &&
+        context.windowClass == WindowClass.compact;
+    final searchField = split || peopleSearchOnPeopleTab
         ? Padding(
             key: const ValueKey('friends.people_search.header'),
             padding: EdgeInsetsDirectional.only(
@@ -289,64 +309,85 @@ class _FriendsScreenState extends State<FriendsScreen>
               controller: _peopleSearchController,
               focusNode: _peopleSearchFocusNode,
               hintText: l10n.friendsPeopleSearch,
-              leading: BackButton(onPressed: _closePeopleSearch),
+              leading: split ? null : BackButton(onPressed: _closePeopleSearch),
+              enabled: _tabController.index == 0,
               onChanged: _onPeopleSearchTextChanged,
             ),
           )
         : null;
 
+    final actions = FriendsAppBarActions(
+      searchOpen: _peopleSearchOpen,
+      onSearch: split ? null : _togglePeopleSearch,
+      onCreateInvitation: () => unawaited(_addPerson(context, friendsCubit)),
+      onScanInvitationQr: () => unawaited(ConnectBottomSheet.show(context)),
+      onBlockedPeople: () => navigateToBlockedPeopleFromFriends(context),
+    );
+    final title = BlocBuilder<FriendsCubit, FriendsState>(
+      bloc: friendsCubit,
+      builder: (context, state) => TenturaPageTitle(
+        key: _pageTitleKey,
+        title: l10n.network,
+        subtitle: state.firstLoadDone
+            ? l10n.peopleRootSubtitle(
+                state.friends.length,
+                buildPeopleListSections(
+                  friends: state.friends,
+                  listMeta: state.listMeta,
+                  optimisticNew: state.optimisticListMeta,
+                ).newPeople.length,
+              )
+            : null,
+      ),
+    );
+
     Widget screen = Scaffold(
       // Only inline search uses the keyboard on this route. Modal sheets
       // handle their own insets without squeezing the chrome behind them.
-      resizeToAvoidBottomInset: peopleSearchOnPeopleTab,
+      resizeToAvoidBottomInset: split || peopleSearchOnPeopleTab,
       backgroundColor: scheme.surface,
-      appBar: TenturaTopBar.of(
-        context,
-        tone: TenturaTopBarTone.primary,
-        title: TenturaPageTitle.toolbarTitle(
-          context,
-          !replaceTitle && _titleTab == 0 && _titleScrolledOff
-              ? l10n.network
-              : null,
-        ),
-        actions: [
-          FriendsAppBarActions(
-            searchOpen: _peopleSearchOpen,
-            onSearch: _togglePeopleSearch,
-            onCreateInvitation: () =>
-                unawaited(_addPerson(context, friendsCubit)),
-            onScanInvitationQr: () =>
-                unawaited(ConnectBottomSheet.show(context)),
-            onBlockedPeople: () => navigateToBlockedPeopleFromFriends(context),
-          ),
-        ],
-        account: homeTopBarAccount(context) ?? const HomeAccountAvatarButton(),
-        progress: BlocSelector<FriendsCubit, FriendsState, FriendsState>(
-          bloc: friendsCubit,
-          selector: (state) => state,
-          builder: (context, friendsState) =>
-              BlocSelector<InvitationCubit, InvitationState, bool>(
-                key: Key(
-                  'Friends.InvitationLoader:${_invitationCubit.hashCode}',
-                ),
-                bloc: _invitationCubit,
-                selector: (state) => state.isLoading,
-                builder: (context, invitationLoading) {
-                  final show =
-                      friendsState.firstLoadDone &&
-                      (invitationLoading || friendsState.isLoading);
-                  return TenturaTopBar.loadingBar(
-                    context,
-                    show,
-                    tone: TenturaTopBarTone.primary,
-                  );
-                },
+      appBar: split
+          ? null
+          : TenturaTopBar.of(
+              context,
+              tone: TenturaTopBarTone.primary,
+              title: TenturaPageTitle.toolbarTitle(
+                context,
+                !replaceTitle && _titleTab == 0 && _titleScrolledOff
+                    ? l10n.network
+                    : null,
               ),
-        ),
-      ),
+              actions: [actions],
+              account:
+                  homeTopBarAccount(context) ?? const HomeAccountAvatarButton(),
+              progress: BlocSelector<FriendsCubit, FriendsState, FriendsState>(
+                bloc: friendsCubit,
+                selector: (state) => state,
+                builder: (context, friendsState) =>
+                    BlocSelector<InvitationCubit, InvitationState, bool>(
+                      key: Key(
+                        'Friends.InvitationLoader:${_invitationCubit.hashCode}',
+                      ),
+                      bloc: _invitationCubit,
+                      selector: (state) => state.isLoading,
+                      builder: (context, invitationLoading) {
+                        final show =
+                            friendsState.firstLoadDone &&
+                            (invitationLoading || friendsState.isLoading);
+                        return TenturaTopBar.loadingBar(
+                          context,
+                          show,
+                          tone: TenturaTopBarTone.primary,
+                        );
+                      },
+                    ),
+              ),
+            ),
       body: SafeArea(
         minimum: EdgeInsets.symmetric(
-          horizontal: context.tt.screenHPadding,
+          horizontal: split
+              ? TenturaSpacing.screenH
+              : context.tt.screenHPadding,
         ),
         child: TenturaContentColumn(
           child: PhantomFieldBuilder(
@@ -363,82 +404,81 @@ class _FriendsScreenState extends State<FriendsScreen>
                           ),
                         )
                         .toList(growable: false);
+              final content = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (split)
+                    Row(
+                      children: [
+                        Expanded(child: title),
+                        actions,
+                      ],
+                    ),
+                  if (split || replaceTitle) ?searchField,
+                  tabBar,
+                  if (!split && !replaceTitle) ?searchField,
+                  Expanded(
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        FriendsListBody(
+                          friendsCubit: friendsCubit,
+                          searchQuery: query,
+                          onClearSearch: _clearPeopleSearch,
+                          onCreateInvitation: () =>
+                              unawaited(_addPerson(context, friendsCubit)),
+                          onAdditionalPeopleReady:
+                              widget.initialTab == kHomeTabPeopleWithoutAccounts
+                              ? _schedulePeopleWithoutAccountsReveal
+                              : null,
+                          additionalPeople: matchingPeople.isEmpty
+                              ? null
+                              : PeopleWithoutAccounts(
+                                  key: _peopleWithoutAccountsKey,
+                                  people: matchingPeople,
+                                  onInviteChanged:
+                                      _refreshPeopleWithoutAccounts,
+                                  onOpenPerson: (person) => unawaited(
+                                    _showPersonWithoutAccount(
+                                      context,
+                                      person,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                        _InvitesTabBody(
+                          invitationCubit: _invitationCubit,
+                          profileEntry: split ? kProfileEntryPeople : null,
+                          l10n: l10n,
+                          segment: _invitesSegment,
+                          filters: _invitesFilters,
+                          onSegmentChanged: (i) =>
+                              setState(() => _invitesSegment = i),
+                          onCreateInvitation: () =>
+                              unawaited(_addPerson(context, friendsCubit)),
+                          peopleWithoutAccounts: {
+                            for (final person in people) person.id: person,
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+              if (split) {
+                // Each route has a separate default bucket. Keep the keyed
+                // tab offsets with the shared list, not the profile route.
+                return PageStorage(
+                  bucket: _listStorage[friendsCubit] ??= PageStorageBucket(),
+                  child: content,
+                );
+              }
               return _watchPageTitle(
                 NestedScrollView(
                   headerSliverBuilder: (context, _) => [
-                    if (!replaceTitle)
-                      BlocBuilder<FriendsCubit, FriendsState>(
-                        bloc: friendsCubit,
-                        builder: (context, state) => TenturaPageTitle.sliver(
-                          key: _pageTitleKey,
-                          title: l10n.network,
-                          subtitle: state.firstLoadDone
-                              ? l10n.peopleRootSubtitle(
-                                  state.friends.length,
-                                  buildPeopleListSections(
-                                    friends: state.friends,
-                                    listMeta: state.listMeta,
-                                    optimisticNew: state.optimisticListMeta,
-                                  ).newPeople.length,
-                                )
-                              : null,
-                        ),
-                      ),
+                    if (!replaceTitle) SliverToBoxAdapter(child: title),
                   ],
-                  body: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (replaceTitle) ?searchField,
-                      tabBar,
-                      if (!replaceTitle) ?searchField,
-                      Expanded(
-                        child: TabBarView(
-                          controller: _tabController,
-                          children: [
-                            FriendsListBody(
-                              friendsCubit: friendsCubit,
-                              searchQuery: query,
-                              onClearSearch: _clearPeopleSearch,
-                              onCreateInvitation: () =>
-                                  unawaited(_addPerson(context, friendsCubit)),
-                              onAdditionalPeopleReady:
-                                  widget.initialTab ==
-                                      kHomeTabPeopleWithoutAccounts
-                                  ? _schedulePeopleWithoutAccountsReveal
-                                  : null,
-                              additionalPeople: matchingPeople.isEmpty
-                                  ? null
-                                  : PeopleWithoutAccounts(
-                                      key: _peopleWithoutAccountsKey,
-                                      people: matchingPeople,
-                                      onInviteChanged:
-                                          _refreshPeopleWithoutAccounts,
-                                      onOpenPerson: (person) => unawaited(
-                                        _showPersonWithoutAccount(
-                                          context,
-                                          person,
-                                        ),
-                                      ),
-                                    ),
-                            ),
-                            _InvitesTabBody(
-                              invitationCubit: _invitationCubit,
-                              l10n: l10n,
-                              segment: _invitesSegment,
-                              filters: _invitesFilters,
-                              onSegmentChanged: (i) =>
-                                  setState(() => _invitesSegment = i),
-                              onCreateInvitation: () =>
-                                  unawaited(_addPerson(context, friendsCubit)),
-                              peopleWithoutAccounts: {
-                                for (final person in people) person.id: person,
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+                  body: content,
                 ),
               );
             },
@@ -645,6 +685,7 @@ Future<void> _showPersonWithoutAccount(BuildContext context, Phantom person) =>
 class _InvitesTabBody extends StatelessWidget {
   const _InvitesTabBody({
     required this.invitationCubit,
+    required this.profileEntry,
     required this.l10n,
     required this.segment,
     required this.filters,
@@ -654,6 +695,7 @@ class _InvitesTabBody extends StatelessWidget {
   });
 
   final InvitationCubit invitationCubit;
+  final String? profileEntry;
   final L10n l10n;
 
   /// 0 = Pending, 1 = Accepted.
@@ -708,6 +750,7 @@ class _InvitesTabBody extends StatelessWidget {
               buildWhen: (_, c) => c.isSuccess,
               builder: (_, state) => _InvitesSegmentList(
                 invitationCubit: invitationCubit,
+                profileEntry: profileEntry,
                 l10n: l10n,
                 isAccepted: isAccepted,
                 segmentInvites: isAccepted
@@ -728,6 +771,7 @@ class _InvitesTabBody extends StatelessWidget {
 class _InvitesSegmentList extends StatelessWidget {
   const _InvitesSegmentList({
     required this.invitationCubit,
+    required this.profileEntry,
     required this.l10n,
     required this.isAccepted,
     required this.segmentInvites,
@@ -737,6 +781,7 @@ class _InvitesSegmentList extends StatelessWidget {
   });
 
   final InvitationCubit invitationCubit;
+  final String? profileEntry;
   final L10n l10n;
   final bool isAccepted;
   final List<InvitationEntity> segmentInvites;
@@ -875,7 +920,10 @@ class _InvitesSegmentList extends StatelessWidget {
           invitation.invitedImageId != null) {
         final invitedId = invitation.invitedId;
         if (invitedId != null) {
-          onTap = () => context.read<ScreenCubit>().showProfile(invitedId);
+          onTap = () => context.read<ScreenCubit>().showProfile(
+            invitedId,
+            entry: profileEntry,
+          );
         }
       }
       return AcceptedInviteListTile(

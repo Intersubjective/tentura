@@ -407,6 +407,8 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Select a person",
+  "peopleDetailHintBody": "Their profile and actions will appear here",
   "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
   "@peopleRootSubtitle": {
     "description": "Counts of trusted and new people on the People screen",

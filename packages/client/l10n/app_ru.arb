@@ -369,6 +369,8 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Выберите человека",
+  "peopleDetailHintBody": "Здесь появятся профиль и действия",
   "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
   "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
