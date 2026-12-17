@@ -48,7 +48,9 @@ typedef BrowserSession = ({String id, String user, String cookie});
 typedef Consent = ({String tx, String csrf});
 
 final class OAuthAuthorizeFixture {
-  OAuthAuthorizeFixture._(this.writer, this.api, this.clientId);
+  OAuthAuthorizeFixture._(this.target, this.writer, this.api, this.clientId);
+
+  final DisposablePgTarget target;
 
   final Connection writer;
   final Handler api;
@@ -83,7 +85,12 @@ final class OAuthAuthorizeFixture {
     expect(response.statusCode, 201, reason: body);
     final clientId = (jsonDecode(body) as Map<String, Object?>)['client_id'];
     expect(clientId, isA<String>().having((id) => id, 'id', isNotEmpty));
-    final fixture = OAuthAuthorizeFixture._(writer, api, clientId! as String);
+    final fixture = OAuthAuthorizeFixture._(
+      target,
+      writer,
+      api,
+      clientId! as String,
+    );
     for (final (resource, scopes) in [
       (fixture.resource, authorizeScopes),
       (fixture.limitedResource, ['tentura.read']),
@@ -107,7 +114,7 @@ final class OAuthAuthorizeFixture {
     await getIt.reset();
     await configureDependencies(env);
     final restartedApi = (await getIt.getAsync<RootRouter>()).routeHandler();
-    return OAuthAuthorizeFixture._(writer, restartedApi, clientId);
+    return OAuthAuthorizeFixture._(target, writer, restartedApi, clientId);
   }
 
   Future<Result> query(
