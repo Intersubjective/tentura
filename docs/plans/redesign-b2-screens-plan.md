@@ -946,6 +946,8 @@ Dependency chain inside the epic: POST-1 → POST-2; POST-1 → POST-5 → POST-
 
 ## People (#1383)
 
+[Close audit](redesign-b2-people-close.md): widget reuse and localization inventory.
+
 Route `#/home/network` → `FriendsScreen` (`packages/client/lib/features/friends/ui/screen/friends_screen.dart`). Reference mockups: `b2x-people-mobile-light`, `b2x-people-mobile-dark`, `b2x-people-desktop-light` (canvas page B2x). Builds on the theme plan `docs/plans/redesign-b2-theme-tokens-plan.md` rev 2; token values are not repeated here.
 
 **Runs after** the theme epic (U1–U10) **and** after epics x7mr (#1372, add-person two-step: the People `person_add` icon, list footer and empty states open the add-person sheet; unnamed invite codes go away; the Invitations tab stays) and 1brc (#1378: no eye/contact badge on avatars; reach as short text, People list shows only «Can't see you» for `viewerOnly`). Do not redo their work; restyle what they leave.
