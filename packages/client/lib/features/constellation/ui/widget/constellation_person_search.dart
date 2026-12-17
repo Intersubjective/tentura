@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -17,6 +16,7 @@ import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 import '../../domain/constellation_people.dart';
 import '../../domain/entity/constellation_field_search_result.dart';
 import '../bloc/constellation_cubit.dart';
+import '../util/field_search_edit_shortcuts.dart';
 
 /// Most people a name search lists at once; typing narrows it further.
 const kConstellationPersonSearchLimit = 200;
@@ -44,14 +44,6 @@ class _FieldSearchViewState extends ChangeNotifier {
 
   void beginQuery(String query) {
     inFlightQuery = query;
-    notifyListeners();
-  }
-
-  void clearBelowMinLength() {
-    inFlightQuery = null;
-    resolvedQuery = null;
-    resolvedResults = emptyConstellationFieldSearchResult;
-    searchError = null;
     notifyListeners();
   }
 
@@ -88,40 +80,14 @@ class ConstellationPersonSearchButton extends StatefulWidget {
 class _ConstellationPersonSearchButtonState
     extends State<ConstellationPersonSearchButton> {
   Timer? _debounce;
-  int _searchSession = 0;
+  int _searchGeneration = 0;
   final _viewState = _FieldSearchViewState();
   final _controller = SearchController();
   final _opener = FocusNode();
   var _query = '';
 
-  // On web Flutter defers Ctrl+Z to the browser. SearchAnchor edits a
-  // Flutter controller, so use the focused field's own undo history.
-  KeyEventResult _searchShortcut(KeyEvent event) {
-    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyZ) {
-      return KeyEventResult.ignored;
-    }
-    final keyboard = HardwareKeyboard.instance;
-    final focus = FocusManager.instance.primaryFocus?.context;
-    if (focus == null ||
-        focus.findAncestorWidgetOfExactType<EditableText>()?.controller !=
-            _controller ||
-        !(keyboard.isControlPressed || keyboard.isMetaPressed) ||
-        keyboard.isAltPressed) {
-      return KeyEventResult.ignored;
-    }
-    if (keyboard.isShiftPressed) {
-      Actions.invoke(
-        focus,
-        const RedoTextIntent(SelectionChangedCause.keyboard),
-      );
-    } else {
-      Actions.invoke(
-        focus,
-        const UndoTextIntent(SelectionChangedCause.keyboard),
-      );
-    }
-    return KeyEventResult.handled;
-  }
+  KeyEventResult _searchShortcut(KeyEvent event) =>
+      handleFieldSearchEditShortcut(event, _controller);
 
   @override
   void dispose() {
@@ -145,7 +111,7 @@ class _ConstellationPersonSearchButtonState
   void _resetSearchSession() {
     _debounce?.cancel();
     _debounce = null;
-    _searchSession++;
+    _searchGeneration++;
     _query = '';
     _controller.removeListener(_onSearchQueryTextChanged);
     _viewState.reset();
@@ -153,25 +119,21 @@ class _ConstellationPersonSearchButtonState
 
   void _scheduleSearch(ConstellationCubit cubit, String query) {
     _debounce?.cancel();
+    final generation = ++_searchGeneration;
     if (cubit.fieldSearchCase == null || query.length < _fieldSearchMinLength) {
-      _viewState.clearBelowMinLength();
+      _viewState.reset();
       return;
     }
-    final session = _searchSession;
     _viewState.beginQuery(query);
     _debounce = Timer(_fieldSearchDebounce, () async {
       try {
         final results = await cubit.searchField(query);
-        if (!mounted ||
-            session != _searchSession ||
-            _viewState.inFlightQuery != query) {
+        if (!mounted || generation != _searchGeneration) {
           return;
         }
         _viewState.completeSuccess(query, results);
       } on Object catch (error) {
-        if (!mounted ||
-            session != _searchSession ||
-            _viewState.inFlightQuery != query) {
+        if (!mounted || generation != _searchGeneration) {
           return;
         }
         _viewState.completeError(query, error);
@@ -599,9 +561,8 @@ class _ConstellationPersonSearchButtonState
           if (kIsWeb) {
             FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
           }
-          _resetSearchSession();
+          _controller.clear();
           _controller.addListener(_onSearchQueryTextChanged);
-          _onSearchQueryTextChanged();
         },
         viewOnClose: () {
           if (kIsWeb) {

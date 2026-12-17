@@ -22,6 +22,7 @@ import '../../domain/constellation_post_fade.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
+import '../util/field_search_edit_shortcuts.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_anchor_controls.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
@@ -50,23 +51,59 @@ class ConstellationTextView extends StatefulWidget {
 class _ConstellationTextViewState extends State<ConstellationTextView> {
   final Set<String> _announcedOverflowAuthors = {};
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final PeopleTagsCase? _peopleTags = GetIt.I.isRegistered<PeopleTagsCase>()
       ? GetIt.I<PeopleTagsCase>()
       : null;
   String _query = '';
   bool _groupByTags = false;
 
+  // The List unmounts while Map is visible. Its controls are independent of
+  // the offset saved by the ListView's PageStorageKey.
+  late final _controlsKey = (
+    'constellation.text.controls',
+    context.read<ConstellationCubit>().viewerId,
+  );
+
   @override
   void initState() {
     super.initState();
+    final saved = PageStorage.maybeOf(context)?.readState(
+      context,
+      identifier: _controlsKey,
+    );
+    if (saved case (final String query, final bool grouped)) {
+      _query = _search.text = query;
+      _groupByTags = grouped;
+    }
     _search.addListener(() {
       final query = _search.value.committedSearchText;
-      if (query != null && query != _query) setState(() => _query = query);
+      if (query != null && query != _query) {
+        _updateControls(query: query);
+      }
     });
+    FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
   }
+
+  void _updateControls({String? query, bool? grouped}) {
+    setState(() {
+      _query = query ?? _query;
+      _groupByTags = grouped ?? _groupByTags;
+    });
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      (_query, _groupByTags),
+      identifier: _controlsKey,
+    );
+  }
+
+  KeyEventResult _searchShortcut(KeyEvent event) =>
+      handleFieldSearchEditShortcut(event, _search);
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -347,6 +384,8 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       builder: (context, value, _) => SearchBar(
                         key: const Key('constellation.text.search'),
                         controller: _search,
+                        focusNode: _searchFocus,
+                        onTapOutside: (_) => _searchFocus.unfocus(),
                         hintText: l10n.constellationFieldSearchHint,
                         leading: const Icon(Icons.search),
                         trailing: [
@@ -367,8 +406,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       key: const Key('constellation.text.group_by_tags'),
                       label: Text(l10n.constellationListGroupByTags),
                       selected: _groupByTags,
-                      onSelected: (value) =>
-                          setState(() => _groupByTags = value),
+                      onSelected: (value) => _updateControls(grouped: value),
                     ),
                   ],
                 ],

@@ -2166,7 +2166,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                         // on every map recompose.
                                         if (state.viewMode ==
                                             ConstellationViewMode.text) ...[
-                                          const ConstellationTextView(),
+                                          ConstellationTextView(
+                                            key: ValueKey(cubit.viewerId),
+                                          ),
                                           if (panelVisible)
                                             _buildContextOverlay(
                                               context,

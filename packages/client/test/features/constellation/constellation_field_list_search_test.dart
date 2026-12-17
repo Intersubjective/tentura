@@ -313,6 +313,74 @@ void main() {
       expect(cubit.state.selectedPersonId, 'quiet');
     });
 
+    testWidgets(
+      'a one-character List filter survives Map without focusing the match',
+      (
+        tester,
+      ) async {
+        final base = _field();
+        final cubit = await _loadCubit(
+          field: base.copyWith(
+            peers: [
+              ...base.peers,
+              const ConstellationPerson(id: 'dan', displayName: 'Dan'),
+            ],
+            edges: [
+              ...base.edges,
+              const ConstellationTrustEdgeEntity(
+                src: 'ego',
+                dst: 'dan',
+                tier: 1,
+              ),
+            ],
+            directContactIds: [...base.directContactIds, 'dan'],
+          ),
+        );
+        addTearDown(cubit.close);
+        await _pumpMap(tester, cubit);
+        cubit.setViewMode(ConstellationViewMode.text);
+        await tester.pumpAndSettle();
+        final graph = cubit.graphController;
+        final before = (
+          graph.viewportLocalToScene(Offset.zero),
+          graph.cameraScale,
+        );
+        final search = find.byKey(const Key('constellation.text.search'));
+        expect(_personGroup('ann'), findsOneWidget);
+        await tester.enterText(search, 'D');
+        await tester.pumpAndSettle();
+        expect(_personGroup('dan'), findsOneWidget);
+        expect(_personGroup('ann'), findsNothing);
+        expect(
+          find.byKey(const Key('constellation.field_search.short_query')),
+          findsNothing,
+        );
+        expect(cubit.state.selectedPersonId, isNull);
+        expect(cubit.state.selectedRequestId, isNull);
+        expect((
+          graph.viewportLocalToScene(Offset.zero),
+          graph.cameraScale,
+        ), before);
+
+        await tester.tap(
+          find.byKey(const Key('constellation.text.person_row.dan')),
+        );
+        await tester.pumpAndSettle();
+        expect(cubit.state.selectedPersonId, 'dan');
+        cubit.selectPerson(null);
+        cubit.setViewMode(ConstellationViewMode.map);
+        await tester.pumpAndSettle();
+        expect(search, findsNothing);
+        cubit.setViewMode(ConstellationViewMode.text);
+        await tester.pumpAndSettle();
+        expect(tester.widget<SearchBar>(search).controller!.text, 'D');
+        expect(_personGroup('dan'), findsOneWidget);
+        expect(_personGroup('ann'), findsNothing);
+        expect(cubit.state.selectedPersonId, isNull);
+        expect(cubit.state.selectedRequestId, isNull);
+      },
+    );
+
     testWidgets('the search filters people and says when nobody matches', (
       tester,
     ) async {
