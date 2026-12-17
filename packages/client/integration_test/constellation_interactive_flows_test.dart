@@ -14,6 +14,8 @@ import 'package:tentura/features/constellation/data/gql/_g/constellation_layout_
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart'
+    show kConstellationDistrictDetailScale;
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
@@ -582,70 +584,7 @@ Future<void> main() async {
     },
   );
 
-  testWidgets(
-    'triple fit-all during spawn transition settles to stable framing (#1055 U3)',
-    (tester) async {
-      e2eDrainExceptions = false;
-      // Chrome's outer window includes its toolbar. Use the actual phone
-      // viewport for the district-scale assertion, just as on Field reload.
-      const phone = Size(375, 667);
-      addTearDown(tester.view.resetPhysicalSize);
-      tester.view.physicalSize = phone * tester.view.devicePixelRatio;
-      await launchApp(app.main);
-      final fixture = await bootstrapFixture(
-        runId: uniqueRunId('fit-all-triple'),
-      );
-      await loginAs(tester, fixture.authorEmail);
-      final requestId = await createPublishedBeacon(
-        title: uniqueRequestTitle('Fit-all triple'),
-      );
-      final helper = ConstellationAnchorTarget.person(fixture.helperUserId);
-      // Preserve the four-unit separation on a diagonal: 680 scene pixels
-      // horizontally cannot fit at district scale beside the phone controls.
-      // Fit all frames both pins even when that requires overview (#1200).
-      await upsertConstellationAnchor(
-        targetKind: 'PERSON',
-        targetId: helper.id,
-        xUnits: 1.2,
-        yUnits: 1.6,
-      );
-      await upsertConstellationAnchor(
-        targetKind: 'BEACON',
-        targetId: requestId,
-        xUnits: -1.2,
-        yUnits: -1.6,
-      );
-      await openConstellation(tester);
-      await reloadConstellation(tester);
-      await setConstellationViewMode(tester, ConstellationViewMode.map);
-      expect(
-        MediaQuery.sizeOf(tester.element(find.byType(ConstellationBody))),
-        phone,
-      );
-      final fit = find.byKey(TestIds.key(TestIds.constellationFitAll));
-      await tester.tap(fit);
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(fit);
-      await tester.tap(fit);
-      await tester.pumpAndSettle(
-        _frame,
-        EnginePhase.sendSemanticsUpdate,
-        const Duration(seconds: 45),
-      );
-      final cubit = readConstellationCubit(tester);
-      final viewer = tester.widget<InteractiveViewer>(
-        find.byType(InteractiveViewer),
-      );
-      final matrix = viewer.transformationController!.value.storage;
-      await tester.tap(fit);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        viewer.transformationController!.value.storage,
-        matrix,
-      );
-      expect(cubit.graphController.cameraScale, greaterThanOrEqualTo(0.45));
-    },
-  );
+  registerFieldRapidFitAllWithDiagonalPins();
 
   testWidgets(
     'touch pan with inertia settle-back reveals a node in view (#1054 U5)',
@@ -704,6 +643,172 @@ Future<void> main() async {
   registerFieldInputRouting();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
+}
+
+/// Keeps the interactive suite's diagonal layout in the focused entry point.
+void registerFieldRapidFitAllWithDiagonalPins() => _registerFieldRapidFitAll(
+  framing: 'keep district detail with diagonal pins',
+  keepsDistrictDetail: true,
+  personPin: const Offset(1.2, 1.6),
+  requestPin: const Offset(-1.2, -1.6),
+);
+
+/// Side-by-side pins need overview to fit beside the phone controls.
+void registerFieldRapidFitAllWithHorizontalPins() => _registerFieldRapidFitAll(
+  framing: 'frame horizontal pins at overview',
+  keepsDistrictDetail: false,
+  personPin: const Offset(2, 0),
+  requestPin: const Offset(-2, 0),
+);
+
+void _registerFieldRapidFitAll({
+  required String framing,
+  required bool keepsDistrictDetail,
+  required Offset personPin,
+  required Offset requestPin,
+}) {
+  testWidgets(
+    'three rapid Fit all taps on a 375×667 Field $framing '
+    'and a fourth tap leaves framing unchanged',
+    (tester) async {
+      e2eDrainExceptions = false;
+      // Chrome's outer window includes its toolbar. Use the actual phone
+      // viewport for the district-scale assertion, just as on Field reload.
+      const phone = Size(375, 667);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.physicalSize = phone * tester.view.devicePixelRatio;
+      await launchApp(app.main);
+      final fixture = await bootstrapFixture(
+        runId: uniqueRunId('fit-all-triple'),
+      );
+      await loginAs(tester, fixture.authorEmail);
+      final requestId = await createPublishedBeacon(
+        title: uniqueRequestTitle('Fit-all triple'),
+      );
+      final helper = ConstellationAnchorTarget.person(fixture.helperUserId);
+      final request = ConstellationAnchorTarget.beacon(requestId);
+      await upsertConstellationAnchor(
+        targetKind: 'PERSON',
+        targetId: helper.id,
+        xUnits: personPin.dx,
+        yUnits: personPin.dy,
+      );
+      await upsertConstellationAnchor(
+        targetKind: 'BEACON',
+        targetId: request.id,
+        xUnits: requestPin.dx,
+        yUnits: requestPin.dy,
+      );
+      await openConstellation(tester);
+      await reloadConstellation(tester);
+      await setConstellationViewMode(tester, ConstellationViewMode.map);
+      expect(
+        MediaQuery.sizeOf(tester.element(find.byType(ConstellationBody))),
+        phone,
+      );
+      final fit = find
+          .byKey(TestIds.key(TestIds.constellationFitAll))
+          .hitTestable();
+      final cubit = readConstellationCubit(tester);
+      final graph = cubit.graphController;
+      if (!keepsDistrictDetail) {
+        final centre = find.byKey(TestIds.key(TestIds.constellationCenterOnMe));
+        await tapConstellationControl(tester, centre);
+        expect(
+          graph.cameraScale,
+          greaterThanOrEqualTo(kConstellationDistrictDetailScale),
+        );
+      }
+      await tester.tap(fit);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(fit);
+      await tester.tap(fit);
+      await tester.pumpAndSettle(
+        _frame,
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 45),
+      );
+      _expectPoint(
+        _position(tester, helper),
+        _anchorPoint(personPin.dx, personPin.dy),
+        reason: 'the person must retain its live pin',
+      );
+      _expectPoint(
+        _position(tester, request),
+        _anchorPoint(requestPin.dx, requestPin.dy),
+        reason: 'the Request must retain its live pin',
+      );
+      final viewer = find.byType(InteractiveViewer);
+      final camera = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      final settledMatrix = camera.value.storage.toList(growable: false);
+      final settledScale = graph.cameraScale;
+      if (keepsDistrictDetail) {
+        expect(
+          settledScale,
+          greaterThanOrEqualTo(kConstellationDistrictDetailScale),
+          reason: 'the diagonal layout fits at district detail without a retry',
+        );
+      } else {
+        final safe = cubit.fieldCameraViewportSnapshotForTest.deflateRect(
+          Offset.zero & tester.getSize(viewer),
+        );
+        final snapshot = graph.renderSnapshot;
+        final positions = _allPositions(tester);
+        expect(
+          positions.keys,
+          unorderedEquals(snapshot.topology.nodesById.keys),
+        );
+        var sceneBodies = Rect.fromPoints(
+          positions.values.first,
+          positions.values.first,
+        );
+        var largestRadius = 0.0;
+        for (final MapEntry(key: id, value: position) in positions.entries) {
+          final size = snapshot.topology.nodesById[id]!.size;
+          sceneBodies = sceneBodies.expandToInclude(
+            Rect.fromCenter(
+              center: position,
+              width: size.width,
+              height: size.height,
+            ),
+          );
+          if (size.width / 2 > largestRadius) largestRadius = size.width / 2;
+        }
+        // Fit all leaves a body-radius of clearance around the Field, in
+        // screen pixels. District detail cannot fit that span beside chrome.
+        expect(
+          sceneBodies.width * kConstellationDistrictDetailScale +
+              2 * largestRadius,
+          greaterThan(safe.width),
+        );
+        expect(settledScale, lessThan(kConstellationDistrictDetailScale));
+        final framed = Rect.fromPoints(
+          graph.sceneToViewportLocal(sceneBodies.topLeft),
+          graph.sceneToViewportLocal(sceneBodies.bottomRight),
+        ).inflate(largestRadius);
+        expect(
+          safe.inflate(0.01).contains(framed.topLeft),
+          isTrue,
+          reason: '$framed must fit inside $safe',
+        );
+        expect(
+          safe.inflate(0.01).contains(framed.bottomRight),
+          isTrue,
+          reason: '$framed must fit inside $safe',
+        );
+      }
+      await tester.tap(fit);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        camera.value.storage,
+        settledMatrix,
+        reason: 'another Fit all tap must not move the settled camera',
+      );
+      expect(graph.cameraScale, settledScale);
+    },
+  );
 }
 
 void registerFieldInputRouting() {
