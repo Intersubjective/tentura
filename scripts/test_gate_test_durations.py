@@ -98,7 +98,7 @@ class RunTestsOrderTest(unittest.TestCase):
 
     FILES = ("test/a_test.dart", "test/b_test.dart", "test/c_test.dart")
 
-    def dry_run(self, table=None, helper=None):
+    def dry_run(self, table=None, helper=None, failing_sort=False):
         with tempfile.TemporaryDirectory(prefix="tentura-gate-order-") as directory:
             repo = Path(directory)
             (repo / "scripts").mkdir()
@@ -119,6 +119,11 @@ class RunTestsOrderTest(unittest.TestCase):
             git.write_text("#!/bin/sh\n"
                            f"if [ \"$1\" = diff ]; then printf '%s\\n' {shlex.join(changed)}; fi\n")
             git.chmod(0o755)
+            if failing_sort:
+                # Fails every sort; the guard must then keep the given order
+                # instead of comparing two empty results as equal.
+                (git.parent / "sort").write_text("#!/bin/sh\nexit 1\n")
+                (git.parent / "sort").chmod(0o755)
             result = subprocess.run(
                 ["bash", "scripts/run_tests.sh", "--dry-run", "-j", "2", "server-affected"],
                 cwd=repo, text=True, capture_output=True, timeout=30, check=True,
@@ -145,6 +150,23 @@ class RunTestsOrderTest(unittest.TestCase):
 
     def test_a_failing_helper_leaves_the_order_alone(self):
         chunks, err = self.dry_run({"test/c_test.dart": 50.0}, "raise SystemExit(3)\n")
+        self.assertEqual(sum(chunks, []), list(self.FILES), err)
+        self.assertIn("kept the selection order", err)
+
+    def test_a_failing_sort_with_a_truncated_helper_keeps_the_order(self):
+        helper = "import sys\nprint(sys.argv[-1])\n"
+        chunks, err = self.dry_run({"test/c_test.dart": 50.0}, helper, failing_sort=True)
+        self.assertEqual(sum(chunks, []), list(self.FILES), err)
+        self.assertIn("kept the selection order", err)
+
+    def test_a_helper_with_successful_empty_output_keeps_the_order(self):
+        chunks, err = self.dry_run({"test/c_test.dart": 50.0}, "")
+        self.assertEqual(sum(chunks, []), list(self.FILES), err)
+        self.assertIn("kept the selection order", err)
+
+    def test_an_equal_length_substitution_keeps_the_order(self):
+        helper = "import sys\nfiles = sys.argv[sys.argv.index('--') + 1:]\nprint('\\n'.join([files[0]] * len(files)))\n"
+        chunks, err = self.dry_run({"test/c_test.dart": 50.0}, helper)
         self.assertEqual(sum(chunks, []), list(self.FILES), err)
         self.assertIn("kept the selection order", err)
 

@@ -304,8 +304,13 @@ order_longest_first() {
   local -n order_files="$1"
   (( ${#order_files[@]} > 1 )) || return 0
   local -a order_read=()
+  # Each sort runs in its own status-checked assignment: inside [[ ]] a failing
+  # sort would be ignored and two empty results would compare equal.
+  local sorted_read sorted_given
   if lines_into order_read python3 "$ROOT/scripts/gate_test_durations.py" order -- "${order_files[@]}" &&
-    [[ "$(printf '%s\n' "${order_read[@]}" | LC_ALL=C sort)" == "$(printf '%s\n' "${order_files[@]}" | LC_ALL=C sort)" ]]; then
+    sorted_read="$(printf '%s\n' "${order_read[@]}" | LC_ALL=C sort)" &&
+    sorted_given="$(printf '%s\n' "${order_files[@]}" | LC_ALL=C sort)" &&
+    [[ -n "$sorted_read" && "$sorted_read" == "$sorted_given" ]]; then
     order_files=("${order_read[@]}")
   else
     log "kept the selection order: scripts/gate_test_durations.py gave no usable order"
