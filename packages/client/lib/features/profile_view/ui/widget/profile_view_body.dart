@@ -49,7 +49,6 @@ class ProfileViewBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     return BlocSelector<
       ProfileViewCubit,
       ProfileViewState,
@@ -94,17 +93,7 @@ class ProfileViewBody extends StatelessWidget {
                     policy: policy,
                     sharedContexts: sharedContexts,
                   ),
-                  _ProfilePrimaryAction(
-                    l10n: l10n,
-                    profile: profile,
-                    policy: policy,
-                  ),
-                  _ProfileSecondaryActions(
-                    l10n: l10n,
-                    theme: theme,
-                    profile: profile,
-                    policy: policy,
-                  ),
+                  _buildProfileRequestAction(context, l10n, profile.id, policy),
                 ],
                 const _SeenHelpingWithSection(),
                 _ProfileCapabilitySection(
@@ -123,6 +112,44 @@ class ProfileViewBody extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+
+  /// The single entry to the person-forward picker, driven by profile policy.
+  Widget _buildProfileRequestAction(
+    BuildContext context,
+    L10n l10n,
+    String personId,
+    PersonActionPolicy policy,
+  ) {
+    void openRequestPicker() =>
+        context.read<ScreenCubit>().showForwardToPerson(personId);
+
+    final Widget child;
+    if (policy.canDirectSendRequest) {
+      child = FilledButton.icon(
+        onPressed: openRequestPicker,
+        icon: const Icon(Icons.send_outlined),
+        label: Text(l10n.profileSendRequestTo),
+      );
+    } else if (policy.showRequestOptions) {
+      child = FilledButton.tonalIcon(
+        onPressed: openRequestPicker,
+        icon: const Icon(Icons.alt_route_outlined),
+        label: Text(l10n.profileRequestOptions),
+      );
+    } else if (policy.showSubjectCantSeeViewerReason) {
+      child = Text(
+        l10n.profileRequestUnavailable,
+        style: TenturaText.bodySmall(context.tt.textMuted),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(top: context.tt.tightGap),
+      child: child,
     );
   }
 }
@@ -225,104 +252,6 @@ class _ProfileVisibilitySection extends StatelessWidget {
         ),
         tooltip: l10n.profileReachInfoTitle,
         icon: const Icon(Icons.info_outline),
-      ),
-    );
-  }
-}
-
-class _ProfilePrimaryAction extends StatelessWidget {
-  const _ProfilePrimaryAction({
-    required this.l10n,
-    required this.profile,
-    required this.policy,
-  });
-
-  final L10n l10n;
-  final Profile profile;
-  final PersonActionPolicy policy;
-
-  @override
-  Widget build(BuildContext context) {
-    final screenCubit = context.read<ScreenCubit>();
-
-    return switch (policy.primaryAction) {
-      PersonPrimaryAction.none => const SizedBox.shrink(),
-      // The trust toggle on the trust line is the trust action (#140).
-      PersonPrimaryAction.trust => const SizedBox.shrink(),
-      PersonPrimaryAction.sendRequest => Padding(
-        padding: kPaddingSmallT,
-        child: FilledButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.send_outlined),
-          label: Text(l10n.profileSendRequestTo),
-        ),
-      ),
-    };
-  }
-}
-
-class _ProfileSecondaryActions extends StatelessWidget {
-  const _ProfileSecondaryActions({
-    required this.l10n,
-    required this.theme,
-    required this.profile,
-    required this.policy,
-  });
-
-  final L10n l10n;
-  final ThemeData theme;
-  final Profile profile;
-  final PersonActionPolicy policy;
-
-  @override
-  Widget build(BuildContext context) {
-    final screenCubit = context.read<ScreenCubit>();
-    final children = <Widget>[];
-
-    if (policy.canDirectSendRequest) {
-      children.add(
-        OutlinedButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.forward_outlined),
-          label: Text(l10n.labelForward),
-        ),
-      );
-    }
-
-    if (policy.primaryAction == PersonPrimaryAction.none &&
-        policy.showSubjectCantSeeViewerReason) {
-      children.add(
-        Text(
-          l10n.profileRequestUnavailable,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-
-    if (policy.showRequestOptions) {
-      children.add(
-        OutlinedButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.alt_route_outlined),
-          label: Text(l10n.profileRequestOptions),
-        ),
-      );
-    }
-
-    if (children.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: kPaddingSmallT,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) SizedBox(height: context.tt.rowGap),
-            children[i],
-          ],
-        ],
       ),
     );
   }

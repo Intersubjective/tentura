@@ -97,19 +97,19 @@ void main() {
     }
 
     testWidgets(
-      'reachable other person shows one localized forward request action',
+      'reachable other person shows one localized Send action without Forward',
       (tester) async {
         await pumpProfile(tester, reachablePerson);
 
-        // #501: the action opens a list of Requests and Posts alike.
-        expect(l10n.labelForward, 'Переслать');
-        expect(find.text(l10n.labelForward), findsOneWidget);
+        expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+        expect(find.text(l10n.labelForward), findsNothing);
       },
     );
 
-    testWidgets('own profile hides the forward request action', (tester) async {
+    testWidgets('own profile hides Send a request', (tester) async {
       await pumpProfile(tester, viewer);
 
+      expect(find.text(l10n.profileSendRequestTo), findsNothing);
       expect(find.text(l10n.labelForward), findsNothing);
       expect(effects.emitted.whereType<NavigatePush>(), isEmpty);
     });
@@ -119,7 +119,7 @@ void main() {
       ('only the viewer can see the person', 1.0, 0.0),
       ('only the person can see the viewer', 0.0, 1.0),
     ]) {
-      testWidgets('${visibility.$1} hides the forward request action', (
+      testWidgets('${visibility.$1} hides Send a request', (
         tester,
       ) async {
         await pumpProfile(
@@ -130,12 +130,13 @@ void main() {
           ),
         );
 
+        expect(find.text(l10n.profileSendRequestTo), findsNothing);
         expect(find.text(l10n.labelForward), findsNothing);
         expect(effects.emitted.whereType<NavigatePush>(), isEmpty);
       });
     }
 
-    testWidgets('paused recipient hides the forward request action', (
+    testWidgets('paused recipient hides Send a request', (
       tester,
     ) async {
       await pumpProfile(
@@ -147,10 +148,12 @@ void main() {
         ),
       );
 
+      expect(find.text(l10n.profileSendRequestTo), findsNothing);
+      expect(find.text(l10n.profileRequestOptions), findsNothing);
       expect(find.text(l10n.labelForward), findsNothing);
     });
 
-    testWidgets('limited recipient still shows the forward request action', (
+    testWidgets('limited recipient still shows Send a request', (
       tester,
     ) async {
       await pumpProfile(
@@ -160,15 +163,16 @@ void main() {
         ),
       );
 
-      expect(find.text(l10n.labelForward), findsOneWidget);
+      expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
+      expect(find.text(l10n.labelForward), findsNothing);
     });
 
     testWidgets(
-      'forward request action opens the person-forward path for the viewed person',
+      'Send a request opens the person-forward path for the viewed person',
       (tester) async {
         await pumpProfile(tester, reachablePerson);
 
-        final action = find.text(l10n.labelForward);
+        final action = find.text(l10n.profileSendRequestTo);
         expect(action, findsOneWidget);
         await tester.ensureVisible(action);
         await tester.tap(action);
@@ -209,7 +213,7 @@ void main() {
           logger: Logger('ProfileRequestForwardingTest'),
         );
 
-        final action = find.text(l10n.labelForward);
+        final action = find.text(l10n.profileSendRequestTo);
         expect(action, findsOneWidget);
         await tester.ensureVisible(action);
         await tester.tap(action);
