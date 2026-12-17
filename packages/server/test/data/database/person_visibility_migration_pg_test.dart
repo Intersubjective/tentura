@@ -753,7 +753,11 @@ WHERE peer_id = $3
       final ordered = await _wrapPeerIds(db, viewerId: viewerId);
       expect(ordered.take(4).toList(), [high, mid, ann, bob]);
 
-      await db.customStatement(r'''
+      // Keep the bulk fixture uncommitted: rolling it back avoids running
+      // row-level delete triggers and foreign-key cleanup for 501 users.
+      await db.transaction(() async {
+        await db.customStatement('SAVEPOINT cap_fixture');
+        await db.customStatement(r'''
 INSERT INTO public."user" (id, display_name, public_key, created_at, updated_at)
 SELECT
   'Ufwlim' || lpad(g::text, 3, '0'),
@@ -764,33 +768,26 @@ SELECT
 FROM generate_series(1, 501) g
 ON CONFLICT (id) DO NOTHING
 ''');
-      await db.customStatement('''
+        await db.customStatement('''
 INSERT INTO public.vote_user (subject, object, amount, created_at, updated_at)
 SELECT '$viewerId', 'Ufwlim' || lpad(g::text, 3, '0'), 1,
   '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
 FROM generate_series(1, 501) g
 ON CONFLICT (subject, object) DO UPDATE SET amount = EXCLUDED.amount
 ''');
-      await db.customStatement('''
+        await db.customStatement('''
 INSERT INTO public.vote_user (subject, object, amount, created_at, updated_at)
 SELECT 'Ufwlim' || lpad(g::text, 3, '0'), '$viewerId', 1,
   '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
 FROM generate_series(1, 501) g
 ON CONFLICT (subject, object) DO UPDATE SET amount = EXCLUDED.amount
 ''');
-      addTearDown(() async {
-        await db.customStatement(
-          "DELETE FROM public.vote_user WHERE subject LIKE 'Ufwlim%' "
-          "OR object LIKE 'Ufwlim%'",
-        );
-        await db.customStatement(
-          '''DELETE FROM public."user" WHERE id LIKE 'Ufwlim%' ''',
-        );
-      });
 
-      final capped = await _wrapPeerIds(db, viewerId: viewerId);
-      expect(capped, hasLength(500));
-      expect(capped, isNot(contains('Ufwlim501')));
+        final capped = await _wrapPeerIds(db, viewerId: viewerId);
+        expect(capped, hasLength(500));
+        expect(capped, isNot(contains('Ufwlim501')));
+        await db.customStatement('ROLLBACK TO SAVEPOINT cap_fixture');
+      });
     },
     skip: skipReason,
   );
