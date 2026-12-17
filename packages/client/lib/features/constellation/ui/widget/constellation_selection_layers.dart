@@ -1610,6 +1610,7 @@ class ConstellationSelectionBar extends StatelessWidget {
     this.slot,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.arrangingEmbedded = false,
+    this.inline = false,
     super.key,
   });
 
@@ -1645,6 +1646,9 @@ class ConstellationSelectionBar extends StatelessWidget {
 
   /// Rendered inside the arranging toolbar row without outer chrome (#938).
   final bool arrangingEmbedded;
+
+  /// Share the visibility row without resizing the map on selection.
+  final bool inline;
 
   /// One turn of the rotate buttons.
   static const rotateStep = math.pi / 12;
@@ -1770,7 +1774,7 @@ class ConstellationSelectionBar extends StatelessWidget {
         child: inner,
       ),
     );
-    if (slot != null) return bar;
+    if (slot != null || inline) return bar;
     return Padding(
       padding: EdgeInsets.all(tt.rowGap),
       child: Center(
@@ -1816,91 +1820,103 @@ class ConstellationSelectionBar extends StatelessWidget {
       for (final target in state.targets)
         if (target.kind == ConstellationAnchorTargetKind.person) target.id,
     ];
+    final status = Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            // The empty hint fits the pointer (#681): a mouse or trackpad
+            // has no two fingers to move the map with.
+            child: ListenableBuilder(
+              listenable: RendererBinding.instance.mouseTracker,
+              builder: (context, _) => Text(
+                !state.isEmpty
+                    ? l10n.constellationSelectionCount(state.count)
+                    : RendererBinding.instance.mouseTracker.mouseIsConnected
+                    ? l10n.constellationSelectionHintMouse
+                    : l10n.constellationSelectionHint,
+                key: const Key('constellation.selection.count'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        ),
+        Tooltip(
+          message: l10n.constellationSelectionClear,
+          excludeFromSemantics: true,
+          child: IconButton(
+            key: const Key('constellation.selection.clear'),
+            onPressed: _guard(
+              context,
+              state.arranging ? selection.clearTargets : selection.clear,
+            ),
+            icon: Icon(
+              Icons.deselect,
+              semanticLabel: l10n.constellationSelectionClear,
+            ),
+          ),
+        ),
+        if (state.selecting)
+          IconButton(
+            key: const Key('constellation.selection.done'),
+            tooltip: l10n.constellationSelectionDone,
+            onPressed: _guard(context, () => selection.setSelecting(false)),
+            icon: const Icon(Icons.check),
+          ),
+      ],
+    );
+    final actions = [
+      TextButton(
+        onPressed: _guard(context, () => cubit.gather(state.targets)),
+        child: Text(l10n.constellationGather),
+      ),
+      if (peopleIds.isNotEmpty && peopleTagsEnabled)
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => showAddPeopleToTagSheet(context, personIds: peopleIds),
+          ),
+          child: Text(l10n.peopleTagsAddToTag),
+        ),
+      if (peopleIds.isNotEmpty)
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => _tidyUp(context, peopleIds.toSet()),
+          ),
+          child: Text(l10n.constellationTidyUp),
+        ),
+      if (state.targets.any(cubit.isAnchored))
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => cubit.unpinAnchors(state.targets),
+          ),
+          child: Text(l10n.constellationUnpinTarget),
+        ),
+      arrange,
+    ];
+    if (inline) {
+      return Row(
+        children: [
+          Expanded(child: status),
+          if (!state.isEmpty)
+            Flexible(
+              flex: 3,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: actions),
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                // The empty hint fits the pointer (#681): a mouse or trackpad
-                // has no two fingers to move the map with.
-                child: ListenableBuilder(
-                  listenable: RendererBinding.instance.mouseTracker,
-                  builder: (context, _) => Text(
-                    !state.isEmpty
-                        ? l10n.constellationSelectionCount(state.count)
-                        : RendererBinding.instance.mouseTracker.mouseIsConnected
-                        ? l10n.constellationSelectionHintMouse
-                        : l10n.constellationSelectionHint,
-                    key: const Key('constellation.selection.count'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ),
-            ),
-            Tooltip(
-              message: l10n.constellationSelectionClear,
-              excludeFromSemantics: true,
-              child: IconButton(
-                key: const Key('constellation.selection.clear'),
-                onPressed: _guard(
-                  context,
-                  state.arranging ? selection.clearTargets : selection.clear,
-                ),
-                icon: Icon(
-                  Icons.deselect,
-                  semanticLabel: l10n.constellationSelectionClear,
-                ),
-              ),
-            ),
-            if (state.selecting)
-              IconButton(
-                key: const Key('constellation.selection.done'),
-                tooltip: l10n.constellationSelectionDone,
-                onPressed: _guard(context, () => selection.setSelecting(false)),
-                icon: const Icon(Icons.check),
-              ),
-          ],
-        ),
+        status,
         if (!state.isEmpty)
-          Wrap(
-            alignment: WrapAlignment.end,
-            children: [
-              TextButton(
-                onPressed: _guard(context, () => cubit.gather(state.targets)),
-                child: Text(l10n.constellationGather),
-              ),
-              if (peopleIds.isNotEmpty && peopleTagsEnabled)
-                TextButton(
-                  onPressed: _guard(
-                    context,
-                    () =>
-                        showAddPeopleToTagSheet(context, personIds: peopleIds),
-                  ),
-                  child: Text(l10n.peopleTagsAddToTag),
-                ),
-              if (peopleIds.isNotEmpty)
-                TextButton(
-                  onPressed: _guard(
-                    context,
-                    () => _tidyUp(context, peopleIds.toSet()),
-                  ),
-                  child: Text(l10n.constellationTidyUp),
-                ),
-              if (state.targets.any(cubit.isAnchored))
-                TextButton(
-                  onPressed: _guard(
-                    context,
-                    () => cubit.unpinAnchors(state.targets),
-                  ),
-                  child: Text(l10n.constellationUnpinTarget),
-                ),
-              arrange,
-            ],
-          ),
+          Wrap(alignment: WrapAlignment.end, children: actions),
       ],
     );
   }
@@ -1920,7 +1936,7 @@ class ConstellationSelectionBar extends StatelessWidget {
       l10n.constellationArrangeEditHint,
       if (items.skipped > 0) l10n.constellationArrangeSkipped(items.skipped),
     ];
-    return Column(
+    final hints = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1946,66 +1962,80 @@ class ConstellationSelectionBar extends StatelessWidget {
               ),
             ),
           ),
-        Row(
-          children: [
-            IconButton(
-              key: const Key('constellation.selection.rotate_left'),
-              tooltip: l10n.constellationArrangeRotateLeft,
-              onPressed: _guard(
-                context,
-                () => selection.aimSector(
-                  direction: sector.direction - rotateStep,
-                ),
-              ),
-              icon: const Icon(Icons.rotate_left),
+      ],
+    );
+    final angles = Row(
+      children: [
+        IconButton(
+          key: const Key('constellation.selection.rotate_left'),
+          tooltip: l10n.constellationArrangeRotateLeft,
+          onPressed: _guard(
+            context,
+            () => selection.aimSector(
+              direction: sector.direction - rotateStep,
             ),
-            Expanded(
-              child: Slider(
-                key: const Key('constellation.selection.width'),
-                value: sector.span,
-                min: kConstellationSectorMinSpan,
-                max: kConstellationSectorMaxSpan,
-                divisions: 23,
-                label: '$degrees°',
-                semanticFormatterCallback: (_) =>
-                    '${l10n.constellationArrangeWidth}: $degrees°',
-                onChanged: (value) {
-                  if (_isCurrent(context)) selection.aimSector(span: value);
-                },
-              ),
-            ),
-            IconButton(
-              key: const Key('constellation.selection.rotate_right'),
-              tooltip: l10n.constellationArrangeRotateRight,
-              onPressed: _guard(
-                context,
-                () => selection.aimSector(
-                  direction: sector.direction + rotateStep,
-                ),
-              ),
-              icon: const Icon(Icons.rotate_right),
-            ),
-          ],
+          ),
+          icon: const Icon(Icons.rotate_left),
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton(
-              key: const Key('constellation.selection.sector_cancel'),
-              onPressed: _guard(context, selection.cancelSector),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        Expanded(
+          child: Slider(
+            key: const Key('constellation.selection.width'),
+            value: sector.span,
+            min: kConstellationSectorMinSpan,
+            max: kConstellationSectorMaxSpan,
+            divisions: 23,
+            label: '$degrees°',
+            semanticFormatterCallback: (_) =>
+                '${l10n.constellationArrangeWidth}: $degrees°',
+            onChanged: (value) {
+              if (_isCurrent(context)) selection.aimSector(span: value);
+            },
+          ),
+        ),
+        IconButton(
+          key: const Key('constellation.selection.rotate_right'),
+          tooltip: l10n.constellationArrangeRotateRight,
+          onPressed: _guard(
+            context,
+            () => selection.aimSector(
+              direction: sector.direction + rotateStep,
             ),
-            SizedBox(width: context.tt.rowGap),
-            FilledButton(
-              key: const Key('constellation.selection.sector_apply'),
-              onPressed: preview == null
-                  ? null
-                  : _guard(context, () => _apply(context, selection)),
-              child: Text(l10n.constellationArrangeApply),
-            ),
-          ],
+          ),
+          icon: const Icon(Icons.rotate_right),
         ),
       ],
+    );
+    final buttons = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        TextButton(
+          key: const Key('constellation.selection.sector_cancel'),
+          onPressed: _guard(context, selection.cancelSector),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        SizedBox(width: context.tt.rowGap),
+        FilledButton(
+          key: const Key('constellation.selection.sector_apply'),
+          onPressed: preview == null
+              ? null
+              : _guard(context, () => _apply(context, selection)),
+          child: Text(l10n.constellationArrangeApply),
+        ),
+      ],
+    );
+    if (inline) {
+      return Row(
+        children: [
+          Expanded(child: SingleChildScrollView(child: hints)),
+          Expanded(child: angles),
+          buttons,
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [hints, angles, buttons],
     );
   }
 }

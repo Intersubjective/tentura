@@ -3,16 +3,15 @@ import 'package:flutter/widgets.dart';
 
 import 'package:tentura/ui/navigation/home_tab.dart';
 
-/// Forces [HomeScreen] compact chrome to rebuild on nested navigator
-/// pop/remove — not only when [NavigationHistory] notifies.
+/// Updates compact Home chrome on slot changes and nested navigator pops.
+/// Field uses [HomeBottomSlot] for compact group actions only; wide group
+/// actions belong to the map's top chrome.
 ///
-/// auto_route's [StackRouter.onPopPage] calls [NavigationHistory.rebuildUrl]
-/// only when [NavigationHistory.isRouteDataActive] is true for the popped
-/// page. That predicate uses [RouteMatch.==] (including `children`), so a
-/// detail whose match drifted from `urlState` (query/child updates) can pop
-/// the page (list visible) without notifying history — leaving
-/// `bottomNavigationBar: null` stuck. Browser back goes through
-/// [RouterDelegate.setNewRoutePath] and restores chrome; in-app back does not.
+/// `StackRouter.onPopPage` rebuilds the URL only for active route matches.
+/// A detail whose match drifted from `urlState` (query/child updates) can
+/// pop without notifying history, leaving `bottomNavigationBar: null` stuck.
+/// Browser back restores chrome via [RouterDelegate.setNewRoutePath]; in-app
+/// back does not.
 ///
 /// Only pop/remove are observed: push already updates the URL (history
 /// notifies), and reacting to didPush mid-build can schedule a rebuild loop.

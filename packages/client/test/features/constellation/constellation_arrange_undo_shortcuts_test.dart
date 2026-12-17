@@ -1,7 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/field_toolbar_checks.dart';
 import 'fixtures/constellation_arrange_harness.dart';
 import 'fixtures/field_arrangement_keys.dart';
 import 'fixtures/field_back_harness.dart';
@@ -43,6 +47,90 @@ void main() {
     ('Cmd', LogicalKeyboardKey.meta),
   ]) {
     group('$name+Z on the Field', () {
+      testWidgets(
+        'search undo leaves the drag for the map on a compact Russian screen',
+        (tester) async {
+          const phone = Size(320, 568);
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = phone;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          final platform = tester.binding.platformDispatcher
+            ..textScaleFactorTestValue = 2;
+          addTearDown(platform.clearTextScaleFactorTestValue);
+          final anchors = {
+            arrangePersonOne: arrangePosition(0.65, -0.5),
+            arrangePersonTwo: arrangePosition(0.9, 0.5),
+            arrangePersonThree: arrangePosition(0.4, -1.3),
+          };
+          final h = await arrangeHarness(initial: anchors);
+          final (:tabs, :selection) = await mountFieldHome(
+            tester,
+            cubit: h.cubit,
+          );
+          expect(
+            tabs.activeIndex,
+            HomeTabSpec.forTab(HomeTab.constellation).index,
+          );
+          final context = tester.element(find.byType(ConstellationBody));
+          expect(MediaQuery.sizeOf(context), phone);
+          expect(Localizations.localeOf(context).languageCode, 'ru');
+          expect(MediaQuery.textScalerOf(context).scale(10), 20);
+          h.cubit.dismissFieldHoldHint();
+          await tester.pumpAndSettle();
+          await tester.tap(fieldArrange);
+          await tester.pumpAndSettle();
+          expect(selection.state.arranging, isTrue);
+          await tester.tap(
+            find.byKey(TestIds.key(TestIds.constellationCenterOnMe)),
+          );
+          await tester.pumpAndSettle();
+          final initial = fieldPositions(h.cubit);
+          expect(initial, isNotEmpty);
+          await dragFieldPerson(tester, arrangePersonTwo.graphNodeId);
+          final moved = fieldPositions(h.cubit);
+          expect(moved, isNot(initial));
+          final history = h.placement.history;
+          expect(history.length, 1);
+          final original = history.nextUndo;
+          await tester.tap(fieldExit);
+          await tester.pumpAndSettle();
+          await openFieldSearch(tester);
+          await typeFieldQuery(tester);
+          await _press(tester, modifier);
+          expect(fieldPositions(h.cubit), moved);
+          expect(history.length, 1);
+          expect(history.nextUndo, same(original));
+          expect(
+            tester.widget<EditableText>(fieldSearchInput).controller.text,
+            isEmpty,
+          );
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(fieldSearchInput, findsNothing);
+          await tester.tap(find.byType(InteractiveViewer));
+          await tester.pumpAndSettle();
+          await _press(tester, modifier);
+          expect(history.length, 0);
+          expect(h.anchors.anchors, anchors);
+          expect(fieldPositions(h.cubit), initial);
+          await tester.tap(fieldArrange);
+          await tester.pumpAndSettle();
+          await openFieldSearch(tester, fromMore: true);
+          await typeFieldQuery(tester);
+          await _press(tester, modifier);
+          expect(
+            tester.widget<EditableText>(fieldSearchInput).controller.text,
+            isEmpty,
+          );
+          expect(fieldPositions(h.cubit), initial);
+          expect(h.cubit.canRedoArrangement, isTrue);
+        },
+        variant: TargetPlatformVariant.only(
+          name == 'Cmd' ? TargetPlatform.macOS : TargetPlatform.linux,
+        ),
+      );
       testWidgets('Nested Field Back survives undo and redo', (
         tester,
       ) async {

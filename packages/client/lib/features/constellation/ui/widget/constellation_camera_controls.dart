@@ -137,6 +137,22 @@ class ConstellationCameraControls extends StatelessWidget {
               icon: const Icon(Icons.my_location),
               constraints: buttonSize,
             ),
+            if (context.windowClass != WindowClass.compact) ...[
+              SizedBox(height: tt.tightGap * 2),
+              IconButton.filledTonal(
+                tooltip: l10n.constellationZoomIn,
+                onPressed: enabled ? cubit.graphController.zoomIn : null,
+                icon: const Icon(Icons.zoom_in),
+                constraints: buttonSize,
+              ),
+              SizedBox(height: tt.tightGap * 2),
+              IconButton.filledTonal(
+                tooltip: l10n.constellationZoomOut,
+                onPressed: enabled ? cubit.graphController.zoomOut : null,
+                icon: const Icon(Icons.zoom_out),
+                constraints: buttonSize,
+              ),
+            ],
             if (arrangeV2Enabled) ...[
               if (canArrange && !tagViewActive && !arranging) ...[
                 SizedBox(height: tt.tightGap * 2),

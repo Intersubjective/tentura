@@ -64,13 +64,13 @@ class _ConstellationFilterSheet extends StatelessWidget {
             children: [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        l10n.constellationFiltersTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                    Text(
+                      l10n.constellationFiltersTitle,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     TextButton(
                       key: const Key('constellation.filter.sheet_clear'),
@@ -154,14 +154,14 @@ class ConstellationEmptyFilterBanner extends StatelessWidget {
               horizontal: tt.screenHPadding,
               vertical: tt.tightGap,
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Text(
-                    l10n.constellationEmptyFiltered,
-                    key: const Key('constellation.filter.empty'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
+                Text(
+                  l10n.constellationEmptyFiltered,
+                  key: const Key('constellation.filter.empty'),
+                  style: theme.textTheme.bodyMedium,
                 ),
                 FilledButton.tonal(
                   key: const Key('constellation.filter.clear'),

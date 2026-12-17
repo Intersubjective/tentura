@@ -1226,7 +1226,13 @@ class _ConstellationBodyState extends State<ConstellationBody>
       context,
       contextPanelVisible: contextPanelVisible,
       compactSheetHeight: sheetHeight,
-      bottomChromeHeight: _bottomChromeColumnHeight,
+      // On short phones even the collapsed minimap covers drag targets
+      // at normal zoom. Leave the bottom corner clear when recentering.
+      bottomChromeHeight:
+          context.windowClass == WindowClass.compact &&
+              (maybeConstellationSelection(context)?.state.arranging ?? false)
+          ? math.max(_bottomChromeColumnHeight, tt.buttonHeight + 2 * tt.rowGap)
+          : _bottomChromeColumnHeight,
       minimapExpanded: _minimapExpanded.value,
     );
   }
@@ -1555,28 +1561,30 @@ class _ConstellationBodyState extends State<ConstellationBody>
       return _wrapAdaptiveContextOverlay(
         context,
         cubit,
-        TenturaTechCardStatic(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TenturaSheetHeader(
-                title: cubit.viewer.shownName,
-                padding: EdgeInsets.zero,
-                onClose: () => cubit.selectPerson(null),
-              ),
-              OutlinedButton(
-                onPressed: () => unawaited(
-                  _suggestTie(
-                    context,
-                    cubit,
-                    fromId: cubit.viewerId,
-                    fromName: cubit.viewer.shownName,
-                  ),
+        SingleChildScrollView(
+          child: TenturaTechCardStatic(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TenturaSheetHeader(
+                  title: cubit.viewer.shownName,
+                  padding: EdgeInsets.zero,
+                  onClose: () => cubit.selectPerson(null),
                 ),
-                child: Text(l10n.suggestedTieAction),
-              ),
-            ],
+                OutlinedButton(
+                  onPressed: () => unawaited(
+                    _suggestTie(
+                      context,
+                      cubit,
+                      fromId: cubit.viewerId,
+                      fromName: cubit.viewer.shownName,
+                    ),
+                  ),
+                  child: Text(l10n.suggestedTieAction),
+                ),
+              ],
+            ),
           ),
         ),
         mapStackHeight: mapStackHeight,
@@ -2048,7 +2056,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                               if (fieldReady)
                                 _buildCappedFieldTopChrome(
                                   context,
-                                  bodyConstraints.maxHeight,
+                                  bodyConstraints,
                                   state,
                                   cubit,
                                   hideMapChrome: compactPanel,
@@ -2185,27 +2193,37 @@ class _ConstellationBodyState extends State<ConstellationBody>
 
   Widget _buildCappedFieldTopChrome(
     BuildContext context,
-    double bodyHeight,
+    BoxConstraints bodyConstraints,
     ConstellationState state,
     ConstellationCubit cubit, {
     required bool hideMapChrome,
   }) {
     final tt = context.tt;
     final theme = Theme.of(context);
-    final capHeight = bodyHeight * tt.fieldTopChromeMaxFraction;
+    final capHeight = bodyConstraints.maxHeight * tt.fieldTopChromeMaxFraction;
     if (hideMapChrome) {
       return const SizedBox.shrink();
     }
     _measureFieldTopChromeHeight();
     final preview = state.rearrangePreview;
-    final toolbar = ColoredBox(
-      color: theme.scaffoldBackgroundColor,
-      child: ConstellationArrangingToolbar(
-        cubit: cubit,
-        peopleTagsEnabled: widget.peopleTagsEnabled,
-        topEmbedded: true,
-      ),
+    // A preview always follows the actions, even on a wide map.
+    final sharedRow = preview == null
+        ? windowClassForWidth(bodyConstraints.maxWidth)
+        : null;
+    final wide = sharedRow == WindowClass.expanded;
+    final toolbar = ConstellationArrangingToolbar(
+      cubit: cubit,
+      peopleTagsEnabled: widget.peopleTagsEnabled,
+      topEmbedded: true,
+      sharedRow: sharedRow,
     );
+    final selectionBar = ConstellationSelectionBar(
+      cubit: cubit,
+      inline: wide,
+      peopleTagsEnabled: widget.peopleTagsEnabled,
+    );
+    final selection = maybeConstellationSelection(context);
+    final shareStrip = sharedRow == WindowClass.compact && selection != null;
     final topChrome = SingleChildScrollView(
       child: Column(
         key: _fieldTopChromeKey,
@@ -2214,8 +2232,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
         children: [
           // Keep the actions at the start of the capped viewport, ahead
           // of notices and filters that may take up the remaining height.
+          if (!wide) ...[
+            if (!shareStrip) toolbar,
+            if (context.windowClass != WindowClass.compact) selectionBar,
+          ],
           if (preview != null) ...[
-            toolbar,
             ConstellationRearrangePreviewBar(
               movingCount: preview.movingCount,
               onApply: () => unawaited(cubit.applyRearrangePreview()),
@@ -2226,7 +2247,41 @@ class _ConstellationBodyState extends State<ConstellationBody>
             const ConstellationFieldNotices(),
             const ConstellationEmptyFilterBanner(),
             const ConstellationNoContactsBanner(),
-            const ConstellationVisibilityBar(),
+            // Share the existing row so selecting or editing a sector does
+            // not move the map under a pointer gesture.
+            if (wide)
+              SizedBox(
+                height: kMinInteractiveDimension + tt.tightGap * 2,
+                child: Row(
+                  children: [
+                    for (final tools in [toolbar, selectionBar])
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              bodyConstraints.maxWidth -
+                              5 * kMinInteractiveDimension,
+                        ),
+                        child: tools,
+                      ),
+                    const Expanded(child: ConstellationVisibilityBar()),
+                  ],
+                ),
+              )
+            else if (shareStrip)
+              BlocBuilder<
+                ConstellationSelectionCubit,
+                ConstellationMultiSelection
+              >(
+                bloc: selection,
+                buildWhen: (previous, current) =>
+                    previous.arranging != current.arranging,
+                builder: (_, selectionState) => ConstellationVisibilityBar(
+                  key: ValueKey(selectionState.arranging),
+                  leading: selectionState.arranging ? toolbar : null,
+                ),
+              )
+            else
+              const ConstellationVisibilityBar(),
           ],
           if (_selectionUnavailableMessage != null)
             Material(
@@ -2253,15 +2308,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: capHeight),
-      // Ordinary arranging keeps the map's origin stable for gestures.
-      child: preview == null
-          ? Stack(
-              children: [
-                topChrome,
-                Positioned(top: 0, left: 0, right: 0, child: toolbar),
-              ],
-            )
-          : topChrome,
+      child: topChrome,
     );
   }
 
@@ -2649,6 +2696,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final cameraInsets = _cameraViewportInsets(context, panelVisible);
     final tt = context.tt;
     final compactPanel = _compactContextPanelOpen(context, panelVisible);
+    final hintHeight = kMinInteractiveDimension + tt.tightGap * 2;
+    final sheetInset = compactPanel ? cameraInsets.bottom : 0.0;
     final cameraRightInset =
         panelVisible && context.windowClass != WindowClass.compact
         ? tt.screenHPadding + tt.graphPersonContextWidth + tt.screenHPadding
@@ -3133,6 +3182,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             child: ConstellationViewportOverlay(
               cubit: cubit,
               frameHolder: _frameHolder,
+              collapseBottomInset: sheetInset + hintHeight + tt.tightGap,
               peopleTags: _peopleTags,
             ),
           ),
@@ -3282,7 +3332,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!compactPanel) _buildTagLensPanel(context, cubit),
-                  if (context.windowClass != WindowClass.compact ||
+                  if (context.windowClass == WindowClass.compact &&
                       context.read<HomeBottomSlot?>() == null)
                     ConstellationSelectionBar(
                       cubit: cubit,
@@ -3296,11 +3346,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
         Positioned(
           left: 0,
           right: cameraRightInset + tt.buttonHeight + tt.rowGap,
-          bottom: 0,
+          bottom: sheetInset,
           child: SafeArea(
             top: false,
             left: false,
-            child: _ConstellationFieldHoldHintBanner(cubit: cubit),
+            bottom: !compactPanel,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: hintHeight),
+              child: _ConstellationFieldHoldHintBanner(cubit: cubit),
+            ),
           ),
         ),
         if (mapSelectionCubit != null)
@@ -3333,13 +3387,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                 .mouseTracker
                                 .mouseIsConnected;
                             final l10n = L10n.of(context)!;
-                            return Text(
-                              mouse
-                                  ? l10n.constellationArrangingHintMouse
-                                  : l10n.constellationArrangingHintTouch,
-                              key: const Key('constellation.arranging.hint'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                              textAlign: TextAlign.center,
+                            return IgnorePointer(
+                              child: Text(
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                mouse
+                                    ? l10n.constellationArrangingHintMouse
+                                    : l10n.constellationArrangingHintTouch,
+                                key: const Key('constellation.arranging.hint'),
+                                style: Theme.of(context).textTheme.bodySmall,
+                                textAlign: TextAlign.center,
+                              ),
                             );
                           },
                         ),
@@ -4623,9 +4681,11 @@ class _ConstellationFieldHoldHintBanner extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    l10n.constellationFieldHoldHint,
-                    style: theme.textTheme.bodySmall,
+                  child: SingleChildScrollView(
+                    child: Text(
+                      l10n.constellationFieldHoldHint,
+                      style: theme.textTheme.bodySmall,
+                    ),
                   ),
                 ),
                 TextButton(

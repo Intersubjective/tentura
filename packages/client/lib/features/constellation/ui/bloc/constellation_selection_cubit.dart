@@ -59,9 +59,9 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   }
 
   /// Field «Arranging» (#938): touch node moves; pan on empty space.
-  void enterArranging() {
+  void enterArranging({bool selecting = false}) {
     if (isClosed) return;
-    emit(state.withArranging(true));
+    emit(state.withArranging(true).withSelecting(selecting || state.selecting));
   }
 
   /// Arrange Done and close dismiss the same layer as Escape.

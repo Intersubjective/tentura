@@ -7128,6 +7128,8 @@
   "constellationTidyUp": "Причесать",
   "constellationSaveFavourite": "Сохранить как любимую",
   "constellationRestoreFavourite": "Вернуть любимую",
+  "constellationZoomIn": "Приблизить",
+  "constellationZoomOut": "Отдалить",
   "constellationLayoutHistory": "История расстановок",
   "constellationFavouriteLayout": "Любимая раскладка",
   "constellationRestoreLayout": "Восстановить эту",

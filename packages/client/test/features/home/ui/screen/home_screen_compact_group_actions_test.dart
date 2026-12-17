@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,10 +15,14 @@ import 'package:tentura/domain/attention/port/attention_account_port.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/constellation_visibility.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_camera_controls.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_viewport_overlay.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
@@ -41,6 +46,8 @@ import '../../../../support/constellation_composer_screen_harness.dart';
 import '../../../../support/constellation_field_wire_fixture.dart';
 import '../../../../support/constellation_store_fixture.dart';
 import '../../../../support/fake_app_navigator.dart';
+import '../../../../support/field_toolbar_checks.dart';
+import '../../../../support/people_tags_widget_harness.dart';
 import '../../../../support/phone_surface.dart';
 import '../../../../support/remote_wire_harness.dart';
 import '../../../my_work/my_work_test_support.dart';
@@ -80,19 +87,61 @@ typedef _Session = ({
   ConstellationCubit field,
 });
 
-Future<_Session> _load(WidgetTester tester, String viewerId) async {
+Map<String, dynamic> _request(int index, String authorId) => {
+  '__typename': 'v2_ConstellationRequest',
+  'id': 'Rown${index.toString().padLeft(9, '0')}',
+  'pinState': null,
+  'authorId': authorId,
+  'title': 'Заявка $index',
+  'status': 0,
+  'needs': <String>[],
+  'primaryNeedSlug': null,
+  'startAt': null,
+  'endAt': null,
+  'lastActivityAt': DateTime.now().toUtc().toIso8601String(),
+  'addressLabel': null,
+  'hasCoordinates': false,
+  'isMine': true,
+  'viewerHasActiveHelpOffer': false,
+  'viewerIsRoomParticipant': false,
+  'viewerHasForwardEdge': false,
+  'forwardedById': null,
+  'forwardedByName': null,
+  'parentBeaconId': null,
+  'helpOfferCount': 0,
+  'coverSource': 0,
+  'coverThumb': null,
+  'has_unread': false,
+};
+
+Future<_Session> _load(
+  WidgetTester tester,
+  String viewerId, {
+  bool withPhantom = false,
+  bool overflow = false,
+}) async {
   late _Session result;
   final sent = <WireSent>[];
+  final response = constellationFieldWire(
+    now: DateTime.now().toUtc(),
+    viewerId: viewerId,
+    phantoms: [
+      if (withPhantom)
+        constellationPhantomWire(
+          'Pphantom00001',
+          'Ира',
+          now: DateTime.now().toUtc(),
+        ),
+    ],
+    contacts: const {_amy: 'Анна', _bob: 'Борис'},
+  );
+  if (overflow) {
+    final root = response['constellationField'] as Map<String, dynamic>;
+    root['requests'] = [for (var i = 0; i < 16; i++) _request(i, viewerId)];
+  }
   await tester.runAsync(
     () => withRemoteWire(
-      {
-        'ConstellationFieldFetch': constellationFieldWire(
-          now: DateTime.now().toUtc(),
-          viewerId: viewerId,
-          phantoms: const [],
-          contacts: const {_amy: 'Анна', _bob: 'Борис'},
-        ),
-      },
+      {'ConstellationFieldFetch': response},
       sent,
       (remote) async {
         final store = ConstellationStoreFixture(
@@ -118,7 +167,8 @@ Future<_Session> _load(WidgetTester tester, String viewerId) async {
 
 // Real Home and Field; only unrelated pages and the pushed detail are stubs.
 class _HomeRouter extends RootStackRouter {
-  _HomeRouter(this.session);
+  _HomeRouter(this.session, this.composer);
+  final ConstellationComposerCubit? composer;
   final ValueNotifier<_Session> session;
 
   Widget _fieldPage() => ValueListenableBuilder(
@@ -127,6 +177,7 @@ class _HomeRouter extends RootStackRouter {
       key: ValueKey(current.field.viewerId),
       providers: [
         BlocProvider.value(value: current.field),
+        if (composer case final value?) BlocProvider.value(value: value),
         BlocProvider(create: (_) => ConstellationSelectionCubit()),
         BlocProvider<GraphPersonContextCubit>(
           create: (_) => ComposerHarnessContextCubit(),
@@ -178,12 +229,22 @@ class _HomeRouter extends RootStackRouter {
 Future<ValueNotifier<_Session>> _pump(
   WidgetTester tester, {
   double inset = 0,
+  Size size = kPhoneSurface,
+  bool toolbar = false,
+  bool overflow = false,
 }) async {
   tester.view
     ..devicePixelRatio = 1
-    ..physicalSize = kPhoneSurface;
+    ..physicalSize = size;
   addTearDown(tester.view.reset);
-  final session = ValueNotifier(await _load(tester, 'Uviewer000001'));
+  final session = ValueNotifier(
+    await _load(
+      tester,
+      'Uviewer000001',
+      withPhantom: toolbar,
+      overflow: overflow,
+    ),
+  );
   addTearDown(session.dispose);
   registerFakeAppNavigator();
   final attention = HomeAttentionCubit(
@@ -192,7 +253,10 @@ Future<ValueNotifier<_Session>> _pump(
     Logger('home-field-test'),
   );
   final postJoin = PostJoinNavigationCubit();
-  final router = _HomeRouter(session);
+  final router = _HomeRouter(
+    session,
+    toolbar ? buildComposerHarnessComposer() : null,
+  );
   final screen = ScreenCubit.local();
   final activation = HomeActivationCubit(_OrientationPreferences());
   final inbox = InboxOperationalCubit();
@@ -226,11 +290,12 @@ Future<ValueNotifier<_Session>> _pump(
   await tester.pumpWidget(
     MaterialApp.router(
       theme: TenturaTheme.light(),
-      locale: const Locale('ru'),
+      locale: size.width >= 600 ? const Locale('en') : const Locale('ru'),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
+          textScaler: size.width == 320 ? const TextScaler.linear(2) : null,
           padding: EdgeInsets.only(bottom: inset),
           viewPadding: EdgeInsets.only(bottom: inset),
         ),
@@ -248,10 +313,10 @@ Future<ValueNotifier<_Session>> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  session.value.field.dismissFieldHoldHint();
+  if (!overflow) session.value.field.dismissFieldHoldHint();
   await tester.pumpAndSettle();
-  expect(MediaQuery.sizeOf(tester.element(_body)), kPhoneSurface);
-  _expectNav(tester, _fieldIndex);
+  expect(MediaQuery.sizeOf(tester.element(_body)), size);
+  if (size.width < 600) _expectNav(tester, _fieldIndex);
   return session;
 }
 
@@ -308,7 +373,331 @@ void _expectSlot(WidgetTester tester) {
   );
 }
 
+const _small = Size(320, 568);
+const _wide = Size(1280, 800);
+
+Future<ConstellationCubit> _toolbar(WidgetTester tester, Size size) async {
+  final session = await _pump(tester, size: size, toolbar: true);
+  final context = tester.element(_body);
+  expect(
+    Localizations.localeOf(context).languageCode,
+    size == _wide ? 'en' : 'ru',
+  );
+  expect(MediaQuery.textScalerOf(context).scale(10), size == _small ? 20 : 10);
+  return session.value.field;
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  expect(target.hitTestable(), findsOneWidget);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+// A wheel gesture can zoom the graph even when the toolbar command is
+// missing. Find the user-facing action, including a possible More menu item.
+Future<void> _tapZoom(WidgetTester tester, {required bool zoomIn}) async {
+  final name = RegExp(
+    zoomIn
+        ? r'zoom in|приблизить|увеличить масштаб'
+        : r'zoom out|отдалить|уменьшить масштаб',
+    caseSensitive: false,
+  );
+  Finder command() {
+    final tooltip = find.byTooltip(name);
+    if (tooltip.evaluate().isNotEmpty) return tooltip;
+    final text = find.textContaining(name);
+    if (text.evaluate().isNotEmpty) return text;
+    return find.bySemanticsLabel(name);
+  }
+
+  if (command().hitTestable().evaluate().isEmpty &&
+      fieldButton('more').hitTestable().evaluate().isNotEmpty) {
+    await _tap(tester, fieldButton('more'));
+  }
+  final target = command();
+  expect(
+    target,
+    findsOneWidget,
+    reason:
+        'Missing ${zoomIn ? 'zoom in' : 'zoom out'} action inline or in More',
+  );
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await _tap(tester, target);
+}
+
+Future<void> _exerciseMapCommands(
+  WidgetTester tester,
+  ConstellationCubit field,
+) async {
+  final visible = field.state.visibility;
+  for (final (name, hidden) in [
+    ('requests', visible.copyWith(requests: false)),
+    ('posts', visible.copyWith(posts: false)),
+    ('phantoms', visible.copyWith(phantoms: false)),
+    for (final degree in ConstellationTrustDegree.values)
+      ('degree.${degree.name}', visible.withDegree(degree, shown: false)),
+  ]) {
+    for (final expected in [hidden, visible]) {
+      final chip = find.byKey(Key('constellation.show.$name'));
+      if (chip.evaluate().isEmpty) await _tap(tester, fieldButton('more'));
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await _tap(tester, chip);
+      expect(field.state.visibility, expected, reason: name);
+    }
+  }
+  final controller = field.graphController;
+  Future<void> wheel(double delta) async {
+    final before = controller.cameraScale;
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(find.byType(InteractiveViewer)),
+        scrollDelta: Offset(0, delta),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      controller.cameraScale,
+      delta > 0 ? lessThan(before) : greaterThan(before),
+    );
+  }
+
+  await wheel(-100);
+  await wheel(150);
+  await _tap(tester, find.byKey(TestIds.key(TestIds.constellationCenterOnMe)));
+  expect(controller.cameraScale, closeTo(1, 0.001));
+  await wheel(-100);
+  await _tap(tester, find.byKey(TestIds.key(TestIds.constellationFitAll)));
+  expect(controller.cameraScale, lessThanOrEqualTo(1));
+  for (final id in [_amy, _bob]) {
+    expect(
+      find.byKey(TestIds.key(TestIds.graphNode(id))).hitTestable(),
+      findsOneWidget,
+    );
+  }
+}
+
 void main() {
+  group('Field toolbar access', () {
+    for (final expanded in [false, true]) {
+      testWidgets(
+        'expanded Request group clears the hold hint at ${expanded ? 'full' : 'peek'} sheet height',
+        (tester) async {
+          registerEmptyPeopleTags();
+          final session = await _pump(
+            tester,
+            size: _small,
+            toolbar: true,
+            overflow: true,
+          );
+          await checkFieldCollapse(
+            tester,
+            session.value.field,
+            _amy,
+            expanded: expanded,
+          );
+        },
+      );
+    }
+    testWidgets(
+      'large Russian text leaves five named full-size actions in order',
+      (tester) async {
+        await _toolbar(tester, _small);
+        expectCompactFieldRow(tester);
+      },
+    );
+
+    testWidgets(
+      'Exit takes Search’s slot without moving Create or losing Search',
+      (tester) async {
+        await _toolbar(tester, _small);
+        final search = fieldButton('search');
+        final create = fieldButton('create_here');
+        final first = tester.getRect(search);
+        expect(create, findsOneWidget);
+        final original = tester.getRect(create);
+        await _tap(tester, fieldArrange);
+        expect(tester.getRect(fieldExit), first);
+        expect(tester.getRect(create), original);
+        expectCompactFieldRow(tester, arranging: true);
+        await openFieldSearch(tester, fromMore: true);
+        await escapeFieldPopup(tester, fieldButton('more'));
+        await _tap(tester, fieldExit);
+        expect(_selection(tester).state.arranging, isFalse);
+        expect(tester.getRect(search), first);
+        expect(tester.getRect(create), original);
+      },
+    );
+
+    testWidgets('More opens filters and indicates active filters', (
+      tester,
+    ) async {
+      final field = await _toolbar(tester, _small);
+      final more = fieldButton('more');
+      final menuBadge = find.descendant(of: more, matching: find.byType(Badge));
+      expect(tester.widget<Badge>(menuBadge).isLabelVisible, isFalse);
+      await _tap(tester, more);
+      await _tap(tester, fieldButton('more.filters'));
+      final filters = find.byKey(const Key('constellation.filter_bar'));
+      expect(filters, findsOneWidget);
+      final toggle = find.byKey(
+        const Key('constellation.filter.include_unspecified'),
+      );
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      await _tap(tester, toggle);
+      expect(field.hasActiveFilters, isTrue);
+      Navigator.of(tester.element(filters)).pop();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Badge>(menuBadge).isLabelVisible, isTrue);
+    });
+    testWidgets(
+      'More starts multi-selection on the compact map',
+      (tester) async {
+        await _toolbar(tester, _small);
+        await _tap(tester, fieldButton('more'));
+        await _tap(tester, fieldButton('more.select'));
+        expect(_selection(tester).state.selecting, isTrue);
+      },
+    );
+    testWidgets(
+      'More opens the layout history from the compact map',
+      (tester) async {
+        await _toolbar(tester, _small);
+        final more = fieldButton('more');
+        final l10n = L10n.of(tester.element(more))!;
+        await _tap(tester, more);
+        final history = find.text(l10n.constellationLayoutHistory);
+        expect(history, findsOneWidget);
+        await tester.ensureVisible(history);
+        await tester.pumpAndSettle();
+        await _tap(tester, history);
+        expect(find.byType(ConstellationLayoutHistorySheet), findsOneWidget);
+      },
+    );
+
+    for (final arranging in [false, true]) {
+      testWidgets(
+        'wide ${arranging ? 'arranging' : 'selection'} actions stay above the map with inline tools',
+        (tester) async {
+          await _toolbar(tester, _wide);
+          if (arranging) {
+            await _tap(tester, fieldArrange);
+          } else {
+            await _select(tester);
+          }
+          final actions = arranging
+              ? find.byKey(const Key('constellation.arranging.toolbar'))
+              : _bar;
+          final overlay = find.byType(ConstellationViewportOverlay);
+          expect(overlay, findsOneWidget);
+          expect(find.descendant(of: overlay, matching: actions), findsNothing);
+          expect(
+            find.descendant(
+              of: overlay,
+              matching: find.byKey(
+                const Key('constellation.arranging.toolbar'),
+              ),
+            ),
+            findsNothing,
+          );
+          expect(actions, findsOneWidget);
+          expect(
+            tester.getBottomLeft(actions).dy,
+            lessThanOrEqualTo(
+              tester.getTopLeft(find.byType(InteractiveViewer)).dy,
+            ),
+          );
+          for (final name in [
+            'legend',
+            'select',
+            'create_here',
+            'filters',
+            if (!arranging) 'search',
+          ]) {
+            expect(fieldButton(name).hitTestable(), findsOneWidget);
+          }
+          if (arranging) {
+            expect(fieldExit.hitTestable(), findsOneWidget);
+            await openFieldSearch(tester, fromMore: true);
+          }
+        },
+      );
+    }
+    for (final size in [_small, _wide]) {
+      for (final arranging in [false, true]) {
+        for (final zoomIn in [true, false]) {
+          testWidgets(
+            'tapping ${zoomIn ? 'Zoom in' : 'Zoom out'} ${arranging ? 'while arranging' : 'on the map'} changes the camera at $size',
+            (tester) async {
+              final field = await _toolbar(tester, size);
+              if (arranging) await _tap(tester, fieldArrange);
+              expect(_selection(tester).state.arranging, arranging);
+              // Start at normal zoom, clear of the minimum and maximum scales.
+              await _tap(
+                tester,
+                find.byKey(TestIds.key(TestIds.constellationCenterOnMe)),
+              );
+              final before = field.graphController.cameraScale;
+              expect(before, closeTo(1, 0.001));
+              await _tapZoom(tester, zoomIn: zoomIn);
+              expect(
+                field.graphController.cameraScale,
+                zoomIn ? greaterThan(before) : lessThan(before),
+              );
+              expect(_selection(tester).state.arranging, arranging);
+            },
+          );
+        }
+      }
+      testWidgets(
+        'visibility, wheel zoom, center and fit remain usable when entering Arrange at $size',
+        (tester) async {
+          final field = await _toolbar(tester, size);
+          await _exerciseMapCommands(tester, field);
+          await _tap(tester, fieldArrange);
+          expect(fieldExit, findsOneWidget);
+          await _exerciseMapCommands(tester, field);
+          expect(_selection(tester).state.arranging, isTrue);
+          expect(fieldButton('create_here').hitTestable(), findsOneWidget);
+        },
+      );
+      testWidgets(
+        'search clears without Done and Escape resumes traversal at the launcher at $size',
+        (tester) async {
+          await _toolbar(tester, size);
+          await openFieldSearch(tester);
+          await typeFieldQuery(tester);
+          final clear = MaterialLocalizations.of(
+            tester.element(fieldSearchInput),
+          ).clearButtonTooltip;
+          await _tap(tester, find.byTooltip(clear));
+          expect(
+            tester.widget<EditableText>(fieldSearchInput).controller.text,
+            isEmpty,
+          );
+          await escapeFieldPopup(tester, fieldButton('search'));
+        },
+      );
+      testWidgets(
+        'More keeps keyboard focus and opens search while arranging at $size',
+        (tester) async {
+          await _toolbar(tester, size);
+          await _tap(tester, fieldArrange);
+          final more = fieldButton('more');
+          expect(more.hitTestable(), findsOneWidget);
+          await _tap(tester, more);
+          expect(find.bySubtype<PopupMenuItem<dynamic>>(), findsWidgets);
+          await escapeFieldPopup(tester, more);
+          await openFieldSearch(tester, fromMore: true);
+          await typeFieldQuery(tester);
+          await escapeFieldPopup(tester, more);
+        },
+      );
+    }
+  });
+
   testWidgets(
     'two selected people move group actions below the Field in place of navigation',
     (tester) async {

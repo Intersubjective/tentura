@@ -1050,6 +1050,7 @@ _reloadAnchoredField(
   Size window,
   String locale, {
   bool twoContacts = false,
+  Offset secondAnchor = const Offset(2, 0),
 }) async {
   e2eDrainExceptions = false;
   await launchApp(app.main);
@@ -1076,15 +1077,15 @@ _reloadAnchoredField(
   final previous = settings.state.localePreference;
   addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
   await settings.setLocalePreference(locale);
-  for (final (kind, target, x) in [
-    ('PERSON', person, -2.0),
-    (twoContacts ? 'PERSON' : 'BEACON', other, 2.0),
+  for (final (kind, target, position) in [
+    ('PERSON', person, const Offset(-2, 0)),
+    (twoContacts ? 'PERSON' : 'BEACON', other, secondAnchor),
   ]) {
     await upsertConstellationAnchor(
       targetKind: kind,
       targetId: target.id,
-      xUnits: x,
-      yUnits: 0,
+      xUnits: position.dx,
+      yUnits: position.dy,
     );
   }
 
@@ -1949,13 +1950,15 @@ Future<(ConstellationAnchorTarget, ConstellationAnchorTarget)>
 reloadFieldWithTwoContacts(
   WidgetTester tester,
   Size window,
-  String locale,
-) async {
+  String locale, {
+  Offset secondAnchor = const Offset(2, 0),
+}) async {
   final (first, second, _) = await _reloadAnchoredField(
     tester,
     window,
     locale,
     twoContacts: true,
+    secondAnchor: secondAnchor,
   );
   return (first, second);
 }

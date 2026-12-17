@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -74,7 +75,10 @@ class _FieldSearchViewState extends ChangeNotifier {
 /// Field search (#255): people, Requests and Posts via `fieldSearch`, with
 /// local people matching as an offline fallback (#253).
 class ConstellationPersonSearchButton extends StatefulWidget {
-  const ConstellationPersonSearchButton({super.key});
+  const ConstellationPersonSearchButton({this.anchorBuilder, super.key});
+
+  /// While arranging, More is the anchor instead of a separate search button.
+  final IconButton Function(VoidCallback open, FocusNode focus)? anchorBuilder;
 
   @override
   State<ConstellationPersonSearchButton> createState() =>
@@ -87,50 +91,55 @@ class _ConstellationPersonSearchButtonState
   int _searchSession = 0;
   final _viewState = _FieldSearchViewState();
   final _controller = SearchController();
-  SearchController? _searchTextController;
-  ConstellationCubit? _searchCubit;
+  final _opener = FocusNode();
   var _query = '';
+
+  // On web Flutter defers Ctrl+Z to the browser. SearchAnchor edits a
+  // Flutter controller, so use the focused field's own undo history.
+  KeyEventResult _searchShortcut(KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.keyZ) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    final focus = FocusManager.instance.primaryFocus?.context;
+    if (focus == null ||
+        focus.findAncestorWidgetOfExactType<EditableText>()?.controller !=
+            _controller ||
+        !(keyboard.isControlPressed || keyboard.isMetaPressed) ||
+        keyboard.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (keyboard.isShiftPressed) {
+      Actions.invoke(
+        focus,
+        const RedoTextIntent(SelectionChangedCause.keyboard),
+      );
+    } else {
+      Actions.invoke(
+        focus,
+        const UndoTextIntent(SelectionChangedCause.keyboard),
+      );
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _detachSearchTextListener();
+    if (kIsWeb) {
+      FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    }
+    _opener.dispose();
     _controller.dispose();
     _viewState.dispose();
     super.dispose();
   }
 
-  void _detachSearchTextListener() {
-    _searchTextController?.removeListener(_onSearchQueryTextChanged);
-    _searchTextController = null;
-    _searchCubit = null;
-  }
-
   void _onSearchQueryTextChanged() {
-    final cubit = _searchCubit;
-    final controller = _searchTextController;
-    if (cubit == null || controller == null) {
-      return;
-    }
-    final query = controller.value.committedSearchText?.trim();
+    final query = _controller.value.committedSearchText?.trim();
     if (query == null || query == _query) return;
     _query = query;
-    _scheduleSearch(cubit, query);
-  }
-
-  void _attachSearchTextListener(
-    SearchController controller,
-    ConstellationCubit cubit,
-  ) {
-    if (identical(_searchTextController, controller) &&
-        identical(_searchCubit, cubit)) {
-      return;
-    }
-    _detachSearchTextListener();
-    _searchTextController = controller;
-    _searchCubit = cubit;
-    controller.addListener(_onSearchQueryTextChanged);
-    _onSearchQueryTextChanged();
+    _scheduleSearch(context.read<ConstellationCubit>(), query);
   }
 
   void _resetSearchSession() {
@@ -138,11 +147,7 @@ class _ConstellationPersonSearchButtonState
     _debounce = null;
     _searchSession++;
     _query = '';
-    _detachSearchTextListener();
-    if (!mounted) {
-      _viewState.reset();
-      return;
-    }
+    _controller.removeListener(_onSearchQueryTextChanged);
     _viewState.reset();
   }
 
@@ -575,68 +580,98 @@ class _ConstellationPersonSearchButtonState
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final cubit = context.read<ConstellationCubit>();
-    return SearchAnchor(
-      key: TestIds.key(TestIds.constellationFieldSearch),
-      searchController: _controller,
-      viewHintText: l10n.constellationFieldSearchHint,
-      viewOnOpen: () {
-        _resetSearchSession();
-        _attachSearchTextListener(_controller, cubit);
-      },
-      viewOnClose: _resetSearchSession,
-      viewTrailing: [
-        ValueListenableBuilder(
-          valueListenable: _controller,
-          builder: (context, value, _) => value.text.isEmpty
-              ? const SizedBox.shrink()
-              : IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
-                  onPressed: () {
-                    _controller.clear();
-                    cubit.clearFieldSearchBeaconPick();
-                  },
+    final more = widget.anchorBuilder?.call(_controller.openView, _opener);
+    // SearchAnchor adds its own tap gesture. Expose just the button's action
+    // so an assistive tap on More also opens the menu, not search directly.
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: more?.onPressed ?? _controller.openView,
+      label: more == null
+          ? l10n.constellationSearchPeople
+          : MaterialLocalizations.of(context).moreButtonTooltip,
+      child: SearchAnchor(
+        key: TestIds.key(TestIds.constellationFieldSearch),
+        searchController: _controller,
+        viewHintText: l10n.constellationFieldSearchHint,
+        viewOnOpen: () {
+          if (kIsWeb) {
+            FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
+          }
+          _resetSearchSession();
+          _controller.addListener(_onSearchQueryTextChanged);
+          _onSearchQueryTextChanged();
+        },
+        viewOnClose: () {
+          if (kIsWeb) {
+            FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+          }
+          _resetSearchSession();
+          // SearchAnchor unfocuses its route in a post-frame callback on pop.
+          unawaited(
+            WidgetsBinding.instance.endOfFrame.then((_) {
+              if (mounted) _opener.requestFocus();
+            }),
+          );
+        },
+        viewTrailing: [
+          ValueListenableBuilder(
+            valueListenable: _controller,
+            builder: (context, value, _) => value.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).clearButtonTooltip,
+                    onPressed: () {
+                      _controller.clear();
+                      cubit.clearFieldSearchBeaconPick();
+                    },
+                  ),
+          ),
+        ],
+        builder: (context, controller) =>
+            more ??
+            SemanticsFreeTooltip(
+              message: l10n.constellationSearchPeople,
+              child: IconButton(
+                key: const Key('constellation.app_bar.search'),
+                focusNode: _opener,
+                icon: Icon(
+                  Icons.person_search_outlined,
+                  semanticLabel: l10n.constellationSearchPeople,
                 ),
-        ),
-      ],
-      builder: (context, controller) => SemanticsFreeTooltip(
-        message: l10n.constellationSearchPeople,
-        child: IconButton(
-          key: const Key('constellation.app_bar.search'),
-          icon: Icon(
-            Icons.person_search_outlined,
-            semanticLabel: l10n.constellationSearchPeople,
-          ),
-          constraints: BoxConstraints(
-            minWidth: tt.buttonHeight,
-            minHeight: tt.buttonHeight,
-          ),
-          onPressed: controller.openView,
-        ),
-      ),
-      // SearchAnchor refreshes on text changes only. Keep the rows lazy so
-      // the same list can refresh on a commit with unchanged text, too.
-      suggestionsBuilder: (viewContext, controller) sync* {
-        yield* _fieldSearchSuggestionRows(
-          viewContext,
-          cubit,
-          controller,
-          identical(controller, _searchTextController)
-              ? _query
-              : controller.value.committedSearchText?.trim() ?? '',
-        );
-      },
-      viewBuilder: (suggestions) => ListenableBuilder(
-        listenable: _viewState,
-        builder: (context, _) => MediaQuery.removePadding(
-          context: context,
-          removeTop: true,
-          child: ListView(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
+                constraints: BoxConstraints(
+                  minWidth: tt.buttonHeight,
+                  minHeight: tt.buttonHeight,
+                ),
+                onPressed: controller.openView,
+              ),
             ),
-            shrinkWrap: SearchViewTheme.of(context).shrinkWrap ?? false,
-            children: suggestions.toList(),
+        // SearchAnchor refreshes on text changes only. Keep the rows lazy so
+        // the same list can refresh on a commit with unchanged text, too.
+        suggestionsBuilder: (viewContext, controller) sync* {
+          yield* _fieldSearchSuggestionRows(
+            viewContext,
+            cubit,
+            controller,
+            controller.value.committedSearchText?.trim() ?? _query,
+          );
+        },
+        viewBuilder: (suggestions) => ListenableBuilder(
+          listenable: _viewState,
+          builder: (context, _) => MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: ListView(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(context).bottom,
+              ),
+              shrinkWrap: SearchViewTheme.of(context).shrinkWrap ?? false,
+              children: suggestions.toList(),
+            ),
           ),
         ),
       ),

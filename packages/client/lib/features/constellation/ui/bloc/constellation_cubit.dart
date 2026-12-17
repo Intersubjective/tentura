@@ -4922,7 +4922,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (composition.keptPeerIds.isNotEmpty) {
       return true;
     }
-    return composition.eligibleRequestIds.isNotEmpty;
+    return composition.eligibleRequestIds.isNotEmpty ||
+        (shownField?.mapPlaceholders.isNotEmpty ?? false);
   }
 
   List<GraphNodeId> orderedNodeIdsForPaint() {

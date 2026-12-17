@@ -85,12 +85,14 @@ class ConstellationViewportOverlay extends StatefulWidget {
     required this.cubit,
     required this.frameHolder,
     this.peopleTags,
+    this.collapseBottomInset = 0,
     super.key,
   });
 
   final ConstellationCubit cubit;
   final ConstellationPresentationFrameHolder frameHolder;
   final PeopleTagsCase? peopleTags;
+  final double collapseBottomInset;
 
   @override
   State<ConstellationViewportOverlay> createState() =>
@@ -129,8 +131,11 @@ class _ConstellationViewportOverlayState
   final _transitionTick = ValueNotifier<int>(0);
   // Plate widgets by node: an identical widget instance is not rebuilt when
   // the label layer is re-placed, so a layout transition keeps them as built.
-  final _plateCache = <GraphNodeId,
-      ((String, int, double, TextStyle, EdgeInsets, bool), Widget)>{};
+  final _plateCache =
+      <
+        GraphNodeId,
+        ((String, int, double, TextStyle, EdgeInsets, bool), Widget)
+      >{};
   final _draggedPlates = <GraphNodeId, Widget>{};
   final _chipAuthorGraphId = <String, GraphNodeId>{};
 
@@ -922,10 +927,36 @@ class _ConstellationViewportOverlayState
                 final chipWidgets = <Widget>[];
                 for (final entry in frame.chips.entries) {
                   final authorId = entry.key;
+                  var rect = entry.value;
+                  // Keep the collapse target reachable when the camera moves
+                  // the author behind the sheet, or past a viewport edge.
+                  if (widget.cubit.isSatelliteOverflowExpanded(authorId)) {
+                    rect =
+                        Offset(
+                          rect.left
+                              .clamp(
+                                0,
+                                math.max(0, viewport.width - rect.width),
+                              )
+                              .toDouble(),
+                          rect.top
+                              .clamp(
+                                0,
+                                math.max(
+                                  0,
+                                  viewport.height -
+                                      widget.collapseBottomInset -
+                                      rect.height,
+                                ),
+                              )
+                              .toDouble(),
+                        ) &
+                        rect.size;
+                  }
                   chipWidgets.add(
                     Positioned.fromRect(
                       key: ValueKey('constellation.chip.$authorId'),
-                      rect: entry.value,
+                      rect: rect,
                       child: _chipByAuthor.putIfAbsent(authorId, () {
                         final person = widget.cubit.profileForPersonId(
                           authorId,
