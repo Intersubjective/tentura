@@ -61,6 +61,7 @@ class _PaletteWithLegacyOverrides extends TenturaColorPalette {
         paneBorder: palette.paneBorder,
         divider: palette.divider,
         chipInCard: palette.chipInCard,
+        chipInCardBorder: palette.chipInCardBorder,
         photoHairline: palette.photoHairline,
         icon: palette.icon,
         outline: palette.outline,

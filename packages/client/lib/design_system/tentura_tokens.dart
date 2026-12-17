@@ -21,6 +21,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.paneBorder,
     required this.divider,
     required this.chipInCard,
+    required this.chipInCardBorder,
     required this.photoHairline,
     required this.icon,
     required this.outline,
@@ -115,6 +116,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   final Color paneBorder;
   final Color divider;
   final Color chipInCard;
+  final Color chipInCardBorder;
   final Color photoHairline;
   final Color icon;
   final Color outline;
@@ -347,6 +349,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     paneBorder: p.paneBorder,
     divider: p.divider,
     chipInCard: p.chipInCard,
+    chipInCardBorder: p.chipInCardBorder,
     photoHairline: p.photoHairline,
     icon: p.icon,
     outline: p.outline,
@@ -494,6 +497,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     Color? paneBorder,
     Color? divider,
     Color? chipInCard,
+    Color? chipInCardBorder,
     Color? photoHairline,
     Color? icon,
     Color? outline,
@@ -592,6 +596,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       paneBorder: paneBorder ?? this.paneBorder,
       divider: divider ?? border ?? borderSubtle ?? this.divider,
       chipInCard: chipInCard ?? this.chipInCard,
+      chipInCardBorder: chipInCardBorder ?? this.chipInCardBorder,
       photoHairline: photoHairline ?? this.photoHairline,
       icon: icon ?? this.icon,
       outline: outline ?? this.outline,
@@ -722,6 +727,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       paneBorder: blend(paneBorder, other.paneBorder),
       divider: blend(divider, other.divider),
       chipInCard: blend(chipInCard, other.chipInCard),
+      chipInCardBorder: blend(chipInCardBorder, other.chipInCardBorder),
       photoHairline: blend(photoHairline, other.photoHairline),
       icon: blend(icon, other.icon),
       outline: blend(outline, other.outline),

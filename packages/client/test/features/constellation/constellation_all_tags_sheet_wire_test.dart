@@ -102,13 +102,22 @@ void main() {
 
     final tt = TenturaTheme.light().extension<TenturaTokens>()!;
     final maxLine = kPhoneSurface.width - 2 * tt.screenHPadding;
-    final chipSize = tester.getSize(
-      find.ancestor(
-        of: find.text('Тег'),
-        matching: find.byType(PersonTagChip),
+    final chip = find.ancestor(
+      of: find.text('Тег'),
+      matching: find.byType(PersonTagChip),
+    );
+    final fill = find.descendant(
+      of: chip,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color == tt.inset,
       ),
     );
-    expect(chipSize.width, lessThan(maxLine * 0.45));
+    expect(fill, findsOneWidget);
+    expect(tester.getSize(fill).height, 24);
+    expect(tester.getSize(chip).width, lessThan(maxLine * 0.45));
     expect(sent.map((s) => s.operationName), contains('PersonTags'));
     expect(tester.takeException(), isNull);
   });

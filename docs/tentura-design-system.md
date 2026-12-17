@@ -32,6 +32,7 @@ The photo stroke uses eight-digit ARGB.
 | `bg` / `card` / `inset` / `insetStrong` / `frame` | `#EFF3F8` / `#FFFFFF` / `#E3E9F0` / `#D3DCE5` / `#DDE4EC` | `#0E1216` / `#1F262D` / `#27313A` / `#394650` / `#161C22` | Page, card, recessed and desktop surfaces |
 | `navSurface` / `navDivider` / `paneBorder` / `divider` | `#FFFFFF` / `#D3DCE5` / `#D5DEE8` / `#E3E9F0` | `#182129` / `#394650` / `#303B45` / `#303B45` | Bottom navigation and pane separation |
 | `chipInCard` / `photoHairline` / `scrim` | `#E3E9F0` / `#0F000000` / `#000000` | `#313D48` / `#14FFFFFF` / `#000000` | In-card chips, inset photo stroke and modal scrim |
+| `chipInCardBorder` | `#D3DCE5` | `#3E4C59` | In-card chip outline; `PersonTagChip` uses it only in dark mode |
 | `text` / `textMuted` / `textFaint` / `icon` | `#181C20` / `#465563` / `#586673` / `#46515B` | `#E0E2E8` / `#BBC7D2` / `#A7B4C0` / `#C0CBD4` | Text tiers and neutral icon ink |
 | `outline` / `outlineVariant` / `addTagOutline` | `#71787E` / `#C1C7CE` / `#7A848E` | `#8B9198` / `#41474D` / `#8A949E` | Control, decorative and add-tag outlines |
 | `brand` / `onBrand` | `#006493` / `#FFFFFF` | `#8DCDFF` / `#00344F` | Primary actions, links and focus (Material primary) |
