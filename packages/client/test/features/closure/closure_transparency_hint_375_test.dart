@@ -25,7 +25,7 @@ class _OneHelper extends Fake implements ClosureRepository {
     status: 0,
     role: ClosureRole.author,
     members: const [ClosureMember(id: 'Uhelper000001', displayName: 'Ada')],
-    outcomes: {if (outcome != null) 'Uhelper000001': outcome!},
+    outcomes: {'Uhelper000001': ?outcome},
     closesAt: DateTime.utc(2030, 1, 10),
   );
 }

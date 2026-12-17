@@ -97,13 +97,19 @@ final class ClosureCase {
             .take(3)
             .toList();
         if (slugs.isEmpty) continue;
-        await _repository.saveAcknowledgements(
-          beaconId: beaconId,
-          expectedEpoch: expectedEpoch,
-          helperId: helperId,
-          slugs: slugs,
-          attribution: attribution,
-        );
+        try {
+          await _repository.saveAcknowledgements(
+            beaconId: beaconId,
+            expectedEpoch: expectedEpoch,
+            helperId: helperId,
+            slugs: slugs,
+            attribution: attribution,
+          );
+        } on Object {
+          // Acknowledgements are optional: a rejected set (for example the
+          // helper's three-tag cap already used by a co-committer) must never
+          // block Finish now; closeNow below still surfaces real failures.
+        }
       }
     }
     await _repository.closeNow(

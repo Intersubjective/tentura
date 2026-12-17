@@ -54,8 +54,6 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
-import 'support/post_details_harness.dart';
-import 'support/post_screen_harness.dart';
 
 const _postId = 'Bpost1239001';
 const _rootId = 'Mpostroot001';
