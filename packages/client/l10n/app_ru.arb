@@ -7060,6 +7060,7 @@
   "graphLegendConstellationMutualTrustHint": "Видно, пока выбран человек: двойная линия соединяет его с каждым на «Поле», с кем у него взаимное доверие.",
   "peopleTagsUndo": "Отменить",
   "peopleTagsAddToTag": "В тег…",
+  "peopleTagsEmpty": "Тегов пока нет",
   "peopleTagsNewTag": "+ Тег",
   "peopleTagsSuggestionTitle": "{names} — добавить в тег?",
   "peopleTagsSuggestionNotNow": "Не сейчас",

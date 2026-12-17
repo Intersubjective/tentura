@@ -35,15 +35,18 @@ class _NoisyWallTileBody extends StatelessWidget {
         if (enabled == null) return const SizedBox.shrink();
         final cubit = context.read<NoisyWallCubit>();
         void toggle() => unawaited(cubit.set(enabled: !enabled));
-        return TenturaMenuTile(
-          icon: Icons.volume_off_outlined,
-          title: l10n.settingsNoisyWall,
-          subtitle: l10n.settingsNoisyWallHint,
-          opensPage: false,
-          onTap: toggle,
-          trailing: Switch(
-            value: enabled,
-            onChanged: (_) => toggle(),
+        return MergeSemantics(
+          child: TenturaMenuTile(
+            canRequestFocus: false,
+            icon: Icons.volume_off_outlined,
+            title: l10n.settingsNoisyWall,
+            subtitle: l10n.settingsNoisyWallHint,
+            opensPage: false,
+            onTap: toggle,
+            trailing: Switch(
+              value: enabled,
+              onChanged: (_) => toggle(),
+            ),
           ),
         );
       },

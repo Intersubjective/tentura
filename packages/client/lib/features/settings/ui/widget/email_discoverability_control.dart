@@ -25,17 +25,20 @@ class EmailDiscoverabilityControl extends StatelessWidget {
       bloc: cubit,
       builder: (context, state) {
         if (state == null) return const SizedBox.shrink();
-        return TenturaMenuTile(
-          icon: Icons.alternate_email,
-          title: _inSetup
-              ? l10n.emailDiscoverabilityExplainerTitle
-              : l10n.settingsEmailDiscoverability,
-          subtitle: _inSetup ? l10n.emailDiscoverabilityExplainerBody : null,
-          onTap: state.saving ? null : () => cubit.setEnabled(!state.enabled),
-          opensPage: false,
-          trailing: Switch(
-            value: state.enabled,
-            onChanged: state.saving ? null : cubit.setEnabled,
+        return MergeSemantics(
+          child: TenturaMenuTile(
+            canRequestFocus: false,
+            icon: Icons.alternate_email,
+            title: _inSetup
+                ? l10n.emailDiscoverabilityExplainerTitle
+                : l10n.settingsEmailDiscoverability,
+            subtitle: _inSetup ? l10n.emailDiscoverabilityExplainerBody : null,
+            onTap: state.saving ? null : () => cubit.setEnabled(!state.enabled),
+            opensPage: false,
+            trailing: Switch(
+              value: state.enabled,
+              onChanged: state.saving ? null : cubit.setEnabled,
+            ),
           ),
         );
       },

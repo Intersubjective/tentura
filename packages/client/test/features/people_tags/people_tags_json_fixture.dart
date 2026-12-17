@@ -11,3 +11,19 @@ PersonTag personTagFromJsonFixture(Map<String, dynamic> json) => PersonTag(
   count: json['count'] as int? ?? 0,
   countOffField: json['countOffField'] as int? ?? 0,
 );
+
+/// The API response shape, for tests that exercise the production mapper.
+Map<String, dynamic> personTagWireFixture({
+  required String id,
+  required String name,
+  required int ord,
+}) => {
+  '__typename': 'v2_PersonTag',
+  'id': id,
+  'name': name,
+  'glyph': name[0],
+  'color': 0,
+  'ord': ord,
+  'count': 0,
+  'countOffField': 0,
+};

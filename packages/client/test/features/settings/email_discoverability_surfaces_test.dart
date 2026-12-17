@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../data/service/_session_account_test_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/settings_switch_semantics_expectations.dart';
 import '../my_work/requests_setup_test_support.dart';
 import '../my_work/requests_title_test_support.dart';
 import '../notification/fcm_case_test.dart' show FakeFcmLocal;
@@ -67,6 +69,49 @@ const _query = 'emailDiscoverability';
 const _mutation = 'emailDiscoverabilitySet';
 
 void main() {
+  for (final inSetup in [false, true]) {
+    testWidgets(
+      'email discoverability is one operable switch in ${inSetup ? 'My Work setup' : 'Settings'}',
+      (tester) async {
+        final app = EmailPrivacyTestApp.create(tester, enabled: false);
+        await _usePhoneViewport(tester);
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await app.start(
+          path: inSetup ? kPathMyWork : kPathSettings,
+          locale: locale,
+          // Leave another setup choice open so the panel remains after answering.
+          notificationPermission: inSetup
+              ? NotificationPermissionStatus.notDetermined
+              : null,
+        );
+        await app.waitForEmail();
+        if (inSetup) await openSetup(tester);
+        final surface = inSetup
+            ? _setupEmail()
+            : find.byType(EmailDiscoverabilityControl);
+        final name = inSetup
+            ? l10n.emailDiscoverabilityExplainerTitle
+            : l10n.settingsEmailDiscoverability;
+        final label = find.descendant(of: surface, matching: find.text(name));
+        final control = _inlineSwitch(surface);
+        await tester.ensureVisible(control);
+        await _settle(tester);
+        SemanticsNode verify(bool value) => expectSingleNamedSwitch(
+          tester,
+          control: control,
+          label: label,
+          name: name,
+          value: value,
+        );
+        activateSwitchSemantics(tester, verify(false));
+        await _settle(tester);
+        expect(app.server.writes, [true]);
+        verify(true);
+      },
+    );
+  }
+
   group('Email discoverability in Requests setup', () {
     for (final populated in [true, false]) {
       testWidgets(

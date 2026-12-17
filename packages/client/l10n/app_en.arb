@@ -11675,6 +11675,7 @@
   "@peopleTagsAddToTag": {
     "description": "Title of the add-to-tag sheet"
   },
+  "peopleTagsEmpty": "No tags yet",
   "peopleTagsNewTag": "+ Tag",
   "@peopleTagsNewTag": {
     "description": "Row in the add-to-tag sheet that opens the tag editor"
