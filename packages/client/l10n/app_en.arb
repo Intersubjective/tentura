@@ -11020,6 +11020,11 @@
   },
   "personInviteNotSent": "Not invited",
   "personCopyLink": "Copy link",
+  "personCopyLinkFor": "Copy invitation link for {name}",
+  "@personCopyLinkFor": {
+    "description": "Accessible label for copying a person’s invitation link",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "personPanelInviteAge": "invite sent {days, plural, =0{today} one{1 day ago} other{{days} days ago}}",
   "@personPanelInviteAge": {
     "description": "Age of a live invite shown next to the account status",

@@ -25,6 +25,7 @@ import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
+import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_account_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -391,6 +392,7 @@ void main() {
       tester,
     ) async {
       const locale = Locale('ru');
+      const copyLabel = 'Скопировать ссылку-приглашение для Anna K.';
       final clipboard = <String>[];
       final messenger = tester.binding.defaultBinaryMessenger
         ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -426,7 +428,7 @@ void main() {
             expect(find.descendant(of: panel, matching: row), findsWidgets);
           }
 
-          tapPersonRowButton('Anna K.');
+          tapPersonRowButton('Anna K.', excludeLabel: copyLabel);
           await settlePersonSheet(tester);
           expectOpenPanel();
           await tester.binding.handlePopRoute();
@@ -441,7 +443,7 @@ void main() {
           await settlePersonSheet(tester);
           expect(panel, findsNothing);
 
-          final copy = find.text(lookupL10n(locale).personCopyLink);
+          final copy = _placeholderCopyAction(lookupL10n(locale));
           expect(copy.hitTestable(), findsOneWidget);
           await tester.tap(copy);
           await _pumpUntil(tester, () => clipboard.isNotEmpty);
@@ -449,8 +451,8 @@ void main() {
           expect(panel, findsNothing);
           expect(tester.takeException(), isNull);
 
-          personRowButton('Anna K.');
-          await tabToPersonRow(tester, 'Anna K.');
+          personRowButton('Anna K.', excludeLabel: copyLabel);
+          await tabToPersonRow(tester, 'Anna K.', excludeLabel: copyLabel);
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           await settlePersonSheet(tester);
           expectOpenPanel();
@@ -531,6 +533,407 @@ void main() {
         },
       );
     }
+  });
+
+  group('Saved placeholder row layout and copy controls', () {
+    testWidgets('one card groups the rows, with status before optional tags', (
+      tester,
+    ) async {
+      await _withPeopleScreen(tester, (screen) async {
+        await _loadSavedPlaceholders(screen);
+        await screen.pump();
+
+        final section = find.byType(PeopleWithoutAccounts);
+        final card = _inside(section, find.byType(TenturaTechCard));
+        expect(card, findsOneWidget);
+        expect(_inside(card, find.byType(Divider)), findsOneWidget);
+        expectPeopleSectionHeader(tester, _heading, 2);
+
+        final anna = find.text('Anna K.');
+        final boris = find.text('Boris');
+        final annaRow = _personRow(tester, anna, otherName: 'Boris');
+        final borisRow = _personRow(tester, boris, otherName: 'Anna K.');
+        final tag = _inside(annaRow, find.byType(PersonTagChip));
+        expect(tag, findsOneWidget);
+        expect(_inside(tag, find.text(_neighbours.name)), findsOneWidget);
+        expect(_inside(borisRow, find.byType(PersonTagChip)), findsNothing);
+        for (final (row, name, label) in [
+          (annaRow, anna, screen.l10n.personPanelInviteAge(3)),
+          (borisRow, boris, 'Not invited'),
+        ]) {
+          final status = _inside(row, find.byType(TenturaStatusText));
+          expect(status, findsOneWidget);
+          expect(_inside(status, find.text(label)), findsOneWidget);
+          expect(
+            tester.getTopLeft(status).dy,
+            greaterThan(tester.getTopLeft(name).dy),
+          );
+          if (row == annaRow) {
+            expect(
+              tester.getTopLeft(tag).dy,
+              greaterThanOrEqualTo(tester.getBottomLeft(status).dy),
+            );
+          }
+        }
+        final rows = _inside(card, find.byType(TenturaListRow));
+        expect(rows, findsNWidgets(2));
+        for (final name in [anna, boris]) {
+          expect(find.ancestor(of: name, matching: rows), findsOneWidget);
+        }
+      });
+    });
+
+    testWidgets('a placeholder leads with a list-size initials avatar', (
+      tester,
+    ) async {
+      await _withPeopleScreen(tester, (screen) async {
+        await _loadSavedPlaceholders(screen);
+        await screen.pump();
+
+        final name = find.text('Anna K.');
+        expect(name, findsOneWidget);
+        expect(
+          _inside(find.byType(PeopleWithoutAccounts), find.text('AK')),
+          findsOneWidget,
+        );
+        final row = find.ancestor(
+          of: name,
+          matching: find.byType(TenturaListRow),
+        );
+        expect(row, findsOneWidget);
+        final leading = tester.widget<TenturaListRow>(row).leading;
+        expect(leading, isNotNull);
+        final avatar = find.byWidget(leading!);
+        expect(
+          tester.getSize(avatar),
+          Size.square(tester.element(row).tt.avatarSize),
+        );
+        expect(
+          _inside(avatar, find.text('AK'), matchRoot: true),
+          findsOneWidget,
+        );
+        expect(
+          tester.getTopRight(avatar).dx,
+          lessThan(tester.getTopLeft(name).dx),
+        );
+      });
+    });
+
+    testWidgets('placeholder and account names share the row title style', (
+      tester,
+    ) async {
+      await _withPeopleScreen(tester, (screen) async {
+        await _loadSavedPlaceholders(screen);
+        final profile = _RequestProfileCubit(Profile(id: screen.viewer));
+        addTearDown(profile.close);
+        await screen.pump(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider<ProfileCubit>.value(value: profile),
+              BlocProvider<PresenceCubit>.value(value: _FieldPeoplePresence()),
+            ],
+            child: const FriendsScreen(),
+          ),
+        );
+
+        final placeholder = find.text('Anna K.');
+        final account = _inside(
+          find.byType(NetworkPersonCard),
+          find.text('Знакомый 0'),
+        );
+        expect(placeholder, findsOneWidget);
+        expect(account, findsOneWidget);
+        final theme = Theme.of(tester.element(placeholder));
+        final placeholderStyle = tester.widget<Text>(placeholder).style;
+        expect(placeholderStyle, tester.widget<Text>(account).style);
+        expect(
+          placeholderStyle,
+          TenturaText.titleSmall(theme.colorScheme.onSurface),
+        );
+        expect(placeholderStyle, isNot(theme.textTheme.titleMedium));
+      }, friendCount: 1);
+    });
+
+    for (final (locale, label) in [
+      (const Locale('en'), 'Copy invitation link for Anna K.'),
+      (const Locale('ru'), 'Скопировать ссылку-приглашение для Anna K.'),
+    ]) {
+      testWidgets(
+        'copy uses text at 400 px and a named icon at 399 px (${locale.languageCode})',
+        (
+          tester,
+        ) async {
+          await _withPeopleScreen(tester, (screen) async {
+            screen.people = [_anna(screen.now)];
+            await screen.refreshField();
+            final textButton = find.widgetWithText(
+              TextButton,
+              lookupL10n(locale).personCopyLink,
+            );
+            await screen.pumpSavedPeople(locale: locale);
+            expect(textButton, findsOneWidget);
+            expect(_copyIconButton(), findsNothing);
+
+            // Read the translation catalog as data so these red tests do not
+            // depend on a generated getter that does not exist yet.
+            final template = _catalogFor(
+              locale.languageCode,
+            )['personCopyLinkFor'];
+            expect(
+              template,
+              label.replaceFirst('Anna K.', '{name}'),
+              reason:
+                  'The catalog must provide a translatable copy label with a name placeholder.',
+            );
+            final localizedLabel = (template as String).replaceFirst(
+              '{name}',
+              'Anna K.',
+            );
+            final compact = _copyIconButton();
+            await screen.resize(const Size(390, 844));
+            await screen.pumpSavedPeople(locale: locale);
+            expect(compact, findsOneWidget);
+            expect(textButton, findsNothing);
+            final target = tester.getSize(compact);
+            expect(target.width, greaterThanOrEqualTo(48));
+            expect(target.height, greaterThanOrEqualTo(48));
+            expect(find.bySemanticsLabel(localizedLabel), findsOneWidget);
+
+            // Change the row width independently of the desktop window.
+            await screen.resize(const Size(1440, 900));
+            await screen.pumpSavedPeople(locale: locale);
+            final section = find.byType(PeopleWithoutAccounts);
+            final row = _inside(section, find.byType(TenturaListRow));
+            final surroundingWidth =
+                tester.getSize(section).width - tester.getSize(row).width;
+            for (final (width, showsText) in [(400.0, true), (399.0, false)]) {
+              await screen.pumpSavedPeople(
+                locale: locale,
+                width: width + surroundingWidth,
+              );
+              expect(tester.getSize(row).width, closeTo(width, 0.001));
+              expect(textButton, showsText ? findsOneWidget : findsNothing);
+              expect(compact, showsText ? findsNothing : findsOneWidget);
+            }
+          }, surface: const Size(1440, 900));
+        },
+      );
+    }
+
+    testWidgets(
+      'copying on a phone does not open the person, but tapping the name does',
+      (
+        tester,
+      ) async {
+        final clipboard = _recordClipboard(tester);
+        await _withPeopleScreen(
+          tester,
+          (screen) async {
+            await _loadSavedPlaceholders(screen);
+            await screen.pump();
+
+            final anna = find.text('Anna K.');
+            final row = _personRow(tester, anna, otherName: 'Boris');
+            final copy = _inside(row, _placeholderCopyAction(screen.l10n));
+            final panel = find.byType(PhantomContextPanel);
+            expect(copy, findsOneWidget);
+            final usedIcon = tester.widget(copy) is IconButton;
+            expect(screen.calls('PhantomInviteEnsure'), isEmpty);
+            await tester.ensureVisible(copy);
+            await tester.tap(copy);
+            await _pumpUntil(tester, () => clipboard.isNotEmpty);
+            await tester.pumpAndSettle();
+            expect(
+              screen.calls('PhantomInviteEnsure').map((call) => call.variables),
+              [
+                {'id': _annaId},
+              ],
+            );
+            expect(clipboard, [inviteShareUri(_annaInvite).toString()]);
+            expect(panel, findsNothing);
+            expect(
+              _inside(
+                find.byType(SnackBar),
+                find.text(
+                  'The link has been copied to the clipboard',
+                  findRichText: true,
+                ),
+              ),
+              findsOneWidget,
+            );
+
+            await tester.tap(anna);
+            await settlePersonSheet(tester);
+            expect(panel, findsOneWidget);
+            expect(_inside(panel, anna), findsOneWidget);
+            expect(screen.calls('PhantomInviteEnsure'), hasLength(1));
+            expect(
+              usedIcon,
+              isTrue,
+              reason: 'The phone copy action is an icon button',
+            );
+          },
+          surface: const Size(390, 844),
+          withPersonNotes: true,
+        );
+      },
+    );
+
+    for (final (code, joining) in [(1007, true), (500, false)]) {
+      testWidgets(
+        joining
+            ? 'joining feedback is informational and copy becomes available again'
+            : 'failed copy shows error feedback and copy becomes available again',
+        (tester) async {
+          final clipboard = _recordClipboard(tester);
+          await _withPeopleScreen(tester, (screen) async {
+            GetIt.I.registerSingleton<Logger>(Logger('PeopleCopyFeedbackTest'));
+            screen
+              ..people = [_anna(screen.now)]
+              ..ensureError = code;
+            await screen.refreshField();
+
+            final textButton = find.widgetWithText(
+              TextButton,
+              screen.l10n.personCopyLink,
+            );
+            final iconButton = _copyIconButton();
+            final snack = find.byType(SnackBar);
+            final message = joining
+                ? 'Anna K. is joining right now'
+                : screen.l10n.errorGenericAction;
+            final requests = <Map<String, String>>[];
+            for (final (size, compact) in [
+              (const Size(1440, 900), false),
+              (const Size(390, 844), true),
+            ]) {
+              await screen.resize(size);
+              await screen.pumpSavedPeople();
+              // Exercise the legacy text control on a phone too so feedback
+              // is verified before asserting the new icon variant.
+              final copy = _placeholderCopyAction(screen.l10n);
+              expect(copy, findsOneWidget);
+              await tester.tap(copy);
+              await _pumpUntil(tester, () => snack.evaluate().isNotEmpty);
+              await tester.pump(const Duration(milliseconds: 300));
+              expect(
+                _inside(snack, find.text(message, findRichText: true)),
+                findsOneWidget,
+              );
+              final context = tester.element(copy);
+              final theme = Theme.of(context);
+              expect(
+                tester.widget<SnackBar>(snack).backgroundColor,
+                joining
+                    ? theme.snackBarTheme.backgroundColor
+                    : theme.colorScheme.errorContainer,
+              );
+              requests.add({'id': _annaId});
+              expect(
+                screen
+                    .calls('PhantomInviteEnsure')
+                    .map((call) => call.variables),
+                requests,
+              );
+              expect(clipboard, isEmpty);
+              if (compact) {
+                expect(iconButton, findsOneWidget);
+                expect(
+                  tester.widget<IconButton>(iconButton).onPressed,
+                  isNotNull,
+                );
+              } else {
+                expect(textButton, findsOneWidget);
+                expect(
+                  tester.widget<TextButton>(textButton).onPressed,
+                  isNotNull,
+                );
+              }
+              ScaffoldMessenger.of(context).removeCurrentSnackBar();
+              await tester.pumpAndSettle();
+            }
+          }, surface: const Size(390, 844));
+        },
+      );
+    }
+
+    for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+      for (final brightness in Brightness.values) {
+        testWidgets(
+          'the tagged and invited placeholder section fits at ${size.width.toInt()}×${size.height.toInt()} in ${brightness.name} mode',
+          (
+            tester,
+          ) async {
+            await _withPeopleScreen(tester, (screen) async {
+              await _loadSavedPlaceholders(screen);
+              await screen.pump(brightness: brightness);
+              final section = find.byType(PeopleWithoutAccounts);
+              expect(_inside(section, find.text('Anna K.')), findsOneWidget);
+              expect(_inside(section, find.text('Boris')), findsOneWidget);
+              expect(
+                _inside(section, find.text(_neighbours.name)),
+                findsOneWidget,
+              );
+              expect(
+                _inside(
+                  section,
+                  find.text(screen.l10n.personPanelInviteAge(3)),
+                ),
+                findsOneWidget,
+              );
+              expect(tester.takeException(), isNull);
+              expect(
+                _inside(section, find.byType(TenturaListRow)),
+                findsNWidgets(2),
+              );
+            }, surface: size);
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'Russian placeholder status and tags fit a small phone with larger text',
+      (
+        tester,
+      ) async {
+        const locale = Locale('ru');
+        const viewport = Size(375, 667);
+        await _withPeopleScreen(tester, (screen) async {
+          await screen.resize(viewport);
+          await _loadSavedPlaceholders(screen);
+          await screen.pump(
+            locale: locale,
+            textScaler: const TextScaler.linear(1.3),
+          );
+          final section = find.byType(PeopleWithoutAccounts);
+          final context = tester.element(section);
+          expect(MediaQuery.sizeOf(context), viewport);
+          expect(
+            MediaQuery.textScalerOf(context).scale(10),
+            closeTo(13, 0.001),
+          );
+          expectPeopleSectionHeader(tester, _ruHeading, 2);
+          expect(
+            _inside(section, find.text('Приглашение не отправлено')),
+            findsOneWidget,
+          );
+          expect(
+            _inside(
+              section,
+              find.text(lookupL10n(locale).personPanelInviteAge(3)),
+            ),
+            findsOneWidget,
+          );
+          expect(_inside(section, find.text(_neighbours.name)), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          expect(
+            _inside(section, find.byType(TenturaListRow)),
+            findsNWidgets(2),
+          );
+        });
+      },
+    );
   });
 
   group('People who are not on Tentura yet', () {
@@ -711,7 +1114,7 @@ void main() {
           _anna(screen.now),
         ];
         await screen.refreshField();
-        await screen.pump();
+        await screen.pumpSavedPeople();
 
         final anna = find.text('Anna K.');
         expect(anna, findsOneWidget);
@@ -739,7 +1142,7 @@ void main() {
         );
         expect(clipboard, [inviteShareUri(_annaInvite).toString()]);
         expect(Uri.parse(clipboard.single).path, '/invite/$_annaInvite');
-      });
+      }, surface: const Size(1440, 900));
     });
   });
 
@@ -806,9 +1209,7 @@ void main() {
               find.widgetWithText(Tab, screen.l10n.friendsTitle),
             );
             await tester.pumpAndSettle();
-            final action = find.textContaining(
-              RegExp(r'^Copy (invite )?link$', caseSensitive: false),
-            );
+            final action = _placeholderCopyAction(screen.l10n);
             expect(action, findsOneWidget);
             await tester.ensureVisible(action);
             await tester.tap(action);
@@ -1455,6 +1856,45 @@ void main() {
   });
 }
 
+Future<void> _loadSavedPlaceholders(_PeopleScreen screen) async {
+  screen.people = [
+    _anna(screen.now, inviteDaysAgo: 3),
+    constellationPhantomWire(_borisId, 'Boris', now: screen.now),
+  ];
+  await screen.refreshField();
+}
+
+Finder _inside(Finder root, Finder matching, {bool matchRoot = false}) =>
+    find.descendant(of: root, matching: matching, matchRoot: matchRoot);
+
+Finder _copyIconButton() => find.widgetWithIcon(IconButton, Icons.content_copy);
+
+Finder _placeholderCopyAction(L10n l10n) => _inside(
+  find.byType(PeopleWithoutAccounts),
+  find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      IconButton(icon: Icon(icon: Icons.content_copy)) => true,
+      TextButton(child: Text(:final data)) => data == l10n.personCopyLink,
+      _ => false,
+    },
+  ),
+);
+
+List<String> _recordClipboard(WidgetTester tester) {
+  final clipboard = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger
+    ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return clipboard;
+}
+
 /// Scope each person's text and actions to the subtree before the next row.
 Finder _personRow(
   WidgetTester tester,
@@ -1672,10 +2112,12 @@ Future<void> _withPeopleScreen(
   http.Client Function()? liveTransport,
   String viewer = _viewer,
   int friendCount = 0,
+  Size surface = kPhoneSurface,
 }) async {
-  await usePhoneSurface(tester);
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = kPhoneSurface;
+  tester.view.physicalSize = surface;
+  await tester.binding.setSurfaceSize(surface);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   await tester.runAsync(() async {
@@ -1773,6 +2215,10 @@ Future<void> _withPeopleScreen(
         screen.sent,
         run,
         responseFor: screen.respond,
+        errorFor: (call) => switch ((call.operationName, screen.ensureError)) {
+          ('PhantomInviteEnsure', final int code) => wireCodeError(code),
+          _ => null,
+        },
       );
     } else {
       await http.runWithClient(() async {
@@ -1812,6 +2258,33 @@ class _PeopleScreen extends _PeopleWire {
   late final ScreenCubit screenCubit;
   L10n get l10n => lookupL10n(const Locale('en'));
 
+  Future<void> resize(Size size) async {
+    tester.view.physicalSize = size;
+    await tester.binding.setSurfaceSize(size);
+  }
+
+  // Mount the mapped section in isolation when testing its own width contract,
+  // regardless of the desktop People screen's choice of pane width.
+  Future<void> pumpSavedPeople({
+    Locale locale = const Locale('en'),
+    double? width,
+  }) => pump(
+    locale: locale,
+    child: Scaffold(
+      body: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: SizedBox(
+          width: width ?? double.infinity,
+          child: PeopleWithoutAccounts(
+            people: field.current.field!.phantoms,
+            onInviteChanged: refreshField,
+            onOpenPerson: (_) => fail('Copy must not open the person'),
+          ),
+        ),
+      ),
+    ),
+  );
+
   Future<void> refreshField({bool verifyFixture = true}) async {
     await field
         .requestRefresh(ConstellationRefreshReason.load)
@@ -1831,11 +2304,21 @@ class _PeopleScreen extends _PeopleWire {
     LocalizationsDelegate<L10n>? localizationsOverride,
     Widget child = const FriendsScreen(),
     bool settle = true,
+    Brightness brightness = Brightness.light,
+    TextScaler? textScaler,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
         locale: locale,
-        theme: TenturaTheme.light(),
+        theme: brightness == Brightness.light
+            ? TenturaTheme.light()
+            : TenturaTheme.dark(),
+        builder: textScaler == null
+            ? null
+            : (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: child!,
+              ),
         localizationsDelegates: [
           ?localizationsOverride,
           ...L10n.localizationsDelegates,
@@ -1864,6 +2347,7 @@ class _PeopleWire {
   bool inviteDeleted = false;
   String? personalInvite = _annaInvite;
   bool storePersonalLinkWrites = false;
+  int? ensureError;
 
   Iterable<WireSent> calls(String operation) =>
       sent.where((call) => call.operationName == operation);

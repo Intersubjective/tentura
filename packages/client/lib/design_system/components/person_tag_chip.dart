@@ -6,13 +6,16 @@ import '../tentura_spacing.dart';
 import '../tentura_tag_colors.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
+import 'tentura_top_bar_control.dart';
+
+const double _tagGlyphSize = 20;
 
 /// Round tag glyph (a letter or emoji) on the tag's accent colour.
 class TagGlyph extends StatelessWidget {
   const TagGlyph({
     required this.glyph,
     required this.colorIndex,
-    this.size = 20,
+    this.size = _tagGlyphSize,
     super.key,
   });
 
@@ -95,6 +98,21 @@ class PersonTagChip extends StatelessWidget {
   /// When set (e.g. in a wrapped tag list), the name ellipsizes instead of
   /// overflowing the line.
   final double? maxWidth;
+
+  /// Natural width before clamping, for a read-only own-tag chip with no extras.
+  static double readOnlyWidth(BuildContext context, String name) =>
+      _readOnlyChromeWidth(context.tt) +
+      TenturaTopBarControl.textWidth(
+        context,
+        name,
+        TenturaText.labelSmall(context.tt.text),
+      );
+
+  static double _readOnlyChromeWidth(TenturaTokens tt) =>
+      _tagGlyphSize + 2 * tt.iconTextGap + _chipPadding(tt).horizontal;
+
+  static EdgeInsets _chipPadding(TenturaTokens tt) =>
+      EdgeInsets.all(tt.tightGap * 2);
 
   @override
   Widget build(BuildContext context) {
@@ -203,7 +221,7 @@ class PersonTagChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(TenturaRadii.avatar),
         border: selected ? Border.all(color: scheme.primary, width: 2) : null,
       ),
-      child: Padding(padding: EdgeInsets.all(tt.tightGap * 2), child: row),
+      child: Padding(padding: _chipPadding(tt), child: row),
     );
     if (maxWidth != null) {
       chip = ConstrainedBox(
