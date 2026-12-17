@@ -398,14 +398,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       ValueNotifier<
         ({
           int cameraRevision,
+          int? layoutRevision,
           Size? viewport,
           EdgeInsets insets,
           Map<String, Offset> fittedTags,
         })?
       >(null);
 
-  /// Saved tag magnets read after the last fit-all moved people; the fit is
-  /// due again once their layout lands. A user's own moves never set it.
+  bool _fieldOverlayVisible = false;
+  Size? _fieldPhysicalSize;
+
+  /// A window resize or late tag magnets need a fit after layout, unless
+  /// the camera now belongs to the user.
   bool _fieldFitAwaitsLayout = false;
 
   /// A store publication or an outbox change arrived while the scene was
@@ -1008,19 +1012,30 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   Listenable get fieldFitChanges => _lastFieldFit;
 
-  Rect? fittedTagViewport(String id, Offset position) {
+  Rect? get _fittedFieldViewport {
     final fit = _lastFieldFit.value;
     final viewport = graphController.viewportSize;
     if (fit == null ||
         fit.cameraRevision != graphController.cameraRevision.value ||
         viewport == null ||
-        fit.viewport != viewport ||
-        fit.fittedTags[id] != position) {
+        fit.viewport != viewport) {
       return null;
     }
     final safe = fit.insets.deflateRect(Offset.zero & viewport);
     return safe.isEmpty ? null : safe;
   }
+
+  // A new layout can move nodes outside the previous fit without moving
+  // the camera. Keep their labels and chips attached to the moving nodes.
+  Rect? fittedNodeViewport(int? layoutRevision) =>
+      _lastFieldFit.value?.layoutRevision == layoutRevision
+      ? _fittedFieldViewport
+      : null;
+
+  Rect? fittedTagViewport(String id, Offset position) =>
+      _lastFieldFit.value?.fittedTags[id] == position
+      ? _fittedFieldViewport
+      : null;
 
   Map<String, Size> Function()? _readTagMagnetControlSizes;
 
@@ -1332,8 +1347,19 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  /// Fits the loaded Field against the map's measured space before painting.
-  void prepareFieldMapLayout(Size viewport, EdgeInsets insets) {
+  /// Keep the camera tied to the window, not to the temporary space left
+  /// above a keyboard or context sheet. The loading shell, by contrast, must
+  /// still fit the actual map before its first paint.
+  void prepareFieldMapLayout(
+    Size viewport,
+    EdgeInsets insets, {
+    required Size physicalSize,
+    required bool overlayVisible,
+  }) {
+    final resized =
+        _fieldPhysicalSize != null && _fieldPhysicalSize != physicalSize;
+    _fieldPhysicalSize = physicalSize;
+    _fieldOverlayVisible = overlayVisible;
     final previous = graphController.viewportSize;
     if (previous == null ||
         previous == viewport ||
@@ -1342,7 +1368,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     graphController.setViewportSizeForLayout(viewport);
     _fieldCameraViewportSnapshot = insets;
-    _runAutomaticFieldFramingIfNeeded();
+    if (resized && _userMovedCameraSinceProgrammaticFrame) {
+      graphController.jumpToPosition(
+        graphController.viewportLocalToScene(previous.center(Offset.zero)),
+      );
+    } else {
+      _runAutomaticFieldFramingIfNeeded();
+    }
   }
 
   /// §C insets for widgets under the Field screen (may be outside ConstellationBody).
@@ -3759,6 +3791,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _lastFieldFit.value = fitInsets != null
         ? (
             cameraRevision: graphController.cameraRevision.value,
+            layoutRevision: graphController.renderSnapshot.layout?.revision,
             viewport: graphController.viewportSize,
             insets: fitInsets,
             fittedTags: fittedTags,
@@ -3774,7 +3807,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return fit != null &&
         graphController.cameraRevision.value == fit.cameraRevision &&
         !_userMovedCameraSinceProgrammaticFrame &&
-        (_fieldFitAwaitsLayout || graphController.viewportSize != fit.viewport);
+        (_fieldFitAwaitsLayout ||
+            (!_fieldOverlayVisible &&
+                graphController.viewportSize != fit.viewport));
   }
 
   Set<String> _fieldPeerIdsExceptViewer() {
@@ -4050,6 +4085,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || viewport.isEmpty || !viewport.isFinite) {
       return;
     }
+    // A keyboard or sheet temporarily reduces the usable height, not the
+    // Field's density tier. Keep the existing satellites and their layout.
+    if (_fieldOverlayVisible) return;
     _labelBudgetViewport = viewport;
     _labelBudgetTextScale = textScaleFactor;
     final next = constellationLabelBudget(
@@ -4062,6 +4100,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (state.hasPendingPlacementWrite || _interaction.draggingNodeId != null) {
       _labelBudgetRecomposePending = true;
       return;
+    }
+    // A density tier change can replace grouped satellites after the first
+    // viewport fit. Refit the accepted layout if we still own the camera.
+    if (_fittedFieldViewport != null) {
+      _fieldFitAwaitsLayout = true;
     }
     _recomposeAndLayout();
   }

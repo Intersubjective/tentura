@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart' as gql;
 import 'package:gql/language.dart' show printNode;
-import 'package:gql_exec/gql_exec.dart' show Operation;
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/app/router/root_router.dart' show HomeRoute, RootRouter;
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
@@ -31,7 +30,6 @@ import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.da
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
-import 'package:tentura/features/forward/data/gql/_g/forward_beacon.req.gql.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura/main.dart' as app;
@@ -247,43 +245,6 @@ Future<void> _remountHistory(
   );
 }
 
-/// Seed only the ordinary delivery edge. Optional features of the Forward
-/// screen (such as preapproval) are not part of the Field fixture contract.
-class _DirectDelivery extends gql.TransformingVisitor {
-  const _DirectDelivery();
-
-  static const _inputs = {'beaconId', 'recipientIds'};
-
-  @override
-  gql.OperationDefinitionNode visitOperationDefinitionNode(
-    gql.OperationDefinitionNode node,
-  ) => gql.OperationDefinitionNode(
-    name: node.name,
-    type: node.type,
-    variableDefinitions: [
-      for (final input in node.variableDefinitions)
-        if (_inputs.contains(input.variable.name.value)) input,
-    ],
-    selectionSet: node.selectionSet,
-  );
-
-  @override
-  gql.FieldNode visitFieldNode(gql.FieldNode node) {
-    if (node.name.value != 'beaconForward') return node;
-    return gql.FieldNode(
-      name: node.name,
-      arguments: [
-        for (final arg in node.arguments)
-          if (arg.value case gql.VariableNode(
-            :final name,
-          ) when _inputs.contains(name.value))
-            arg,
-      ],
-      selectionSet: node.selectionSet,
-    );
-  }
-}
-
 Future<void> main() async {
   if (isFieldInspection) return launchFieldInspection();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -301,22 +262,10 @@ Future<void> main() async {
       final requestId = await createPublishedBeacon(
         title: uniqueRequestTitle('Interactive flows'),
       );
-      final forward = GForwardBeaconReq(
-        (b) => b.vars
-          ..beaconId = requestId
-          ..recipientIds.add(fixture.helperUserId),
-      );
-      final delivery = await postGraphQlAsUser(
-        email: fixture.authorEmail,
-        restoreEmail: fixture.authorEmail,
-        request: forward.rebuild(
-          (b) => b.operation = Operation(
-            operationName: forward.operation.operationName,
-            document: gql.transform(forward.operation.document, const [
-              _DirectDelivery(),
-            ]),
-          ),
-        ),
+      final delivery = await deliverFieldRequest(
+        requestId: requestId,
+        recipientId: fixture.helperUserId,
+        senderEmail: fixture.authorEmail,
       );
       expect(
         delivery['data'],

@@ -38,7 +38,9 @@ Rect clearMagnetOfLabels(
   final candidatesFrom = fittedViewport == null
       ? obstacles.where(wanted.overlaps)
       : obstacles.where(limit.overlaps);
-  final fittedPosition = fittedViewport == null ? null : _within(wanted, limit);
+  final fittedPosition = fittedViewport == null
+      ? null
+      : fitFieldControlWithin(wanted, limit);
   final candidates = <Rect>[
     ?fittedPosition,
     for (final o in candidatesFrom)
@@ -47,7 +49,7 @@ Rect clearMagnetOfLabels(
         wanted.shift(Offset(0, o.bottom - wanted.top)),
         wanted.shift(Offset(o.left - wanted.right, 0)),
         wanted.shift(Offset(o.right - wanted.left, 0)),
-      ]) ...[step, _within(step, limit)],
+      ]) ...[step, fitFieldControlWithin(step, limit)],
   ]..sort((a, b) => _shift(wanted, a).compareTo(_shift(wanted, b)));
 
   for (final candidate in candidates) {
@@ -64,7 +66,8 @@ Rect clearMagnetOfLabels(
 double _shift(Rect from, Rect to) =>
     math.max((to.left - from.left).abs(), (to.top - from.top).abs());
 
-Rect _within(Rect r, Rect bounds) => r.shift(
+/// Slide a measured control onto the map without scaling or clipping it.
+Rect fitFieldControlWithin(Rect r, Rect bounds) => r.shift(
   Offset(
     r.left < bounds.left
         ? bounds.left - r.left

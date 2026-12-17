@@ -6,6 +6,8 @@ import 'dart:ui' show Offset, PlatformDispatcher, PointerDeviceKind;
 import 'package:ferry/ferry.dart' show OperationRequest, RequestSerializer;
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/material.dart';
+import 'package:gql/ast.dart' as gql;
+import 'package:gql_exec/gql_exec.dart' show Operation;
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/_g/user_subscribe.req.gql.dart';
 import 'package:tentura/features/beacon/data/gql/_g/beacon_create.req.gql.dart';
@@ -2283,6 +2285,67 @@ Future<String> createPublishedPost({
     throw StateError('postPublish failed: ${published['errors']}');
   }
   return id;
+}
+
+/// Seed only the ordinary delivery edge. Optional features of the Forward
+/// screen (such as preapproval) are not part of the Field fixture contract.
+class _DirectDelivery extends gql.TransformingVisitor {
+  const _DirectDelivery();
+
+  static const _inputs = {'beaconId', 'recipientIds'};
+
+  @override
+  gql.OperationDefinitionNode visitOperationDefinitionNode(
+    gql.OperationDefinitionNode node,
+  ) => gql.OperationDefinitionNode(
+    name: node.name,
+    type: node.type,
+    variableDefinitions: [
+      for (final input in node.variableDefinitions)
+        if (_inputs.contains(input.variable.name.value)) input,
+    ],
+    selectionSet: node.selectionSet,
+  );
+
+  @override
+  gql.FieldNode visitFieldNode(gql.FieldNode node) {
+    if (node.name.value != 'beaconForward') return node;
+    return gql.FieldNode(
+      name: node.name,
+      arguments: [
+        for (final arg in node.arguments)
+          if (arg.value case gql.VariableNode(
+            :final name,
+          ) when _inputs.contains(name.value))
+            arg,
+      ],
+      selectionSet: node.selectionSet,
+    );
+  }
+}
+
+Future<Map<String, dynamic>> deliverFieldRequest({
+  required String requestId,
+  required String recipientId,
+  required String senderEmail,
+}) {
+  final forward = GForwardBeaconReq(
+    (b) => b.vars
+      ..beaconId = requestId
+      ..recipientIds.add(recipientId),
+  );
+  return postGraphQlAsUser(
+    email: senderEmail,
+    restoreEmail: senderEmail,
+    request: forward.rebuild(
+      (b) => b.operation = Operation(
+        operationName: forward.operation.operationName,
+        document: gql.transform(forward.operation.document, const [
+          _DirectDelivery(),
+        ]),
+      ),
+    ),
+  );
 }
 
 Future<void> forwardBeaconTo({

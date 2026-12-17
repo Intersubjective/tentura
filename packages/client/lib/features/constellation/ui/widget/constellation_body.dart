@@ -2097,12 +2097,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                               mapConstraints.maxHeight,
                                             );
                                             if (fieldReady) {
+                                              final view = View.of(context);
                                               cubit.prepareFieldMapLayout(
                                                 mapConstraints.biggest,
                                                 _cameraViewportInsets(
                                                   context,
                                                   panelVisible,
                                                 ),
+                                                physicalSize: view.physicalSize,
+                                                overlayVisible:
+                                                    panelVisible ||
+                                                    view.viewInsets.bottom > 0,
                                               );
                                             }
                                             // The empty canvas establishes its

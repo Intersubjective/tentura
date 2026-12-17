@@ -447,6 +447,7 @@ class _ConstellationViewportOverlayState
             _structure,
             _cameraShape,
             _zoom.changes,
+            widget.cubit.fieldFitChanges,
           ]),
           builder: (context, _) {
             if (!controller.canLayout) {
@@ -461,10 +462,18 @@ class _ConstellationViewportOverlayState
 
             final snapshot = controller.renderSnapshot;
             final scale = controller.cameraScale;
-            // The overview is bare: dots only, no label, chip or forced label (#595).
+            final fitted = widget.cubit.fittedNodeViewport(
+              snapshot.layout?.revision,
+            );
+            // Fitted groups keep their names and expansion controls even when
+            // framing all satellites takes the camera down to overview.
+            final fittedGroups =
+                fitted != null &&
+                widget.cubit.overflowHiddenCountByAuthor.isNotEmpty;
             final bare =
-                constellationBareAtScale(scale) ||
-                _detail == ConstellationDetailLevel.overview;
+                !fittedGroups &&
+                (constellationBareAtScale(scale) ||
+                    _detail == ConstellationDetailLevel.overview);
 
             final configuredOrder = widget.cubit.orderedNodeIdsForPaint();
             final order = controller.orderedRenderNodeIds(
@@ -720,6 +729,7 @@ class _ConstellationViewportOverlayState
               snapshot.transition != null,
               _detail,
               bare,
+              fitted,
               rtl,
               gap,
               Theme.of(context),
@@ -795,6 +805,7 @@ class _ConstellationViewportOverlayState
                 minTarget: kMinInteractiveDimension,
                 rtl: rtl,
                 cullToViewport: false,
+                fittedViewport: fitted,
               );
             }
             final placed = _placementFrame!;
