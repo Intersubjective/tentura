@@ -29,6 +29,136 @@ const _draftId = 'c0d92d20-59e7-48f2-a4cf-63940eba9502';
 const _unnamedEntityId = 'V8FjdEMPDQdb';
 
 void main() {
+  group('Assistant activity history', () {
+    const bike = 'Bike repair';
+    for (final (selected, other) in [(bike, _draft), (_draft, bike)]) {
+      accessWidgetTest(
+        'Undo on $selected sends only its operation ID and leaves $other available',
+        (tester, app) async {
+          final history = await _openHistory(
+            tester,
+            app,
+            'drafts',
+            () => [
+              _operation(2, name: bike, operationId: 'prepare-bike'),
+              _operation(1, name: _draft, operationId: 'prepare-books'),
+            ],
+          );
+          expect(_sheetText('Show more'), findsNothing);
+          _expectRow(_draft, undo: true);
+          _expectRow(bike, undo: true);
+          expect(_buttons(_l10nUndo(_en)), findsNWidgets(2));
+          expect(
+            _sheetText(_message(_en, 'assistantActivityUnnamedEffect')),
+            findsNothing,
+          );
+
+          await _openUndoConfirmation(tester, title: selected);
+          expect(app.server.undoRequests, isEmpty);
+          await tapAccessControl(tester, _dialogConfirm());
+          final key = selected == bike ? 'prepare-bike' : 'prepare-books';
+          _expectUndoRequest(app, id: history.ids[key]!);
+          _expectRow(selected, statusKey: 'assistantActivityUndone');
+          _expectRow(other, undo: true);
+        },
+      );
+    }
+
+    accessWidgetTest(
+      'Show more appends the oldest row and lets the owner undo it',
+      (tester, app) async {
+        const oldestTitle = 'Move the donated books';
+        final history = await _openHistory(
+          tester,
+          app,
+          'history',
+          () => [
+            for (var i = 51; i > 1; i--) _contactUpdate(i),
+            _operation(1, name: oldestTitle, operationId: 'prepare-books'),
+          ],
+        );
+
+        double expectFirstPage() {
+          var bottom = double.negativeInfinity;
+          for (var i = 51; i > 1; i--) {
+            final title = _sheetText('Contact $i');
+            expect(title, findsOneWidget);
+            expect(tester.getTopLeft(title).dy, greaterThan(bottom));
+            bottom = tester.getBottomLeft(title).dy;
+          }
+          return bottom;
+        }
+
+        final bottom = expectFirstPage();
+        expect(_sheetText(oldestTitle), findsNothing);
+        expect(app.server.activityReads, hasLength(1));
+        final more = _sheetText('Show more');
+        expect(more, findsOneWidget);
+        expect(tester.getTopLeft(more).dy, greaterThan(bottom));
+        await tapAccessControl(tester, more);
+        expect(app.server.activityReads, hasLength(2));
+        expect(app.server.activityReads.last, {
+          'grantId': history.grant,
+          'cursor': history.cursor,
+        });
+        _expectRow(oldestTitle, undo: true);
+        expect(
+          tester.getTopLeft(_sheetText(oldestTitle)).dy,
+          greaterThan(expectFirstPage()),
+        );
+        expect(more, findsNothing);
+
+        await _openUndoConfirmation(tester, title: oldestTitle);
+        expect(app.server.undoRequests, isEmpty);
+        await tapAccessControl(tester, _dialogConfirm());
+        _expectUndoRequest(app, id: history.ids['prepare-books']!);
+        _expectRow(oldestTitle, statusKey: 'assistantActivityUndone');
+        expect(more, findsNothing);
+      },
+    );
+
+    for (final locale in [_en, _ru]) {
+      accessWidgetTest(
+        'a removed contact has its own localized label in ${locale.languageCode} on a complete page',
+        (tester, app) async {
+          await _startWithActivity(
+            tester,
+            app,
+            locale: locale,
+            operations: [
+              _contactUpdate(50, removed: true),
+              for (var i = 49; i > 0; i--) _contactUpdate(i),
+            ],
+          );
+          expectDiscoveryPhone(tester, _inSheet(find.byType(TextField)));
+          expect(_sheetText('Contact 49'), findsOneWidget);
+          // A full first page need not have a successor.
+          expect(_sheetText('Show more'), findsNothing);
+          expect(
+            _sheetText(_message(locale, 'assistantActivityUnnamedEffect')),
+            findsNothing,
+          );
+          const english = 'A removed person';
+          final label = _message(locale, 'assistantActivityRemovedPerson');
+          if (locale == _en) {
+            expect(label, english);
+          } else {
+            expect(label, 'Удалённый человек');
+            expect(_sheetText(english), findsNothing);
+          }
+          final text = _sheetText(label);
+          expect(text, findsOneWidget);
+          await tester.ensureVisible(text);
+          await settleAccessScreen(tester);
+          expect(
+            tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+            isFalse,
+          );
+        },
+      );
+    }
+  });
+
   accessWidgetTest(
     'Settings opens the selected assistant’s newest-first activity in its existing grant sheet',
     (tester, app) async {
@@ -321,10 +451,11 @@ Future<String> _runRepoCheck(String command, List<String> args) async {
   return result.stdout as String;
 }
 
-void _expectUndoRequest(AccessApp app) {
+void _expectUndoRequest(AccessApp app, {String id = _draftId}) {
   expect(app.server.undoRequests, hasLength(1));
   final payload = app.server.undoRequests.single;
-  expect(payload['variables'], {'id': _draftId});
+  expect(payload['operationName'], 'AgentOperationUndo');
+  expect(payload['variables'], {'id': id});
   final operation =
       parseString(
         payload['query'] as String,
@@ -338,6 +469,48 @@ void _expectUndoRequest(AccessApp app) {
         .map((field) => field.name.value)
         .where((name) => name != '__typename'),
     ['agentOperationUndo'],
+  );
+}
+
+// The combined check feeds these tests the actual server pages. Standalone
+// Flutter CI uses the same scenarios without starting a PostgreSQL service.
+Future<({String grant, String? cursor, Map<String, String> ids})> _openHistory(
+  WidgetTester tester,
+  AccessApp app,
+  String scenario,
+  List<Map<String, Object?>> Function() standalone,
+) async {
+  const directory = String.fromEnvironment('ACTIVITY_CAPTURE');
+  var grant = grantId;
+  final operations = <Map<String, Object?>>[];
+  String? cursor;
+  if (directory.isEmpty) {
+    operations.addAll(standalone());
+    if (operations.length > 50) cursor = GrantServer.activityCursor;
+  } else {
+    final capture =
+        jsonDecode(File('$directory/$scenario.json').readAsStringSync())
+            as Map<String, dynamic>;
+    grant = capture['grantId'] as String;
+    final pages = (capture['pages'] as List).cast<Map<String, dynamic>>();
+    String? after;
+    for (final page in pages) {
+      app.server.capturedPages[after] = page;
+      operations.addAll((page['items'] as List).cast<Map<String, Object?>>());
+      after = page['nextCursor'] as String?;
+    }
+    cursor = pages.first['nextCursor'] as String?;
+  }
+  app.server.activityByGrant[grant] = operations;
+  await app.start(grants: [assistantGrant(id: grant)]);
+  await _openSheet(tester, lookupL10n(_en));
+  return (
+    grant: grant,
+    cursor: cursor,
+    ids: {
+      for (final row in operations)
+        row['operationId']! as String: row['id']! as String,
+    },
   );
 }
 
@@ -361,8 +534,11 @@ Future<void> _openSheet(WidgetTester tester, L10n l10n) async {
   expect(_sheetText(l10n.assistantGrantRevoke), findsOneWidget);
 }
 
-Future<void> _openUndoConfirmation(WidgetTester tester) async {
-  await tapAccessControl(tester, _inRow(_draft, _buttons(_l10nUndo(_en))));
+Future<void> _openUndoConfirmation(
+  WidgetTester tester, {
+  String title = _draft,
+}) async {
+  await tapAccessControl(tester, _inRow(title, _buttons(_l10nUndo(_en))));
   expect(find.byType(TenturaConfirmDialog), findsOneWidget);
 }
 
@@ -463,24 +639,38 @@ List<Map<String, Object?>> _activity() => [
   _operation(1, name: _previous, undone: true),
 ];
 
+Map<String, Object?> _contactUpdate(int index, {bool removed = false}) =>
+    _operation(
+      index,
+      name: removed ? null : 'Contact $index',
+      tool: 'tentura_person_update',
+      undoable: false,
+      removed: removed,
+    );
+
 Map<String, Object?> _operation(
-  int day, {
+  int index, {
   required String? name,
+  String? operationId,
   bool undoable = true,
   bool undone = false,
+  bool removed = false,
   String tool = 'tentura_request_draft',
 }) => {
   '__typename': 'AgentOperation',
-  'id': day == 2 ? _draftId : 'c0d92d20-59e7-48f2-a4cf-63940eba950$day',
-  'operationId': 'client-replay-key-$day',
+  'id': 'c0d92d20-59e7-48f2-a4cf-63940eba95${index.toString().padLeft(2, '0')}',
+  'operationId': operationId ?? 'client-replay-key-$index',
   'tool': tool,
-  'createdAt': '2026-01-0${day + 2}T12:00:00Z',
+  'createdAt': DateTime.utc(2026, 1, 1, 12, index).toIso8601String(),
   'undoable': undoable,
   'undone': undone,
   'effects': [
     {
       '__typename': 'AgentOperationEffect',
-      'entityId': name == null ? _unnamedEntityId : 'V8FjdEMPDQd$day',
+      'entityId': name == null
+          ? _unnamedEntityId
+          : '${tool == 'tentura_person_update' ? 'P' : 'B'}8FjdEMPDQd$index',
+      'removed': removed,
       'name': name,
     },
   ],

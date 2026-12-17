@@ -43,9 +43,6 @@ class PeopleOrderedList extends StatelessWidget {
       builder: (context) {
         final now = RelativeTimestampTicker.now();
         final l10n = L10n.of(context)!;
-        final theme = Theme.of(context);
-        final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
-        final tt = context.tt;
 
         Widget personTile(Profile profile, {required bool inNewSection}) {
           final meta = mergedMeta[profile.id];
@@ -76,36 +73,44 @@ class PeopleOrderedList extends StatelessWidget {
           );
         }
 
+        Iterable<Widget> personSection(
+          String label,
+          List<Profile> people, {
+          required bool inNewSection,
+        }) sync* {
+          if (people.isEmpty) return;
+          yield TenturaSectionHeader(
+            label: label,
+            count: people.length,
+            uppercase: false,
+          );
+          yield TenturaTechCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < people.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  personTile(people[i], inNewSection: inNewSection),
+                ],
+              ],
+            ),
+          );
+        }
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (sections.newPeople.isNotEmpty) ...[
-              Padding(
-                padding: EdgeInsets.only(
-                  top: tt.sectionGap,
-                  bottom: tt.rowGap,
-                ),
-                child: Text(
-                  l10n.friendsPeopleSectionNew,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: onSurfaceVariant,
-                  ),
-                ),
-              ),
-              for (var i = 0; i < sections.newPeople.length; i++) ...[
-                if (i > 0) const Divider(height: 1),
-                personTile(sections.newPeople[i], inNewSection: true),
-              ],
-              if (sections.rest.isNotEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: tt.sectionGap),
-                  child: const Divider(height: 1),
-                ),
-            ],
-            for (var i = 0; i < sections.rest.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              personTile(sections.rest[i], inNewSection: false),
-            ],
+            ...personSection(
+              l10n.friendsPeopleSectionNew,
+              sections.newPeople,
+              inNewSection: true,
+            ),
+            ...personSection(
+              l10n.friendsPeopleSectionTrusted,
+              sections.rest,
+              inNewSection: false,
+            ),
           ],
         );
       },

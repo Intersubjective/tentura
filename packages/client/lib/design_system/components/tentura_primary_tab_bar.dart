@@ -1,18 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../tentura_tokens.dart';
+import 'tentura_count_badge.dart';
 
 class TenturaPrimaryTabBar extends StatelessWidget
     implements PreferredSizeWidget {
   const TenturaPrimaryTabBar({
     required this.tabs,
+    this.counts,
     this.controller,
     this.isScrollable = true,
     this.labelPadding,
     super.key,
-  });
+  }) : assert(
+         counts == null || counts.length == tabs.length,
+         'Provide one count slot per tab.',
+       );
 
   final List<Widget> tabs;
+
+  /// Optional neutral counts by tab index. Null or nonpositive counts are hidden.
+  final List<int?>? counts;
   final TabController? controller;
   final bool isScrollable;
   final EdgeInsetsGeometry? labelPadding;
@@ -32,7 +40,7 @@ class TenturaPrimaryTabBar extends StatelessWidget
     return TabBar(
       controller: controller,
       automaticIndicatorColorAdjustment: false,
-      tabAlignment: TabAlignment.start,
+      tabAlignment: isScrollable ? TabAlignment.start : TabAlignment.fill,
       isScrollable: isScrollable,
       labelPadding:
           labelPadding ?? EdgeInsets.symmetric(horizontal: context.tt.rowGap),
@@ -49,7 +57,49 @@ class TenturaPrimaryTabBar extends StatelessWidget
         fontWeight: FontWeight.w500,
         color: unselected,
       ),
-      tabs: tabs,
+      tabs: [
+        for (final (index, tab) in tabs.indexed)
+          if (counts?[index] case final count? when count > 0)
+            _countedTab(context, tab, count)
+          else
+            tab,
+      ],
     );
+  }
+
+  Widget _countedTab(BuildContext context, Widget tab, int count) {
+    Widget labelWithCount(Widget? label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (label != null) ...[
+          Flexible(child: label),
+          SizedBox(width: context.tt.tightGap),
+        ],
+        TenturaCountBadge.neutral(count: count),
+      ],
+    );
+
+    return switch (tab) {
+      Tab(
+        :final text,
+        :final child,
+        :final icon,
+        :final iconMargin,
+        :final height,
+      ) =>
+        Tab(
+          key: tab.key,
+          icon: icon,
+          iconMargin: iconMargin,
+          height: height,
+          child: labelWithCount(
+            child ??
+                (text == null
+                    ? null
+                    : Text(text, softWrap: false, overflow: TextOverflow.fade)),
+          ),
+        ),
+      _ => Tab(child: labelWithCount(tab)),
+    };
   }
 }

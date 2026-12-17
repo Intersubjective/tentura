@@ -163,13 +163,16 @@ final class BeaconImageRepository implements BeaconImagePort {
     final images = await _images._pickGalleryImages(
       maxDimension: kImageMaxDimension.toDouble(),
     );
-    return images.map(_normalize).toList();
+    return [
+      for (final image in images)
+        if (_normalize(image) case final normalized?) normalized,
+    ];
   }
 
   @override
   Future<Uint8List> fetchImageBytes(String url) => _images.fetchImageBytes(url);
 
-  static ImagePicked _normalize(ImagePicked image) {
+  static ImagePicked? _normalize(ImagePicked image) {
     final ImagePicked(bytes: rawBytes, :fileName) = image;
     final name = fileName.toLowerCase();
     if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return image;
@@ -178,7 +181,7 @@ final class BeaconImageRepository implements BeaconImagePort {
       _ when name.endsWith('.webp') => img.decodeWebP(rawBytes),
       _ => img.decodeImage(rawBytes),
     };
-    if (decoded == null) throw const FormatException('Cant decode image');
+    if (decoded == null) return null;
     return image.copyWith(bytes: img.encodeJpg(decoded));
   }
 }

@@ -4,6 +4,7 @@ import '../../data/repository/closure_repository.dart';
 import '../entity/closure_outcome.dart';
 import '../entity/closure_result.dart';
 import '../entity/closure_state.dart';
+import '../entity/confirmation_attribution.dart';
 
 @singleton
 final class ClosureCase {
@@ -84,7 +85,32 @@ final class ClosureCase {
   Future<void> closeNow({
     required String beaconId,
     required int expectedEpoch,
-  }) => _repository.closeNow(beaconId: beaconId, expectedEpoch: expectedEpoch);
+    required List<String> doneHelperIds,
+    required ConfirmationAttribution attribution,
+  }) async {
+    if (doneHelperIds.isNotEmpty) {
+      final offerTags = await _repository.fetchActiveOfferTags(beaconId);
+      for (final helperId in doneHelperIds) {
+        // ADR 0012 D12: keep the offer's order and send at most three tags.
+        final slugs = (offerTags[helperId] ?? const <String>[])
+            .toSet()
+            .take(3)
+            .toList();
+        if (slugs.isEmpty) continue;
+        await _repository.saveAcknowledgements(
+          beaconId: beaconId,
+          expectedEpoch: expectedEpoch,
+          helperId: helperId,
+          slugs: slugs,
+          attribution: attribution,
+        );
+      }
+    }
+    await _repository.closeNow(
+      beaconId: beaconId,
+      expectedEpoch: expectedEpoch,
+    );
+  }
 
   Future<void> extendClosure({
     required String beaconId,

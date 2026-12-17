@@ -200,9 +200,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Ожидает",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Ссылка-приглашение создана {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Изменить имя",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Изменить имя в приглашении",
   "@invitationAddresseeEditTitle": {
@@ -364,6 +369,8 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
+  "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -378,6 +385,10 @@
   },
   "friendsPeopleSectionNew": "Новые",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Доверенные",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Принял ваше приглашение · {relative}",
@@ -398,7 +409,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Взаимное доверие · с {relative}",
+  "friendsPeopleNewReasonMutual": "Взаимное доверие · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -2074,6 +2085,8 @@
   "assistantGrantUnverified": "Не проверен",
   "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
   "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
+  "closureAttributionShowName": "Показать моё имя",
+  "closureAttributionAnonymous": "Анонимно",
   "helpTagVisibilityLink": "Кто это видит",
   "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
   "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
@@ -2102,6 +2115,8 @@
   "assistantActivityEmpty": "Действий пока нет",
   "assistantActivityCannotUndo": "Нельзя отменить",
   "assistantActivityUndone": "Отменено",
+  "assistantActivityRemovedPerson": "Удалённый человек",
+  "assistantActivityShowMore": "Показать ещё",
   "assistantActivityUnnamedEffect": "Элемент без названия",
   "assistantActivityUndo": "Отменить",
   "assistantActivityUndoTitle": "Отменить это действие?",
@@ -6875,6 +6890,7 @@
   "peopleWithoutAccounts": "Ещё не в Тентуре",
   "personInviteNotSent": "Приглашение не отправлено",
   "personCopyLink": "Скопировать ссылку",
+  "personCopyLinkFor": "Скопировать ссылку-приглашение для {name}",
   "personPanelInviteAge": "приглашение отправлено {days, plural, =0{сегодня} one{{days} день назад} few{{days} дня назад} many{{days} дней назад} other{{days} дня назад}}",
   "personNoteLabel": "Личная заметка",
   "personNoteAddHint": "Добавить заметку",

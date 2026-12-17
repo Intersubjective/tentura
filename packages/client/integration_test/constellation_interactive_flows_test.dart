@@ -1451,15 +1451,18 @@ class _SnapshotIdentity extends gql.TransformingVisitor {
   }
 }
 
-void registerFieldViewerSwitch() {
+void registerFieldViewerSwitch({bool slowPhoneInspectionOnly = false}) {
   for (final (window, locale) in const [
     (Size(320, 568), kLocalePreferenceRu),
     (Size(375, 667), kLocalePreferenceRu),
     (Size(1280, 800), kLocalePreferenceEn),
   ]) {
-    testWidgets('Switching account opens a clean Field at $window $locale', (
-      tester,
-    ) async {
+    if (slowPhoneInspectionOnly && window != const Size(375, 667)) continue;
+    final description = slowPhoneInspectionOnly
+        ? 'A slow browser reload after switching accounts still reports the '
+              'new viewer’s Field at $window $locale'
+        : 'Switching account opens a clean Field at $window $locale';
+    testWidgets(description, (tester) async {
       e2eDrainExceptions = false;
       await launchApp(app.main);
       // Each bootstrap creates mutually befriended accounts. Use separate
@@ -1595,7 +1598,16 @@ void registerFieldViewerSwitch() {
       // cookie before reporting the live-route assertion failure.
       final inspection = FieldViewerReload(window, locale);
       try {
-        await inspection.reloadAndCheckViewer(bob.helperUserId, ids, note);
+        final reload = inspection.reloadAndCheckViewer(
+          bob.helperUserId,
+          ids,
+          note,
+        );
+        if (slowPhoneInspectionOnly) {
+          await reload.timeout(const Duration(seconds: 90));
+        } else {
+          await reload;
+        }
       } finally {
         inspection.close();
       }
@@ -1627,6 +1639,8 @@ void registerFieldViewerSwitch() {
       expect(offset(), 0);
       expect(row, findsNothing);
     });
+
+    if (slowPhoneInspectionOnly) continue;
 
     // The composer lives on the map, whereas search and scroll belong to
     // the List. Exercise the live map separately so neither mode is reset

@@ -373,10 +373,15 @@ Map<String, Object?> assistantGrant({
 /// and variable names are chosen by the app. Grant edits record server arguments;
 /// the activity tests also check the variables sent on the wire.
 class GrantServer {
+  // Deliberately opaque: clients must echo the cursor, not derive it from a row.
+  static const activityCursor = '41271dcc-0324-47e1-ba80-0ae4f332b95c';
   final _grants = <Map<String, Object?>>[];
   final updates = <Map<String, Object?>>[];
   final revocations = <Object?>[];
   final activityByGrant = <String, List<Map<String, Object?>>>{};
+  // In the combined check, serve the unmodified pages from the server's
+  // GraphQL endpoint instead of slicing a local list of operations.
+  final capturedPages = <String?, Map<String, dynamic>>{};
   final activityReads = <Map<String, dynamic>>[];
   final undoRequests = <Map<String, dynamic>>[];
   bool rejectUndo = false;
@@ -425,6 +430,7 @@ class GrantServer {
       switch (field.name.value) {
         case 'agentOperations':
           expect(operation.type, OperationType.query);
+          expect(payload['operationName'], 'AgentOperations');
         case 'agentOperationUndo':
           expect(operation.type, OperationType.mutation);
           undoRequests.add(payload);
@@ -527,10 +533,20 @@ class GrantServer {
       case 'agentOperations':
         expect(path, kPathGraphQLEndpointV2);
         activityReads.add(vars);
+        final args = _arguments(field, vars);
+        final items = activityByGrant[args['grantId']] ?? [];
+        final cursor = args['cursor'];
+        if (capturedPages.isNotEmpty) {
+          expect(activityByGrant, contains(args['grantId']));
+          expect(capturedPages, contains(cursor));
+          return capturedPages[cursor];
+        }
+        expect(cursor, anyOf(isNull, activityCursor));
+        final offset = cursor == null ? 0 : 50;
         return {
           '__typename': 'AgentOperationPage',
-          'items': activityByGrant[_arguments(field, vars)['grantId']] ?? [],
-          'nextCursor': null,
+          'items': items.skip(offset).take(50).toList(),
+          'nextCursor': items.length > offset + 50 ? activityCursor : null,
         };
       case 'agentOperationUndo':
         expect(path, kPathGraphQLEndpointV2);

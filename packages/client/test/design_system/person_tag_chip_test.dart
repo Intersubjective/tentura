@@ -28,18 +28,15 @@ final _sparkle = find.byWidgetPredicate(
       (widget is Icon && widget.icon == Icons.auto_awesome),
 );
 
-/// A circular shape: circle box decoration, circle border or oval clip.
-final _circleShape = find.byWidgetPredicate((widget) {
-  if (widget is ClipOval || widget is CircleAvatar) return true;
-  if (widget is DecoratedBox) {
-    final decoration = widget.decoration;
-    if (decoration is BoxDecoration) {
-      return decoration.shape == BoxShape.circle;
-    }
-    if (decoration is ShapeDecoration) return decoration.shape is CircleBorder;
-  }
-  return false;
-});
+Finder _personChipShape(BoxShape shape) => find.descendant(
+  of: find.byType(PersonTagChip),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).shape == shape,
+  ),
+);
 
 final _chipBoundaryKey = GlobalKey();
 
@@ -179,47 +176,6 @@ void main() {
   });
 
   group('PersonTagChip', () {
-    testWidgets('shows the glyph circle and the tag name', (tester) async {
-      await _pump(
-        tester,
-        const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 2),
-      );
-
-      expect(find.text('Neighbour'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(PersonTagChip),
-          matching: find.byType(TagGlyph),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(TagGlyph),
-          matching: find.text('N'),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('draws the glyph inside a square circular shape', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 2),
-      );
-
-      final circle = find.descendant(
-        of: find.byType(TagGlyph),
-        matching: _circleShape,
-      );
-      expect(circle, findsWidgets);
-      final size = tester.getSize(circle.first);
-      expect(size.width, size.height);
-      expect(size.width, greaterThan(0));
-    });
-
     testWidgets('has no × without onRemove', (tester) async {
       await _pump(
         tester,
@@ -277,38 +233,83 @@ void main() {
     }
 
     for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets('$brightness: fill and name use the swatch of its colour', (
-        tester,
-      ) async {
-        await _pump(
-          tester,
-          const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 5),
-          theme: brightness == Brightness.light
-              ? TenturaTheme.light()
-              : TenturaTheme.dark(),
-        );
-
-        final swatch =
-            (brightness == Brightness.light
-                    ? TenturaTagColors.light
-                    : TenturaTagColors.dark)
-                .swatchFor(5);
-        final fills = tester
-            .widgetList<DecoratedBox>(
-              find.descendant(
-                of: find.byType(PersonTagChip),
-                matching: find.byType(DecoratedBox),
+      for (final (glyph, selected) in [
+        ('N', false),
+        ('', false),
+        ('N', true),
+      ]) {
+        testWidgets(
+          '$brightness: neutral 24 px tag ($glyph, selected=$selected)',
+          (
+            tester,
+          ) async {
+            final dark = brightness == Brightness.dark;
+            await _pump(
+              tester,
+              PersonTagChip(
+                glyph: glyph,
+                name: 'Neighbour',
+                colorIndex: 5,
+                selected: selected,
               ),
-            )
-            .map((box) => box.decoration)
-            .whereType<BoxDecoration>()
-            .map((decoration) => decoration.color);
-        expect(fills, contains(swatch.container));
-        expect(
-          tester.widget<Text>(find.text('Neighbour')).style!.color,
-          swatch.onContainer,
+              theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
+            );
+
+            final chip = find.byType(PersonTagChip);
+            final context = tester.element(chip);
+            final swatch = context.tagColors.swatchFor(5);
+            final onSurface = Theme.of(context).colorScheme.onSurface;
+            final shape = _personChipShape(BoxShape.rectangle);
+            final decoration =
+                tester.widget<DecoratedBox>(shape).decoration as BoxDecoration;
+            expect(
+              decoration.color,
+              dark ? context.tt.chipInCard : context.tt.inset,
+            );
+            expect(
+              decoration.borderRadius,
+              BorderRadius.circular(TenturaRadii.tag),
+            );
+            expect(
+              decoration.border?.top.color,
+              selected
+                  ? Theme.of(context).colorScheme.primary
+                  : dark
+                  ? const Color(0xFF3E4C59)
+                  : null,
+            );
+            expect(tester.getSize(shape).height, 24);
+            expect(
+              tester.widget<Text>(find.text('Neighbour')).style,
+              TenturaText.labelMedium(onSurface),
+            );
+            if (!selected) {
+              expect(
+                tester.getSize(chip).width,
+                closeTo(
+                  PersonTagChip.readOnlyWidth(context, 'Neighbour'),
+                  0.01,
+                ),
+              );
+            }
+
+            final circle = _personChipShape(BoxShape.circle);
+            if (glyph.isEmpty) {
+              final dot =
+                  tester.widget<DecoratedBox>(circle).decoration
+                      as BoxDecoration;
+              expect(dot.color, swatch.accent);
+              expect(tester.getSize(circle), const Size.square(8));
+            } else {
+              expect(circle, findsNothing);
+              expect(
+                tester.widget<Text>(find.text(glyph)).style?.color,
+                swatch.accent,
+              );
+            }
+          },
         );
-      });
+      }
     }
 
     testWidgets('en: speaks "<name>, tag" once', (tester) async {

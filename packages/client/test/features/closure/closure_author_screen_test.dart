@@ -22,7 +22,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/closure/data/repository/closure_repository.dart';
 import 'package:tentura/features/closure/domain/closure_exception.dart';
 import 'package:tentura/features/closure/domain/entity/closure_member.dart';
@@ -353,6 +353,178 @@ void main() {
         Tristate.isTrue,
       );
     }
+
+    void expectNoAttributionChoice() {
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsNothing);
+      }
+    }
+
+    testWidgets('confirmation attribution is absent with no helpers', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(members: []),
+        locale: const Locale('en'),
+      );
+      expect(find.byType(ClosureAuthorView), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+      expectNoAttributionChoice();
+    });
+
+    testWidgets(
+      'confirmation attribution appears beside the notice after marking a helper Done',
+      (tester) async {
+        final repository = await openReview(tester);
+        expect(repository.state.outcomes, isEmpty);
+        expectNoAttributionChoice();
+
+        for (final label in ['Not done', "Can't judge"]) {
+          await choose(tester, label);
+          expectNoAttributionChoice();
+        }
+
+        await choose(tester, 'Done');
+        final hint = find.text(confirmationVisibilityCopy);
+        expect(hint, findsOneWidget);
+        // The confirmation controls belong to the review body with the
+        // disclosure, not to a separate dialog or sheet.
+        final section = find.ancestor(
+          of: hint,
+          matching: find.byType(ListView),
+        );
+        expect(section, findsOneWidget);
+        for (final copy in confirmationAttributionOptions) {
+          final option = find.text(copy);
+          expect(option, findsOneWidget);
+          expect(
+            find.descendant(of: section, matching: option),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'confirmation attribution options use interactive design-system controls',
+      (tester) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        final options = confirmationAttributionOptions.map(find.text).toList();
+        for (final option in options) {
+          expect(option, findsOneWidget);
+        }
+
+        // The existing filter row is also a single-choice control. Accept it
+        // or two interactive TenturaListRows, but not raw widgets merely
+        // placed inside a design-system card.
+        final filterRow = find.byKey(TenturaFilterChipRow.scrollKey);
+        if (filterRow.evaluate().isNotEmpty) {
+          expect(filterRow, findsOneWidget);
+          final chips = find.descendant(
+            of: filterRow,
+            matching: find.byType(FilterChip),
+          );
+          expect(chips, findsNWidgets(2));
+          for (final option in options) {
+            expect(
+              find.descendant(of: chips, matching: option),
+              findsOneWidget,
+            );
+          }
+        } else {
+          final usedRows = <Element>{};
+          for (final option in options) {
+            final row = find.ancestor(
+              of: option,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is TenturaListRow && widget.onTap != null,
+              ),
+            );
+            expect(row, findsOneWidget);
+            usedRows.add(tester.element(row));
+          }
+          expect(usedRows, hasLength(2));
+        }
+      },
+    );
+
+    testWidgets(
+      'confirmation attribution disappears when the last Done helper is marked Not done',
+      (
+        tester,
+      ) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        for (final copy in confirmationAttributionOptions) {
+          expect(find.text(copy), findsOneWidget);
+        }
+        await choose(tester, 'Not done');
+        expectNoAttributionChoice();
+        expect(find.text(confirmationVisibilityCopy), findsOneWidget);
+      },
+    );
+
+    testWidgets('confirmation attribution is shared by all Done helpers', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _state(
+          members: [_member('u1'), _member('u2')],
+          outcomes: {'u1': ClosureOutcome.done, 'u2': ClosureOutcome.done},
+        ),
+        locale: const Locale('en'),
+      );
+      for (final id in ['u1', 'u2']) {
+        expectClosureOptionSelected(
+          tester,
+          _outcome(id, 'Done'),
+          selected: true,
+        );
+      }
+      for (final copy in confirmationAttributionOptions) {
+        expect(find.text(copy), findsOneWidget);
+      }
+    });
+
+    testWidgets(
+      'confirmation attribution defaults to showing the author’s name',
+      (
+        tester,
+      ) async {
+        await openReview(tester);
+        await choose(tester, 'Done');
+        expectClosureOptionSelected(
+          tester,
+          find.text(showMyNameCopy),
+          selected: true,
+        );
+        expectClosureOptionSelected(
+          tester,
+          find.text(anonymousCopy),
+          selected: false,
+        );
+      },
+    );
+
+    testWidgets('confirmation attribution uses Russian labels at phone width', (
+      tester,
+    ) async {
+      useDisclosurePhoneSurface(tester);
+      await openReview(tester, locale: const Locale('ru'));
+      await choose(tester, 'Выполнено');
+      final russian = confirmationAttributionOptions
+          .map(russianConfirmationAttributionCopy)
+          .toList();
+      expect(russian.toSet(), hasLength(2));
+      for (final copy in russian) {
+        expect(find.text(copy), findsOneWidget);
+      }
+      expectNoAttributionChoice();
+      expect(tester.takeException(), isNull);
+    });
 
     for (final (label, outcome) in [
       ('unset', null),

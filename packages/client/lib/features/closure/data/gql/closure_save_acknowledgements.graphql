@@ -1,0 +1,15 @@
+mutation ClosureSaveAcknowledgements(
+  $beaconId: String!
+  $expectedEpoch: Int!
+  $helperId: String!
+  $slugs: [String!]!
+  $attribution: String!
+) {
+  closureSaveAcknowledgements(
+    beaconId: $beaconId
+    expectedEpoch: $expectedEpoch
+    helperId: $helperId
+    slugs: $slugs
+    attribution: $attribution
+  )
+}

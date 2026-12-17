@@ -8,14 +8,14 @@ void main() {
   final l10n = lookupL10n(const Locale('en'));
   final now = DateTime(2026, 6, 12, 12);
 
-  test('joins Waiting with relative time', () {
+  test('describes link creation using the full relative age', () {
     expect(
       invitePendingSubtitle(
         l10n: l10n,
         when: now.subtract(const Duration(hours: 1)),
         now: now,
       ),
-      'Waiting · 1h ago',
+      'Invite link created 1 hour ago',
     );
   });
 
@@ -26,7 +26,7 @@ void main() {
         when: now.subtract(const Duration(seconds: 30)),
         now: now,
       ),
-      'Waiting · Just now',
+      'Invite link created just now',
     );
   });
 }

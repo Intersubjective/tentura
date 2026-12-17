@@ -7,8 +7,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 
-/// People top-bar actions: search, Create invitation, Scan invite code, and
-/// More (Blocked; trust info on compact bars).
+/// People top-bar actions: Search, Add person, and More.
 class FriendsAppBarActions extends StatelessWidget {
   const FriendsAppBarActions({
     required this.onSearch,
@@ -16,12 +15,8 @@ class FriendsAppBarActions extends StatelessWidget {
     required this.onScanInvitationQr,
     required this.onBlockedPeople,
     this.searchOpen = false,
-    this.compact = false,
     super.key,
   });
-
-  /// Compact bars cannot fit every icon: the trust explainer moves into ⋮.
-  final bool compact;
 
   final bool searchOpen;
   final VoidCallback onSearch;
@@ -58,25 +53,6 @@ class FriendsAppBarActions extends StatelessWidget {
           padding: EdgeInsets.zero,
           constraints: touchTarget,
         ),
-        if (!compact)
-          IconButton(
-            key: TestIds.key(TestIds.friendsTrustInfo),
-            tooltip: l10n.trustInfoTitle,
-            onPressed: () => unawaited(showTrustInfoSheet(context)),
-            icon: const Icon(Icons.info_outline),
-            padding: EdgeInsets.zero,
-            constraints: touchTarget,
-          ),
-        // Scanning an invite code is how people join each other: a
-        // first-class action, not a menu entry.
-        IconButton(
-          key: const Key('friends.app_bar.scan_invite'),
-          tooltip: l10n.friendsScanInviteCode,
-          onPressed: onScanInvitationQr,
-          icon: const Icon(Icons.qr_code_scanner),
-          padding: EdgeInsets.zero,
-          constraints: touchTarget,
-        ),
         PopupMenuButton<String>(
           key: TestIds.key(TestIds.friendsMore),
           icon: const Icon(Icons.more_vert),
@@ -85,6 +61,8 @@ class FriendsAppBarActions extends StatelessWidget {
           constraints: touchTarget,
           onSelected: (value) {
             switch (value) {
+              case 'scan':
+                onScanInvitationQr();
               case 'blocked':
                 onBlockedPeople();
               case 'trust':
@@ -92,36 +70,41 @@ class FriendsAppBarActions extends StatelessWidget {
             }
           },
           itemBuilder: (menuContext) => [
-            if (compact)
+            for (final (value, label, icon, key) in [
+              (
+                'scan',
+                l10n.friendsScanInviteCode,
+                Icons.qr_code_scanner,
+                const Key('friends.app_bar.scan_invite'),
+              ),
+              (
+                'trust',
+                l10n.friendsHowTrustWorks,
+                Icons.info_outline,
+                TestIds.key(TestIds.friendsTrustInfo),
+              ),
+              (
+                'blocked',
+                l10n.friendsBlockedPeople,
+                Icons.block_outlined,
+                null,
+              ),
+            ])
               PopupMenuItem<String>(
-                key: TestIds.key(TestIds.friendsTrustInfo),
-                value: 'trust',
+                key: key,
+                value: value,
                 child: Row(
                   children: [
                     Icon(
-                      Icons.info_outline,
+                      icon,
                       size: tt.iconSize,
                       color: Theme.of(menuContext).colorScheme.onSurface,
                     ),
                     SizedBox(width: tt.rowGap),
-                    Text(l10n.trustInfoTitle),
+                    Flexible(child: Text(label)),
                   ],
                 ),
               ),
-            PopupMenuItem<String>(
-              value: 'blocked',
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.block_outlined,
-                    size: tt.iconSize,
-                    color: Theme.of(menuContext).colorScheme.onSurface,
-                  ),
-                  SizedBox(width: tt.rowGap),
-                  Text(l10n.friendsBlockedPeople),
-                ],
-              ),
-            ),
           ],
         ),
       ],

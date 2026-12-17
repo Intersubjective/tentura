@@ -238,9 +238,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Waiting",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Invite link created {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Edit name",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Edit invite name",
   "@invitationAddresseeEditTitle": {
@@ -402,6 +407,15 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
+  "@peopleRootSubtitle": {
+    "description": "Counts of trusted and new people on the People screen",
+    "placeholders": {
+      "trusted": { "type": "int" },
+      "newCount": { "type": "int" }
+    }
+  },
+  "friendsHowTrustWorks": "How trust works",
   "friendsTitle": "Trusted",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -416,6 +430,10 @@
   },
   "friendsPeopleSectionNew": "New",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Trusted",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Joined via your invite · {relative}",
@@ -436,7 +454,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Trust is mutual · since {relative}",
+  "friendsPeopleNewReasonMutual": "Trust is mutual · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -2307,6 +2325,8 @@
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
   "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "closureAttributionShowName": "Show my name",
+  "closureAttributionAnonymous": "Anonymous",
   "helpTagVisibilityLink": "Who can see this",
   "helpTagVisibilityPerson": "People who can see you will see your name.",
   "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
@@ -2341,6 +2361,8 @@
   "assistantActivityEmpty": "No activity yet",
   "assistantActivityCannotUndo": "Cannot be undone",
   "assistantActivityUndone": "Undone",
+  "assistantActivityRemovedPerson": "A removed person",
+  "assistantActivityShowMore": "Show more",
   "assistantActivityUnnamedEffect": "Unnamed item",
   "assistantActivityUndo": "Undo",
   "assistantActivityUndoTitle": "Undo this action?",
@@ -11003,6 +11025,11 @@
   },
   "personInviteNotSent": "Not invited",
   "personCopyLink": "Copy link",
+  "personCopyLinkFor": "Copy invitation link for {name}",
+  "@personCopyLinkFor": {
+    "description": "Accessible label for copying a person’s invitation link",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "personPanelInviteAge": "invite sent {days, plural, =0{today} one{1 day ago} other{{days} days ago}}",
   "@personPanelInviteAge": {
     "description": "Age of a live invite shown next to the account status",
@@ -12623,7 +12650,7 @@
   "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
   "mapsConsentAllow": "Allow",
   "mapsConsentDecline": "Not now",
-  "postRoomEmptyRepliesHint": "Start the conversation below.",
+  "postRoomEmptyRepliesHint": "Write the first reply below.",
   "postInfoAboutHeading": "About this post",
   "postInfoNoFacts": "No facts yet",
   "postInfoActionFieldHint": "Show this post on the Field",

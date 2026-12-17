@@ -151,8 +151,10 @@ class _TagSuggestionCardState extends State<TagSuggestionCard> {
                 ],
               ),
               SizedBox(height: tt.rowGap),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: tt.tightGap,
                 children: [
                   TextButton(
                     key: const ValueKey('tag-suggestion-not-now'),

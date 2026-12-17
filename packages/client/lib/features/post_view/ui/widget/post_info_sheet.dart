@@ -77,28 +77,31 @@ class PostInfoSheet extends StatelessWidget {
       child: PostDetailsContent(
         cubit: cubit,
         host: host,
-        scrollToParticipants: scrollToParticipants,
+        participantsRequest: scrollToParticipants ? 1 : null,
         onAction: (action) => Navigator.of(context).pop(action),
       ),
     ),
   );
 }
 
-/// The details projection previously built by [PostInfoSheet]. The host
-/// supplies actions and scrolling so a pane can reuse the same content.
+/// Shared by the modal and the persistent pane beside the Post.
 class PostDetailsContent extends StatefulWidget {
   const PostDetailsContent({
     required this.cubit,
     required this.host,
     required this.onAction,
-    this.scrollToParticipants = false,
+    this.showContext = true,
+    this.participantsRequest,
     super.key,
   });
 
   final PostViewCubit cubit;
   final ThreadHostCubit host;
   final ValueChanged<PostAction> onAction;
-  final bool scrollToParticipants;
+  final bool showContext;
+
+  /// A new request reveals People again, even if the pane is already open.
+  final int? participantsRequest;
 
   @override
   State<PostDetailsContent> createState() => _PostDetailsContentState();
@@ -206,36 +209,38 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: TenturaAvatar.medium(profile: beacon.author),
-              ),
-              SizedBox(width: tt.avatarTextGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      beacon.author.shownName,
-                      style: TenturaText.titleSmall(tt.text),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      '${dateFormatDay(beacon.createdAt, locale: l10n.localeName)} '
-                      '${timeFormatHm(beacon.createdAt, locale: l10n.localeName)}',
-                      style: TenturaText.bodySmall(tt.textMuted),
-                    ),
-                  ],
+        if (widget.showContext) ...[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: TenturaAvatar.medium(profile: beacon.author),
                 ),
-              ),
-            ],
+                SizedBox(width: tt.avatarTextGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        beacon.author.shownName,
+                        style: TenturaText.titleSmall(tt.text),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${dateFormatDay(beacon.createdAt, locale: l10n.localeName)} '
+                        '${timeFormatHm(beacon.createdAt, locale: l10n.localeName)}',
+                        style: TenturaText.bodySmall(tt.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        SizedBox(height: tt.sectionGap),
+          SizedBox(height: tt.sectionGap),
+        ],
         TenturaSectionHeader(
           label: l10n.postInfoAboutHeading,
           uppercase: false,
@@ -333,7 +338,7 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
         SizedBox(height: tt.sectionGap),
         _RevealOnOpen(
           key: PostInfoSheet.participantsKey,
-          enabled: widget.scrollToParticipants && room != null,
+          request: room == null ? null : widget.participantsRequest,
           child: PostParticipantsList(
             viewerId: viewerId,
             participants: withPostAuthor(participants, beacon),
@@ -456,16 +461,15 @@ class _Facts extends StatelessWidget {
   }
 }
 
-/// Scrolls [child] to the top of the sheet once, after the first frame, when
-/// [enabled].
+/// Reveals [child] once per request, after the room has loaded.
 class _RevealOnOpen extends StatefulWidget {
   const _RevealOnOpen({
-    required this.enabled,
+    required this.request,
     required this.child,
     super.key,
   });
 
-  final bool enabled;
+  final int? request;
   final Widget child;
 
   @override
@@ -476,13 +480,15 @@ class _RevealOnOpenState extends State<_RevealOnOpen> {
   @override
   void initState() {
     super.initState();
-    if (widget.enabled) _reveal();
+    if (widget.request != null) _reveal();
   }
 
   @override
   void didUpdateWidget(_RevealOnOpen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.enabled && !oldWidget.enabled) _reveal();
+    if (widget.request != null && widget.request != oldWidget.request) {
+      _reveal();
+    }
   }
 
   void _reveal() {

@@ -175,6 +175,7 @@ Future<RoomBodyHarnessCubit> pumpBeaconRoomBody(
   LocalizationsDelegate<L10n>? l10nOverride,
   Brightness brightness = Brightness.light,
   bool disableAnimations = false,
+  TextScaler textScaler = TextScaler.noScaling,
 
   /// A harness cubit subclass to use instead of a plain one (it must have
   /// been created with `roomState`).
@@ -224,6 +225,7 @@ Future<RoomBodyHarnessCubit> pumpBeaconRoomBody(
           data: MediaQueryData(
             size: Size(width, height),
             disableAnimations: disableAnimations,
+            textScaler: textScaler,
           ),
           child: TenturaResponsiveScope(
             child: Scaffold(

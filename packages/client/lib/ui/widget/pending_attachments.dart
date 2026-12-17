@@ -50,6 +50,13 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
   /// In the order the user added them.
   final List<RoomPendingUpload> pendingUploads = [];
 
+  // The host can stay mounted after sending. Each selection belongs to the
+  // draft it started in, even if the picker or decoder finishes much later.
+  int _draftGeneration = 0;
+
+  bool _isCurrentDraft(int generation) =>
+      mounted && _draftGeneration == generation;
+
   ImageRepository get attachmentImageRepository;
 
   ClipboardImageRepository get attachmentClipboardRepository;
@@ -71,7 +78,10 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
   }
 
   void clearPendingUploads() {
-    setState(pendingUploads.clear);
+    setState(() {
+      _draftGeneration++;
+      pendingUploads.clear();
+    });
     onPendingUploadsChanged();
   }
 
@@ -107,8 +117,11 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     return outcome;
   }
 
-  Future<AttachmentPickOutcome> _tryAdd(RoomPendingUpload upload) async {
-    if (!mounted) return AttachmentPickOutcome.noSelection;
+  Future<AttachmentPickOutcome> _tryAdd(
+    int generation,
+    RoomPendingUpload upload,
+  ) async {
+    if (!_isCurrentDraft(generation)) return AttachmentPickOutcome.noSelection;
     if (upload.bytes case final bytes?) {
       if (bytes.isEmpty) return AttachmentPickOutcome.emptyFile;
       if (bytes.length > kMaxRoomMessageAttachmentBytes) {
@@ -116,7 +129,9 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
       }
       if (upload.mimeType.startsWith('image/')) {
         final decodable = await _isDecodableImage(bytes);
-        if (!mounted) return AttachmentPickOutcome.noSelection;
+        if (!_isCurrentDraft(generation)) {
+          return AttachmentPickOutcome.noSelection;
+        }
         if (!decodable) return AttachmentPickOutcome.invalidImage;
       }
     }
@@ -138,10 +153,13 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     if (remainingAttachmentSlots <= 0) {
       return _report(AttachmentPickOutcome.capacity);
     }
+    final generation = _draftGeneration;
     final picks = await attachmentImageRepository.pickMultipleImages();
     return _addSelection(
+      generation,
       picks,
       (p) => _tryAdd(
+        generation,
         RoomPendingUpload(
           bytes: p.bytes,
           fileName: p.fileName,
@@ -152,17 +170,21 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
   }
 
   Future<AttachmentPickOutcome> _addSelection<Selection>(
+    int generation,
     Iterable<Selection> selection,
     Future<AttachmentPickOutcome> Function(Selection) accept,
   ) async {
+    if (!_isCurrentDraft(generation)) return AttachmentPickOutcome.noSelection;
     var result = AttachmentPickOutcome.noSelection;
     var slots = remainingAttachmentSlots;
     for (final item in selection) {
-      if (!mounted) return result;
       if (slots <= 0 || remainingAttachmentSlots <= 0) {
         return _report(AttachmentPickOutcome.capacity);
       }
       final current = await accept(item);
+      if (!_isCurrentDraft(generation)) {
+        return AttachmentPickOutcome.noSelection;
+      }
       if (current == AttachmentPickOutcome.added) slots--;
       if (result == AttachmentPickOutcome.noSelection ||
           result == AttachmentPickOutcome.added) {
@@ -185,17 +207,25 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     if (!fromKeyboard && remainingAttachmentSlots <= 0) {
       return _report(AttachmentPickOutcome.capacity);
     }
+    final generation = _draftGeneration;
     final ClipboardImageReadResult result;
     try {
       result = await attachmentClipboardRepository.readImage();
     } on Object catch (_) {
+      if (!_isCurrentDraft(generation)) {
+        return AttachmentPickOutcome.noSelection;
+      }
       return fromKeyboard
           ? AttachmentPickOutcome.readFailed
           : _report(AttachmentPickOutcome.readFailed);
     }
-    if (!mounted) return AttachmentPickOutcome.noSelection;
+    if (!_isCurrentDraft(generation)) return AttachmentPickOutcome.noSelection;
     if (result.upload case final upload?) {
-      return _addSelection([upload], _tryAdd);
+      return _addSelection(
+        generation,
+        [upload],
+        (item) => _tryAdd(generation, item),
+      );
     }
     if (result.outcome == ClipboardImageReadOutcome.unsupported) {
       return fromKeyboard
@@ -212,13 +242,15 @@ mixin PendingAttachmentsMixin<T extends StatefulWidget> on State<T> {
     if (remainingAttachmentSlots <= 0) {
       return _report(AttachmentPickOutcome.capacity);
     }
+    final generation = _draftGeneration;
     final files = await FilePicker.pickFiles();
-    return _addSelection(files, (file) async {
+    return _addSelection(generation, files, (file) async {
       if (await file.length() > kMaxRoomMessageAttachmentBytes) {
         return AttachmentPickOutcome.oversize;
       }
       final bytes = await file.readAsBytes();
       return _tryAdd(
+        generation,
         RoomPendingUpload(
           bytes: bytes,
           fileName: file.name,

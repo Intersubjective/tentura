@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../ui/l10n/l10n.dart';
+import '../tentura_spacing.dart';
 import '../tentura_tokens.dart';
 import 'tentura_count_badge.dart';
 
@@ -45,38 +46,66 @@ class TenturaFilterChipRow<T extends Object> {
     required T selected,
     required ValueChanged<T> onSelected,
     ({String label, VoidCallback onRemove})? extraScope,
+    Key Function(T)? itemKey,
+    bool showCheckmark = false,
+    bool compact = false,
   }) {
     if (_lastSelection != selected || _selectedKey.currentContext == null) {
       _lastSelection = selected;
       _revealSelection();
     }
-    final gap = context.tt.tightGap;
+    final tt = context.tt;
+    final gap = tt.tightGap;
+    Widget buildChip(TenturaFilterChipItem<T> item) {
+      final isSelected = extraScope == null && selected == item.value;
+      final chip = FilterChip(
+        key: isSelected ? _selectedKey : null,
+        selected: isSelected,
+        showCheckmark: showCheckmark,
+        padding: compact
+            ? EdgeInsetsDirectional.symmetric(
+                horizontal: tt.iconTextGap,
+                vertical: TenturaSpacing.photoGap,
+              )
+            : null,
+        // An inside outline adds to RawChip's 32 px minimum. Paint it
+        // outside that surface so both selection states have the same size.
+        side: !compact
+            ? null
+            : isSelected
+            ? BorderSide.none
+            : BorderSide(
+                color: Theme.of(context).colorScheme.outline,
+                strokeAlign: BorderSide.strokeAlignOutside,
+              ),
+        onSelected: (_) => onSelected(item.value),
+        label: item.count <= 0
+            ? Text(item.label)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: gap,
+                children: [
+                  Text(item.label),
+                  TenturaCountBadge.neutral(count: item.count),
+                ],
+              ),
+      );
+      return itemKey == null
+          ? chip
+          : KeyedSubtree(key: itemKey(item.value), child: chip);
+    }
+
     return SingleChildScrollView(
       key: scrollKey,
       scrollDirection: Axis.horizontal,
+      padding: compact
+          ? EdgeInsetsDirectional.symmetric(horizontal: gap)
+          : null,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: gap,
         children: [
-          for (final item in items)
-            FilterChip(
-              key: extraScope == null && selected == item.value
-                  ? _selectedKey
-                  : null,
-              selected: extraScope == null && selected == item.value,
-              showCheckmark: false,
-              onSelected: (_) => onSelected(item.value),
-              label: item.count <= 0
-                  ? Text(item.label)
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: gap,
-                      children: [
-                        Text(item.label),
-                        TenturaCountBadge.neutral(count: item.count),
-                      ],
-                    ),
-            ),
+          for (final item in items) buildChip(item),
           if (extraScope != null)
             InputChip(
               key: _selectedKey,

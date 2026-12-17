@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -111,14 +113,41 @@ void main() {
 
     final expanded = TenturaTokens.light.applyWindowClass(WindowClass.expanded);
 
-    test('Discussion starts at 400 px when the detail minimum fits', () {
-      for (final width in [1000.0, 1200.0, 2000.0]) {
+    for (final (body, discussion) in [
+      (932.0, 360.0),
+      (1000.0, 400.0),
+      (1200.0, 480.0),
+      (1500.0, 600.0),
+      (1831.0, 732.4),
+      (2000.0, 800.0),
+    ]) {
+      test('a $body px body opens Discussion at $discussion px', () {
+        final width = beaconViewDiscussionSplitPaneWidth(
+          expanded,
+          bodyWidth: body,
+        );
+        expect(width, closeTo(discussion, 0.001));
+        if (body == 932) expect(body - 12 - width, 560);
+      });
+    }
+
+    test('the default Discussion width leaves space for both panes', () {
+      for (final body in [932.0, 1000.0, 1200.0, 1500.0, 1831.0]) {
+        final width = beaconViewDiscussionSplitPaneWidth(
+          expanded,
+          bodyWidth: body,
+        );
         expect(
-          beaconViewDiscussionSplitPaneWidth(expanded, bodyWidth: width),
-          400,
+          width,
+          greaterThanOrEqualTo(math.min(400, body - 572)),
+          reason: 'Discussion in a $body px body',
+        );
+        expect(
+          body - 12 - width,
+          greaterThanOrEqualTo(560),
+          reason: 'Detail in a $body px body',
         );
       }
-      expect(beaconViewDiscussionSplitPaneWidth(expanded, bodyWidth: 932), 360);
     });
 
     test('a preferred Discussion width leaves at least 560 px for detail', () {

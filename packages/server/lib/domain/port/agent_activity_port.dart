@@ -1,6 +1,6 @@
 import '../util/agent_operation_digest.dart';
 
-typedef ActivityEffect = ({String entityId, String? name});
+typedef ActivityEffect = ({String entityId, String? name, bool removed});
 typedef AgentActivityPage = ({List<AgentActivity> items, String? nextCursor});
 
 /// The same closed set determines both which buttons to offer and which
@@ -53,9 +53,13 @@ AgentUndo? activityUndo({
   required String? draftCreationKey,
   required String? connectedPerson,
 }) => switch ((tool, result)) {
-  ('tentura_field_arrange', {'snapshot_id': final String id}) => RestoreLayout(
-    id,
-  ),
+  (
+    'tentura_field_arrange' || 'tentura_field_pin' || 'tentura_field_unpin',
+    {'snapshot_id': final String id},
+  ) =>
+    RestoreLayout(
+      id,
+    ),
   ('tentura_tags_apply', _) when handle != null => RestoreTags(handle),
   // The draft tool also edits existing Requests. Only undo creation.
   ('tentura_request_draft', {'request_id': final String id})

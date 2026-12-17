@@ -77,17 +77,17 @@ class NetworkPersonCard extends StatelessWidget {
     final theme = Theme.of(context);
     final tt = context.tt;
     final selected = TenturaListDetailSelection.of(context) == profile.id;
-    final metaStyle = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
+    final metaStyle = TenturaText.meta(theme.colorScheme.onSurfaceVariant);
+    Widget meta(String text) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: metaStyle,
     );
     final hasCounts =
         friendContext.activeForwardsToCount > 0 ||
         friendContext.coInvolvedBeaconsCount > 0;
-    final base = trustLineOverride ?? _trustReciprocityLabel(l10n);
     final suffix = interactionTimeSuffix;
-    final trustLine = suffix != null && suffix.isNotEmpty && !hasCounts
-        ? '$base · $suffix'
-        : base;
     final secondary = profile.canonicalSecondaryLabel;
     final signal = switch (true) {
       true when closeAckSlugs.isNotEmpty => l10n.capabilityCueAcknowledged(
@@ -102,6 +102,30 @@ class NetworkPersonCard extends StatelessWidget {
       _ => null,
     };
 
+    Widget contextLine() {
+      if (profile.viewerExplicitlyTrustsSubject &&
+          personVisibilityStateOf(profile) ==
+              PersonVisibilityState.viewerOnly) {
+        return TenturaStatusText(l10n.personReachViewerOnly);
+      }
+      if (trustLineOverride case final reason?) return meta(reason);
+      if (signal case final cue?) return meta(cue);
+      if (privateLabels.isNotEmpty) {
+        return CapabilityCueStrip(slugs: privateLabels);
+      }
+      if (hasCounts) {
+        return _FriendContextCountsRow(
+          friendContext: friendContext,
+          interactionSuffix: suffix,
+          style: metaStyle,
+        );
+      }
+      final trust = _trustReciprocityLabel(l10n);
+      return meta(
+        suffix == null || suffix.isEmpty ? trust : '$trust · $suffix',
+      );
+    }
+
     return BlocBuilder<ProfileCubit, ProfileState>(
       buildWhen: (previous, current) =>
           previous.profile.id != current.profile.id,
@@ -113,76 +137,45 @@ class NetworkPersonCard extends StatelessWidget {
             ? SelfUserHighlight.displayName(l10n, profile, viewerId)
             : (profile.shownName.isEmpty ? l10n.noName : profile.shownName);
 
+        final nameStyle = SelfUserHighlight.nameStyle(
+          theme,
+          TenturaText.titleSmall(theme.colorScheme.onSurface),
+          isSelf,
+        );
+
         return PersonMenuGestures(
           enabled: hasMenu,
           personId: profile.id,
           child: TenturaListRow(
             selected: selected,
-            // The People pane already supplies the screen gutter.
-            inset: TenturaListRowInset.none,
+            inset: TenturaListRowInset.card,
+            minHeight: tt.listRowHeight,
             verticalPadding: tt.cardGap,
-            crossAxisAlignment: CrossAxisAlignment.start,
             onTap: () =>
                 screenCubit.showProfile(profile.id, entry: kProfileEntryPeople),
             leading: PresenceAvatar.medium(
               profile: profile,
               userId: profile.id,
             ),
-            title: Text(
-              primary,
-              style: SelfUserHighlight.nameStyle(
-                theme,
-                theme.textTheme.bodyLarge,
-                isSelf,
-              ),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (secondary.isNotEmpty)
-                  Text(
-                    secondary,
+            title: secondary.isEmpty
+                ? Text(
+                    primary,
+                    style: nameStyle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
-                if (!isSelf) ...[
-                  Text(
-                    trustLine,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
-                  ),
-                  if (profile.viewerExplicitlyTrustsSubject &&
-                      personVisibilityStateOf(profile) ==
-                          PersonVisibilityState.viewerOnly)
-                    TenturaStatusText(
-                      l10n.personReachViewerOnly,
-                      maxLines: null,
-                    ),
-                ],
-              ],
-            ),
-            supporting: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (signal != null)
-                  Text(
-                    signal,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: metaStyle,
                   )
-                else if (privateLabels.isNotEmpty)
-                  CapabilityCueStrip(slugs: privateLabels),
-                _FriendContextCountsRow(
-                  l10n: l10n,
-                  theme: theme,
-                  context: friendContext,
-                  interactionSuffix: suffix,
-                ),
-              ],
-            ),
+                : Text.rich(
+                    TextSpan(
+                      text: primary,
+                      children: [
+                        TextSpan(text: ' · $secondary', style: metaStyle),
+                      ],
+                    ),
+                    style: nameStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            subtitle: isSelf ? null : contextLine(),
             trailing: hasMenu
                 ? Row(
                     mainAxisSize: MainAxisSize.min,
@@ -201,77 +194,63 @@ class NetworkPersonCard extends StatelessWidget {
 
 class _FriendContextCountsRow extends StatelessWidget {
   const _FriendContextCountsRow({
-    required this.l10n,
-    required this.theme,
-    required this.context,
-    this.interactionSuffix,
+    required this.friendContext,
+    required this.interactionSuffix,
+    required this.style,
   });
 
-  final L10n l10n;
-  final ThemeData theme;
-  final FriendContext context;
+  final FriendContext friendContext;
   final String? interactionSuffix;
+  final TextStyle style;
 
   @override
   Widget build(BuildContext context) {
-    final inbox = this.context.activeForwardsToCount;
-    final shared = this.context.coInvolvedBeaconsCount;
-    if (inbox <= 0 && shared <= 0) return const SizedBox.shrink();
-
-    final style = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final l10n = L10n.of(context)!;
+    final tt = context.tt;
+    final inbox = friendContext.activeForwardsToCount;
+    final shared = friendContext.coInvolvedBeaconsCount;
     final suffix = interactionSuffix;
 
-    return Padding(
-      padding: EdgeInsets.only(top: context.tt.tightGap * 2),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (inbox > 0)
-            Tooltip(
-              message: L10n.of(context)!.friendContextInboxCount(inbox),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.send_outlined,
-                    size: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    L10n.of(context)!.friendContextInboxShort(inbox),
-                    style: style,
-                  ),
-                ],
-              ),
-            ),
-          if (shared > 0) ...[
-            if (inbox > 0) const SizedBox(width: 10),
-            Tooltip(
-              message: L10n.of(context)!.friendContextSharedCount(shared),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.radio_button_checked,
-                    size: 12,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    L10n.of(context)!.friendContextSharedShort(shared),
-                    style: style,
-                  ),
-                ],
-              ),
-            ),
+    Widget label(String text) => Text(
+      text,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    Widget count(IconData icon, String tooltip, String text) => Flexible(
+      child: Tooltip(
+        message: tooltip,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: tt.inlineMetaIconSize, color: style.color),
+            SizedBox(width: tt.tightGap),
+            Flexible(child: label(text)),
           ],
-          if (suffix != null && suffix.isNotEmpty)
-            Text(' · $suffix', style: style),
-        ],
+        ),
       ),
+    );
+
+    return Row(
+      children: [
+        if (inbox > 0)
+          count(
+            Icons.send_outlined,
+            l10n.friendContextInboxCount(inbox),
+            l10n.friendContextInboxShort(inbox),
+          ),
+        if (shared > 0) ...[
+          if (inbox > 0) SizedBox(width: tt.iconTextGap),
+          count(
+            Icons.radio_button_checked,
+            l10n.friendContextSharedCount(shared),
+            l10n.friendContextSharedShort(shared),
+          ),
+        ],
+        if (suffix != null && suffix.isNotEmpty)
+          Flexible(child: label(' · $suffix')),
+      ],
     );
   }
 }

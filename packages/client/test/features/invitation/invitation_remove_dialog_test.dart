@@ -9,6 +9,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 
 import '../../support/confirm_flow.dart';
+import '../../support/pending_invite_actions.dart';
 import '../friends/people_without_accounts_test.dart';
 
 // Distinct strings catch both hard-coded EN/RU copy and use of generic
@@ -63,19 +64,14 @@ void main() {
           locale: locale,
           localizationsOverride: override ? _InviteCopyDelegate(l10n) : null,
           exercise: (name, id, sent) async {
-            final row = find
-                .ancestor(of: name, matching: find.byType(ListTile))
-                .first;
-            final delete = find.descendant(
-              of: row,
-              matching: find.byTooltip(l10n.buttonDelete),
-            );
+            final row = pendingInviteRow(name);
+            final delete = find.text(l10n.buttonDelete);
             final writes = sent.where(
               (call) => call.operationName == 'InvitationDeleteById',
             );
             final cancel = find.text(keep);
             final confirm = find.text(remove);
-            await tapAndSettle(tester, delete);
+            await chooseInviteMenuAction(tester, row, delete);
             expect(find.text(title), findsOneWidget);
             expect(find.text(body), findsOneWidget);
             expect(confirm, findsOneWidget);
@@ -118,7 +114,7 @@ void main() {
             expect(name, findsOneWidget);
             expect(find.text(title), findsNothing);
 
-            await tapAndSettle(tester, delete);
+            await chooseInviteMenuAction(tester, row, delete);
             await tapAndSettle(tester, confirm);
             for (var i = 0; i < 50 && name.evaluate().isNotEmpty; i++) {
               await tester.pump(const Duration(milliseconds: 20));

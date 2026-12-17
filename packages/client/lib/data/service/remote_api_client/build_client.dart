@@ -348,6 +348,7 @@ class _V2RoutingLink extends Link {
     'ClosureState',
     'ClosureResultForViewer',
     'ClosureSaveOutcome',
+    'ClosureSaveAcknowledgements',
     'ClosureSaveAuthorSplit',
     'ClosureToggleSupport',
     'ClosureDone',

@@ -677,6 +677,7 @@ void main() {
       paneBorder: TenturaColorPalette.light.paneBorder,
       divider: TenturaColorPalette.light.divider,
       chipInCard: TenturaColorPalette.light.chipInCard,
+      chipInCardBorder: TenturaColorPalette.light.chipInCardBorder,
       photoHairline: TenturaColorPalette.light.photoHairline,
       icon: TenturaColorPalette.light.icon,
       outline: TenturaColorPalette.light.outline,
