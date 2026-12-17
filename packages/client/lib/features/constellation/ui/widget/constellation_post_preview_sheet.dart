@@ -56,12 +56,27 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
       children: [
         TenturaSheetHeader(
           title: l10n.postCreateMenuPost,
+          subtitle: l10n.constellationPreviewAuthorLine(authorDisplayName),
+          leading: ConstellationPreviewSheetFrame.authorAvatar(
+            context,
+            post.authorId,
+            authorDisplayName,
+          ),
           padding: EdgeInsets.zero,
           onClose: onClose,
         ),
         if (post.rootExcerpt.trim().isNotEmpty) ...[
           SizedBox(height: tt.sectionGap),
-          Text(post.rootExcerpt, style: theme.textTheme.bodyMedium),
+          Text(
+            post.rootExcerpt,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
+        if (post.coverThumb case final image?) ...[
+          SizedBox(height: tt.rowGap),
+          ConstellationPreviewSheetFrame.thumbnail(context, image),
         ],
         if (post.expiresAt != null) ...[
           SizedBox(height: tt.tightGap),
@@ -88,11 +103,6 @@ class ConstellationPostPreviewSheet extends StatelessWidget {
           hiddenReachCount: post.hiddenReachCount,
           onOpenParticipants: onOpenParticipants,
           onOpenForwardedThrough: onOpenForwardedThrough,
-        ),
-        SizedBox(height: tt.sectionGap),
-        Text(
-          l10n.constellationPreviewAuthorLine(authorDisplayName),
-          style: theme.textTheme.bodySmall,
         ),
       ],
     );

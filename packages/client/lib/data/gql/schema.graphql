@@ -8650,6 +8650,7 @@ type v2_ConstellationPeer {
 }
 
 type v2_ConstellationPost {
+  coverThumb: v2_image
   has_unread: Boolean!
   authorId: String!
   hasUnread: Boolean!

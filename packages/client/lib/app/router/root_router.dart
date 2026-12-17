@@ -627,6 +627,19 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   DeepLink _resolveDeepLink(PlatformDeepLink deepLink) {
     _logger.info('DeepLinkBuilder: ${deepLink.uri}');
     final transformed = _transformDeepLink(deepLink.uri);
+    if (!deepLink.initial &&
+        transformed.path == kPathConstellation &&
+        transformed.query.isEmpty &&
+        current.name != HomeRoute.name &&
+        innerRouterOf<TabsRouter>(HomeRoute.name)?.activeIndex ==
+            HomeTabSpec.forTab(HomeTab.constellation).index) {
+      // The browser has already traversed history. Remove the covered
+      // pages from the declarative stack without asking the Navigator to
+      // traverse history again or replacing the mounted Field branch.
+      markUrlStateForReplace();
+      removeUntil((route) => route.name == HomeRoute.name);
+      return DeepLink.none;
+    }
     final browseStack = buildBrowseDeepLinkStack(transformed);
     if (browseStack != null) {
       if (deepLink.initial) {

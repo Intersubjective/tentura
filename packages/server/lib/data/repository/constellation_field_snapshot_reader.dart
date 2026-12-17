@@ -657,7 +657,7 @@ ORDER BY b.user_id, b.id
     required String viewerId,
     required List<String> visiblePeerIds,
   }) async {
-    // Pinned Requests were already checked when the anchors were read.
+    // The anchor read already checked these beacon ids against the read wall.
     final known = _anchors.pinnedBeaconReadability;
     final readable = [
       for (final e in known.entries)
@@ -675,15 +675,17 @@ SELECT
   b.user_id AS author_id,
   b.expires_at,
   b.status,
+  $constellationCoverThumbColumns,
   ${fieldPostHasUnreadSql()} AS has_unread,
   $constellationLastActivitySql AS last_activity_at,
   left(COALESCE(root.body, ''), \$2::int) AS root_excerpt,
-  EXISTS (
+  (b.id = ANY(\$3::text[]) OR EXISTS (
     SELECT 1 FROM public.beacon_pinned pin
     WHERE pin.beacon_id = b.id AND pin.user_id = \$1
-  ) AS is_pinned
+  )) AS is_pinned
 FROM public.beacon b
 LEFT JOIN public.beacon_room_message root ON root.id = b.post_root_message_id
+$constellationCoverThumbJoin
 WHERE b.kind = 1
   AND public.field_item_visible(\$1, b.kind, b.id)
   AND b.status IN (0, 6)
@@ -702,6 +704,7 @@ WHERE b.kind = 1
   )
   AND (
     (b.status = 0 AND b.expires_at > now())
+    OR b.id = ANY(\$3::text[])
     OR EXISTS (
       SELECT 1 FROM public.beacon_pinned pin
       WHERE pin.beacon_id = b.id AND pin.user_id = \$1
@@ -790,6 +793,7 @@ ORDER BY m.beacon_id, m.person_id
               row.data['last_activity_at'],
             )!,
             rootExcerpt: row.read<String>('root_excerpt'),
+            coverThumb: readConstellationCover(row, 'cover_thumb'),
             isPinned: row.read<bool>('is_pinned'),
             hiddenReachCount: hiddenByPost[row.read<String>('id')] ?? 0,
             expiresAt: readCustomSelectTimestamptz(row.data['expires_at']),

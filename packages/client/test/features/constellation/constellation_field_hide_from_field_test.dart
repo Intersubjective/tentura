@@ -589,7 +589,7 @@ void main() {
                       child: ConstellationRequestPreviewSheet(
                         request: request,
                         authorDisplayName: 'Алекс',
-                        onPrimaryAction: () {},
+                        onOpen: () {},
                         onClose: () {},
                       ),
                     ),

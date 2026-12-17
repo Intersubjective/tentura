@@ -17,9 +17,12 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import 'fixtures/constellation_case_builders.dart';
+import '../../support/typography_expectations.dart';
+import 'fixtures/constellation_reference_fixture.dart';
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 final _loadedAt = DateTime.utc(2026, 11, 5, 12);
@@ -33,8 +36,7 @@ final class _StubRepository implements ConstellationRepositoryPort {
     ConstellationFieldMembershipFilters membershipFilters =
         ConstellationFieldMembershipFilters.defaults,
     ConstellationProjection projection = ConstellationProjection.full,
-  }) async =>
-      field;
+  }) async => field;
 }
 
 final class _FakeItemsPort implements ConstellationPersonFieldItemsPort {
@@ -48,12 +50,15 @@ final class _FakeItemsPort implements ConstellationPersonFieldItemsPort {
   })
   handler;
 
-  final calls = <({
-    String personId,
-    ConstellationPersonFieldBucket bucket,
-    String query,
-    String? cursor,
-  })>[];
+  final calls =
+      <
+        ({
+          String personId,
+          ConstellationPersonFieldBucket bucket,
+          String query,
+          String? cursor,
+        })
+      >[];
 
   @override
   Future<ConstellationPersonFieldItemsPage> fetch({
@@ -97,8 +102,7 @@ final class _RecordingHidePort implements ConstellationFieldHidePort {
   @override
   Future<List<ConstellationFieldHiddenItem>> fetchHiddenItems({
     String? cursor,
-  }) async =>
-      const [];
+  }) async => const [];
 }
 
 ConstellationField _field() => ConstellationField(
@@ -147,16 +151,91 @@ Future<ConstellationCubit> _cubit({
   return cubit;
 }
 
-Widget _app(Widget child, {Locale locale = const Locale('en')}) =>
-    MaterialApp(
-      locale: locale,
-      theme: TenturaTheme.light(),
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      home: TenturaResponsiveScope(child: child),
-    );
+Widget _app(Widget child, {Locale locale = const Locale('en')}) => MaterialApp(
+  locale: locale,
+  theme: TenturaTheme.light(),
+  localizationsDelegates: L10n.localizationsDelegates,
+  supportedLocales: L10n.supportedLocales,
+  home: TenturaResponsiveScope(child: child),
+);
 
 void main() {
+  group('Opening items from a Field person panel', () {
+    setUpAll(loadBundledBodyFont);
+    for (final post in [false, true]) {
+      testWidgets(
+        'a ${post ? 'Post' : 'Request'} missing from the Field opens detail',
+        (
+          tester,
+        ) async {
+          final navigator = registerFakeAppNavigator();
+          const id = 'panel-only';
+          final port = _FakeItemsPort(
+            ({
+              required personId,
+              required bucket,
+              query = '',
+              cursor,
+            }) async => ConstellationPersonFieldItemsPage(
+              items: [
+                ConstellationPersonFieldItem(
+                  id: id,
+                  kind: post
+                      ? ConstellationFieldTargetKind.post
+                      : ConstellationFieldTargetKind.request,
+                  authorId: 'am',
+                  title: 'Weekend workshop',
+                  rootExcerpt: 'Weekend workshop',
+                  status: 0,
+                  hidden: false,
+                  lastActivityAt: _loadedAt,
+                ),
+              ],
+              counts: const ConstellationPersonFieldCounts(
+                active: 1,
+                closed: 0,
+                hidden: 0,
+              ),
+            ),
+          );
+          final cubit = await _cubit(itemsPort: port);
+          addTearDown(cubit.close);
+          expect(cubit.requestById(id), isNull);
+          expect(cubit.postById(id), isNull);
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: const Size(1024, 800),
+            locale: const Locale('en'),
+            disableAnimations: true,
+          );
+          final person = find.byKey(TestIds.key(TestIds.graphNode('am')));
+          await tester.tap(person.hitTestable());
+          await tester.pumpAndSettle();
+          final row = find.byKey(
+            const Key('constellation.person_items.row.$id'),
+          );
+          await tester.ensureVisible(row);
+          await tester.pumpAndSettle();
+          expect(row.hitTestable(), findsOneWidget);
+          await tester.tap(row.hitTestable());
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('constellation.request_preview')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('constellation.post_preview')),
+            findsNothing,
+          );
+          expect(navigator.named('openBeacon').map((call) => call.args['id']), [
+            id,
+          ]);
+        },
+      );
+    }
+  });
+
   group('Person Field items panel (#255 l9k5.10)', () {
     testWidgets('tabs load bucket-specific items with counts', (tester) async {
       final port = _FakeItemsPort(
@@ -204,11 +283,15 @@ void main() {
 
       expect(find.text('Title active'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('constellation.person_items.tab.closed')));
+      await tester.tap(
+        find.byKey(const Key('constellation.person_items.tab.closed')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Title closed'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('constellation.person_items.tab.hidden')));
+      await tester.tap(
+        find.byKey(const Key('constellation.person_items.tab.hidden')),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Title hidden'), findsOneWidget);
     });
@@ -358,7 +441,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('constellation.person_items.tab.hidden')));
+      await tester.tap(
+        find.byKey(const Key('constellation.person_items.tab.hidden')),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Show again'));
@@ -425,7 +510,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('First page'), findsOneWidget);
-      await tester.tap(find.byKey(TestIds.key(TestIds.constellationPersonItemsLoadMore)));
+      await tester.tap(
+        find.byKey(TestIds.key(TestIds.constellationPersonItemsLoadMore)),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Second page'), findsOneWidget);
@@ -440,26 +527,25 @@ void main() {
           required bucket,
           query = '',
           cursor,
-        }) async =>
-            ConstellationPersonFieldItemsPage(
-              items: [
-                ConstellationPersonFieldItem(
-                  id: 'long',
-                  kind: ConstellationFieldTargetKind.request,
-                  authorId: 'am',
-                  title: 'Очень длинное название запроса на помощь с переездом',
-                  rootExcerpt: '',
-                  status: 0,
-                  hidden: false,
-                  lastActivityAt: _loadedAt,
-                ),
-              ],
-              counts: const ConstellationPersonFieldCounts(
-                active: 9,
-                closed: 8,
-                hidden: 7,
-              ),
+        }) async => ConstellationPersonFieldItemsPage(
+          items: [
+            ConstellationPersonFieldItem(
+              id: 'long',
+              kind: ConstellationFieldTargetKind.request,
+              authorId: 'am',
+              title: 'Очень длинное название запроса на помощь с переездом',
+              rootExcerpt: '',
+              status: 0,
+              hidden: false,
+              lastActivityAt: _loadedAt,
             ),
+          ],
+          counts: const ConstellationPersonFieldCounts(
+            active: 9,
+            closed: 8,
+            hidden: 7,
+          ),
+        ),
       );
       final cubit = await _cubit(itemsPort: port);
       addTearDown(cubit.close);

@@ -32,9 +32,21 @@ final constellationPinnedItemSelectColumns = _constellationRequestSelectColumns(
   includePosts: true,
 );
 
+const constellationCoverThumbJoin =
+    'LEFT JOIN public.image cover ON cover.id = b.cover_thumb_image_id';
+
+const constellationCoverThumbColumns = '''
+  cover.id::text AS cover_thumb_id,
+  cover.hash AS cover_thumb_hash,
+  cover.height AS cover_thumb_height,
+  cover.width AS cover_thumb_width,
+  cover.author_id AS cover_thumb_author_id,
+  cover.created_at AS cover_thumb_created_at''';
+
 /// Both cover images for the selected Request alias `b`.
-const constellationRequestCoverJoins = '''
-LEFT JOIN public.image cover ON cover.id = b.cover_thumb_image_id
+const constellationRequestCoverJoins =
+    '''
+$constellationCoverThumbJoin
 LEFT JOIN public.beacon_image gallery_link
   ON gallery_link.beacon_id = b.id AND gallery_link.image_id = b.cover_image_id
 LEFT JOIN public.image gallery_cover ON gallery_cover.id = gallery_link.image_id''';
@@ -84,12 +96,7 @@ String _constellationRequestSelectColumns({bool includePosts = false}) =>
     SELECT COUNT(*)::int FROM public.beacon_help_offer ho
     WHERE ho.beacon_id = b.id AND ho.status = 0
   ) AS help_offer_count,
-  cover.id::text AS cover_thumb_id,
-  cover.hash AS cover_thumb_hash,
-  cover.height AS cover_thumb_height,
-  cover.width AS cover_thumb_width,
-  cover.author_id AS cover_thumb_author_id,
-  cover.created_at AS cover_thumb_created_at,
+  $constellationCoverThumbColumns,
   gallery_cover.id::text AS gallery_cover_id,
   gallery_cover.hash AS gallery_cover_hash,
   gallery_cover.height AS gallery_cover_height,
@@ -457,15 +464,15 @@ ConstellationRequestRecord readConstellationRequestRow(
     hasUnread: row.read<bool>('has_unread'),
     lastActivityAt: readCustomSelectTimestamptz(row.data['last_activity_at']),
     coverSource: row.read<int>('cover_source'),
-    coverThumb: _readRequestCover(row, 'cover_thumb'),
-    coverImage: _readRequestCover(row, 'gallery_cover'),
+    coverThumb: readConstellationCover(row, 'cover_thumb'),
+    coverImage: readConstellationCover(row, 'gallery_cover'),
     viewerParticipates: viewerParticipates,
     pinState: pinState,
     parentBeaconId: row.readNullable<String>('parent_beacon_id'),
   );
 }
 
-ImagePublicRecord? _readRequestCover(QueryRow row, String prefix) {
+ImagePublicRecord? readConstellationCover(QueryRow row, String prefix) {
   final id = row.readNullable<String>('${prefix}_id');
   if (id == null) return null;
   return ImagePublicRecord(
@@ -477,7 +484,7 @@ ImagePublicRecord? _readRequestCover(QueryRow row, String prefix) {
     createdAt:
         readCustomSelectTimestamptz(row.data['${prefix}_created_at']) ??
         (throw const FormatException(
-          'Request cover image has no creation time',
+          'Field cover image has no creation time',
         )),
   );
 }

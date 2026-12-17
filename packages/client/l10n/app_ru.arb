@@ -1302,10 +1302,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Не указано",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Резервная помощь приветствуется",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"

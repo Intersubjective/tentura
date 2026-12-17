@@ -471,6 +471,144 @@ void main() {
     );
   }
 
+  group('Request detail offer permissions and editing', () {
+    for (final (isAuthor, canForward) in [
+      (false, true),
+      (false, false),
+      (true, false),
+      (true, true),
+    ]) {
+      testWidgets(
+        'Offer and Forward respect the viewer permissions '
+        '(author: $isAuthor, can forward: $canForward)',
+        (tester) async {
+          await usePhoneSurface(tester);
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = kPhoneSurface;
+          addTearDown(tester.view.reset);
+          final strings = lookupL10n(_locale);
+          final forward = _OfferRecorder((_) async => true);
+          final cubit = (await tester.runAsync(
+            () => _loadViewer(
+              forward,
+              viewer: isAuthor ? _author : _viewer,
+              canForward: canForward,
+            ),
+          ))!;
+          final screenCubit = ScreenCubit.local(FakeUiEffectPort());
+          addTearDown(screenCubit.close);
+          await _mount(
+            tester,
+            BeaconShowcaseSurface(
+              beaconViewCubit: cubit,
+              screenCubit: screenCubit,
+            ),
+          );
+          expect(find.text('Лестница'), findsWidgets);
+          expect(
+            find.text(strings.labelOfferHelp).hitTestable(),
+            isAuthor ? findsNothing : findsOneWidget,
+          );
+          expect(
+            find.text(strings.labelForward).hitTestable(),
+            !isAuthor && canForward ? findsOneWidget : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'closing the prefilled offer editor keeps the Request and its scroll position',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = kPhoneSurface;
+        addTearDown(tester.view.reset);
+        final strings = lookupL10n(_locale);
+        final forward = _OfferRecorder((_) async => true);
+        final cubit = (await tester.runAsync(
+          () => _loadViewer(
+            forward,
+            description: List.filled(
+              30,
+              'Нужна лестница для работы у дома.',
+            ).join(' '),
+          ),
+        ))!;
+        const savedMessage = 'Могу в субботу';
+        cubit.seedOffer(savedMessage);
+        final screenCubit = ScreenCubit.local(FakeUiEffectPort());
+        addTearDown(screenCubit.close);
+        await _mount(
+          tester,
+          BeaconShowcaseSurface(
+            beaconViewCubit: cubit,
+            screenCubit: screenCubit,
+          ),
+        );
+        final readMore = find.text(strings.beaconShowcaseReadMore);
+        await tester.ensureVisible(readMore);
+        await tester.tap(readMore.hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text(strings.beaconShowcaseShowLess), findsOneWidget);
+        final detail = find.byType(BeaconShowcaseSurface);
+        final scroll = find
+            .descendant(of: detail, matching: find.byType(Scrollable))
+            .first;
+        final position = tester.state<ScrollableState>(scroll).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        await tester.drag(scroll, const Offset(0, -50));
+        await tester.pumpAndSettle();
+        final previousOffset = position.pixels;
+        expect(previousOffset, greaterThan(0));
+        final before = cubit.state.myActiveHelpOffer;
+        expect(before?.message, savedMessage);
+        final edit = find.text(strings.beaconCtaEditHelpOffer).hitTestable();
+        await tester.tap(edit);
+        await tester.pumpAndSettle();
+        final dialog = find.byType(HelpOfferMessageDialog);
+        expect(
+          find.descendant(
+            of: dialog,
+            matching: find.text(strings.beaconHeaderUpdateHelpOffer),
+          ),
+          findsOneWidget,
+        );
+        final message = find.byKey(TestIds.key(TestIds.helpOfferMessage));
+        expect(
+          tester.widget<TextField>(message).controller?.text,
+          savedMessage,
+        );
+        await tester.enterText(message, 'Не сохранять');
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find
+              .descendant(of: dialog, matching: find.text(strings.buttonCancel))
+              .hitTestable(),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.text(strings.composerDiscardConfirm).hitTestable(),
+        );
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(detail, findsOneWidget);
+        expect(edit, findsOneWidget);
+        expect(find.text(strings.beaconShowcaseShowLess), findsOneWidget);
+        expect(
+          tester.state<ScrollableState>(scroll).position.pixels,
+          previousOffset,
+        );
+        expect(cubit.state.myActiveHelpOffer, before);
+        expect(forward.messages, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
   for (final (surface, row) in [
     ('status sheet Closed row', BeaconStatusMenuRowId.closed),
     ('status sheet Wrapping up row', BeaconStatusMenuRowId.wrappingUp),
@@ -564,6 +702,9 @@ Future<void> _mountAction(
 Future<_ForwardedCubit> _loadViewer(
   _OfferRecorder forward, {
   BeaconStatus status = BeaconStatus.open,
+  Profile viewer = _viewer,
+  bool canForward = true,
+  String description = '',
 }) async {
   final repo = TrackingBeaconRepository();
   final cubit = _ForwardedCubit(
@@ -571,6 +712,9 @@ Future<_ForwardedCubit> _loadViewer(
     repo,
     FakeUiEffectPort(),
     status: status,
+    viewer: viewer,
+    canForward: canForward,
+    description: description,
   );
   addTearDown(forward.dispose);
   addTearDown(repo.dispose);
@@ -707,19 +851,23 @@ class _ForwardedCubit extends BeaconViewCubit {
     TrackingBeaconRepository repo,
     FakeUiEffectPort effects, {
     BeaconStatus status = BeaconStatus.open,
+    Profile viewer = _viewer,
+    bool canForward = true,
+    String description = '',
   }) : super(
          id: _id,
-         myProfile: _viewer,
+         myProfile: viewer,
          beaconViewCase: buildTestBeaconViewCase(
            forward: forward,
            beaconRepo: repo
              ..fetchByIdHandler = (_) async => Beacon.empty.copyWith(
                id: _id,
                title: 'Лестница',
+               description: description,
                author: _author,
                status: status,
                canReadContent: true,
-               viewerCanForward: true,
+               viewerCanForward: canForward,
              ),
          ),
          effects: effects,

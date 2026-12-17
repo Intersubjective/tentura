@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -152,10 +154,13 @@ class _ConstellationPersonFieldItemsSectionState
   }
 
   Future<void> _openItem(ConstellationPersonFieldItem item) async {
-    context.read<ConstellationCubit>()
-      ..openedFieldBeacon(item.id)
-      ..selectPerson(null)
-      ..selectRequest(item.id);
+    final field = context.read<ConstellationCubit>();
+    field.openedFieldBeacon(item.id);
+    if (field.requestById(item.id) == null && field.postById(item.id) == null) {
+      await GetIt.I<AppNavigator>().openBeacon(item.id);
+      return;
+    }
+    field.selectRequest(item.id);
   }
 
   Future<void> _toggleHidden(ConstellationPersonFieldItem item) async {

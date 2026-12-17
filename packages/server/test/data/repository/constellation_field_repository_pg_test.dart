@@ -998,6 +998,20 @@ WHERE id = '$postId'
       expect(pinned.posts.single.isPinned, isTrue);
     }, skip: skipReason);
 
+    test('an expired Field-anchored Post is retained as a pinned Post',
+        () async {
+      await seedAddresseePost();
+      await pinBeacon(beaconId: postId);
+      await db.customStatement('''
+UPDATE public.beacon SET expires_at = now() - interval '1 minute'
+WHERE id = '$postId'
+''');
+
+      final snapshot = await readField(viewerId: egoId);
+      expect(snapshot.posts.map((p) => p.id), [postId]);
+      expect(snapshot.posts.single.isPinned, isTrue);
+    }, skip: skipReason);
+
     test('member web marks a member who opened the Post as inside', () async {
       await seedAddresseePost();
       await insertUser(memberOpened);

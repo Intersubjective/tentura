@@ -246,6 +246,10 @@ Map<String, dynamic> _postToGqlMap(ConstellationPostRecord post) => {
   'status': post.status,
   'has_unread': post.hasUnread,
   'rootExcerpt': post.rootExcerpt,
+  'coverThumb': switch (post.coverThumb) {
+    final image? => imagePublicToGqlMap(image),
+    null => null,
+  },
   'isPinned': post.isPinned,
   'hiddenReachCount': post.hiddenReachCount,
 };

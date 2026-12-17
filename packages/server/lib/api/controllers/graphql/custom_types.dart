@@ -1290,6 +1290,7 @@ final gqlTypeConstellationPost =
         field('expiresAt', graphQLString),
         field('status', graphQLInt.nonNullable()),
         field('rootExcerpt', graphQLString.nonNullable()),
+        field('coverThumb', gqlTypeImagePublic),
         field('isPinned', graphQLBoolean.nonNullable()),
         field('hiddenReachCount', graphQLInt.nonNullable()),
       ]);

@@ -73,6 +73,9 @@ query ConstellationFieldFetch(
       has_unread
     }
     posts {
+      coverThumb {
+        ...ImageModelV2
+      }
       id
       authorId
       lastActivityAt
@@ -157,6 +160,7 @@ query ConstellationFieldFetch(
       }
       pinnedRequests {
         id
+        kind
         pinState
         authorId
         title

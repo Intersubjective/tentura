@@ -3,10 +3,15 @@ import 'dart:io';
 import 'package:integration_test/integration_test_driver_extended.dart';
 import 'package:webdriver/async_io.dart';
 
+import 'constellation_sheet_frames_web.dart' show dispatchSheetTouch;
+
 Future<void> main() => integrationDriver(
   // Synchronize trusted input with the focused browser editor. No image is
   // compared. Flutter's enterText does not populate Chrome's undo stack.
-  onScreenshot: (step, _, [args]) async {
+  onScreenshot: (step, bytes, [args]) async {
+    if (step == 'touch-sheet-control' || step == 'tap-reloaded-field-preview') {
+      return dispatchSheetTouch(step, bytes, args);
+    }
     if (!const {
       'type-field-query',
       'undo-field-edit',

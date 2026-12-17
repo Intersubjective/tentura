@@ -13,6 +13,7 @@ class AdaptiveContextOverlay extends StatelessWidget {
   const AdaptiveContextOverlay({
     required this.child,
     this.compactDetents = false,
+    this.compactPeekFraction,
     this.mapStackHeight,
     this.onDismiss,
     this.onCompactExtentChanged,
@@ -25,6 +26,7 @@ class AdaptiveContextOverlay extends StatelessWidget {
   /// When true on compact widths, the child is a peek/expanded bottom sheet
   /// sized against [mapStackHeight] instead of a fixed screen fraction.
   final bool compactDetents;
+  final double? compactPeekFraction;
 
   /// Height of the map stack hosting this overlay (compact detents only).
   final double? mapStackHeight;
@@ -49,6 +51,7 @@ class AdaptiveContextOverlay extends StatelessWidget {
           bottom: 0,
           child: _CompactDetentSheet(
             mapStackHeight: mapStackHeight!,
+            peekFraction: compactPeekFraction,
             onDismiss: onDismiss,
             onExtentChanged: onCompactExtentChanged,
             onDetentExpandedChanged: onCompactDetentExpandedChanged,
@@ -95,6 +98,7 @@ enum _SheetDetent { peek, expanded }
 class _CompactDetentSheet extends StatefulWidget {
   const _CompactDetentSheet({
     required this.mapStackHeight,
+    required this.peekFraction,
     required this.child,
     this.onDismiss,
     this.onExtentChanged,
@@ -102,6 +106,7 @@ class _CompactDetentSheet extends StatefulWidget {
   });
 
   final double mapStackHeight;
+  final double? peekFraction;
   final Widget child;
   final VoidCallback? onDismiss;
   final ValueChanged<double>? onExtentChanged;
@@ -136,11 +141,18 @@ class _CompactDetentSheetState extends State<_CompactDetentSheet> {
   // detent still determines the sheet height when the keyboard closes.
   double get _peekCap => _keyboardOpen
       ? widget.mapStackHeight
-      : widget.mapStackHeight * _tt.fieldSheetPeekFraction;
+      : widget.mapStackHeight *
+            (widget.peekFraction ?? _tt.fieldSheetPeekFraction);
 
   double get _expandedCap => _keyboardOpen
       ? widget.mapStackHeight
-      : math.max(0, widget.mapStackHeight - _tt.fieldSheetMinMapHeight);
+      : math.max(
+          _peekCap,
+          widget.mapStackHeight -
+              (widget.peekFraction == null
+                  ? _tt.fieldSheetMinMapHeight
+                  : _tt.fieldSheetDragHandleHitSize),
+        );
 
   double _capFor(_SheetDetent detent) =>
       detent == _SheetDetent.peek ? _peekCap : _expandedCap;

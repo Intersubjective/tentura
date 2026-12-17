@@ -1471,10 +1471,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Unspecified",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Backups welcome",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"

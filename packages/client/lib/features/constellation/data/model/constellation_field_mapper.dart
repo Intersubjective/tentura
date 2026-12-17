@@ -4,6 +4,7 @@ import 'package:tentura/data/gql/_g/image_model_v2.data.gql.dart';
 import 'package:tentura/data/gql/_g/schema.schema.gql.dart';
 import 'package:tentura/data/gql/calendar_date_serializer.dart';
 import 'package:tentura/data/model/image_model_v2.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -71,6 +72,7 @@ ConstellationField mapConstellationFieldFromFieldFetch(
         status: post.status,
         isPinned: post.isPinned,
         hiddenReachCount: post.hiddenReachCount,
+        coverThumb: (post.coverThumb as ImageModelV2?)?.asEntity,
         hasUnread: post.has_unread,
       ),
   ],
@@ -410,6 +412,11 @@ ConstellationRequest _mapAnchorsFetchRequest(
   parentBeaconId: request.parentBeaconId,
 );
 
+// The wire projection uses the same record for both beacon kinds. Readable
+// Posts come from the full snapshot's typed Post list, not the Request layer.
+// A redacted pin has no Post content and remains a generic pin placeholder.
+bool _isRequestOrPinPlaceholder(int? kind) => kind != BeaconKind.post.value;
+
 ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
   GConstellationFieldFetchData_constellationField_anchorProjection projection,
 ) => ConstellationAnchorProjection(
@@ -437,33 +444,34 @@ ConstellationAnchorProjection _mapFieldFetchAnchorProjection(
   ],
   pinnedRequests: [
     for (final request in projection.pinnedRequests)
-      _mapRequestFields(
-        id: request.id,
-        pinState: request.pinState,
-        authorId: request.authorId,
-        title: request.title,
-        status: request.status,
-        needs: request.needs,
-        primaryNeedSlug: request.primaryNeedSlug,
-        startAt: request.startAt,
-        endAt: request.endAt,
-        deadlineDate: request.deadlineDate,
-        lastActivityAt: request.lastActivityAt,
-        addressLabel: request.addressLabel,
-        hasCoordinates: request.hasCoordinates,
-        isMine: request.isMine,
-        viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
-        viewerIsRoomParticipant: request.viewerIsRoomParticipant,
-        viewerHasForwardEdge: request.viewerHasForwardEdge,
-        forwardedById: request.forwardedById,
-        forwardedByName: request.forwardedByName,
-        helpOfferCount: request.helpOfferCount,
-        coverSource: request.coverSource,
-        coverThumb: request.coverThumb as ImageModelV2?,
-        coverImage: request.coverImage,
-        parentBeaconId: request.parentBeaconId,
-        hasUnread: request.has_unread ?? false,
-      ),
+      if (_isRequestOrPinPlaceholder(request.kind))
+        _mapRequestFields(
+          id: request.id,
+          pinState: request.pinState,
+          authorId: request.authorId,
+          title: request.title,
+          status: request.status,
+          needs: request.needs,
+          primaryNeedSlug: request.primaryNeedSlug,
+          startAt: request.startAt,
+          endAt: request.endAt,
+          deadlineDate: request.deadlineDate,
+          lastActivityAt: request.lastActivityAt,
+          addressLabel: request.addressLabel,
+          hasCoordinates: request.hasCoordinates,
+          isMine: request.isMine,
+          viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
+          viewerIsRoomParticipant: request.viewerIsRoomParticipant,
+          viewerHasForwardEdge: request.viewerHasForwardEdge,
+          forwardedById: request.forwardedById,
+          forwardedByName: request.forwardedByName,
+          helpOfferCount: request.helpOfferCount,
+          coverSource: request.coverSource,
+          coverThumb: request.coverThumb as ImageModelV2?,
+          coverImage: request.coverImage,
+          parentBeaconId: request.parentBeaconId,
+          hasUnread: request.has_unread ?? false,
+        ),
   ],
   supportPeers: [
     for (final peer in projection.supportPeers)
@@ -504,32 +512,33 @@ ConstellationAnchorProjection _mapAnchorsFetchAnchorProjection(
   ],
   pinnedRequests: [
     for (final request in projection.pinnedRequests)
-      _mapRequestFields(
-        id: request.id,
-        pinState: request.pinState,
-        authorId: request.authorId,
-        title: request.title,
-        status: request.status,
-        needs: request.needs,
-        primaryNeedSlug: request.primaryNeedSlug,
-        startAt: request.startAt,
-        endAt: request.endAt,
-        deadlineDate: request.deadlineDate,
-        lastActivityAt: request.lastActivityAt,
-        addressLabel: request.addressLabel,
-        hasCoordinates: request.hasCoordinates,
-        isMine: request.isMine,
-        viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
-        viewerIsRoomParticipant: request.viewerIsRoomParticipant,
-        viewerHasForwardEdge: request.viewerHasForwardEdge,
-        forwardedById: request.forwardedById,
-        forwardedByName: request.forwardedByName,
-        helpOfferCount: request.helpOfferCount,
-        coverSource: request.coverSource,
-        coverThumb: request.coverThumb as ImageModelV2?,
-        coverImage: request.coverImage,
-        parentBeaconId: request.parentBeaconId,
-      ),
+      if (_isRequestOrPinPlaceholder(request.kind))
+        _mapRequestFields(
+          id: request.id,
+          pinState: request.pinState,
+          authorId: request.authorId,
+          title: request.title,
+          status: request.status,
+          needs: request.needs,
+          primaryNeedSlug: request.primaryNeedSlug,
+          startAt: request.startAt,
+          endAt: request.endAt,
+          deadlineDate: request.deadlineDate,
+          lastActivityAt: request.lastActivityAt,
+          addressLabel: request.addressLabel,
+          hasCoordinates: request.hasCoordinates,
+          isMine: request.isMine,
+          viewerHasActiveHelpOffer: request.viewerHasActiveHelpOffer,
+          viewerIsRoomParticipant: request.viewerIsRoomParticipant,
+          viewerHasForwardEdge: request.viewerHasForwardEdge,
+          forwardedById: request.forwardedById,
+          forwardedByName: request.forwardedByName,
+          helpOfferCount: request.helpOfferCount,
+          coverSource: request.coverSource,
+          coverThumb: request.coverThumb as ImageModelV2?,
+          coverImage: request.coverImage,
+          parentBeaconId: request.parentBeaconId,
+        ),
   ],
   supportPeers: [
     for (final peer in projection.supportPeers)

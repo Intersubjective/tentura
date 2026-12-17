@@ -413,8 +413,6 @@ void main() {
           final cubit = harness.cubit;
           final request = field.resolvedAnchorProjection.pinnedRequests.single;
           var opens = 0;
-          var offers = 0;
-          var forwards = 0;
           await _pump(
             tester,
             cubit,
@@ -422,8 +420,6 @@ void main() {
               request: request,
               authorDisplayName: 'Private author',
               onOpen: () => opens++,
-              onPrimaryAction: () => offers++,
-              onForward: () => forwards++,
             ),
             locale: locale,
           );
@@ -462,7 +458,7 @@ void main() {
             cubit.isAnchored(ConstellationAnchorTarget.beacon(_id)),
             isFalse,
           );
-          expect(opens + offers + forwards, 0);
+          expect(opens, 0);
         },
       );
     }

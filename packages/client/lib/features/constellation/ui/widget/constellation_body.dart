@@ -15,8 +15,6 @@ import 'package:tentura/features/block/domain/use_case/block_case.dart';
 import 'package:tentura/features/constellation/domain/constellation_people.dart';
 import 'package:tentura/features/constellation/ui/scene/constellation_zoom_level_controller.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
-import 'package:tentura/features/beacon_view/ui/util/help_offer_types_wire.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -27,7 +25,6 @@ import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/home/ui/widget/home_shell_chrome_listenable.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
-import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
@@ -932,10 +929,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
-  Future<void> _dismissRequestPreview(ConstellationCubit cubit) async {
-    cubit.selectRequest(null);
-  }
-
   /// Closes the open person or Request panel (#680). Focus that was inside
   /// the panel goes away with it, so it comes back to the map, where Tab and
   /// Escape keep working; focus already on a map node stays there.
@@ -1008,179 +1001,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
       await GetIt.I<AppNavigator>().openBeacon(beaconId, viewTab: viewTab);
       if (context.mounted) await context.read<ConstellationCubit>().load();
     }());
-  }
-
-  VoidCallback _primaryActionForRequest(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) {
-    return switch (request.heldState) {
-      ConstellationHeldState.mine ||
-      ConstellationHeldState.participant ||
-      ConstellationHeldState.forwarded => () => _openBeacon(
-        context,
-        request.id,
-      ),
-      ConstellationHeldState.offered => () => _openBeacon(
-        context,
-        request.id,
-        viewTab: constellationHeldOpenViewTab(request.heldState),
-      ),
-      ConstellationHeldState.none => () {
-        unawaited(
-          _runOfferFlowAndMaybeReopenPreview(
-            context,
-            cubit,
-            request,
-          ),
-        );
-      },
-    };
-  }
-
-  Future<void> _runForwardFlow(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) async {
-    final preflight = await cubit.preflightRequestAction(request.id);
-    if (!context.mounted) {
-      return;
-    }
-    switch (preflight) {
-      case ConstellationRequestPreflightAuthorizationDenied(:final message):
-        _showActionMessage(context, message);
-      case ConstellationRequestPreflightUnavailable(:final message):
-        _showActionMessage(context, message);
-      case ConstellationRequestPreflightReady(:final request):
-        _exitArrangingIfActive();
-        await GetIt.I<AppNavigator>().forwardBeacon(request.id);
-    }
-  }
-
-  Future<void> _runOfferFlowAndMaybeReopenPreview(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest request,
-  ) async {
-    final requestId = request.id;
-    await _dismissRequestPreview(cubit);
-    if (!context.mounted) {
-      return;
-    }
-    final reShow = await _runOfferFlow(context, cubit, request);
-    if (reShow != null && context.mounted) {
-      cubit.selectRequest(requestId);
-    }
-  }
-
-  Future<ConstellationRequest?> _runOfferFlow(
-    BuildContext context,
-    ConstellationCubit cubit,
-    ConstellationRequest snapshotRequest, {
-    String? preservedMessage,
-    List<String>? preservedHelpTypes,
-  }) async {
-    final preflight = await cubit.preflightRequestAction(snapshotRequest.id);
-    if (!context.mounted) {
-      return null;
-    }
-    switch (preflight) {
-      case ConstellationRequestPreflightAuthorizationDenied(:final message):
-        _showActionMessage(context, message);
-        return null;
-      case ConstellationRequestPreflightUnavailable(:final message):
-        _showActionMessage(context, message);
-        return null;
-      case ConstellationRequestPreflightReady(
-        :final request,
-        :final viewerHasActiveHelpOffer,
-      ):
-        if (cubit.coverageRequiresExplicitBackupChoice(
-          snapshotRequest: snapshotRequest,
-          freshRequest: request,
-        )) {
-          _showActionMessage(
-            context,
-            'Help is now covered. Choose whether to offer as backup.',
-          );
-          return request;
-        }
-        final expectedOfferKind = cubit.expectedOfferKindForRequest(request);
-        final useBackupCopy = expectedOfferKind == 1;
-        final l10n = L10n.of(context)!;
-        final outcome = await HelpOfferMessageDialog.show(
-          context,
-          title: useBackupCopy
-              ? l10n.dialogOfferHelpAnywayTitle
-              : l10n.dialogOfferHelpTitle,
-          hintText: l10n.hintOfferHelpMessage,
-          initialText: preservedMessage ?? '',
-          showHelpTypeChips: true,
-          initialHelpTypeSlugs: preservedHelpTypes?.toSet() ?? const {},
-          automaticSlugs: request.needs.toSet(),
-        );
-        if (outcome == null || !context.mounted) {
-          return null;
-        }
-        final ConstellationOfferSubmitOutcome submit;
-        try {
-          submit = await cubit.submitValidatedOfferHelp(
-            beaconId: request.id,
-            expectedOfferKind: expectedOfferKind,
-            message: outcome.message,
-            helpTypes: viewerHasActiveHelpOffer
-                ? normalizeOfferHelpTypesWire(outcome.helpTypesWire)
-                : outcome.helpTypesWire,
-          );
-        } on Object catch (error) {
-          if (!context.mounted) {
-            return null;
-          }
-          context.read<ScreenCubit>().effects.emit(ShowError(error));
-          return _runOfferFlow(
-            context,
-            cubit,
-            request,
-            preservedMessage: outcome.message,
-            preservedHelpTypes: outcome.helpTypesWire,
-          );
-        }
-        if (!context.mounted) {
-          return null;
-        }
-        switch (submit) {
-          case ConstellationOfferSubmitOutcome.success:
-            _showActionMessage(context, l10n.labelOfferHelp);
-            return null;
-          case ConstellationOfferSubmitOutcome.offerKindChanged:
-            _showActionMessage(
-              context,
-              'Coverage changed. Choose how you want to help.',
-            );
-            final refreshed = cubit.requestById(request.id) ?? request;
-            return _runOfferFlow(
-              context,
-              cubit,
-              refreshed,
-              preservedMessage: outcome.message,
-              preservedHelpTypes: outcome.helpTypesWire,
-            );
-          case ConstellationOfferSubmitOutcome.validationFailed:
-            _showActionMessage(
-              context,
-              'Could not submit your offer. Try again.',
-            );
-            return _runOfferFlow(
-              context,
-              cubit,
-              request,
-              preservedMessage: outcome.message,
-              preservedHelpTypes: outcome.helpTypesWire,
-            );
-        }
-    }
   }
 
   Future<void> _unblockPerson(BuildContext context, String personId) async {
@@ -1422,10 +1242,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationCubit cubit,
     Widget child, {
     required double mapStackHeight,
+    bool itemPreview = false,
   }) {
     final useDetents = context.windowClass == WindowClass.compact;
     return AdaptiveContextOverlay(
       compactDetents: useDetents,
+      compactPeekFraction: itemPreview
+          ? context.tt.fieldItemPreviewPeekFraction
+          : null,
       mapStackHeight: useDetents ? mapStackHeight : null,
       onDismiss: useDetents ? cubit.clearInspection : null,
       onCompactExtentChanged: useDetents ? _onCompactSheetExtentChanged : null,
@@ -1617,6 +1441,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 ),
             onClose: () => cubit.selectRequest(null),
           ),
+          itemPreview: true,
           mapStackHeight: mapStackHeight,
         );
       }
@@ -1645,10 +1470,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
         authorDisplayName: authorDisplayName,
         connectionThroughName: connectionThroughName,
         onOpen: () => _openBeacon(context, request.id),
-        onPrimaryAction: _primaryActionForRequest(context, cubit, request),
-        onForward: constellationPreviewShowsForward(request)
-            ? () => unawaited(_runForwardFlow(context, cubit, request))
-            : null,
         onShowForwardTreeOnField: request.viewerHasForwardEdge
             ? () => context.read<ScreenCubit>().showConstellationForwardTreeFor(
                 beaconId: request.id,
@@ -1668,8 +1489,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 request.id,
                 viewTab: kBeaconViewTabPeople,
               ),
-        onClose: () => unawaited(_dismissRequestPreview(cubit)),
+        onClose: () => cubit.selectRequest(null),
       ),
+      itemPreview: !request.isPlaceholder,
       mapStackHeight: mapStackHeight,
     );
   }
