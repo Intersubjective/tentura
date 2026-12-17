@@ -1132,11 +1132,19 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   }
 
   @override
-  Future<void> openPath(String path) => pushPath(
-    path,
-    includePrefixMatches: true,
-    onFailure: _logger.fine,
-  );
+  Future<void> openPath(String path) async {
+    // Pushing the absolute Field path builds a second Home. Switch the
+    // existing branch instead so the caller's selection and camera survive.
+    if (path == kPathConstellation) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      if (tabs != null) {
+        popUntilRouteWithName(HomeRoute.name);
+        tabs.setActiveIndex(HomeTabSpec.forTab(HomeTab.constellation).index);
+        return;
+      }
+    }
+    await pushPath(path, includePrefixMatches: true, onFailure: _logger.fine);
+  }
 
   @override
   Future<void> popOrGoHome([Object? result]) async {

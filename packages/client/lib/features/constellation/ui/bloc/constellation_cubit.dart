@@ -462,6 +462,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   Offset _composingDraftCentre = Offset.zero;
   void Function(String personId)? _onComposingToggle;
 
+  // Replacing a tree replaces its fetch and fit, not the original caller.
+  ({
+    ConstellationViewMode viewMode,
+    String? personId,
+    String? requestId,
+    String? phantomId,
+    bool showViewerTrustEdges,
+    double scale,
+    Offset origin,
+  })?
+  _forwardTreeCaller;
+
   Timer? _forwardTreeReplayTimer;
   int? _forwardTreeReplayTargetCount;
 
@@ -609,70 +621,67 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     String? helpOffererFocusId,
   }) async {
     if (isClosed || beaconId.isEmpty) return;
-    _cancelForwardTreeReplay();
-    final reduceMotion = _reduceMotionMedia();
+    _forwardTreeCaller ??= (
+      viewMode: state.viewMode,
+      personId: state.selectedPersonId,
+      requestId: state.selectedRequestId,
+      phantomId: state.selectedPhantomId,
+      showViewerTrustEdges: _showViewerTrustEdges,
+      scale: graphController.cameraScale,
+      origin: graphController.viewportLocalToScene(Offset.zero),
+    );
+    _clearForwardTreeScene();
+    final loading = ConstellationForwardTreeOverlay(
+      beaconId: beaconId,
+      helpOffererFocusId: helpOffererFocusId,
+      loading: true,
+      reduceMotion: _reduceMotionMedia(),
+    );
     _showViewerTrustEdges = false;
     emit(
       state.copyWith(
-        forwardTreeOverlay: ConstellationForwardTreeOverlay(
-          beaconId: beaconId,
-          helpOffererFocusId: helpOffererFocusId,
-          loading: true,
-          reduceMotion: reduceMotion,
-        ),
+        viewMode: ConstellationViewMode.map,
+        forwardTreeOverlay: loading,
         selectedRequestId: beaconId,
         selectedPersonId: null,
         selectedPhantomId: null,
       ),
     );
     _rebuildGraphWithoutLayout();
+    // Even another fetch for the same Request has a different owner.
+    bool current() => !isClosed && identical(state.forwardTreeOverlay, loading);
+    final ForwardGraph graph;
     try {
-      final graph = await _forwardCase.fetchForwardGraph(beaconId: beaconId);
-      if (isClosed) return;
+      graph = await _forwardCase.fetchForwardGraph(beaconId: beaconId);
+    } on Object catch (error) {
+      if (!current()) return;
       emit(
         state.copyWith(
-          forwardTreeOverlay: ConstellationForwardTreeOverlay(
-            beaconId: beaconId,
-            helpOffererFocusId: helpOffererFocusId,
-            graph: graph,
-            reduceMotion: reduceMotion,
-          ),
-        ),
-      );
-      _snapshotPositionsForForwardTreeOverlay();
-      _applyForwardTreeLayoutMode();
-      _reconcileLayout(immediateHandoff: true);
-      if (reduceMotion) {
-        final overlay = state.forwardTreeOverlay;
-        if (overlay != null) {
-          emit(
-            state.copyWith(
-              forwardTreeOverlay: overlay.copyWith(
-                replayVisibleCount: graph.edges.length,
-                replaying: false,
-              ),
-            ),
-          );
-        }
-        _reconcileLayout(immediateHandoff: true);
-        forwardTreeVisibleEdgesForTest = graph.edges;
-        _scheduleForwardTreeCameraFit();
-      } else {
-        _startForwardTreeReplay(edgeCount: graph.edges.length);
-      }
-    } on Object catch (e) {
-      if (isClosed) return;
-      emit(
-        state.copyWith(
-          forwardTreeOverlay: ConstellationForwardTreeOverlay(
-            beaconId: beaconId,
-            helpOffererFocusId: helpOffererFocusId,
-            error: e,
-            reduceMotion: reduceMotion,
-          ),
+          forwardTreeOverlay: loading.copyWith(loading: false, error: error),
         ),
       );
       _reconcileLayout(immediateHandoff: true);
+      return;
+    }
+    if (!current()) return;
+    emit(
+      state.copyWith(
+        forwardTreeOverlay: loading.copyWith(
+          loading: false,
+          graph: graph,
+          replayVisibleCount: loading.reduceMotion ? graph.edges.length : null,
+        ),
+      ),
+    );
+    if (graph.edges.isEmpty) return;
+    _snapshotPositionsForForwardTreeOverlay();
+    _applyForwardTreeLayoutMode();
+    _reconcileLayout(immediateHandoff: true);
+    if (loading.reduceMotion) {
+      forwardTreeVisibleEdgesForTest = graph.edges;
+      _scheduleForwardTreeCameraFit();
+    } else {
+      _startForwardTreeReplay(edgeCount: graph.edges.length);
     }
   }
 
@@ -788,13 +797,17 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   }
 
   void _scheduleForwardTreeCameraFit() {
+    final graph = state.forwardTreeOverlay?.graph;
+    if (graph == null) return;
     runAfterNextFrame(() {
-      if (isClosed || state.forwardTreeOverlay == null) return;
+      if (isClosed || !identical(state.forwardTreeOverlay?.graph, graph)) {
+        return;
+      }
       if (state.placementPhase != ConstellationPlacementPhase.idle) return;
       _scene.fitNodes(
         _fieldCameraViewportSnapshot,
         minScale: kConstellationDistrictDetailScale,
-        focus: 'fp:${state.forwardTreeOverlay!.graph?.authorId ?? ''}',
+        focus: 'fp:${graph.authorId}',
       );
     });
   }
@@ -813,18 +826,43 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _startForwardTreeReplay(edgeCount: tree.graph!.edges.length);
   }
 
-  void exitForwardTreeMode() {
-    if (state.forwardTreeOverlay == null) return;
+  void _clearForwardTreeScene() {
     forwardTreeVisibleEdgesForTest = const [];
     _cancelForwardTreeReplay();
     _scene.forwardTreeAlgorithm = null;
     _scene.forwardTreeLayoutRestore = null;
-    _scene.forwardTreeEdgePulseBySemanticId.clear();
-    if (!_forwardTreePulseTickerDisposed) {
-      forwardTreeEdgePulseTick.value++;
+  }
+
+  void exitForwardTreeMode() {
+    final caller = _forwardTreeCaller;
+    if (isClosed || caller == null) return;
+    _forwardTreeCaller = null;
+    _clearForwardTreeScene();
+    _showViewerTrustEdges = caller.showViewerTrustEdges;
+    emit(
+      state.copyWith(
+        forwardTreeOverlay: null,
+        viewMode: caller.viewMode,
+        selectedPersonId: caller.personId,
+        selectedRequestId: caller.requestId,
+        selectedPhantomId: caller.phantomId,
+      ),
+    );
+    if (state.composition case final composition?) {
+      _reconcileSelection(composition);
     }
-    emit(state.copyWith(forwardTreeOverlay: null));
     _reconcileLayout(immediateHandoff: true);
+    // The preview changes the viewport height. Restore the transform at its
+    // origin so the caller's centre is exact when its sheet returns.
+    final viewport = graphController.viewportSize;
+    if (viewport != null) {
+      graphController
+        ..zoomBy(caller.scale / graphController.cameraScale)
+        ..jumpToPosition(
+          caller.origin + viewport.center(Offset.zero) / caller.scale,
+        );
+      _recordProgrammaticFieldCamera();
+    }
   }
 
   void toggleForwardTreeArrange() {
@@ -1982,6 +2020,13 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       ),
     );
     droppedHolderIds = composition.droppedHolderIds;
+    final tree = state.forwardTreeOverlay;
+    if (tree != null &&
+        previous?.requests.any((r) => r.id == tree.beaconId) == true &&
+        requestById(tree.beaconId) == null) {
+      exitForwardTreeMode();
+      return;
+    }
     _reconcileSelection(composition);
     if (deferTargets.isEmpty && !unchangedLayout) {
       _reconcileLayout(immediateHandoff: true);
@@ -4022,7 +4067,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || state.viewMode != ConstellationViewMode.map) {
       return null;
     }
-    if (state.isComposing || state.forwardTreeOverlay != null) {
+    // A selected item owns the framing. Do not pan to an unrelated nearest
+    // node when a programmatic camera move returns to its preview.
+    if (state.isComposing ||
+        state.forwardTreeOverlay != null ||
+        (state.hasContextPanel && !_userMovedCameraSinceProgrammaticFrame)) {
       return null;
     }
     if (state.placementPhase != ConstellationPlacementPhase.idle) {

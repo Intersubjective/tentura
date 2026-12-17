@@ -284,10 +284,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     FocusManager.instance.addLateKeyEventHandler(_onUnclaimedKey);
     _focusRequest.pending.addListener(_takeFocusRequest);
     _forwardTreeRequest.pending.addListener(_takeForwardTreeRequest);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _takeFocusRequest();
-      _takeForwardTreeRequest();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _takeFocusRequest());
   }
 
   @override
@@ -323,6 +320,11 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     if (!_fieldVisible || ModalRoute.isCurrentOf(context) == false) {
       return false;
     }
+    final field = context.read<ConstellationCubit>();
+    if (field.state.forwardTreeOverlay != null) {
+      field.exitForwardTreeMode();
+      return true;
+    }
     final selection = maybeConstellationSelection(context);
     return selection != null &&
         selection.state.handlesBack &&
@@ -345,9 +347,12 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   void _syncArrangingBrowserBackSentinel() {
     if (!mounted) return;
     final selection = maybeConstellationSelection(context);
-    if (selection == null) return;
+    final treeOpen =
+        context.read<ConstellationCubit>().state.forwardTreeOverlay != null;
     syncFieldArrangingBrowserBackSentinel(
-      arranging: _fieldVisible && selection.state.handlesBack,
+      arranging:
+          _fieldVisible &&
+          (treeOpen || (selection?.state.handlesBack ?? false)),
       onPopWhileArranging: ModalRoute.isCurrentOf(context) == false
           ? null
           : _onBrowserBack,
@@ -394,14 +399,19 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     // once: leaving Choose can reveal an Arrange session to resume on return.
     if (_fieldVisible != visible) {
       _fieldVisible = visible;
-      if (!visible) {
+      if (visible) {
+        _takeForwardTreeRequest();
+      } else {
+        _leaveForwardTree();
         maybeConstellationSelection(context)?.exitArrangingForNavigation();
       }
       _syncArrangingBrowserBackSentinel();
     }
     final cubit = context.read<ConstellationCubit>();
     // Back on the Field tab from another tab: a new visit starts fitted.
-    if (_tabWasActive == false && tabActive) {
+    if (_tabWasActive == false &&
+        tabActive &&
+        _forwardTreeRequest.pendingPayload == null) {
       cubit.startFieldVisit();
     }
     _tabWasActive = tabActive;
@@ -465,20 +475,24 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   }
 
   void _takeForwardTreeRequest() {
-    if (!mounted || _forwardTreeRequest.pending.value == null) return;
-    final cubit = context.read<ConstellationCubit>();
-    if (cubit.state.status is! StateIsSuccess || cubit.state.isComposing) {
+    if (!mounted ||
+        !_fieldVisible ||
+        _forwardTreeRequest.pendingPayload == null) {
       return;
     }
-    final payload = _forwardTreeRequest.take();
-    if (payload == null) return;
-    if (GetIt.I.isRegistered<HomeTabReselectCubit>()) {
-      GetIt.I<HomeTabReselectCubit>().bump(HomeTab.constellation);
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !_fieldVisible) return;
+      final field = context.read<ConstellationCubit>();
+      final state = field.state;
+      if (state.status is! StateIsSuccess ||
+          state.field == null ||
+          state.isComposing) {
+        return;
+      }
+      final payload = _forwardTreeRequest.take();
+      if (payload == null) return;
       unawaited(
-        context.read<ConstellationCubit>().enterForwardTreeMode(
+        field.enterForwardTreeMode(
           beaconId: payload.beaconId,
           helpOffererFocusId: payload.helpOffererId,
         ),
@@ -486,8 +500,20 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
     });
   }
 
+  void _leaveForwardTree() {
+    _forwardTreeRequest.take();
+    final field = context.read<ConstellationCubit>();
+    if (field.state.forwardTreeOverlay == null) return;
+    // Deactivation can run during build. Restore the camera only after the
+    // departing map and its camera listeners have detached.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_fieldVisible) field.exitForwardTreeMode();
+    });
+  }
+
   @override
   void deactivate() {
+    if (_fieldVisible) _leaveForwardTree();
     maybeConstellationSelection(context)?.exitArrangingForNavigation();
     final cubit = context.read<ConstellationCubit>();
     if (!cubit.state.isComposing) {
@@ -574,6 +600,23 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
             _takeForwardTreeRequest();
           },
         ),
+        BlocListener<ConstellationCubit, ConstellationState>(
+          listenWhen: (prev, curr) =>
+              (prev.forwardTreeOverlay == null) !=
+              (curr.forwardTreeOverlay == null),
+          listener: (_, state) {
+            if (state.forwardTreeOverlay == null) {
+              _syncArrangingBrowserBackSentinel();
+              return;
+            }
+            // The router reports the new tab URL at the end of its frame.
+            // Push the tree's Back entry from the mounted overlay frame,
+            // otherwise the sentinel duplicates the tab we just left.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _syncArrangingBrowserBackSentinel();
+            });
+          },
+        ),
         BlocListener<HomeTabReselectCubit, HomeTabReselectState>(
           listenWhen: (prev, curr) =>
               prev.constellationReselectCount !=
@@ -631,6 +674,9 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         ),
       ),
     );
+    final treeOpen = context.select<ConstellationCubit, bool>(
+      (field) => field.state.forwardTreeOverlay != null,
+    );
     if (selectionCubit == null) return scaffold;
     return BlocConsumer<
       ConstellationSelectionCubit,
@@ -645,7 +691,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
       },
       builder: (context, selectionState) {
         Widget child = PopScope(
-          canPop: !selectionState.handlesBack,
+          canPop: !treeOpen && !selectionState.handlesBack,
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop) _dismissFieldMode();
           },

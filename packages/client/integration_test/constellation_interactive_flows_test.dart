@@ -15,7 +15,10 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cu
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart'
-    show kConstellationDistrictDetailScale;
+    show
+        ConstellationDetailLevel,
+        kConstellationDistrictDetailScale,
+        settledConstellationDetailLevel;
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
@@ -34,6 +37,7 @@ import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart' show ScreenCubit;
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -638,6 +642,7 @@ Future<void> main() async {
     },
   );
 
+  registerFieldForwardTreeReturn();
   registerFieldNestedBack();
   registerFieldSelectionDismissal();
   registerFieldInputRouting();
@@ -2015,4 +2020,295 @@ reloadFieldWithTwoContacts(
     secondAnchor: secondAnchor,
   );
   return (first, second);
+}
+
+enum _PendingTreeAction { close, supersede }
+
+void registerFieldForwardTreeReturn() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    if (window.width < 600) {
+      testWidgets(
+        'A delivery response after closing the tree leaves the preview '
+        'readable at $window $locale',
+        (tester) => _forwardTreeReturn(
+          tester,
+          window,
+          locale,
+          external: false,
+          pendingAction: _PendingTreeAction.close,
+        ),
+      );
+      testWidgets(
+        'A newer forwarding tree stays readable when the earlier response '
+        'arrives last at $window $locale',
+        (tester) => _forwardTreeReturn(
+          tester,
+          window,
+          locale,
+          external: false,
+          pendingAction: _PendingTreeAction.supersede,
+        ),
+      );
+    }
+    for (final external in [false, true]) {
+      final origin = external ? 'another tab' : 'the Request preview';
+      testWidgets(
+        'Browser Back restores the Field after opening one forwarding tree '
+        'from $origin at $window $locale',
+        (tester) =>
+            _forwardTreeReturn(tester, window, locale, external: external),
+      );
+    }
+  }
+}
+
+Future<void> _forwardTreeReturn(
+  WidgetTester tester,
+  Size window,
+  String locale, {
+  required bool external,
+  _PendingTreeAction? pendingAction,
+}) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-tree'));
+  await logout(tester);
+  await loginAs(tester, fixture.authorEmail);
+  Future<String> publishAndDeliver() async {
+    final id = await createPublishedBeacon(
+      title: uniqueRequestTitle('Field tree'),
+    );
+    final delivery = await deliverFieldRequest(
+      requestId: id,
+      recipientId: fixture.helperUserId,
+      senderEmail: fixture.authorEmail,
+    );
+    expect(
+      delivery['data'],
+      containsPair(
+        'beaconForward',
+        containsPair('deliveredRecipientIds', contains(fixture.helperUserId)),
+      ),
+    );
+    return id;
+  }
+
+  final id = await publishAndDeliver();
+  final newerId = pendingAction == _PendingTreeAction.supersede
+      ? await publishAndDeliver()
+      : null;
+  await logout(tester);
+  await loginAs(tester, fixture.helperEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+
+  // Reload after emulation. Start at Work so a real route precedes the Field.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpBounded(tester, frames: 8);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  web.window.history.replaceState(null, '', work.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = work.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  await pumpUntilVisible(tester, find.byType(MyWorkNavbarItem));
+  await openConstellation(tester);
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  final body = find.byType(ConstellationBody);
+  final mounted = tester.element(body);
+  expect(MediaQuery.sizeOf(mounted), window);
+  expect(Localizations.localeOf(mounted).languageCode, locale);
+  final cubit = readConstellationCubit(tester);
+  expect(cubit.viewerId, fixture.helperUserId);
+  expect(cubit.requestById(id)?.viewerHasForwardEdge, isTrue);
+  final preview = find.byKey(const Key('constellation.request_preview'));
+  final graph = cubit.graphController;
+  final fromPreview = !external && newerId == null;
+  if (!fromPreview) {
+    cubit.selectPerson(fixture.authorUserId);
+  } else {
+    await _tapFieldControl(
+      tester,
+      find.byKey(TestIds.key(TestIds.constellationFitAll)),
+    );
+    // Fit-all can put the node under the compact controls. Centre it first.
+    cubit.frameFieldBeacon(id, insets: EdgeInsets.zero);
+    await pumpBounded(tester, frames: 12);
+    await _tapFieldControl(
+      tester,
+      find.byKey(TestIds.key(TestIds.graphNode(id))),
+    );
+    await pumpUntilVisible(tester, preview);
+  }
+  await pumpBounded(tester, frames: 12);
+  graph.zoomBy(1.25 / graph.cameraScale);
+  await pumpBounded(tester, frames: 12);
+  final before = cubit.state;
+  expect(before.selectedPersonId, fromPreview ? null : fixture.authorUserId);
+  expect(before.selectedRequestId, fromPreview ? id : null);
+  final scale = graph.cameraScale;
+  expect(scale, greaterThanOrEqualTo(kConstellationDistrictDetailScale));
+  Offset centre() =>
+      graph.viewportLocalToScene(graph.viewportSize!.center(Offset.zero));
+  final point = centre();
+  final close = find.byKey(const Key('constellation.forward_tree.close'));
+  network.clear();
+  final holdFirst = pendingAction != null;
+  if (holdFirst) network.holdForwardTree(id);
+  Future<void>? first;
+  if (newerId != null) {
+    // Exercise the two competing fetches independently of tab navigation.
+    first = cubit.enterForwardTreeMode(beaconId: id);
+  } else if (external) {
+    await _tapFieldControl(tester, find.byType(MyWorkNavbarItem).first);
+    await pumpUntil(
+      tester,
+      () => browserRoute().path == work.path,
+      label: 'Work before route intent',
+    );
+    GetIt.I<ScreenCubit>().showConstellationForwardTreeFor(beaconId: id);
+  } else {
+    final action = find.byKey(
+      const Key('constellation.request_preview.forward_tree'),
+    );
+    await Scrollable.ensureVisible(tester.element(action), alignment: 0.5);
+    await _tapFieldControl(tester, action);
+  }
+  Iterable<Map<String, dynamic>> reads() => network.entries.where(
+    (entry) => entry['operation'] == 'BeaconForwardGraph',
+  );
+  void expectReads([String? second]) {
+    expect(reads().map((entry) => entry['variables']), [
+      {'id': id},
+      if (second != null) {'id': second},
+    ]);
+  }
+
+  await pumpUntil(
+    tester,
+    () => reads().any(
+      (entry) => entry['response'] != null && entry['completed'] == !holdFirst,
+    ),
+    label: holdFirst ? 'first graph held' : 'forwarding graph delivered',
+  );
+  await pumpBounded(tester, frames: 12);
+  expectReads();
+  expect(browserRoute().path, field.path);
+  if (newerId == null) expect(close, findsOneWidget);
+  expect(cubit.state.forwardTreeOverlay?.beaconId, id);
+  expect(
+    settledConstellationDetailLevel(graph.cameraScale),
+    isNot(ConstellationDetailLevel.overview),
+  );
+  if (newerId != null) {
+    expect(cubit.state.forwardTreeOverlay?.loading, isTrue);
+    expect(cubit.requestById(newerId)?.viewerHasForwardEdge, isTrue);
+    await cubit.enterForwardTreeMode(beaconId: newerId);
+    expect(cubit.state.forwardTreeOverlay?.graph?.beaconId, newerId);
+    await pumpUntil(
+      tester,
+      () =>
+          cubit.state.forwardTreeOverlay?.graph?.beaconId == newerId &&
+          cubit.state.forwardTreeOverlay?.replaying == false &&
+          cubit.forwardTreeVisibleEdgesForTest.isNotEmpty,
+      label: 'newer tree replayed while the first response is held',
+    );
+    await pumpBounded(tester, frames: 12);
+    expectReads(newerId);
+    expect(reads().first['completed'], isFalse);
+    expect(reads().last['completed'], isTrue);
+
+    void expectNewerTree() {
+      expect(
+        settledConstellationDetailLevel(graph.cameraScale),
+        isNot(ConstellationDetailLevel.overview),
+      );
+      expect(cubit.state.forwardTreeOverlay?.beaconId, newerId);
+      expect(cubit.forwardTreeVisibleEdgesForTest.map((e) => e.beaconId), [
+        newerId,
+      ]);
+    }
+
+    expectNewerTree();
+    network.release();
+    await pumpUntil(
+      tester,
+      () => reads().first['completed'] == true,
+      label: 'superseded response delivered last',
+    );
+    await first;
+    await pumpBounded(tester, frames: 24);
+    expectNewerTree();
+    expect(close, findsOneWidget);
+    await _tapFieldControl(tester, close);
+  } else if (pendingAction == _PendingTreeAction.close) {
+    expect(cubit.state.forwardTreeOverlay?.loading, isTrue);
+    await _tapFieldControl(tester, close);
+    expect(cubit.state.forwardTreeOverlay, isNull);
+    network.release();
+    await pumpUntil(
+      tester,
+      () => reads().single['completed'] == true,
+      label: 'late graph delivered',
+    );
+    await pumpBounded(tester, frames: 24);
+    expect(cubit.forwardTreeVisibleEdgesForTest, isEmpty);
+  } else {
+    await pumpUntil(
+      tester,
+      () =>
+          cubit.state.forwardTreeOverlay?.graph != null &&
+          cubit.state.forwardTreeOverlay?.replaying == false &&
+          cubit.forwardTreeVisibleEdgesForTest.isNotEmpty,
+      label: 'visible forwarding tree after replay',
+    );
+    await pumpBounded(tester, frames: 12);
+    expectReads();
+    expect(close, findsOneWidget);
+    expect(
+      settledConstellationDetailLevel(graph.cameraScale),
+      isNot(ConstellationDetailLevel.overview),
+    );
+    web.window.history.back();
+  }
+  await pumpUntil(
+    tester,
+    () => cubit.state.forwardTreeOverlay == null && !finderHasMatch(close),
+    label: 'only the tree closes',
+  );
+  await pumpBounded(tester, frames: 12);
+  expect(browserRoute().path, field.path);
+  expect(tester.element(body), same(mounted));
+  expect(cubit.state.selectedPersonId, before.selectedPersonId);
+  expect(cubit.state.selectedRequestId, before.selectedRequestId);
+  expect(cubit.state.selectedPhantomId, before.selectedPhantomId);
+  expect(cubit.state.viewMode, before.viewMode);
+  if (fromPreview) expect(preview, findsOneWidget);
+  expect(graph.cameraScale, closeTo(scale, 0.01));
+  expect((centre() - point).distance, lessThanOrEqualTo(1));
+  expect(
+    settledConstellationDetailLevel(graph.cameraScale),
+    isNot(ConstellationDetailLevel.overview),
+  );
+  await reloadConstellation(tester);
+  expectReads(newerId);
+  expect(close, findsNothing);
+  expect(cubit.state.forwardTreeOverlay, isNull);
+  web.window.history.back();
+  await pumpUntil(
+    tester,
+    () => browserRoute().path == work.path && !finderHasMatch(body),
+    label: 'second browser Back leaves Field for Work',
+  );
 }

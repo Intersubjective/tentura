@@ -17,11 +17,12 @@ final class BrowserGraphqlTransportProbe {
   if (window.__constellationTransportProbe) throw Error('probe already installed');
   const original = window.fetch;
   const state = {
-    entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, holdFavourite: false, held: [],
+    entries: [], offline: false, rejectTieCreate: false, holdApply: false, holdTrust: false, holdFavourite: false, heldTreeId: null, held: [],
     rejection: null,
     clear() { this.entries.length = 0; },
     release() {
       this.holdApply = this.holdTrust = this.holdFavourite = false;
+      this.heldTreeId = null;
       for (const resolve of this.held.splice(0)) resolve();
     },
     restore() { this.offline = false; this.release(); window.fetch = original;
@@ -61,6 +62,7 @@ final class BrowserGraphqlTransportProbe {
       entry.status = response.status;
       entry.response = await response.clone().json();
       if ((state.holdFavourite && entry.operation === 'ConstellationLayoutSnapshotSave' && entry.variables.kind === 0) ||
+          (entry.operation === 'BeaconForwardGraph' && entry.variables.id === state.heldTreeId) ||
           (state.holdApply && /constellationAnchorsApply/.test(entry.query)) ||
           (state.holdTrust && /userVote/.test(entry.query))) {
         await new Promise(resolve => state.held.push(resolve));
@@ -80,6 +82,7 @@ final class BrowserGraphqlTransportProbe {
   }
 
   void clear() => _run('clear()');
+  void holdForwardTree(String id) => _run('heldTreeId = ${jsonEncode(id)}');
   void holdFavourite() => _run('holdFavourite = true');
   void holdApply() => _run('holdApply = true');
   void holdTrust() => _run('holdTrust = true');

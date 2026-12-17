@@ -24,7 +24,6 @@ import 'package:tentura/features/graph/ui/widget/graph_legend_panel.dart';
 import 'package:tentura/features/graph/ui/widget/graph_node_widget.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/features/home/ui/widget/home_shell_chrome_listenable.dart';
-import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
@@ -1462,6 +1461,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
         ? null
         : cubit.profileForPersonId(throughPeerId)?.shownName;
 
+    final showTree = request.viewerHasForwardEdge
+        ? () => unawaited(cubit.enterForwardTreeMode(beaconId: request.id))
+        : null;
+    void openPeople() =>
+        _openBeacon(context, request.id, viewTab: kBeaconViewTabPeople);
+
     return _wrapAdaptiveContextOverlay(
       context,
       cubit,
@@ -1470,25 +1475,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
         authorDisplayName: authorDisplayName,
         connectionThroughName: connectionThroughName,
         onOpen: () => _openBeacon(context, request.id),
-        onShowForwardTreeOnField: request.viewerHasForwardEdge
-            ? () => context.read<ScreenCubit>().showConstellationForwardTreeFor(
-                beaconId: request.id,
-              )
-            : null,
-        onOpenParticipants: () => _openBeacon(
-          context,
-          request.id,
-          viewTab: kBeaconViewTabPeople,
-        ),
-        onOpenForwardedThrough: request.viewerHasForwardEdge
-            ? () => context.read<ScreenCubit>().showConstellationForwardTreeFor(
-                beaconId: request.id,
-              )
-            : () => _openBeacon(
-                context,
-                request.id,
-                viewTab: kBeaconViewTabPeople,
-              ),
+        onShowForwardTreeOnField: showTree,
+        onOpenParticipants: openPeople,
+        onOpenForwardedThrough: showTree ?? openPeople,
         onClose: () => cubit.selectRequest(null),
       ),
       itemPreview: !request.isPlaceholder,
@@ -1510,6 +1499,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
           BlocListener<ConstellationCubit, ConstellationState>(
             listenWhen: (previous, current) =>
+                current.forwardTreeOverlay == null &&
                 previous.selectedRequestId != current.selectedRequestId &&
                 current.selectedRequestId != null,
             listener: (context, state) {
@@ -1597,9 +1587,11 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
           BlocListener<ConstellationCubit, ConstellationState>(
             listenWhen: (previous, current) =>
-                previous.selectedPersonId != current.selectedPersonId ||
-                previous.selectedRequestId != current.selectedRequestId ||
-                previous.selectedPhantomId != current.selectedPhantomId,
+                previous.forwardTreeOverlay == null &&
+                current.forwardTreeOverlay == null &&
+                (previous.selectedPersonId != current.selectedPersonId ||
+                    previous.selectedRequestId != current.selectedRequestId ||
+                    previous.selectedPhantomId != current.selectedPhantomId),
             listener: (context, state) {
               final panelVisible = state.hasContextPanel;
               _stopReveal();
@@ -1624,6 +1616,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
                           .read<ConstellationCubit>()
                           .graphSceneLayoutAlgorithm !=
                       _mountedLayoutAlgorithm) ||
+              (previous.forwardTreeOverlay == null) !=
+                  (current.forwardTreeOverlay == null) ||
               previous.status != current.status ||
               previous.loadError != current.loadError ||
               previous.selectedPersonId != current.selectedPersonId ||
@@ -2979,6 +2973,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         ),
         Positioned(
           top: 0,
+          left: state.forwardTreeOverlay == null ? null : tt.screenHPadding,
           right: 0,
           child: SafeArea(
             left: false,

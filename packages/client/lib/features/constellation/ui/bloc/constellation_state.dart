@@ -108,9 +108,10 @@ abstract class ConstellationState extends StateBase with _$ConstellationState {
   const ConstellationState._();
 
   bool get hasContextPanel =>
-      selectedPersonId != null ||
-      selectedRequestId != null ||
-      selectedPhantomId != null;
+      forwardTreeOverlay == null &&
+      (selectedPersonId != null ||
+          selectedRequestId != null ||
+          selectedPhantomId != null);
 
   MapPlaceholder? get selectedMapPlaceholder {
     final id = selectedPhantomId;
