@@ -2005,15 +2005,17 @@ class ConstellationSelectionBar extends StatelessWidget {
         ),
       ],
     );
-    final buttons = Row(
-      mainAxisAlignment: MainAxisAlignment.end,
+    final buttons = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: context.tt.rowGap,
+      runSpacing: context.tt.tightGap,
       children: [
         TextButton(
           key: const Key('constellation.selection.sector_cancel'),
           onPressed: _guard(context, selection.cancelSector),
           child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
         ),
-        SizedBox(width: context.tt.rowGap),
         FilledButton(
           key: const Key('constellation.selection.sector_apply'),
           onPressed: preview == null

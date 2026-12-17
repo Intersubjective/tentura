@@ -34,6 +34,7 @@ import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/home/ui/screen/home_screen.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
@@ -763,6 +764,121 @@ void main() {
         0,
         reason: 'navigation must be absent before leaving the selected group',
       );
+    },
+  );
+
+  testWidgets(
+    'Russian sector actions fit the Home bottom slot at 375×667',
+    (tester) async {
+      const viewport = Size(375, 667);
+      await _pump(tester, size: viewport);
+      final home = find.byType(HomeScreen);
+      expect(home, findsOneWidget);
+      expect(tester.element(home).routeData.name, HomeRoute.name);
+      expect(find.descendant(of: home, matching: _body), findsOneWidget);
+      final context = tester.element(_body);
+      expect(context.routeData.name, ConstellationRoute.name);
+      expect(MediaQuery.sizeOf(context), viewport);
+      expect(Localizations.localeOf(context), const Locale('ru'));
+      await _select(tester);
+      _expectSlot(tester);
+
+      final cancel = find.byKey(
+        const Key('constellation.selection.sector_cancel'),
+      );
+      final apply = find.byKey(
+        const Key('constellation.selection.sector_apply'),
+      );
+      final l10n = L10n.of(context)!;
+      final cancelLabel = MaterialLocalizations.of(context).cancelButtonLabel;
+
+      Set<RenderObject> ancestorsOf(Finder finder) {
+        final ancestors = <RenderObject>{};
+        RenderObject? current = tester.renderObject(finder);
+        while (current != null) {
+          ancestors.add(current);
+          current = current.parent;
+        }
+        return ancestors;
+      }
+
+      Future<void> expectSectorActionsFit(Future<void> Function() pump) async {
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError!;
+        FlutterError.onError = (details) {
+          final message = details.exceptionAsString();
+          if (message.startsWith('A RenderFlex overflowed by') &&
+              (message.contains('on the left') ||
+                  message.contains('on the right'))) {
+            reported.add(details);
+          } else {
+            previous(details);
+          }
+        };
+        try {
+          await pump();
+        } finally {
+          FlutterError.onError = previous;
+        }
+
+        final shell = tester.widget<HomeRailLayout>(
+          find.byType(HomeRailLayout),
+        );
+        final slot = find.byWidget(shell.bottomBar!);
+        final commonAncestors =
+            cancel.evaluate().length == 1 && apply.evaluate().length == 1
+            ? ancestorsOf(cancel).intersection(ancestorsOf(apply))
+            : <RenderObject>{};
+        final sectorOverflows = <String>[];
+        for (final details in reported) {
+          if (details.informationCollector!().any(
+            (node) => commonAncestors.contains(node.value),
+          )) {
+            sectorOverflows.add(details.exceptionAsString());
+          } else {
+            previous(details);
+          }
+        }
+        expect(sectorOverflows, isEmpty, reason: 'Sector actions must fit');
+
+        for (final (button, label) in [
+          (cancel, cancelLabel),
+          (apply, l10n.constellationArrangeApply),
+        ]) {
+          expect(find.descendant(of: slot, matching: button), findsOneWidget);
+          expect(button.hitTestable(), findsOneWidget, reason: label);
+          expect(
+            find.descendant(of: button, matching: find.text(label)),
+            findsOneWidget,
+          );
+          final bounds = tester.getRect(button);
+          expect(bounds.left, greaterThanOrEqualTo(0), reason: label);
+          expect(bounds.top, greaterThanOrEqualTo(0), reason: label);
+          expect(
+            bounds.right,
+            lessThanOrEqualTo(viewport.width),
+            reason: label,
+          );
+          expect(
+            bounds.bottom,
+            lessThanOrEqualTo(viewport.height),
+            reason: label,
+          );
+        }
+      }
+
+      await expectSectorActionsFit(
+        () => _tap(
+          tester,
+          find.byKey(const Key('constellation.selection.arrange')),
+        ),
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.1;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await expectSectorActionsFit(() async {
+        await tester.pumpAndSettle();
+        expect(MediaQuery.textScalerOf(context).scale(10), closeTo(11, 0.01));
+      });
     },
   );
 
