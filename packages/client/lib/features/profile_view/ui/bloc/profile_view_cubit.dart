@@ -115,6 +115,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       if (isClosed || sequence != _fetchSequence) return;
       emit(
         ProfileViewState(
+          trustWritePending: state.trustWritePending,
           profile: snapshot.profile,
           cues: snapshot.cues,
           subjectiveTags: snapshot.subjectiveTags,
@@ -136,6 +137,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           );
           emit(
             ProfileViewState(
+              trustWritePending: state.trustWritePending,
               profile: fallback,
               blockedProfile: fallback,
               isPlaceholder: true,
@@ -145,6 +147,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           // A definitive miss invalidates any previously loaded identity.
           emit(
             ProfileViewState(
+              trustWritePending: state.trustWritePending,
               profile: Profile(id: _profileId),
               isPlaceholder: true,
               loadError: e,
@@ -195,6 +198,7 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       );
       emit(
         ProfileViewState(
+          trustWritePending: state.trustWritePending,
           profile: blocked,
           blockedProfile: blocked,
           isPlaceholder: true,
@@ -240,21 +244,21 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
   Future<void> removeFriend() => _setRelationship(add: false);
 
   Future<void> _setRelationship({required bool add}) async {
+    if (state.trustWritePending) return;
     final sequence = ++_fetchSequence;
-    emit(state.copyWith(status: StateStatus.isLoading));
+    emit(
+      state.copyWith(trustWritePending: true, status: StateStatus.isSuccess),
+    );
     try {
       final profile = add
           ? await _case.addFriend(state.profile)
           : await _case.removeFriend(state.profile);
       if (isClosed || sequence != _fetchSequence) return;
-      emit(
-        state.copyWith(
-          profile: profile,
-          status: StateStatus.isSuccess,
-        ),
-      );
+      emit(state.copyWith(profile: profile));
     } catch (e) {
-      _showSnackError(e);
+      if (!isClosed) _effects.emit(ShowError(e));
+    } finally {
+      if (!isClosed) emit(state.copyWith(trustWritePending: false));
     }
   }
 

@@ -5625,6 +5625,7 @@
   "profileTrustNotYet": "You don't trust them yet",
   "profileReachOpen": "You see each other",
   "profileReachClosed": "You don't see each other yet",
+  "profileConnectionDetails": "Connection details",
   "profileReachInfoTitle": "Who sees whom",
   "profileReachReasonMutualTrust": "Because you trust each other.",
   "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",

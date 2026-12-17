@@ -6,6 +6,7 @@ import '../tentura_spacing.dart';
 import '../tentura_tag_colors.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
+import 'tentura_inset_box.dart';
 import 'tentura_top_bar_control.dart';
 
 const double _tagGlyphSize = 20;
@@ -267,9 +268,15 @@ class AutoTagChip extends StatelessWidget {
     this.enabled = true,
     this.selected = false,
     super.key,
-  });
+  }) : _connection = false;
+
+  const AutoTagChip.connection({required this.name, super.key})
+    : enabled = true,
+      selected = false,
+      _connection = true;
 
   final String name;
+  final bool _connection;
   final bool enabled;
   final bool selected;
 
@@ -281,6 +288,28 @@ class AutoTagChip extends StatelessWidget {
     final chipSemantics =
         L10n.of(context)?.peopleTagsAutoChipSemantics(name) ??
         '$name, automatic tag';
+    if (_connection) {
+      return Semantics(
+        label: chipSemantics,
+        excludeSemantics: true,
+        child: SizedBox(
+          height: tt.tagHeight,
+          child: TenturaInsetBox(
+            padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TenturaText.labelSmall(foreground),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final outlineColor = selected ? scheme.primary : tt.border;
     final dashed = !enabled && !selected;
     final fill = selected

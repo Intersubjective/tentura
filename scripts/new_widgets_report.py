@@ -54,6 +54,11 @@ PROFILE_HEADER_ADDITION = frozenset({
 PROFILE_HEADER_REMOVAL = frozenset({
     (f"{CLIENT_LIB}/features/profile_view/ui/widget/profile_view_body.dart", "_ProfileAvatarSection"),
 })
+# Profile explicitly extracts the existing automatic-tag row so both placements
+# share it. No other widget additions are part of this extraction.
+PROFILE_AUTO_TAG_ROW_ADDITION = frozenset({
+    (f"{CLIENT_LIB}/features/people_tags/ui/widget/person_tags_block.dart", "PersonAutoTagsRow"),
+})
 WIDGET_BASES = {
     "Widget", "StatelessWidget", "StatefulWidget", "ProxyWidget",
     "InheritedWidget", "InheritedModel", "InheritedNotifier", "ParentDataWidget",
@@ -194,6 +199,9 @@ def main():
             return 0
         if added == PROFILE_HEADER_ADDITION and removed == PROFILE_HEADER_REMOVAL:
             print("Strict gate: exact shared profile hero replacement.")
+            return 0
+        if added == PROFILE_AUTO_TAG_ROW_ADDITION and not removed:
+            print("Strict gate: exact profile automatic facts row extraction.")
             return 0
         return 1
     return 0

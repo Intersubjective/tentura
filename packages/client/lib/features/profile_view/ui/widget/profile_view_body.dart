@@ -14,6 +14,7 @@ import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/other_profile_availability_line.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -86,12 +87,15 @@ class ProfileViewBody extends StatelessWidget {
                       : null,
                 ),
                 if (!isSelf && profile.id.isNotEmpty) ...[
-                  _ProfileTrustRelationLine(l10n: l10n, profile: profile),
-                  _ProfileVisibilitySection(
-                    l10n: l10n,
+                  _ProfileTrustRelationLine(
                     profile: profile,
-                    policy: policy,
-                    sharedContexts: sharedContexts,
+                    showConnectionDetails: peopleTagsEnabled,
+                    reach: _ProfileVisibilitySection(
+                      l10n: l10n,
+                      profile: profile,
+                      policy: policy,
+                      sharedContexts: sharedContexts,
+                    ),
                   ),
                   _buildProfileRequestAction(context, l10n, profile.id, policy),
                 ],
@@ -154,36 +158,86 @@ class ProfileViewBody extends StatelessWidget {
   }
 }
 
-/// Your own trust vote toward this person, with the toggle that casts or
-/// withdraws it (#140). Incoming trust is part of why the eye is open, so it
-/// lives behind the eye's ⓘ.
-class _ProfileTrustRelationLine extends StatelessWidget {
+/// The trust vote and reach facts for this relationship, on one surface.
+class _ProfileTrustRelationLine extends StatefulWidget {
   const _ProfileTrustRelationLine({
-    required this.l10n,
     required this.profile,
+    required this.showConnectionDetails,
+    required this.reach,
   });
 
-  final L10n l10n;
   final Profile profile;
+  final bool showConnectionDetails;
+  final Widget reach;
+
+  @override
+  State<_ProfileTrustRelationLine> createState() =>
+      _ProfileTrustRelationState();
+}
+
+class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
+  PersonAutoFacts? _auto;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateFacts();
+  }
+
+  @override
+  void didUpdateWidget(_ProfileTrustRelationLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateFacts();
+  }
+
+  void _updateFacts() {
+    if (!widget.showConnectionDetails) {
+      _auto = null;
+      return;
+    }
+    final profile = widget.profile;
+    final trust = (
+      viewerTrusts: profile.viewerExplicitlyTrustsSubject,
+      trustsViewer: profile.subjectExplicitlyTrustsViewer,
+    );
+    (_auto ??= PersonAutoFacts(profile.id, trust)).update(profile.id, trust);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final trusts = profile.viewerExplicitlyTrustsSubject;
+    final profile = widget.profile;
     final cubit = context.read<ProfileViewCubit>();
-    return Padding(
-      padding: kPaddingSmallT,
-      child: TrustToggleLine(
-        trusts: trusts,
-        onTextTap: () => showTrustInfoSheet(context),
-        onChanged: (on) => on
-            ? unawaited(cubit.addFriend())
-            : unawaited(
-                confirmAndRemoveProfileFriend(
-                  context,
-                  cubit,
-                  profile.shownName,
-                ),
-              ),
+    final pending = context.select<ProfileViewCubit, bool>(
+      (cubit) => cubit.state.trustWritePending,
+    );
+    final tt = context.tt;
+    return TenturaTechCard(
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.iconTextGap,
+        vertical: tt.cardPadding.vertical / 2,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TrustToggleLine(
+            trusts: profile.viewerExplicitlyTrustsSubject,
+            useRowTitle: true,
+            onTextTap: () => showTrustInfoSheet(context),
+            onChanged: pending
+                ? null
+                : (on) => on
+                      ? unawaited(cubit.addFriend())
+                      : unawaited(
+                          confirmAndRemoveProfileFriend(
+                            context,
+                            cubit,
+                            profile.shownName,
+                          ),
+                        ),
+          ),
+          widget.reach,
+          if (_auto case final auto?) PersonAutoTagsRow.forFacts(auto),
+        ],
       ),
     );
   }
@@ -239,19 +293,19 @@ class _ProfileVisibilitySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final reach = policy.visibilityState;
     return ProfileFactRow(
+      compactLeading: true,
       icon: reach.reachIcon,
       text: reach.reachText(
         l10n,
         sharedRequestTitle: sharedContexts.firstOrNull?.title,
       ),
-      trailing: IconButton(
+      trailing: TenturaInfoHintButton.action(
+        label: l10n.profileReachInfoTitle,
         onPressed: () => showProfileInfoSheet(
           context,
           title: l10n.profileReachInfoTitle,
           lines: _reasons(),
         ),
-        tooltip: l10n.profileReachInfoTitle,
-        icon: const Icon(Icons.info_outline),
       ),
     );
   }
@@ -357,10 +411,7 @@ class _ProfileCapabilitySection extends StatelessWidget {
                 PersonTagsBlock(
                   personId: profile.id,
                   showHeading: !isFriend,
-                  trust: (
-                    viewerTrusts: profile.viewerExplicitlyTrustsSubject,
-                    trustsViewer: profile.subjectExplicitlyTrustsViewer,
-                  ),
+                  showAutomatic: false,
                 ),
               ],
             ],

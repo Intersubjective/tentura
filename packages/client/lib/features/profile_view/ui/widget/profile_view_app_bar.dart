@@ -144,7 +144,7 @@ PreferredSizeWidget buildProfileViewAppBar(
     ],
     progress: BlocSelector<ProfileViewCubit, ProfileViewState, bool>(
       bloc: profileViewCubit,
-      selector: (state) => state.isLoading,
+      selector: (state) => state.isLoading || state.trustWritePending,
       builder: TenturaTopBar.loadingBar,
     ),
   );

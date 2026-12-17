@@ -172,7 +172,7 @@ void main() {
         find.text(l10n.profileYourTagsFor(name));
 
     testWidgets(
-      'merged section: people tags without duplicate title or footer',
+      'automatic facts appear with the relationship while private tag controls stay in the tags block',
       (tester) async {
         await pumpBody(tester, peopleTagsEnabled: true);
         final l10n = lookupL10n(const Locale('en'));
@@ -185,12 +185,39 @@ void main() {
         expect(find.textContaining('Only you see'), findsNothing);
         expect(find.textContaining('видите только вы'), findsNothing);
         expect(find.text('Neighbours'), findsOneWidget);
-        expect(find.text(l10n.peopleTagsAutomatic), findsOneWidget);
-        expect(find.text('Mutual contact'), findsOneWidget);
+        final mutualContact = find.text(l10n.constellationAutoTagMutualContact);
+        expect(mutualContact, findsOneWidget);
+        final tagsBlock = find.byType(PersonTagsBlock);
+        expect(tagsBlock, findsOneWidget);
+        expect(
+          find.descendant(of: tagsBlock, matching: mutualContact),
+          findsNothing,
+          reason: 'automatic facts do not belong with editable private tags',
+        );
+        expect(
+          find.descendant(of: tagsBlock, matching: find.byType(AutoTagChip)),
+          findsNothing,
+        );
+        final relationshipCard = find.ancestor(
+          of: find.byType(Switch),
+          matching: find.byType(TenturaTechCard),
+        );
+        expect(relationshipCard, findsOneWidget);
+        final automaticRow = find.descendant(
+          of: relationshipCard,
+          matching: find.byType(PersonAutoTagsRow),
+        );
+        expect(automaticRow, findsOneWidget);
+        expect(
+          find.descendant(of: automaticRow, matching: mutualContact),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.auto_awesome), findsNothing);
+        expect(find.text(l10n.peopleTagsAutomatic), findsNothing);
         expect(find.text(l10n.constellationTagRowAdd), findsOneWidget);
         expect(
           find.descendant(
-            of: find.byType(PersonTagsBlock),
+            of: tagsBlock,
             matching: find.byIcon(Icons.close),
           ),
           findsOneWidget,
@@ -347,7 +374,8 @@ void main() {
     group('long own tag on phone', () {
       const longTag = PersonTag(
         id: 'Tlong',
-        name: 'Очень длинное название тега для проверки переноса на узком экране',
+        name:
+            'Очень длинное название тега для проверки переноса на узком экране',
         glyph: 'Д',
         color: 0,
         ord: 0,
@@ -367,20 +395,23 @@ void main() {
         GetIt.I.registerSingleton<PeopleTagsCase>(rig.peopleTags);
       });
 
-      testWidgets('375×667 RU: long own tag name fits without overflow (#897)', (
-        tester,
-      ) async {
-        await usePhoneSurface(tester);
-        await pumpBody(
+      testWidgets(
+        '375×667 RU: long own tag name fits without overflow (#897)',
+        (
           tester,
-          locale: const Locale('ru'),
-          peopleTagsEnabled: true,
-        );
+        ) async {
+          await usePhoneSurface(tester);
+          await pumpBody(
+            tester,
+            locale: const Locale('ru'),
+            peopleTagsEnabled: true,
+          );
 
-        expect(find.text(longTag.name), findsOneWidget);
-        expect(find.textContaining('видите только вы'), findsNothing);
-        expect(tester.takeException(), isNull);
-      });
+          expect(find.text(longTag.name), findsOneWidget);
+          expect(find.textContaining('видите только вы'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
     });
   });
 }

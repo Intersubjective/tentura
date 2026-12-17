@@ -4882,6 +4882,7 @@
   "profileTrustNotYet": "Вы пока не доверяете этому человеку",
   "profileReachOpen": "Вы видите друг друга",
   "profileReachClosed": "Пока не видите друг друга",
+  "profileConnectionDetails": "Как вы связаны",
   "profileReachInfoTitle": "Кто кого видит",
   "profileReachReasonMutualTrust": "Потому что вы доверяете друг другу.",
   "profileReachReasonMeritRank": "Через сеть доверия: каждый из вас связан с другим — напрямую или через тех, кому доверяет.",

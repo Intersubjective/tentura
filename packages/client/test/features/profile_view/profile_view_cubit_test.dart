@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 
 import 'package:tentura/domain/capability/person_capability_cues.dart';
@@ -12,23 +13,27 @@ import 'package:tentura/domain/entity/likable.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/profile/data/repository/profile_repository.dart';
 import 'package:tentura/features/profile/domain/port/profile_repository_port.dart';
 import 'package:tentura/features/profile_view/domain/use_case/profile_view_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
 
 import '../../support/fake_person_shared_context_port.dart';
-import '../block/support/controllable_block_case.dart';
-
+import '../../support/profile_reach_wire.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../auth/auth_test_helpers.dart';
+import '../block/support/controllable_block_case.dart';
 import '../contacts/contacts_case_test.dart';
 
 void main() {
@@ -309,6 +314,86 @@ void main() {
       },
     );
   });
+
+  group('Trust vote transport failures', () {
+    for (final startedWithTrust in [false, true]) {
+      test(
+        startedWithTrust
+            ? 'failed withdrawal leaves the trusted profile intact and reports the error'
+            : 'failed addition leaves the untrusted profile intact and reports the error',
+        () async {
+          const deadline = Duration(seconds: 5);
+          final subject = _profile(myVote: startedWithTrust ? 1 : 0);
+          final sent = <WireSent>[];
+          final voteRequested = Completer<WireSent>();
+          final rejectVote = Completer<void>();
+          await withRemoteWire(
+            {'UserFetchById': profileReachWire(subject)},
+            sent,
+            errorFor: (request) async {
+              if (request.operationName != 'UserVote') return null;
+              voteRequested.complete(request);
+              await rejectVote.future;
+              throw http.ClientException('connection dropped during vote');
+            },
+            useSeedAuth: true,
+            (remote) async {
+              final profiles = ProfileRepository(remote);
+              final likes = LikeRemoteRepository(
+                remoteApiService: remote,
+                log: Logger('trust vote transport'),
+              );
+              final harness = _ProfileViewHarness(
+                profileRepository: profiles,
+                likeRepository: likes,
+              )..start(autoFetch: false);
+              try {
+                final cubit = harness.cubit;
+                await cubit.fetch().timeout(deadline);
+                expect(cubit.state.loadError, isNull);
+                final original = cubit.state.profile;
+                expect(original.id, subject.id);
+                expect(
+                  original.viewerExplicitlyTrustsSubject,
+                  startedWithTrust,
+                );
+
+                final mutation = startedWithTrust
+                    ? cubit.removeFriend()
+                    : cubit.addFriend();
+                try {
+                  final request = await voteRequested.future.timeout(deadline);
+                  expect(request.variables, {
+                    'objectId': subject.id,
+                    'amount': startedWithTrust ? 0 : 1,
+                  });
+                  expect(harness.effects.emitted, isEmpty);
+                } finally {
+                  rejectVote.complete();
+                  await mutation.timeout(deadline);
+                }
+
+                expect(harness.effects.emitted, [
+                  isA<ShowError>().having(
+                    (effect) => effect.error,
+                    'transport failure',
+                    isA<ConnectionUplinkException>(),
+                  ),
+                ]);
+                expect(cubit.state.profile, original);
+                expect(cubit.state.loadError, isNull);
+                expect(cubit.state.isLoading, isFalse);
+              } finally {
+                await harness.dispose();
+                await likes.dispose();
+                await profiles.dispose();
+              }
+            },
+          );
+        },
+      );
+    }
+  });
 }
 
 Profile _profile({
@@ -344,7 +429,10 @@ void _inFakeTime(
 }
 
 final class _ProfileViewHarness {
-  _ProfileViewHarness() {
+  _ProfileViewHarness({
+    ProfileRepositoryPort? profileRepository,
+    LikeRemoteRepository? likeRepository,
+  }) {
     profiles = _FakeProfileRepository();
     likes = _FakeLikeRepository(profiles);
     final realtime = buildTestRealtimeSync();
@@ -360,8 +448,8 @@ final class _ProfileViewHarness {
       logger: Logger('test'),
     );
     case_ = ProfileViewCase(
-      profiles,
-      likes,
+      profileRepository ?? profiles,
+      likeRepository ?? likes,
       capabilities,
       contactsCase,
       realtimeCase,
