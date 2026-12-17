@@ -12,6 +12,10 @@ const forwardVisibilityCopy =
     'People who can see you and this Request will see by name that you forwarded it.';
 const confirmationVisibilityCopy =
     'People who can see you and this Request will see by name that you confirmed their help.';
+const anonymousConfirmationVisibilityCopy =
+    'Your name will not be shown with this confirmation.';
+const anonymousConfirmationVisibilityCopyRu =
+    'Твоё имя не будет видно в подтверждении помощи.';
 const visibilityLinkEn = 'Who can see this';
 const visibilityLinkRu = 'Кто это видит';
 const showMyNameCopy = 'Show my name';

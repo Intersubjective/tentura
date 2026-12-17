@@ -124,7 +124,12 @@ class _Body extends StatelessWidget {
                   SizedBox(height: tt.rowGap),
                   helpTagVisibilityNotice(
                     context,
-                    message: l10n.helpTagVisibilityConfirmation,
+                    message: switch (state.attribution) {
+                      ConfirmationAttribution.named =>
+                        l10n.helpTagVisibilityConfirmation,
+                      ConfirmationAttribution.anonymous =>
+                        l10n.helpTagVisibilityConfirmationAnonymous,
+                    },
                   ),
                 ],
                 if (members.any(

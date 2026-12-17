@@ -18,6 +18,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,7 @@ import 'package:tentura/features/closure/ui/widget/closure_footer.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart' as dates;
 import '../../support/people_tags_widget_harness.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/transparency_hint_expectations.dart';
 import 'support/closure_transparency_harness.dart';
 
@@ -525,6 +527,108 @@ void main() {
       expectNoAttributionChoice();
       expect(tester.takeException(), isNull);
     });
+
+    for (final (language, surface, anonymousNoticeCopy) in const [
+      ('en', 'English desktop', anonymousConfirmationVisibilityCopy),
+      ('ru', 'Russian phone', anonymousConfirmationVisibilityCopyRu),
+    ]) {
+      testWidgets(
+        'confirmation disclosure follows the selected attribution on $surface',
+        (tester) async {
+          final russian = language == 'ru';
+          if (russian) {
+            useDisclosurePhoneSurface(tester);
+          } else {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = const Size(1440, 900);
+            addTearDown(tester.view.reset);
+          }
+          const responses = {
+            'ClosureState': {
+              '__typename': 'query_root',
+              'closureState': {
+                '__typename': 'ClosureState',
+                'epoch': _epoch,
+                'status': 0,
+                'role': 'author',
+                'members': [
+                  {
+                    '__typename': 'ClosureMember',
+                    'id': 'Uhelper000001',
+                    'displayName': 'Ada',
+                    'notInRequest': false,
+                  },
+                ],
+                'outcomes': [
+                  {
+                    '__typename': 'ClosureOutcomeEntry',
+                    'helperId': 'Uhelper000001',
+                    'outcome': 'done',
+                  },
+                ],
+                'myMarks': <String>[],
+                'closesAt': '2030-01-10T12:00:00Z',
+                'canCloseNow': true,
+                'canReopen': true,
+                'extensionsUsed': 0,
+              },
+            },
+          };
+          await withRemoteWire(responses, <WireSent>[], (remote) async {
+            final cubit = ClosureAuthorCubit(
+              ClosureCase(ClosureRepository(remote)),
+              beaconId: closureRequestId,
+            );
+            addTearDown(cubit.close);
+            await pumpClosureTransparencyPage(
+              tester,
+              cubit,
+              locale: Locale(language),
+            );
+
+            String localizedOption(String english) =>
+                russian ? russianConfirmationAttributionCopy(english) : english;
+            final named = find.text(
+              russian
+                  ? expectRussianVisibilityDisclosure(
+                      confirmationVisibilityCopy,
+                    )
+                  : confirmationVisibilityCopy,
+            );
+            final link = find.text(
+              russian ? visibilityLinkRu : visibilityLinkEn,
+            );
+            final anonymous = find.descendant(
+              of: find.ancestor(of: link, matching: find.byType(TenturaNotice)),
+              matching: find.text(anonymousNoticeCopy),
+            );
+            expect(named, findsOneWidget);
+            expect(anonymous, findsNothing);
+
+            await choose(tester, localizedOption(anonymousCopy));
+            expect(
+              named,
+              findsNothing,
+              reason: 'Anonymous must not promise a by-name confirmation',
+            );
+            expect(link, findsOneWidget);
+            expect(anonymous, findsOneWidget);
+            await tester.ensureVisible(anonymous);
+            await tester.pumpAndSettle();
+            expect(
+              tester.renderObject<RenderParagraph>(anonymous).didExceedMaxLines,
+              isFalse,
+            );
+            expect(tester.takeException(), isNull);
+
+            await choose(tester, localizedOption(showMyNameCopy));
+            expect(named, findsOneWidget);
+            expect(anonymous, findsNothing);
+          });
+        },
+      );
+    }
 
     for (final (label, outcome) in [
       ('unset', null),
