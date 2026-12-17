@@ -306,6 +306,11 @@ void main() {
             tester,
             find.byKey(TestIds.key(TestIds.graphPersonContextClose)),
           );
+          // Dismissal keeps Alex centred; bring Anna back into tap range.
+          await _tap(
+            tester,
+            find.byKey(TestIds.key(TestIds.constellationFitAll)),
+          );
 
           final panel = await _openPanel(tester, accountHolderId, 'Anna');
           final photo = _seededImage(panel, wire);

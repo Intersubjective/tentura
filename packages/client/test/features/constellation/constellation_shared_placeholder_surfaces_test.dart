@@ -592,7 +592,10 @@ void main() {
               expect(_node('fh:${entry.id}'), findsOneWidget);
             }
             final l10n = lookupL10n(locale);
-            await _tap(tester, _node(_viewer.id));
+            await _tap(
+              tester,
+              find.byKey(const Key('constellation.app_bar.more')),
+            );
             await _tap(tester, find.text(l10n.suggestedTieAction));
             final sheet = find.byType(locale == _ru ? BottomSheet : Dialog);
             expect(

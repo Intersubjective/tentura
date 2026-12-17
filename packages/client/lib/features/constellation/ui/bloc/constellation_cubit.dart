@@ -611,6 +611,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (isClosed || beaconId.isEmpty) return;
     _cancelForwardTreeReplay();
     final reduceMotion = _reduceMotionMedia();
+    _showViewerTrustEdges = false;
     emit(
       state.copyWith(
         forwardTreeOverlay: ConstellationForwardTreeOverlay(
@@ -2374,6 +2375,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     cancelPersonFocusTimeout();
+    _showViewerTrustEdges = false;
     _composingCandidateIds = candidateIds;
     _composingSelectedIds = selectedIds;
     _composingDraftCentre = draftCentre;
@@ -3445,6 +3447,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     final previousId = state.selectedRequestId;
     final previousMemberId = _selectedRequestMemberId;
     if (requestId != null) {
+      _showViewerTrustEdges = false;
       _selectedRequestMemberId = null;
     }
     emit(
@@ -5588,6 +5591,22 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return null;
   }
 
+  // Ego shows the viewer's direct trust edges without inspecting a person.
+  bool _showViewerTrustEdges = false;
+
+  void clearInspection({bool showViewerTrustEdges = false}) {
+    final redraw = _showViewerTrustEdges != showViewerTrustEdges;
+    _showViewerTrustEdges = showViewerTrustEdges;
+    if (state.selectedPersonId != null) {
+      selectPerson(null);
+    } else if (state.selectedRequestId != null) {
+      selectRequest(null);
+    } else {
+      if (state.selectedPhantomId != null) selectPhantom(null);
+      if (redraw) _scene.rebuild(_rebuildGraphWithoutLayout);
+    }
+  }
+
   void selectMapNode(NodeDetails node) {
     if (isClosed) {
       return;
@@ -5599,10 +5618,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         }
         _toggleComposingPerson(person.id);
       case FieldPersonNode(:final person):
-        if (person.id == viewerId && !phantomsEnabled) {
-          return;
+        if (person.id == viewerId) {
+          clearInspection(showViewerTrustEdges: true);
+        } else {
+          selectPerson(person.id);
         }
-        selectPerson(person.id);
       case FieldBeaconNode(request: final request?):
         selectRequest(request.id);
       case FieldBeaconNode(post: final post?):
@@ -5666,6 +5686,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     if (personId != null) {
+      _showViewerTrustEdges = false;
       _clearSearchPickSession();
     }
     final sessionNewCleared = personId == null
@@ -5710,8 +5731,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   void selectPhantom(String? id) {
     if (isClosed || state.selectedPhantomId == id) return;
     if (id != null) {
-      if (state.selectedPersonId != null) selectPerson(null);
-      if (state.selectedRequestId != null) selectRequest(null);
+      if (state.selectedPhantomId == null) clearInspection();
       _clearSearchPickSession();
     }
     final sessionNewCleared = id == null
@@ -5980,6 +6000,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       context: state.field?.context ?? '',
     );
   }
+
+  bool isFieldSearchPick(String beaconId) => _searchPickBeaconId == beaconId;
 
   bool isSearchTemporaryOutlineBeacon(String beaconId) =>
       _searchTemporaryOutlineBeaconIds.contains(beaconId);
@@ -6599,7 +6621,9 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       composition: composition,
       plan: plan,
       keptPeerIds: state.keptPeerIds,
-      selectedPersonId: state.selectedPersonId,
+      selectedPersonId: _showViewerTrustEdges
+          ? viewerId
+          : state.selectedPersonId,
       selectedRequestId: state.selectedRequestId,
       forwardTree: state.forwardTreeOverlay,
       trustChain: selectedTrustChain,

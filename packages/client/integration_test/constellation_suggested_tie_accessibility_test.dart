@@ -9,6 +9,10 @@ import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/domain/attention/port/attention_repository_port.dart';
 import 'package:tentura/features/contacts/data/gql/_g/contact_set.req.gql.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/graph/domain/entity/graph_edge_pattern.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/features/phantoms/data/gql/_g/phantom_link.req.gql.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/profile/data/gql/_g/profile_update.req.gql.dart';
@@ -33,6 +37,7 @@ import 'support/phantom_phone_helpers.dart' show createPhonePlaceholder;
 //    Verify the retry message on failure and the named confirmation on success.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerViewerTieFromMoreTests();
 
   testWidgets(
     'a restored contact can suggest a tie and read the save confirmation',
@@ -153,77 +158,247 @@ void main() {
       }
     },
   );
+}
 
-  testWidgets('the viewer can suggest a tie from their own Field panel', (
-    tester,
-  ) async {
-    await launchApp(app.main);
-    final fixture = await bootstrapFixture(runId: uniqueRunId('viewer-tie'));
-    await loginAs(tester, fixture.authorEmail);
-    final boris = await createPhonePlaceholder(
-      email: fixture.authorEmail,
-      name: 'Boris',
-      x: 2,
+/// Also runnable in isolation via constellation_viewer_tie_from_more.dart.
+void registerViewerTieFromMoreTests() {
+  testWidgets(
+    'activating Ego dismisses inspection and More offers the viewer tie',
+    (
+      tester,
+    ) async {
+      await launchApp(app.main);
+      final fixture = await bootstrapFixture(runId: uniqueRunId('viewer-tie'));
+      await loginAs(tester, fixture.authorEmail);
+      final boris = await createPhonePlaceholder(
+        email: fixture.authorEmail,
+        name: 'Boris',
+        x: 2,
+      );
+      await openConstellation(tester);
+      final semantics = tester.ensureSemantics();
+      try {
+        final cubit = readConstellationCubit(tester);
+        Future<void> activatePerson(String id) async {
+          final selector =
+              '[flt-semantics-identifier="constellation.mapNode:fp:$id"]';
+          await pumpUntil(
+            tester,
+            () => web.document.querySelector(selector) != null,
+            label: 'accessible Field marker for $id',
+          );
+          (web.document.querySelector(selector)! as web.HTMLElement).click();
+          await pumpBounded(tester);
+        }
+
+        await activatePerson(fixture.helperUserId);
+        expect(cubit.state.selectedPersonId, fixture.helperUserId);
+        final panel = find.byType(AdaptiveContextOverlay);
+        expect(panel, findsOneWidget);
+        await activatePerson(fixture.authorUserId);
+        expect(cubit.state.selectedPersonId, isNull);
+        expect(cubit.state.selectedRequestId, isNull);
+        expect(cubit.state.selectedPhantomId, isNull);
+        expect(panel, findsNothing);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.bySemanticsLabel('Suggest a tie'), findsNothing);
+        await tapConstellationControl(
+          tester,
+          find.byKey(const Key('constellation.app_bar.more')),
+        );
+        await tapConstellationControl(
+          tester,
+          find.bySemanticsLabel('Suggest a tie'),
+        );
+        final sheet = find.byWidgetPredicate(
+          (widget) => widget is Dialog || widget is BottomSheet,
+        );
+        final targetLabel = RegExp(r'^Boris\b');
+        expect(_hasBrowserLabel(targetLabel), isTrue);
+        await tapConstellationControl(
+          tester,
+          find.descendant(
+            of: sheet,
+            matching: find.bySemanticsLabel(targetLabel),
+          ),
+        );
+        await tapConstellationControl(
+          tester,
+          find.descendant(
+            of: sheet,
+            matching: find.bySemanticsLabel('Know each other'),
+          ),
+        );
+        await tapConstellationControl(
+          tester,
+          find.descendant(of: sheet, matching: find.text('Save')),
+        );
+        await pumpUntil(
+          tester,
+          () =>
+              !finderHasMatch(sheet) &&
+              readConstellationCubit(tester).state.field!.ties.any(
+                (tie) =>
+                    tie.fromId == fixture.authorUserId &&
+                    tie.toId == boris &&
+                    tie.kind == PhantomTieKind.knowEachOther,
+              ),
+          label: 'the viewer’s suggestion is saved and the sheet closes',
+        );
+        _expectTieConfirmation('Boris');
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  for (final (size, language) in const [
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Field More saves and draws the viewer’s tie after reload at $size ($language)',
+      (tester) async {
+        await launchApp(app.main);
+        final fixture = await bootstrapFixture(runId: uniqueRunId('more-tie'));
+        await loginAs(tester, fixture.authorEmail);
+        const target = 'Boris';
+        final boris = await createPhonePlaceholder(
+          email: fixture.authorEmail,
+          name: target,
+        );
+        final settings = GetIt.I<SettingsCubit>();
+        final previous = settings.state.localePreference;
+        addTearDown(
+          () => GetIt.I<SettingsCubit>().setLocalePreference(previous),
+        );
+        await settings.setLocalePreference(language);
+        await openConstellation(tester);
+
+        // Chrome's outer dimensions include its toolbar. Apply the logical
+        // app viewport before rebooting with the persisted session on /field.
+        tester.view.physicalSize = size * tester.view.devicePixelRatio;
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(const SizedBox.shrink());
+        final dispatcher = tester.binding.platformDispatcher
+          ..defaultRouteNameTestValue = kPathConstellation;
+        addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+        web.window.history.replaceState(null, '', kPathConstellation);
+        await launchApp(app.main);
+        await openConstellation(tester);
+        final context = tester.element(find.byType(ConstellationBody));
+        expect(MediaQuery.sizeOf(context), size);
+        expect(Localizations.localeOf(context).languageCode, language);
+        final l10n = L10n.of(context)!;
+        final cubit = readConstellationCubit(tester);
+        expect(cubit.viewerId, fixture.authorUserId);
+        expect(cubit.state.field!.ties, isEmpty);
+        expect(cubit.state.field!.phantoms.map((p) => p.id), contains(boris));
+        final semantics = tester.ensureSemantics();
+        try {
+          final more = find.byKey(const Key('constellation.app_bar.more'));
+          expect(more.hitTestable(), findsOneWidget);
+          await tapConstellationControl(tester, more);
+          final item = find.text(l10n.suggestedTieAction);
+          expect(
+            item,
+            findsOneWidget,
+            reason: 'More offers Suggest a tie in map mode',
+          );
+          await tapConstellationControl(tester, item);
+          final sheet = find.byWidgetPredicate(
+            (w) => w is Dialog || w is BottomSheet,
+          );
+          Finder inside(String text) =>
+              find.descendant(of: sheet, matching: find.text(text));
+          expect(inside(cubit.viewer.shownName), findsOneWidget);
+          expect(_hasBrowserLabel(RegExp(r'^Boris\b')), isTrue);
+          await tapConstellationControl(tester, inside(target));
+          final kind = l10n.suggestedTieFromVouchesTo(
+            cubit.viewer.shownName,
+            target,
+          );
+          await tapConstellationControl(tester, inside(kind));
+          final probe = BrowserGraphqlTransportProbe()..install();
+          try {
+            await tapConstellationControl(tester, inside(l10n.buttonSave));
+            final confirmation = l10n.suggestedTieSaved(target);
+            await pumpUntil(
+              tester,
+              () =>
+                  finderHasMatch(find.text(confirmation).hitTestable()) &&
+                  _hasBrowserLabel(RegExp(RegExp.escape(confirmation))),
+              label: 'visible and accessible confirmation naming Boris',
+            );
+            expect(sheet, findsNothing);
+            await pumpUntil(
+              tester,
+              () {
+                final traffic = probe.entries;
+                final write = traffic.indexWhere(
+                  (e) =>
+                      e['operation'] == 'PhantomTieCreate' &&
+                      e['completed'] == true &&
+                      e['failed'] == false,
+                );
+                return write >= 0 &&
+                    traffic
+                        .skip(write + 1)
+                        .any(
+                          (e) =>
+                              e['operation'] == 'ConstellationFieldFetch' &&
+                              e['completed'] == true &&
+                              e['failed'] == false,
+                        ) &&
+                    cubit.state.field!.ties.any(
+                      (tie) =>
+                          tie.fromId == fixture.authorUserId &&
+                          tie.toId == boris &&
+                          tie.kind == PhantomTieKind.fromVouchesTo,
+                    );
+              },
+              label:
+                  'successful tie write followed by a refreshed Field containing that tie',
+            );
+            expect(
+              probe.entries
+                  .where((e) => e['operation'] == 'PhantomTieCreate')
+                  .map((e) => e['variables']),
+              [
+                {
+                  'fromId': fixture.authorUserId,
+                  'toId': boris,
+                  'kind': 'from_vouches_to',
+                },
+              ],
+            );
+            await pumpUntil(
+              tester,
+              () => cubit
+                  .graphController
+                  .renderSnapshot
+                  .topology
+                  .edgesById
+                  .values
+                  .any((edge) {
+                    final drawn = edge.payload;
+                    final ends = {drawn.source.id, drawn.destination.id};
+                    return drawn.pattern == GraphEdgePattern.dotted &&
+                        ends.contains(fixture.authorUserId) &&
+                        ends.contains(boris);
+                  }),
+              label: 'the map draws the new dotted viewer–Boris edge',
+            );
+          } finally {
+            probe.dispose();
+          }
+        } finally {
+          semantics.dispose();
+        }
+      },
     );
-    await openConstellation(tester);
-    final semantics = tester.ensureSemantics();
-    try {
-      final selector =
-          '[flt-semantics-identifier="constellation.mapNode:fp:${fixture.authorUserId}"]';
-      await pumpUntil(
-        tester,
-        () => web.document.querySelector(selector) != null,
-        label: 'the viewer’s own accessible Map node',
-      );
-      (web.document.querySelector(selector)! as web.HTMLElement).click();
-      final panel = find.byType(AdaptiveContextOverlay);
-      await tapConstellationControl(
-        tester,
-        find.descendant(
-          of: panel,
-          matching: find.bySemanticsLabel('Suggest a tie'),
-        ),
-      );
-      final sheet = find.byWidgetPredicate(
-        (widget) => widget is Dialog || widget is BottomSheet,
-      );
-      final targetLabel = RegExp(r'^Boris\b');
-      expect(_hasBrowserLabel(targetLabel), isTrue);
-      await tapConstellationControl(
-        tester,
-        find.descendant(
-          of: sheet,
-          matching: find.bySemanticsLabel(targetLabel),
-        ),
-      );
-      await tapConstellationControl(
-        tester,
-        find.descendant(
-          of: sheet,
-          matching: find.bySemanticsLabel('Know each other'),
-        ),
-      );
-      await tapConstellationControl(
-        tester,
-        find.descendant(of: sheet, matching: find.text('Save')),
-      );
-      await pumpUntil(
-        tester,
-        () =>
-            !finderHasMatch(sheet) &&
-            readConstellationCubit(tester).state.field!.ties.any(
-              (tie) =>
-                  tie.fromId == fixture.authorUserId &&
-                  tie.toId == boris &&
-                  tie.kind == PhantomTieKind.knowEachOther,
-            ),
-        label: 'the viewer’s suggestion is saved and the sheet closes',
-      );
-      _expectTieConfirmation('Boris');
-    } finally {
-      semantics.dispose();
-    }
-  });
+  }
 }
 
 Future<void> _checkDeferredMerge(

@@ -17,6 +17,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/graph_edge_pattern.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
@@ -53,6 +54,98 @@ const _kindChoices = [
 ];
 
 void main() {
+  group('Field inspection: suggest a tie from More', () {
+    for (final (size, locale) in const [
+      (kPhoneSurface, _en),
+      (kPhoneSurface, _ru),
+      (Size(1280, 800), _en),
+    ]) {
+      testWidgets(
+        '$size $locale offers sorted placeholders and saves from the viewer',
+        (tester) async {
+          final phone = size == kPhoneSurface;
+          if (phone) await usePhoneSurface(tester);
+          final wire = _FieldWire(reversePlaceholders: true);
+          final l10n = lookupL10n(locale);
+          await _withField(
+            tester,
+            wire,
+            (cubit) async {
+              expect(find.byType(AdaptiveContextOverlay), findsNothing);
+              await _tap(
+                tester,
+                find.byKey(const Key('constellation.app_bar.more')),
+                reason: 'More must be available outside Arrange mode',
+              );
+              await _tap(
+                tester,
+                find.text(l10n.suggestedTieAction),
+                reason:
+                    'Suggest a tie must be reachable without opening an Ego card',
+              );
+              final surface = find.byType(phone ? BottomSheet : Dialog);
+              Finder inside(String text) =>
+                  find.descendant(of: surface, matching: find.text(text));
+              expect(surface, findsOneWidget);
+              expect(inside(l10n.suggestedTieSheetTitle), findsOneWidget);
+              final viewer = inside(cubit.viewer.shownName);
+              expect(viewer, findsOneWidget);
+              expect(
+                tester.getTopLeft(viewer).dy,
+                lessThan(
+                  tester.getTopLeft(inside(l10n.suggestedTieChoosePerson)).dy,
+                ),
+              );
+              final targets = find.descendant(
+                of: surface,
+                matching: find.byType(ListTile),
+              );
+              expect(targets, findsNWidgets(2));
+              for (final (index, name) in [_firstName, _secondName].indexed) {
+                expect(
+                  find.descendant(
+                    of: targets.at(index),
+                    matching: find.text(name),
+                  ),
+                  findsOneWidget,
+                  reason: 'Only placeholders, in name order, are offered',
+                );
+              }
+              expect(inside(_peerName), findsNothing);
+              expect(wire.creates, isEmpty);
+              await _tap(tester, inside(_firstName));
+              await _tap(
+                tester,
+                inside(
+                  l10n.suggestedTieFromVouchesTo(
+                    cubit.viewer.shownName,
+                    _firstName,
+                  ),
+                ),
+              );
+              await _tap(tester, inside(l10n.buttonSave));
+              expect(wire.creates, [
+                {
+                  'fromId': _viewer.id,
+                  'toId': _firstId,
+                  'kind': 'from_vouches_to',
+                },
+              ]);
+              expect(surface, findsNothing);
+              expect(
+                find.text(l10n.suggestedTieSaved(_firstName)).hitTestable(),
+                findsOneWidget,
+              );
+              _expectDottedEdge(tester, cubit, _viewer.id, _firstId);
+            },
+            locale: locale,
+            appBarSize: size,
+          );
+        },
+      );
+    }
+  });
+
   group('Suggested ties on the Field map', () {
     test('the Field repository preserves tie IDs, endpoint direction and kinds '
         'from GraphQL', () async {
@@ -187,11 +280,24 @@ void main() {
     );
 
     testWidgets(
-      'the viewer can suggest a tie from their node to accountless people',
+      'Field inspection: Ego opens no card and More offers only accountless targets',
       (tester) async {
         await _withField(tester, _FieldWire(), (_) async {
           expect(find.byType(AdaptiveContextOverlay), findsNothing);
-          await _openSheet(tester, _viewer.id);
+          await _tap(tester, _node(_viewer.id));
+          expect(find.byType(AdaptiveContextOverlay), findsNothing);
+          expect(_sheet, findsNothing);
+          expect(find.text('Suggest a tie'), findsNothing);
+          await _tap(
+            tester,
+            find.byKey(const Key('constellation.app_bar.more')),
+          );
+          await _tap(tester, find.text('Suggest a tie'));
+          expect(_sheet, findsOneWidget);
+          expect(
+            _inSheet(lookupL10n(_en).suggestedTieSheetTitle),
+            findsOneWidget,
+          );
           final target = _targetChoice(tester, _firstName);
           expect(target, findsOneWidget);
           expect(_targetChoice(tester, _secondName), findsOneWidget);
@@ -203,7 +309,7 @@ void main() {
             findsOneWidget,
             reason: 'The viewer is the source',
           );
-        });
+        }, appBarSize: kPhoneSurface);
       },
     );
 
@@ -343,6 +449,7 @@ Future<void> _withField(
   _FieldWire wire,
   Future<void> Function(ConstellationCubit cubit) scenario, {
   Locale locale = _en,
+  Size? appBarSize,
 }) => withRemoteWire(
   const {},
   wire.sent,
@@ -371,10 +478,22 @@ Future<void> _withField(
     await pumpConstellationBody(
       tester,
       cubit,
-      size: kPhoneSurface,
+      size: appBarSize ?? kPhoneSurface,
       locale: locale,
       disableAnimations: true,
-      wrapBody: (body) => Scaffold(body: body),
+      wrapBody: (body) => Scaffold(
+        body: appBarSize == null
+            ? body
+            : Column(
+                children: [
+                  ConstellationAppBarRow(
+                    legendExpanded: false,
+                    onToggleLegend: () {},
+                  ),
+                  Expanded(child: body),
+                ],
+              ),
+      ),
     );
     try {
       await _settle(tester);
@@ -477,9 +596,7 @@ Future<void> _openSheet(
         ? 'Suggest a tie'
         : _arbCopy(locale, 'suggestedTieAction') ?? 'Предложить связь',
   );
-  final panel = from == _viewer.id
-      ? find.byType(AdaptiveContextOverlay)
-      : find.byType(PhantomContextPanel);
+  final panel = find.byType(PhantomContextPanel);
   expect(
     panel,
     findsOneWidget,
@@ -578,9 +695,11 @@ final class _FieldWire {
   _FieldWire({
     List<Map<String, Object?>> initialTies = const [],
     this.rejectFirstCreate = false,
+    this.reversePlaceholders = false,
   }) : _ties = [...initialTies];
 
   final bool rejectFirstCreate;
+  final bool reversePlaceholders;
   final sent = <WireSent>[];
   final List<Map<String, Object?>> _ties;
   Set<String>? firstRequestedTieFields;
@@ -612,8 +731,11 @@ final class _FieldWire {
       now: _now,
       viewerId: _viewer.id,
       phantoms: [
+        if (reversePlaceholders)
+          constellationPhantomWire(_secondId, _secondName, now: _now),
         constellationPhantomWire(_firstId, _firstName, now: _now),
-        constellationPhantomWire(_secondId, _secondName, now: _now),
+        if (!reversePlaceholders)
+          constellationPhantomWire(_secondId, _secondName, now: _now),
       ],
       contacts: const {_peerId: _peerName},
     );

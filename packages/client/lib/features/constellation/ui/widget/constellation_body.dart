@@ -32,11 +32,9 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
-import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
-import 'package:tentura/features/phantoms/ui/widget/suggested_tie_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/widget/undo_snack_bar.dart';
@@ -101,6 +99,7 @@ import 'constellation_selection_layers.dart';
 import 'constellation_tag_hull_layer.dart';
 import 'constellation_tag_lens_panel.dart';
 import 'constellation_tag_row.dart';
+import 'constellation_suggested_tie.dart';
 import 'constellation_tag_magnet_layer.dart';
 import 'constellation_rearrange_preview_bar.dart';
 import 'constellation_tag_view_header.dart';
@@ -745,13 +744,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
     bool contextPanelVisible = true,
   }) {
     _stopReveal();
+    final compact = _compactContextPanelOpen(context, contextPanelVisible);
     final pan = cubit.revealPanFor(
       node,
-      insets: _cameraViewportInsets(context, contextPanelVisible),
+      insets: compact
+          ? EdgeInsets.only(bottom: _compactSheetHeight)
+          : _cameraViewportInsets(context, contextPanelVisible),
       // On a phone the selection's sheet leaves a strip above it, and the
       // selected node is centred in that strip at every zoom (#974 spec),
       // not just kept clear of the sheet's edge.
-      centreVertically: _compactContextPanelOpen(context, contextPanelVisible),
+      centreVertically: compact,
     );
     if (pan == null) {
       return;
@@ -892,17 +894,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (cubit.state.isComposing) {
       return;
     }
-    final state = cubit.state;
-    final opensPanel = switch (node) {
-      FieldBeaconNode() => state.selectedRequestId != null,
-      FieldPersonNode(:final person) => state.selectedPersonId == person.id,
-      FieldPhantomNode() => state.selectedPhantomId == node.id,
-      _ => false,
-    };
-    if (opensPanel) {
-      // Keep the tapped node visible beside / above its panel (#458).
-      _revealNode(context, cubit, node);
-    }
     if (node case FieldPersonNode(
       :final person,
     ) when person.id != cubit.viewerId) {
@@ -950,7 +941,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   /// Escape keep working; focus already on a map node stays there.
   void _closePanelOnEscape(ConstellationCubit cubit) {
     if (!cubit.state.hasContextPanel) return;
-    _dismissContextPanel(cubit);
+    cubit.clearInspection();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final focus = FocusManager.instance.primaryFocus;
@@ -1003,11 +994,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ConstellationSelectionCubit.modifierHeld)) {
       return;
     }
-    if (state.selectedPersonId != null) cubit.selectPerson(null);
-    if (state.selectedPhantomId != null) cubit.selectPhantom(null);
-    if (cubit.state.selectedRequestId != null) {
-      unawaited(_dismissRequestPreview(cubit));
-    }
+    cubit.clearInspection();
   }
 
   void _openBeacon(
@@ -1252,27 +1239,28 @@ class _ConstellationBodyState extends State<ConstellationBody>
       return;
     }
     setState(() => _compactSheetHeight = height);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      final cubit = context.read<ConstellationCubit>();
-      final state = cubit.state;
-      if (state.selectedRequestId case final id?
-          when cubit.isSearchTemporaryOutlineBeacon(id)) {
-        // Search centres the item itself. Use the space left by the measured
-        // sheet, which was not available when the result was first picked.
+    _revealSelection();
+  }
+
+  void _revealSelection() {
+    final cubit = context.read<ConstellationCubit>();
+    final state = cubit.state;
+    if (!state.hasContextPanel || state.viewMode != ConstellationViewMode.map) {
+      return;
+    }
+    if (state.selectedRequestId case final id?
+        when cubit.isFieldSearchPick(id)) {
+      // Search owns the frame; refine it when the sheet has been measured.
+      if (context.windowClass == WindowClass.compact) {
         cubit.frameFieldBeacon(
           id,
           insets: _cameraViewportInsets(context, true),
         );
-        return;
       }
-      final node = _selectedMapNode(cubit, state);
-      if (node != null) {
-        _revealNode(context, cubit, node);
-      }
-    });
+      return;
+    }
+    final node = _selectedMapNode(cubit, state);
+    if (node != null) _revealNode(context, cubit, node);
   }
 
   void _onCompactSheetDetentExpanded(bool expanded) {
@@ -1305,8 +1293,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
           return payload;
         }
       } else if (payload is FieldBeaconNode) {
-        if (payload.request?.id == state.selectedRequestId ||
-            payload.post?.id == state.selectedRequestId) {
+        if (state.selectedRequestId != null &&
+            (payload.request?.id == state.selectedRequestId ||
+                payload.post?.id == state.selectedRequestId)) {
           return payload;
         }
       } else if (payload is FieldPhantomNode &&
@@ -1317,22 +1306,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return null;
   }
 
-  void _dismissContextPanel(ConstellationCubit cubit) {
-    final state = cubit.state;
-    if (state.selectedPersonId != null) {
-      cubit.selectPerson(null);
-    } else if (state.selectedRequestId != null) {
-      unawaited(_dismissRequestPreview(cubit));
-    } else if (state.selectedPhantomId != null) {
-      cubit.selectPhantom(null);
-    }
-  }
-
-  void _syncCompactPanelSideEffects(
-    BuildContext context,
-    ConstellationCubit cubit,
-    bool panelVisible,
-  ) {
+  void _syncCompactPanelSideEffects(BuildContext context, bool panelVisible) {
     final compactOpen = _compactContextPanelOpen(context, panelVisible);
     if (!compactOpen && _wasCompactPanelOpen && _compactSheetHeight != 0) {
       setState(() {
@@ -1453,7 +1427,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return AdaptiveContextOverlay(
       compactDetents: useDetents,
       mapStackHeight: useDetents ? mapStackHeight : null,
-      onDismiss: useDetents ? () => _dismissContextPanel(cubit) : null,
+      onDismiss: useDetents ? cubit.clearInspection : null,
       onCompactExtentChanged: useDetents ? _onCompactSheetExtentChanged : null,
       onCompactDetentExpandedChanged: useDetents
           ? _onCompactSheetDetentExpanded
@@ -1463,43 +1437,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
         child: child,
       ),
     );
-  }
-
-  Future<void> _suggestTie(
-    BuildContext context,
-    ConstellationCubit cubit, {
-    required String fromId,
-    required String fromName,
-  }) async {
-    final targets = <SuggestedTieTarget>[
-      for (final node in cubit.graphController.nodes)
-        if (node.id != fromId)
-          if (node case FieldPhantomNode(:final phantom))
-            (id: phantom.id, name: phantom.displayName, hasAccount: false)
-          else if (node case FieldPersonNode(:final person)
-              when fromId != cubit.viewerId &&
-                  !const {'tombstone', 'blockedByMe'}.contains(
-                    cubit.fieldPersonById(person.id)?.pinState,
-                  ))
-            (id: person.id, name: person.shownName, hasAccount: true),
-    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final repository = PhantomActions();
-    final l10n = L10n.of(context);
-    final target = await showSuggestedTieSheet(
-      context,
-      fromName: fromName,
-      targets: targets,
-      create: (toId, kind) =>
-          repository.createTie(fromId: fromId, toId: toId, kind: kind),
-    );
-    if (target == null) return;
-    if (context.mounted && l10n != null) {
-      showSnackBarOn(
-        resolveSnackBarMessenger(context),
-        text: l10n.suggestedTieSaved(target.name),
-      );
-    }
-    await cubit.refreshAfterPhantomWrite();
   }
 
   Widget _buildContextOverlay(
@@ -1542,7 +1479,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             onChanged: cubit.refreshAfterPhantomWrite,
             onClose: () => cubit.selectPhantom(null),
             onSuggestTie: () => unawaited(
-              _suggestTie(
+              suggestFieldTie(
                 context,
                 cubit,
                 fromId: personWithoutAccount.id,
@@ -1556,40 +1493,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
     }
 
     final personId = state.selectedPersonId;
-    if (personId == cubit.viewerId) {
-      final l10n = L10n.of(context)!;
-      return _wrapAdaptiveContextOverlay(
-        context,
-        cubit,
-        SingleChildScrollView(
-          child: TenturaTechCardStatic(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TenturaSheetHeader(
-                  title: cubit.viewer.shownName,
-                  padding: EdgeInsets.zero,
-                  onClose: () => cubit.selectPerson(null),
-                ),
-                OutlinedButton(
-                  onPressed: () => unawaited(
-                    _suggestTie(
-                      context,
-                      cubit,
-                      fromId: cubit.viewerId,
-                      fromName: cubit.viewer.shownName,
-                    ),
-                  ),
-                  child: Text(l10n.suggestedTieAction),
-                ),
-              ],
-            ),
-          ),
-        ),
-        mapStackHeight: mapStackHeight,
-      );
-    }
     if (personId != null) {
       if (cubit.fieldPersonById(personId)?.pinState == 'tombstone') {
         return _wrapAdaptiveContextOverlay(
@@ -1876,9 +1779,18 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 previous.selectedRequestId != current.selectedRequestId ||
                 previous.selectedPhantomId != current.selectedPhantomId,
             listener: (context, state) {
-              final cubit = context.read<ConstellationCubit>();
               final panelVisible = state.hasContextPanel;
-              _syncCompactPanelSideEffects(context, cubit, panelVisible);
+              _stopReveal();
+              _syncCompactPanelSideEffects(context, panelVisible);
+              // A new compact sheet reports its extent after first layout.
+              // A replacement in the same sheet or a rail needs its own pan.
+              if (panelVisible &&
+                  (context.windowClass != WindowClass.compact ||
+                      _compactSheetHeight > 0)) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _revealSelection();
+                });
+              }
               _scheduleFieldContextSheetExpandedReport();
             },
           ),

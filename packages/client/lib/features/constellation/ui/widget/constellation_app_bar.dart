@@ -20,6 +20,7 @@ import 'constellation_filter_bar.dart';
 import 'constellation_layout_history_sheet.dart';
 import 'constellation_person_search.dart';
 import 'constellation_selection_layers.dart';
+import 'constellation_suggested_tie.dart';
 
 /// Largest system text scale at which the phone title may still be scaled
 /// down to fit (#659); above it the title keeps the reader's size.
@@ -302,7 +303,7 @@ class ConstellationAppBarRow extends StatelessWidget {
           maintainState: true,
           child: const ConstellationSelectionToggle(),
         ),
-        if (arranging) more(),
+        if (arranging || cubit.phantomsEnabled) more(),
         ?createButton,
         SemanticsFreeTooltip(
           message: l10n.constellationFiltersOpen,
@@ -492,6 +493,7 @@ double _measureTextWidth(
 
 enum _ConstellationOverflowAction {
   search,
+  suggestTie,
   legend,
   select,
   arrange,
@@ -502,8 +504,7 @@ enum _ConstellationOverflowAction {
   zoomOut,
 }
 
-/// The phone bar's overflow menu (#659): legend, select several, create here
-/// and filters. Its icon carries the active-filters badge.
+/// The Field overflow menu, shared by compact and wide bars.
 class _ConstellationOverflowMenu extends StatefulWidget {
   const _ConstellationOverflowMenu({
     required this.showMapActions,
@@ -613,6 +614,13 @@ class _ConstellationOverflowMenuState
             icon: Icons.person_search_outlined,
             label: l10n.constellationSearchPeople,
           ),
+        if (cubit.phantomsEnabled)
+          item(
+            context,
+            action: _ConstellationOverflowAction.suggestTie,
+            icon: Icons.link,
+            label: l10n.suggestedTieAction,
+          ),
         if (widget.compact) ...[
           item(
             context,
@@ -681,6 +689,13 @@ class _ConstellationOverflowMenuState
         if (context.mounted) focus.requestFocus();
       case _ConstellationOverflowAction.search:
         search?.call();
+      case _ConstellationOverflowAction.suggestTie:
+        await suggestFieldTie(
+          context,
+          cubit,
+          fromId: cubit.viewerId,
+          fromName: cubit.viewer.shownName,
+        );
       case _ConstellationOverflowAction.layouts:
         await showConstellationLayoutHistorySheet(context, cubit: cubit);
       case _ConstellationOverflowAction.zoomIn:
