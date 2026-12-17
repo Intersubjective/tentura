@@ -398,9 +398,12 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
+      # Pin the content viewport, not the outer window: browser chrome
+      # height varies and affects the sheet bounds through MediaQuery.
+      integration_test/constellation_sheet_frames_web_test.dart)
+        browser_dimension="375x667@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
-      integration_test/constellation_sheet_frames_web_test.dart | \
       integration_test/constellation_add_person_gestures_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
