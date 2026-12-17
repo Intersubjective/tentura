@@ -1417,34 +1417,34 @@ class _ConstellationBodyState extends State<ConstellationBody>
     if (requestId == null) {
       return const SizedBox.shrink();
     }
+    // A typed Post takes precedence over the generic pin's Request fallback.
+    if (cubit.postById(requestId) case final post?) {
+      return _wrapAdaptiveContextOverlay(
+        context,
+        cubit,
+        ConstellationPostPreviewSheet(
+          post: post,
+          authorDisplayName:
+              cubit.profileForPersonId(post.authorId)?.shownName ?? '',
+          onOpen: () => _openBeacon(context, post.id),
+          onOpenParticipants: () =>
+              constellationFieldPreviewOpenPostParticipants(
+                () => _openBeacon(context, post.id),
+                post.id,
+              ),
+          onOpenForwardedThrough: () =>
+              constellationFieldPreviewOpenPostParticipants(
+                () => _openBeacon(context, post.id),
+                post.id,
+              ),
+          onClose: () => cubit.selectRequest(null),
+        ),
+        itemPreview: true,
+        mapStackHeight: mapStackHeight,
+      );
+    }
     final request = cubit.requestById(requestId);
     if (request == null) {
-      final post = cubit.postById(requestId);
-      if (post != null) {
-        return _wrapAdaptiveContextOverlay(
-          context,
-          cubit,
-          ConstellationPostPreviewSheet(
-            post: post,
-            authorDisplayName:
-                cubit.profileForPersonId(post.authorId)?.shownName ?? '',
-            onOpen: () => _openBeacon(context, post.id),
-            onOpenParticipants: () =>
-                constellationFieldPreviewOpenPostParticipants(
-                  () => _openBeacon(context, post.id),
-                  post.id,
-                ),
-            onOpenForwardedThrough: () =>
-                constellationFieldPreviewOpenPostParticipants(
-                  () => _openBeacon(context, post.id),
-                  post.id,
-                ),
-            onClose: () => cubit.selectRequest(null),
-          ),
-          itemPreview: true,
-          mapStackHeight: mapStackHeight,
-        );
-      }
       return const SizedBox.shrink();
     }
 
