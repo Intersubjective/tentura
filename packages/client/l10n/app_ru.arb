@@ -1371,6 +1371,9 @@
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
   },
+  "constellationPersonSharedTitle": "Общие запросы",
+  "constellationPersonSharedCaption": "Запросы, в которых вы участвуете вместе. Предложения помощи, пересылки и общие посты здесь не показаны.",
+  "constellationPersonSharedMore": "Общих запросов может быть больше. Открыть профиль",
   "constellationPersonItemsActive": "Активные",
   "constellationPersonItemsClosed": "Закрытые",
   "constellationPersonItemsHidden": "Скрытые",

@@ -1540,6 +1540,18 @@
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
   },
+  "constellationPersonSharedTitle": "Shared with you",
+  "@constellationPersonSharedTitle": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Posts are not listed here.",
+  "@constellationPersonSharedCaption": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedMore": "There may be more shared Requests. Open profile",
+  "@constellationPersonSharedMore": {
+    "context": "ConstellationField"
+  },
   "constellationPersonItemsActive": "Active",
   "@constellationPersonItemsActive": {
     "description": "Person panel tab for open Requests and Posts on the Field",

@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/graph/domain/entity/graph_mode.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
@@ -19,6 +23,11 @@ import 'scene_layout_test_support.dart';
 import 'package:tentura/features/graph/ui/widget/adaptive_context_overlay.dart';
 import 'package:tentura/features/graph/ui/widget/graph_person_context_panel.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
+import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
+import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -27,10 +36,50 @@ import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/avatar_rating_paints.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_reach_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/profile_reach_wire.dart';
+import '../constellation/fixtures/constellation_arrange_harness.dart';
+import '../constellation/fixtures/constellation_reference_fixture.dart';
+
+final class _PanelField implements ConstellationRepositoryPort {
+  @override
+  Future<ConstellationField> fetch({
+    ConstellationFieldMembershipFilters membershipFilters =
+        ConstellationFieldMembershipFilters.defaults,
+    ConstellationProjection projection = ConstellationProjection.full,
+  }) async => constellationReferenceField(egoRequestCount: 0).copyWith(
+    phantoms: [
+      Phantom(
+        id: 'private',
+        displayName: 'Orchard neighbour',
+        hasPrivateAvatar: false,
+        ownTagIds: const [],
+        inviteState: PhantomInviteState.none,
+        createdAt: DateTime.utc(2026, 10, 25),
+      ),
+    ],
+  );
+}
+
+final class _PanelNotes implements PersonNoteRepositoryPort {
+  final saved = <String, String>{};
+
+  @override
+  Future<List<PersonNoteSection>> read(PersonNoteSubject subject) async => [
+    (body: saved[subject.id] ?? '', mergedFrom: null),
+  ];
+
+  @override
+  Future<void> save(PersonNoteSubject subject, String body) async {
+    saved[subject.id] = body;
+  }
+
+  @override
+  Future<List<PersonNoteSubject>> search(String query) async => const [];
+}
 
 class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
   _StubGraphCubit({
@@ -205,6 +254,120 @@ Future<void> _tabToNextFocus(WidgetTester tester) async {
 }
 
 void main() {
+  group('Direct profile access from the person panel', () {
+    for (final (size, locale) in const [
+      (kPhoneSurface, Locale('ru')),
+      (Size(1280, 800), Locale('en')),
+    ]) {
+      testWidgets(
+        'avatar and View profile reach the same person alongside notes, trust, pin and private entry controls at ${size.width} in $locale',
+        (tester) async {
+          final navigator = registerFakeAppNavigator();
+          final notes = _PanelNotes();
+          GetIt.I.registerSingleton<PersonNoteRepositoryPort>(notes);
+          addTearDown(() => GetIt.I.unregister<PersonNoteRepositoryPort>());
+          final strings = lookupL10n(locale);
+          final harness = await arrangeHarness(
+            initial: {},
+            fieldRepository: _PanelField(),
+          );
+          final cubit = harness.cubit;
+          const profile = Profile(id: 'am', displayName: 'Alex');
+          final context = _StubContextCubit(
+            const GraphPersonContextState(selectedProfile: profile),
+          );
+          addTearDown(context.close);
+          final effects = await pumpConstellationBody(
+            tester,
+            cubit,
+            graphPersonContext: context,
+            size: size,
+            locale: locale,
+            disableAnimations: true,
+          );
+          final panel = find.byKey(
+            TestIds.key(TestIds.graphPersonContextPanel),
+          );
+          Finder inside(Finder target) =>
+              find.descendant(of: panel, matching: target);
+          Future<void> press(Finder action) async {
+            await tester.ensureVisible(action);
+            await tester.pumpAndSettle();
+            await tester.tap(action.hitTestable());
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+
+          cubit.selectPerson(profile.id);
+          await tester.pumpAndSettle();
+          expect(panel, findsOneWidget);
+          final block = inside(find.byType(PersonNotesBlock));
+          expect(tester.widget<PersonNotesBlock>(block).subject.id, profile.id);
+          final editor = find.descendant(
+            of: block,
+            matching: find.byType(EditableText),
+          );
+          await tester.ensureVisible(editor);
+          await tester.enterText(editor, 'orchard');
+          await tester.pumpAndSettle();
+          await press(
+            find.descendant(of: block, matching: find.text(strings.buttonSave)),
+          );
+          expect(notes.saved, {profile.id: 'orchard'});
+          await press(
+            inside(find.byKey(TestIds.key(TestIds.constellationPinTarget))),
+          );
+          expect(
+            inside(find.byKey(TestIds.key(TestIds.constellationUnpinTarget))),
+            findsOneWidget,
+          );
+          await press(find.byKey(TestIds.key(TestIds.graphPersonContextTrust)));
+          expect(context.trustCalls, 1);
+          // The existing View profile button uses the screen navigation effect;
+          // Field shortcuts can also address the same profile via AppNavigator.
+          List<String> destinations() => [
+            for (final call in navigator.named('openProfile'))
+              '$kPathProfileView/${call.args['id']}',
+            for (final push in effects.emitted.whereType<NavigatePush>())
+              push.path,
+          ];
+          const path = '$kPathProfileView/am';
+          await press(
+            find.byKey(TestIds.key(TestIds.graphPersonContextViewProfile)),
+          );
+          expect(destinations(), [path]);
+          cubit.selectPhantom('private');
+          await tester.pumpAndSettle();
+          final phantom = find.byType(PhantomContextPanel);
+          expect(phantom, findsOneWidget);
+          await press(
+            find.descendant(
+              of: phantom,
+              matching: find.text(strings.renameContactMenuItem),
+            ),
+          );
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is EditableText && w.controller.text == 'Orchard neighbour',
+            ),
+            findsOneWidget,
+          );
+          await press(find.text(strings.buttonCancel));
+          cubit.selectPerson(profile.id);
+          await tester.pumpAndSettle();
+          expect(phantom, findsNothing);
+          expect(inside(find.text('orchard')), findsOneWidget);
+          await press(inside(avatarFor(profile.id)));
+          expect(destinations(), [
+            path,
+            path,
+          ], reason: 'The header avatar opens the selected profile directly');
+        },
+      );
+    }
+  });
+
   group('Reach text on the graph panel', () {
     for (final example in reachExamples) {
       testWidgets('describes ${example.description} after loading the profile', (

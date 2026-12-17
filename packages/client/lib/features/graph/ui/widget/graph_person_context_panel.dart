@@ -122,6 +122,17 @@ class GraphPersonContextPanel extends StatelessWidget {
       final loaded? when loaded.id == this.profile.id => loaded,
       _ => this.profile,
     };
+    // Field search can preview a person without an intentional map tap.
+    // Bind that preview only when an action needs the graph selection.
+    GraphPersonContextCubit actionContext() {
+      final state = contextCubit.state;
+      if (state.selectedProfile?.id != profile.id ||
+          state.dismissedFocusId == profile.id) {
+        contextCubit.selectProfile(profile, intentional: true);
+      }
+      return contextCubit;
+    }
+
     final todayUtc = availabilityTodayUtc();
     final policy =
         contextState.hasLoadedAuthoritativeProfile &&
@@ -149,6 +160,7 @@ class GraphPersonContextPanel extends StatelessWidget {
           leadingGap: tt.avatarTextGap,
           leading: TenturaAvatar(
             profile: profile,
+            onTap: () => _openProfile(context),
             imageBuilder: objectKey == null
                 ? null
                 : (size, fallback) => PrivatePersonAvatar(
@@ -169,7 +181,7 @@ class GraphPersonContextPanel extends StatelessWidget {
           },
           closeKey: TestIds.key(TestIds.graphPersonContextClose),
           closeFocusOrder: const NumericFocusOrder(5),
-          onClose: contextCubit.dismiss,
+          onClose: () => actionContext().dismiss(),
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),
@@ -187,8 +199,8 @@ class GraphPersonContextPanel extends StatelessWidget {
               trusts: profile.viewerExplicitlyTrustsSubject,
               switchKey: TestIds.key(TestIds.graphPersonContextTrust),
               onChanged: (on) => on
-                  ? unawaited(contextCubit.trustSelected())
-                  : unawaited(_confirmUntrust(context, contextCubit)),
+                  ? unawaited(actionContext().trustSelected())
+                  : unawaited(_confirmUntrust(context, actionContext())),
             ),
           ),
         if (reach != null &&
@@ -233,7 +245,6 @@ class GraphPersonContextPanel extends StatelessWidget {
           canShowMore: canShowMore,
           hiddenCount: hiddenNeighborCount,
           focusedNode: focusedNode,
-          contextCubit: contextCubit,
           onExpand: onExpand,
         ),
       ],
@@ -283,6 +294,11 @@ class GraphPersonContextPanel extends StatelessWidget {
     );
   }
 
+  void _openProfile(BuildContext context) {
+    onBeforeOpenProfile?.call();
+    context.read<ScreenCubit>().showProfile(profile.id);
+  }
+
   List<Widget> _buildActions({
     required BuildContext context,
     required L10n l10n,
@@ -290,7 +306,6 @@ class GraphPersonContextPanel extends StatelessWidget {
     required bool canShowMore,
     required int hiddenCount,
     required UserNode focusedNode,
-    required GraphPersonContextCubit contextCubit,
     VoidCallback? onExpand,
   }) {
     final screenCubit = context.read<ScreenCubit>();
@@ -365,10 +380,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         order: const NumericFocusOrder(3),
         child: OutlinedButton.icon(
           key: TestIds.key(TestIds.graphPersonContextViewProfile),
-          onPressed: () {
-            onBeforeOpenProfile?.call();
-            screenCubit.showProfile(profile.id);
-          },
+          onPressed: () => _openProfile(context),
           icon: const Icon(Icons.person_outline),
           label: Text(l10n.profile),
         ),

@@ -1,9 +1,14 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/image_entity.dart';
+import 'package:tentura/features/profile_view/domain/port/person_shared_context_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -44,13 +49,12 @@ class _ConstellationPersonFieldItemsSectionState
   var _loading = false;
   var _loadingMore = false;
   Object? _error;
-  var _items = <ConstellationPersonFieldItem>[];
+  var _generation = 0;
+  final _shared = <String, String>{};
+  final _items =
+      <(ConstellationFieldTargetKind, String), ConstellationPersonFieldItem>{};
   String? _nextCursor;
-  var _counts = const ConstellationPersonFieldCounts(
-    active: 0,
-    closed: 0,
-    hidden: 0,
-  );
+  var _counts = emptyConstellationPersonFieldItemsPage.counts;
   var _initialized = false;
 
   @override
@@ -103,43 +107,54 @@ class _ConstellationPersonFieldItemsSectionState
     if (case_ == null || !mounted) {
       return;
     }
+    // A previous page or person may finish after a new selection or refresh.
+    final generation = ++_generation;
     setState(() {
       _loading = reset;
       _loadingMore = !reset;
       _error = null;
       if (reset) {
-        _items = [];
+        _shared.clear();
+        _items.clear();
+        _counts = emptyConstellationPersonFieldItemsPage.counts;
         _nextCursor = null;
       }
     });
     try {
-      final page = await case_.fetch(
-        personId: widget.personId,
-        bucket: _bucket,
-        query: _query,
-        cursor: reset ? null : _nextCursor,
-      );
-      if (!mounted) {
+      final shared = reset ? GetIt.I.maybeGet<PersonSharedContextPort>() : null;
+      final (contexts, page) = await (
+        shared?.fetchSharedContexts(widget.personId) ??
+            Future.value(const <PersonSharedContext>[]),
+        case_.fetch(
+          personId: widget.personId,
+          bucket: _bucket,
+          query: _query,
+          cursor: _nextCursor,
+        ),
+      ).wait;
+      if (!mounted || generation != _generation) {
         return;
       }
       setState(() {
         _counts = page.counts;
         _nextCursor = page.nextCursor;
-        _items = reset ? page.items : [..._items, ...page.items];
+        for (final row in contexts) {
+          _shared[row.beaconId] = row.title;
+        }
+        for (final item in page.items) {
+          _items[(item.kind, item.id)] = item;
+        }
         _loading = false;
         _loadingMore = false;
       });
     } on Object catch (error) {
-      if (!mounted) {
+      if (!mounted || generation != _generation) {
         return;
       }
       setState(() {
         _loading = false;
         _loadingMore = false;
         _error = error;
-        if (reset) {
-          _items = [];
-        }
       });
     }
   }
@@ -153,14 +168,13 @@ class _ConstellationPersonFieldItemsSectionState
     unawaited(_reload(reset: true));
   }
 
-  Future<void> _openItem(ConstellationPersonFieldItem item) async {
-    final field = context.read<ConstellationCubit>();
-    field.openedFieldBeacon(item.id);
-    if (field.requestById(item.id) == null && field.postById(item.id) == null) {
-      await GetIt.I<AppNavigator>().openBeacon(item.id);
+  Future<void> _openItem(String id) async {
+    final field = context.read<ConstellationCubit>()..openedFieldBeacon(id);
+    if (field.requestById(id) == null && field.postById(id) == null) {
+      await GetIt.I<AppNavigator>().openBeacon(id);
       return;
     }
-    field.selectRequest(item.id);
+    field.selectRequest(id);
   }
 
   Future<void> _toggleHidden(ConstellationPersonFieldItem item) async {
@@ -184,7 +198,18 @@ class _ConstellationPersonFieldItemsSectionState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      BlocListener<ConstellationCubit, ConstellationState>(
+        listenWhen: (previous, current) =>
+            current.status is StateIsSuccess &&
+            current.loadError == null &&
+            (previous.status is StateIsLoading ||
+                previous.field?.loadedAt != current.field?.loadedAt),
+        listener: (_, _) => unawaited(_reload(reset: true)),
+        child: _buildWork(context),
+      );
+
+  Widget _buildWork(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final theme = Theme.of(context);
@@ -193,6 +218,26 @@ class _ConstellationPersonFieldItemsSectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_shared.isNotEmpty) ...[
+          Text(
+            l10n.constellationPersonSharedTitle,
+            style: TenturaText.title(tt.text),
+          ),
+          SizedBox(height: tt.rowGap),
+          for (final row in _shared.entries)
+            _row(ConstellationFieldTargetKind.request, row.key, row.value),
+          Text(
+            l10n.constellationPersonSharedCaption,
+            style: TenturaText.status(tt.textMuted),
+          ),
+          if (_shared.length == 20)
+            TextButton(
+              onPressed: () =>
+                  GetIt.I<AppNavigator>().openProfile(widget.personId),
+              child: Text(l10n.constellationPersonSharedMore),
+            ),
+          SizedBox(height: tt.sectionGap),
+        ],
         TenturaUnderlineTabs(
           key: const Key('constellation.person_items.tabs'),
           tabs: [
@@ -253,16 +298,15 @@ class _ConstellationPersonFieldItemsSectionState
             style: theme.textTheme.bodySmall,
           )
         else
-          for (final item in _items)
-            Padding(
-              padding: EdgeInsets.only(bottom: tt.tightGap),
-              child: _PersonFieldItemRow(
-                item: item,
-                showAgain: _bucket == ConstellationPersonFieldBucket.hidden,
-                onOpen: () => unawaited(_openItem(item)),
-                onToggleHidden: () => unawaited(_toggleHidden(item)),
+          for (final item in _items.values)
+            if (item.kind != ConstellationFieldTargetKind.request ||
+                !_shared.containsKey(item.id))
+              _row(
+                item.kind,
+                item.id,
+                item.label,
+                activity: item.lastActivityAt,
               ),
-            ),
         if (!_loading && _nextCursor != null) ...[
           SizedBox(height: tt.tightGap),
           OutlinedButton(
@@ -278,20 +322,50 @@ class _ConstellationPersonFieldItemsSectionState
       ],
     );
   }
+
+  Widget _row(
+    ConstellationFieldTargetKind kind,
+    String id,
+    String label, {
+    DateTime? activity,
+  }) {
+    // A shared Request can still be managed when it belongs to this page.
+    final authored = _items[(kind, id)];
+    return Padding(
+      padding: EdgeInsets.only(bottom: context.tt.tightGap),
+      child: _PersonFieldItemRow(
+        id: id,
+        kind: kind,
+        label: label,
+        activity: activity,
+        showAgain: _bucket == ConstellationPersonFieldBucket.hidden,
+        onOpen: () => unawaited(_openItem(id)),
+        onToggleHidden: authored == null
+            ? null
+            : () => unawaited(_toggleHidden(authored)),
+      ),
+    );
+  }
 }
 
 class _PersonFieldItemRow extends StatelessWidget {
   const _PersonFieldItemRow({
-    required this.item,
+    required this.id,
+    required this.kind,
+    required this.label,
+    required this.activity,
     required this.showAgain,
     required this.onOpen,
     required this.onToggleHidden,
   });
 
-  final ConstellationPersonFieldItem item;
+  final String id;
+  final ConstellationFieldTargetKind kind;
+  final String label;
+  final DateTime? activity;
   final bool showAgain;
   final VoidCallback onOpen;
-  final VoidCallback onToggleHidden;
+  final VoidCallback? onToggleHidden;
 
   @override
   Widget build(BuildContext context) {
@@ -299,12 +373,22 @@ class _PersonFieldItemRow extends StatelessWidget {
     final theme = Theme.of(context);
     final tt = context.tt;
     final isUnread = context.select<ConstellationCubit, bool>(
-      (cubit) => cubit.unreadFieldBeaconIds().contains(item.id),
+      (cubit) => cubit.unreadFieldBeaconIds().contains(id),
     );
-    final icon = item.kind == ConstellationFieldTargetKind.post
+    final cover = context.select<ConstellationCubit, ImageEntity?>((cubit) {
+      final field = cubit.state.field;
+      return switch (kind) {
+        ConstellationFieldTargetKind.request =>
+          field?.requests.firstWhereOrNull((r) => r.id == id)?.coverThumb,
+        ConstellationFieldTargetKind.post =>
+          field?.posts.firstWhereOrNull((p) => p.id == id)?.coverThumb,
+      };
+    });
+    final icon = kind == ConstellationFieldTargetKind.post
         ? Icons.article_outlined
         : Icons.assignment_outlined;
 
+    final fallback = Icon(icon, size: tt.iconSize);
     final surfaceColor = theme.colorScheme.surfaceContainerLow;
     final fillColor = isUnread
         ? Color.alphaBlend(
@@ -316,7 +400,7 @@ class _PersonFieldItemRow extends StatelessWidget {
     return Material(
       key: isUnread
           ? ConstellationPersonFieldItemsSection.personItemUnreadGlowKey(
-              item.id,
+              id,
             )
           : null,
       color: fillColor,
@@ -334,40 +418,59 @@ class _PersonFieldItemRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: tt.iconSize),
+              if (cover == null)
+                fallback
+              else
+                SizedBox.square(
+                  dimension: tt.iconSize,
+                  child: TenturaPhoto(
+                    image: switch (cover.imageBytes) {
+                      final bytes? => MemoryImage(bytes),
+                      null => serverImageProvider(
+                        Beacon.empty.urlForImage(cover),
+                      ),
+                    },
+                    radius: TenturaRadii.thumbnail,
+                    errorBuilder: (_, _, _) => fallback,
+                  ),
+                ),
               SizedBox(width: tt.iconTextGap),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      item.label,
-                      key: Key('constellation.person_items.row.${item.id}'),
+                      label,
+                      key: Key('constellation.person_items.row.$id'),
                       style: theme.textTheme.bodyMedium,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: tt.tightGap),
-                    Text(
-                      dateFormatDay(
-                        item.lastActivityAt,
-                        locale: l10n.localeName,
+                    if (activity case final date?) ...[
+                      SizedBox(height: tt.tightGap),
+                      Text(
+                        dateFormatDay(
+                          date,
+                          locale: l10n.localeName,
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              SizedBox(width: tt.tightGap),
-              TenturaTextAction(
-                label: showAgain
-                    ? l10n.constellationShowAgain
-                    : l10n.constellationHideFromField,
-                onPressed: onToggleHidden,
-                minInteractive: true,
-              ),
+              if (onToggleHidden case final toggle?) ...[
+                SizedBox(width: tt.tightGap),
+                TenturaTextAction(
+                  label: showAgain
+                      ? l10n.constellationShowAgain
+                      : l10n.constellationHideFromField,
+                  onPressed: toggle,
+                  minInteractive: true,
+                ),
+              ],
             ],
           ),
         ),

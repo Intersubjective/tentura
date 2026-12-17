@@ -9,10 +9,18 @@ import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon_view/data/gql/_g/beacon_help_offer_accept.req.gql.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_field_preview_people_rows.dart';
+import 'package:tentura/features/forward/data/gql/_g/beacon_offer_help.req.gql.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/phantoms/ui/widget/person_notes_block.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/profile_view/domain/port/person_shared_context_port.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -546,6 +554,68 @@ void _registerActionableFieldPreviews() {
   });
 }
 
+// A separate drive entry point keeps this journey independent of preview tests.
+Future<void> runSharedWorkBrowserTests() async {
+  if (Uri.base.queryParameters.containsKey(_previewInspection)) {
+    return _inspectReloadedPreview();
+  }
+  _initializeBrowserTests();
+  for (final (window, locale, device) in const [
+    (Size(320, 568), 'ru', 'touch'),
+    (Size(375, 667), 'ru', 'touch'),
+    (Size(1280, 800), 'en', 'mouse'),
+  ]) {
+    testWidgets(
+      'After reload, Back restores shared work and person controls at $window in $locale with $device',
+      (tester) => _checkReloadedActions(
+        tester,
+        window: window,
+        locale: locale,
+        device: device,
+        post: false,
+        personPanel: true,
+      ),
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+  }
+}
+
+// A delivery alone is not shared work. Require the server to confirm the
+// admission before taking the Request off the map via the viewer's Hide.
+Future<String> _seedSharedWork(IntegrationFixture fixture, String id) async {
+  final offer = await postGraphQlAsUser(
+    email: fixture.helperEmail,
+    restoreEmail: fixture.helperEmail,
+    request: GBeaconOfferHelpReq((b) => b.vars.beaconId = id),
+  );
+  expect(offer['data'], containsPair('beaconOfferHelp', true));
+  Future<bool> admitted() async =>
+      (await GetIt.I<PersonSharedContextPort>().fetchSharedContexts(
+        fixture.authorUserId,
+      )).any((row) => row.beaconId == id);
+  if (!await admitted()) {
+    await postGraphQlAsUser(
+      email: fixture.authorEmail,
+      restoreEmail: fixture.helperEmail,
+      request: GAcceptHelpOfferReq(
+        (b) => b.vars
+          ..beaconId = id
+          ..offerUserId = fixture.helperUserId,
+      ),
+    );
+  }
+  expect(
+    await admitted(),
+    isTrue,
+    reason: 'The QA Request must be shared, not merely forwarded',
+  );
+  await GetIt.I<ConstellationFieldHideCase>().hide(
+    targetKind: ConstellationFieldTargetKind.request.wireValue,
+    targetId: id,
+  );
+  return GetIt.I<PhantomRepositoryPort>().create(name: 'Orchard neighbour');
+}
+
 const _previewInspection = 'fieldPreviewInspection';
 const _previewResult = 'fieldPreviewResult';
 const _previewPointer = 'fieldPreviewPointer';
@@ -556,6 +626,7 @@ Future<void> _checkReloadedActions(
   required String locale,
   required String device,
   required bool post,
+  bool personPanel = false,
 }) async {
   await launchApp(app.main);
   final fixture = await bootstrapFixture(
@@ -588,6 +659,7 @@ Future<void> _checkReloadedActions(
   }
   await logout(tester);
   await loginAs(tester, fixture.helperEmail);
+  final phantom = personPanel ? await _seedSharedWork(fixture, id) : null;
   final settings = GetIt.I<SettingsCubit>();
   final previous = settings.state.localePreference;
   addTearDown(() => settings.setLocalePreference(previous));
@@ -609,6 +681,7 @@ Future<void> _checkReloadedActions(
               'author': fixture.authorUserId,
               'viewer': fixture.helperUserId,
               'device': device,
+              'phantom': ?phantom,
             }),
           },
           fragment: kPathConstellation,
@@ -646,12 +719,28 @@ Future<void> _checkReloadedActions(
     final pointer = jsonDecode(pending) as Map<String, dynamic>;
     if (pointer['step'] == sent) continue;
     sent = pointer['step'] as int;
+    if (pointer['type'] == 'keyboard') {
+      await binding
+          .takeScreenshot('type-field-query', {'replacement': 'orchard'})
+          .timeout(const Duration(seconds: 15));
+      continue;
+    }
+    // The host Chrome viewport can be smaller than the reloaded document.
+    // Pan the iframe, not its contents, to dispatch trusted input inside the
+    // host while preserving the original child coordinates and dimensions.
+    final x = pointer['x'] as num;
+    final y = pointer['y'] as num;
+    frame.style
+      ..left =
+          '${x < web.window.innerWidth ? 0 : web.window.innerWidth ~/ 2 - x}px'
+      ..top =
+          '${y < web.window.innerHeight ? 0 : web.window.innerHeight ~/ 2 - y}px';
     final bounds = frame.getBoundingClientRect();
     await binding
         .takeScreenshot('tap-reloaded-field-preview', {
           'device': device,
-          'x': (bounds.left + (pointer['x'] as num)).round(),
-          'y': (bounds.top + (pointer['y'] as num)).round(),
+          'x': (bounds.left + x).round(),
+          'y': (bounds.top + y).round(),
         })
         .timeout(const Duration(seconds: 15));
   }
@@ -667,6 +756,12 @@ Future<void> _checkReloadedActions(
   expect(result['height'], window.height);
   expect(result['locale'], locale);
   expect(result['viewer'], fixture.helperUserId);
+  if (personPanel) {
+    expect(result['restoredPerson'], fixture.authorUserId);
+    expect(result['avatar'], '$kPathProfileView/${fixture.authorUserId}');
+    expect(result['note'], 'orchard');
+    expect(result['phantom'], phantom);
+  }
   expect(
     result,
     allOf(
@@ -698,6 +793,17 @@ Future<void> _inspectReloadedPreview() async {
     final title = data['title'] as String;
     final post = data['post'] as bool;
     final device = data['device'] as String;
+    final phantom = data['phantom'] as String?;
+    final overflows = <String>[];
+    if (phantom != null) {
+      final report = FlutterError.onError;
+      FlutterError.onError = (details) {
+        if (details.exceptionAsString().contains('overflowed')) {
+          overflows.add(details.exceptionAsString());
+        }
+        report?.call(details);
+      };
+    }
     await app.main();
     final live = LiveWidgetController(WidgetsBinding.instance);
     Future<void> waitFor(String label, bool Function() ready) async {
@@ -714,6 +820,12 @@ Future<void> _inspectReloadedPreview() async {
         body.evaluate().firstOrNull?.read<ConstellationCubit>();
     await waitFor('live Field snapshot for $id', () {
       final cubit = field();
+      if (phantom != null) {
+        return cubit != null &&
+            cubit.viewerId == data['viewer'] &&
+            cubit.fieldPersonById(author) != null &&
+            (cubit.shownField?.phantoms.any((p) => p.id == phantom) ?? false);
+      }
       return cubit?.viewerId == data['viewer'] &&
           (post
                   ? cubit?.postById(id)?.rootExcerpt
@@ -802,6 +914,31 @@ Future<void> _inspectReloadedPreview() async {
       }
     }
 
+    if (phantom != null) {
+      final result = await _exerciseSharedWork(
+        live,
+        field: () => field()!,
+        author: author,
+        phantom: phantom,
+        id: id,
+        title: title,
+        strings: strings,
+        waitFor: waitFor,
+        tap: tapControl,
+        typeNote: () =>
+            publish(_previewPointer, {'step': ++step, 'type': 'keyboard'}),
+      );
+      if (overflows.isNotEmpty) throw StateError(overflows.join('\n'));
+      publish(_previewResult, {
+        'navigation': navigation.type,
+        'width': size.width,
+        'height': size.height,
+        'locale': locale,
+        'viewer': viewerId,
+        ...result,
+      });
+      return;
+    }
     await selectItem();
     final details = <String, Object>{};
     try {
@@ -861,4 +998,174 @@ Future<void> _inspectReloadedPreview() async {
   } catch (error, stack) {
     publish(_previewResult, {'error': '$error\n$stack'});
   }
+}
+
+Future<Map<String, Object>> _exerciseSharedWork(
+  LiveWidgetController live, {
+  required ConstellationCubit Function() field,
+  required String author,
+  required String phantom,
+  required String id,
+  required String title,
+  required L10n strings,
+  required Future<void> Function(String, bool Function()) waitFor,
+  required Future<void> Function(Finder, String) tap,
+  required VoidCallback typeNote,
+}) async {
+  Finder control(String key) => find.byKey(TestIds.key(key));
+  final panel = control(TestIds.graphPersonContextPanel);
+  Finder inside(Finder target) => find.descendant(of: panel, matching: target);
+  final row = inside(find.byKey(Key('constellation.person_items.row.$id')));
+  final tabs = inside(find.byKey(const Key('constellation.person_items.tabs')));
+  Future<void> press(Finder target, String label) async {
+    await waitFor(label, () => target.evaluate().length == 1);
+    await Scrollable.ensureVisible(live.element(target), alignment: 0.5);
+    await live.pump(const Duration(milliseconds: 350));
+    await waitFor(
+      'reachable $label',
+      () => finderHasMatch(target.hitTestable()),
+    );
+    await tap(target, label);
+  }
+
+  bool personOpen() =>
+      finderHasMatch(panel) && field().state.selectedPersonId == author;
+  Future<void> openPerson() async {
+    if (!personOpen()) field().selectPerson(author);
+    await waitFor('author panel', personOpen);
+    await waitFor(
+      'shared Request $title before authored tabs',
+      () =>
+          finderHasMatch(row) &&
+          finderHasMatch(inside(find.text(title))) &&
+          finderHasMatch(tabs) &&
+          live.getBottomLeft(row).dy < live.getTopLeft(tabs).dy,
+    );
+  }
+
+  await openPerson();
+  if (field().requestById(id) != null || field().postById(id) != null) {
+    throw StateError('The hidden Request must not have a Field preview');
+  }
+  await press(row, 'off-map shared Request');
+  await waitFor(
+    'full Request detail',
+    () =>
+        browserRoute().path == '$kPathBeaconView/$id' &&
+        finderHasMatch(
+          find.byWidgetPredicate((w) => w is BeaconViewScreen && w.id == id),
+        ),
+  );
+  final detail = browserRoute().path;
+  web.window.history.back();
+  // Do not reselect the person here: Back itself must restore the panel.
+  await waitFor(
+    'same person and shared row after Back',
+    () =>
+        browserRoute().path == kPathConstellation &&
+        personOpen() &&
+        finderHasMatch(row),
+  );
+  final restored = field().state.selectedPersonId!;
+  Future<String> profile(Finder target, String label) async {
+    await press(target, label);
+    await waitFor(
+      'profile of $author from $label',
+      () =>
+          browserRoute().path == '$kPathProfileView/$author' &&
+          finderHasMatch(
+            find.byWidgetPredicate(
+              (w) => w is ProfileViewScreen && w.id == author,
+            ),
+          ),
+    );
+    final route = browserRoute().path;
+    web.window.history.back();
+    await waitFor(
+      'Field after profile',
+      () =>
+          browserRoute().path == kPathConstellation &&
+          finderHasMatch(find.byType(ConstellationBody)),
+    );
+    await openPerson();
+    return route;
+  }
+
+  final avatar = await profile(
+    inside(
+      find.byWidgetPredicate(
+        (w) => w is TenturaAvatar && w.profile.id == author,
+      ),
+    ),
+    'person avatar',
+  );
+  final view = await profile(
+    control(TestIds.graphPersonContextViewProfile),
+    'View profile',
+  );
+  final note = find.descendant(
+    of: inside(find.byType(PersonNotesBlock)),
+    matching: find.byType(EditableText),
+  );
+  await press(note, 'private note');
+  await waitFor(
+    'focused note',
+    () => live.widget<EditableText>(note).focusNode.hasPrimaryFocus,
+  );
+  typeNote();
+  await waitFor(
+    'browser keyboard input in note',
+    () => live.widget<EditableText>(note).controller.text == 'orchard',
+  );
+  final draft = live.widget<EditableText>(note).controller.text;
+  await press(control(TestIds.constellationPinTarget), 'pin person');
+  await waitFor(
+    'person can now be unpinned',
+    () => finderHasMatch(control(TestIds.constellationUnpinTarget)),
+  );
+  final trust = control(TestIds.graphPersonContextTrust);
+  final trusted = live.widget<Switch>(trust).value;
+  await press(trust, 'trust switch');
+  if (trusted) {
+    await waitFor(
+      'trust removal confirmation',
+      () => finderHasMatch(find.text(strings.removeFromMyField)),
+    );
+    await press(find.text(strings.buttonCancel), 'cancel trust removal');
+    await waitFor(
+      'trust retained after cancel',
+      () =>
+          !finderHasMatch(find.text(strings.removeFromMyField)) &&
+          live.widget<Switch>(trust).value,
+    );
+  } else {
+    await waitFor('trust enabled', () => live.widget<Switch>(trust).value);
+  }
+  await press(control(TestIds.graphPersonContextClose), 'close person');
+  await waitFor('closed person panel', () => !finderHasMatch(panel));
+  field().selectPhantom(phantom);
+  final entry = find.byType(PhantomContextPanel);
+  await press(
+    find.descendant(
+      of: entry,
+      matching: find.text(strings.renameContactMenuItem),
+    ),
+    'rename private entry',
+  );
+  await waitFor(
+    'private entry name editor',
+    () => finderHasMatch(
+      find.byWidgetPredicate(
+        (w) => w is EditableText && w.controller.text == 'Orchard neighbour',
+      ),
+    ),
+  );
+  return {
+    'detail': detail,
+    'restoredPerson': restored,
+    'profile': view,
+    'avatar': avatar,
+    'note': draft,
+    'phantom': field().state.selectedPhantomId!,
+  };
 }
