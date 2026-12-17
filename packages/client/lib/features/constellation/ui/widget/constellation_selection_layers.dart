@@ -1865,7 +1865,11 @@ class ConstellationSelectionBar extends StatelessWidget {
           ),
       ],
     );
+    // The map starts below the capped top toolbar. Keep the primary action
+    // in the first run when the embedded actions wrap.
+    final arrangeFirst = arrangingEmbedded && !inline;
     final actions = [
+      if (arrangeFirst) arrange,
       TextButton(
         onPressed: _guard(context, () => cubit.gather(state.targets)),
         child: Text(l10n.constellationGather),
@@ -1894,7 +1898,7 @@ class ConstellationSelectionBar extends StatelessWidget {
           ),
           child: Text(l10n.constellationUnpinTarget),
         ),
-      arrange,
+      if (!arrangeFirst) arrange,
     ];
     if (inline) {
       return Row(
