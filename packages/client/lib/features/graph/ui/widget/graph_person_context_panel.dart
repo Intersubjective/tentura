@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -72,7 +73,7 @@ class GraphPersonContextPanel extends StatelessWidget {
   /// [discoverableRequests] on the Constellation field.
   final Widget? personFieldItemsSection;
 
-  /// Extra action drawn on the same card surface, below the scrollable body.
+  /// Extra actions pinned below the body, with scrolling in a short pane.
   final Widget? footer;
 
   /// A line under the name, e.g. the field's chain of trust (#641).
@@ -251,6 +252,7 @@ class GraphPersonContextPanel extends StatelessWidget {
     );
 
     final Widget paddedBody;
+    final footer = this.footer;
     if (footer == null) {
       paddedBody = SingleChildScrollView(child: body);
     } else {
@@ -262,6 +264,10 @@ class GraphPersonContextPanel extends StatelessWidget {
               SliverToBoxAdapter(child: body),
             ],
           );
+          final actions = Padding(
+            padding: EdgeInsets.only(top: tt.rowGap),
+            child: footer,
+          );
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -270,8 +276,21 @@ class GraphPersonContextPanel extends StatelessWidget {
                 Flexible(child: scroll)
               else
                 scroll,
-              SizedBox(height: tt.rowGap),
-              footer!,
+              if (context.windowClass == WindowClass.compact &&
+                  constraints.hasBoundedHeight)
+                // The footer still pins when it fits. On a short peek, reserve
+                // room for the person's identity and let the actions scroll.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(
+                      0,
+                      constraints.maxHeight - tt.avatarSize,
+                    ),
+                  ),
+                  child: SingleChildScrollView(primary: false, child: actions),
+                )
+              else
+                actions,
             ],
           );
         },

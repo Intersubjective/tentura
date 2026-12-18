@@ -162,6 +162,8 @@ Future<void> _pumpPanel(
   bool? canPageMore,
   VoidCallback? onExpand,
   bool inCompactOverlay = false,
+  double? mapStackHeight,
+  Widget? footer,
   Locale locale = const Locale('en'),
   TextScaler textScaler = TextScaler.noScaling,
 }) async {
@@ -210,6 +212,7 @@ Future<void> _pumpPanel(
               builder: (context) {
                 final panel = GraphPersonContextPanel(
                   profile: profile,
+                  footer: footer,
                   focusedNode: focusedNode,
                   hiddenNeighborCount: hidden,
                   isLoading: isLoading ?? graphState.isLoading,
@@ -218,7 +221,15 @@ Future<void> _pumpPanel(
                 );
                 return Scaffold(
                   body: inCompactOverlay
-                      ? Stack(children: [AdaptiveContextOverlay(child: panel)])
+                      ? Stack(
+                          children: [
+                            AdaptiveContextOverlay(
+                              compactDetents: mapStackHeight != null,
+                              mapStackHeight: mapStackHeight,
+                              child: panel,
+                            ),
+                          ],
+                        )
                       : panel,
                 );
               },
@@ -1119,6 +1130,53 @@ void main() {
         expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
         expect(find.text(l10n.profileRequestOptions), findsNothing);
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '375×667 RU: a short person peek keeps both actions reachable',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        const profile = Profile(id: 'U-peer', displayName: 'Анна');
+        final graphCubit = _StubGraphCubit(
+          initial: const GraphState(
+            me: Profile(id: 'U-me'),
+            focus: 'U-peer',
+          ),
+        );
+        final l10n = await L10n.delegate.load(const Locale('ru'));
+        final labels = [
+          l10n.constellationUnpinTarget,
+          l10n.constellationHideFromField,
+        ];
+        await _pumpPanel(
+          tester,
+          profile: profile,
+          graphState: graphCubit.state,
+          graphCubit: graphCubit,
+          size: kPhoneSurface,
+          locale: const Locale('ru'),
+          inCompactOverlay: true,
+          // The pane can be shorter than the window (e.g. behind app chrome).
+          mapStackHeight: 392,
+          footer: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final label in labels)
+                OutlinedButton(onPressed: () {}, child: Text(label)),
+            ],
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Анна').hitTestable(), findsOneWidget);
+        for (final label in labels) {
+          final button = find.widgetWithText(OutlinedButton, label);
+          await tester.ensureVisible(button);
+          await tester.pump();
+          expect(button.hitTestable(), findsOneWidget);
+        }
       },
     );
 

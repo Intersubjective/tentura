@@ -94,7 +94,14 @@ void main() {
       expect(find.byType(LinearPiActive), findsNothing);
       expect(find.byType(TenturaCircularProgress), findsNothing);
 
-      await tester.tap(find.byKey(const Key('constellation.arranging.done')));
+      // Saving must keep the arrangement selection until Done. The inspected
+      // person is separate and must remain selected after Done.
+      final rings = find.byKey(const Key('constellation.selection.rings'));
+      expect(selection.state.contains(target), isTrue);
+      expect(rings, findsOneWidget);
+      final done = find.byKey(const Key('constellation.arranging.done'));
+      expect(done.hitTestable(), findsOneWidget);
+      await tester.tap(done);
       // The web sentinel traverses browser history asynchronously. Let its
       // popstate and any subsequent route/store publications finish as well.
       final visibleStates = <ConstellationState>[];
@@ -142,11 +149,8 @@ void main() {
       final afterSelection = maybeConstellationSelection(
         tester.element(find.byType(ConstellationBody)),
       )!;
-      expect(afterSelection.state.contains(target), isTrue);
-      expect(
-        find.byKey(const Key('constellation.selection.rings')),
-        findsOneWidget,
-      );
+      expect(afterSelection.state, ConstellationMultiSelection.empty);
+      expect(rings, findsNothing);
       expect(find.byType(LinearPiActive), findsNothing);
       expect(find.byType(TenturaCircularProgress), findsNothing);
       expect(
