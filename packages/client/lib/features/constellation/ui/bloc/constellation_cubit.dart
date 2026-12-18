@@ -217,7 +217,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _storeSub = _case.changes.listen(_onStoreChanged);
     _placementSub = _placementCase?.changes.listen(_onPlacementChanged);
     _magnetHintSub = _tagMagnetCase?.changes.listen(
-      (_) => unawaited(_loadTagMagnets()),
+      (_) => _loadTagMagnets(),
     );
     // Test hook: [GraphController.scene] is visible for layout-outcome wiring.
     // ignore: invalid_use_of_visible_for_testing_member
@@ -1093,9 +1093,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   int _magnetEpoch = 0;
   int _pendingMagnetWrites = 0;
 
-  // A read started *after* a successful move can still return the earlier
-  // write. Revisions belong to a single tag and restart after deletion.
-  final _magnetRevisions = <String, int>{};
+  // Let the previous request finish before refetching, or Ferry can share its
+  // stale snapshot with a newer refresh. Row revisions restart on recreation.
+  bool _magnetReadInFlight = false;
+  bool _magnetRefreshQueued = false;
 
   /// The account changed: the next applied Field reads the magnets again.
   bool _magnetsStale = false;
@@ -1114,15 +1115,39 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _dropTagMagnet(String tagId) {
     _tagMagnets.remove(tagId);
-    _magnetRevisions.remove(tagId);
     if (_tagMagnets.isEmpty) _magnetBasePositions = const {};
   }
 
-  Future<void> _loadTagMagnets() async {
+  void _loadTagMagnets() {
+    _magnetEpoch++;
+    _magnetRefreshQueued = true;
+    _flushMagnetRefresh();
+  }
+
+  void _flushMagnetRefresh() {
     final magnetCase = _tagMagnetCase;
-    if (magnetCase == null || isClosed) return;
+    if (magnetCase == null ||
+        isClosed ||
+        !_magnetRefreshQueued ||
+        _magnetReadInFlight ||
+        _pendingMagnetWrites > 0) {
+      return;
+    }
+    _magnetRefreshQueued = false;
     _magnetsStale = false;
-    final epoch = ++_magnetEpoch;
+    _magnetReadInFlight = true;
+    unawaited(
+      _readTagMagnets(magnetCase, _magnetEpoch).whenComplete(() {
+        _magnetReadInFlight = false;
+        _flushMagnetRefresh();
+      }),
+    );
+  }
+
+  Future<void> _readTagMagnets(
+    ConstellationTagMagnetCase magnetCase,
+    int epoch,
+  ) async {
     final List<ConstellationTagMagnet> saved;
     try {
       saved = await magnetCase.list();
@@ -1130,14 +1155,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       // The magnets already shown stay; the next hint or load reads again.
       return;
     }
-    if (isClosed || epoch != _magnetEpoch || _pendingMagnetWrites > 0) return;
+    if (isClosed || epoch != _magnetEpoch) return;
     final remaining = _tagMagnets.keys.toSet();
     var changed = false;
     for (final magnet in saved) {
       final id = magnet.tagId;
       remaining.remove(id);
-      if (magnet.revision < (_magnetRevisions[id] ?? 0)) continue;
-      _magnetRevisions[id] = magnet.revision;
       // Compare in server units to avoid moving the camera on a round-trip
       // that changes only the last bit of the decoded scene position.
       final shown = _tagMagnets[id];
@@ -1178,14 +1201,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _magnetEpoch++;
     _pendingMagnetWrites++;
     try {
-      final saved = await magnetCase.save(
+      await magnetCase.save(
         tagId: tagId,
         xUnits: units.xUnits,
         yUnits: units.yUnits,
       );
-      if (!isClosed && _tagMagnets[tagId] == position) {
-        _magnetRevisions[tagId] = saved.revision;
-      }
     } on Object {
       if (!isClosed && _tagMagnets[tagId] == position) {
         if (previous == null) {
@@ -1197,7 +1217,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
     } finally {
       _pendingMagnetWrites--;
-      _magnetEpoch++;
+      _flushMagnetRefresh();
     }
   }
 
@@ -1216,7 +1236,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
     } finally {
       _pendingMagnetWrites--;
-      _magnetEpoch++;
+      _flushMagnetRefresh();
     }
   }
 
@@ -1935,7 +1955,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         emit(state.copyWith(status: const StateIsSuccess(), loadError: error));
       }
     }
-    unawaited(_loadTagMagnets());
+    _loadTagMagnets();
     final fieldAfterLoad = state.field;
     final needsSharedHiddenCount =
         state.hiddenSharedPlaceholderCount > 0 ||
@@ -1989,7 +2009,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     _armExpiry(field);
     _shownAsOfUtc = _case.nowUtc();
-    if (_magnetsStale) unawaited(_loadTagMagnets());
+    if (_magnetsStale) _loadTagMagnets();
     _placementAwaitingStore = false;
     final labelBudget = _currentLabelBudget();
     final loadedField = _adoptStoreField(field);
@@ -2196,7 +2216,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     cancelPersonFocusTimeout();
     _tagMagnets.clear();
-    _magnetRevisions.clear();
+    _magnetRefreshQueued = false;
     _magnetBasePositions = const {};
     _magnetTagsOf = _noTagViewOwnTags;
     _fieldOwnTagIdsOf = _ownTagIdsOfInjected ?? _noTagViewOwnTags;
