@@ -41,47 +41,50 @@ class TenturaTagColors extends ThemeExtension<TenturaTagColors> {
 
   final List<TenturaTagSwatch> swatches;
 
+  // Stored indices in both themes: 0 rose, 1 amber-brown, 2 gold, 3 green,
+  // 4 teal, 5 blue, 6 violet, 7 pink. Keep this order for existing tags.
+  // Material HCT tones (container, text, accent): 90/20/40 and 30/90/80.
   static const light = TenturaTagColors(
     swatches: [
       TenturaTagSwatch(
-        container: Color(0xFFFEE2E2),
-        onContainer: Color(0xFF991B1B),
-        accent: Color(0xFFDC2626),
+        container: Color(0xFFFFD8EB),
+        onContainer: Color(0xFF571543),
+        accent: Color(0xFF8F4474),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFFFEDD5),
-        onContainer: Color(0xFF9A3412),
-        accent: Color(0xFFC2410C),
+        container: Color(0xFFFFDEA7),
+        onContainer: Color(0xFF412D00),
+        accent: Color(0xFF7C5800),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFFEF3C7),
-        onContainer: Color(0xFF78350F),
-        accent: Color(0xFFB45309),
+        container: Color(0xFFF9E27F),
+        onContainer: Color(0xFF393000),
+        accent: Color(0xFF6E5E01),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFDCFCE7),
-        onContainer: Color(0xFF166534),
-        accent: Color(0xFF15803D),
+        container: Color(0xFFB8F1B5),
+        onContainer: Color(0xFF023910),
+        accent: Color(0xFF37693A),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFCCFBF1),
-        onContainer: Color(0xFF115E59),
-        accent: Color(0xFF0F766E),
+        container: Color(0xFFA1F1E5),
+        onContainer: Color(0xFF003732),
+        accent: Color(0xFF066A61),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFDBEAFE),
-        onContainer: Color(0xFF1E40AF),
-        accent: Color(0xFF2563EB),
+        container: Color(0xFFCFE5FF),
+        onContainer: Color(0xFF003355),
+        accent: Color(0xFF256293),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFEDE9FE),
-        onContainer: Color(0xFF5B21B6),
-        accent: Color(0xFF7C3AED),
+        container: Color(0xFFE6DEFF),
+        onContainer: Color(0xFF322569),
+        accent: Color(0xFF60549B),
       ),
       TenturaTagSwatch(
-        container: Color(0xFFFCE7F3),
-        onContainer: Color(0xFF9D174D),
-        accent: Color(0xFFDB2777),
+        container: Color(0xFFFFD6FD),
+        onContainer: Color(0xFF4C1C53),
+        accent: Color(0xFF7F4B84),
       ),
     ],
   );
@@ -89,44 +92,44 @@ class TenturaTagColors extends ThemeExtension<TenturaTagColors> {
   static const dark = TenturaTagColors(
     swatches: [
       TenturaTagSwatch(
-        container: Color(0xFF4A1D1D),
-        onContainer: Color(0xFFFECACA),
-        accent: Color(0xFFF87171),
+        container: Color(0xFF732D5B),
+        onContainer: Color(0xFFFFD8EB),
+        accent: Color(0xFFFFAEDC),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF44250F),
-        onContainer: Color(0xFFFED7AA),
-        accent: Color(0xFFFB923C),
+        container: Color(0xFF5E4200),
+        onContainer: Color(0xFFFFDEA7),
+        accent: Color(0xFFF3BE58),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF422D0A),
-        onContainer: Color(0xFFFDE68A),
-        accent: Color(0xFFFBBF24),
+        container: Color(0xFF534600),
+        onContainer: Color(0xFFF9E27F),
+        accent: Color(0xFFDCC667),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF14391F),
-        onContainer: Color(0xFFBBF7D0),
-        accent: Color(0xFF4ADE80),
+        container: Color(0xFF1E5125),
+        onContainer: Color(0xFFB8F1B5),
+        accent: Color(0xFF9DD49B),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF123A38),
-        onContainer: Color(0xFF99F6E4),
-        accent: Color(0xFF2DD4BF),
+        container: Color(0xFF005049),
+        onContainer: Color(0xFFA1F1E5),
+        accent: Color(0xFF85D5C9),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF1E2F55),
-        onContainer: Color(0xFFBFDBFE),
-        accent: Color(0xFF60A5FA),
+        container: Color(0xFF004A78),
+        onContainer: Color(0xFFCFE5FF),
+        accent: Color(0xFF99CBFF),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF362158),
-        onContainer: Color(0xFFDDD6FE),
-        accent: Color(0xFFA78BFA),
+        container: Color(0xFF483C81),
+        onContainer: Color(0xFFE6DEFF),
+        accent: Color(0xFFCABEFF),
       ),
       TenturaTagSwatch(
-        container: Color(0xFF4C1D36),
-        onContainer: Color(0xFFFBCFE8),
-        accent: Color(0xFFF472B6),
+        container: Color(0xFF65336B),
+        onContainer: Color(0xFFFFD6FD),
+        accent: Color(0xFFF0B1F3),
       ),
     ],
   );

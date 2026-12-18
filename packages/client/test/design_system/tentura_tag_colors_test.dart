@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import '../support/ciede2000.dart';
+
 /// WCAG relative luminance for an opaque sRGB colour.
 double _relativeLuminance(Color color) {
   double channel(double c) =>
@@ -21,14 +23,18 @@ double _contrastRatio(Color a, Color b) {
 }
 
 void main() {
-  group('TenturaTagColors palette', () {
-    for (final entry in <(String, TenturaTagColors)>[
-      ('light', TenturaTagColors.light),
-      ('dark', TenturaTagColors.dark),
-    ]) {
-      final name = entry.$1;
-      final colors = entry.$2;
+  test('CIEDE2000 matches the Sharma et al. reference pair', () {
+    expect(
+      ciede2000((50, 2.6772, -79.7751), (50, 0, -82.7485)),
+      closeTo(2.0425, 0.0001),
+    );
+  });
 
+  group('TenturaTagColors palette', () {
+    for (final (name, colors, palette) in [
+      ('light', TenturaTagColors.light, TenturaColorPalette.light),
+      ('dark', TenturaTagColors.dark, TenturaColorPalette.dark),
+    ]) {
       test('$name palette has eight swatches', () {
         expect(colors.swatches, hasLength(8));
       });
@@ -69,6 +75,17 @@ void main() {
           }
         },
       );
+
+      test('$name accents are at least ΔE2000 20 from attention', () {
+        final attention = labFromSrgb(palette.attention);
+        for (final (i, swatch) in colors.swatches.indexed) {
+          expect(
+            ciede2000(labFromSrgb(swatch.accent), attention),
+            greaterThanOrEqualTo(20),
+            reason: '$name swatch $i must not signal a pending decision',
+          );
+        }
+      });
 
       test('$name swatchFor maps every colour index 0-7 to that swatch', () {
         for (var i = 0; i < 8; i++) {
