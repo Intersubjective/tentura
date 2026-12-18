@@ -382,57 +382,59 @@ typedef LayoutHistoryHarness = ({
   FakeClockPort clock,
 });
 
-Future<LayoutHistoryHarness> layoutHistoryHarness(LayoutHistoryServer server) =>
-    http.runWithClient(() async {
-      final remote = RemoteApiService(
-        const Env(),
-        const WebSocketClientRealtimeSocketFactory(),
-      );
-      addTearDown(remote.close);
-      await remote.setSessionAuth();
-      // Session authentication is lazy. Fetch the token while the HTTP client
-      // factory is still scoped to this server, before widget actions run.
-      await remote.getAuthToken();
-      final clock = FakeClockPort(DateTime.utc(2026, 10, 25, 12));
-      final sync = buildTestRealtimeSync();
-      addTearDown(sync.port.dispose);
-      final fixture = ConstellationStoreFixture(
-        _FieldRepository(server),
-        accountId: 'ego',
-        clock: clock,
-        realtime: sync.case_,
-      );
-      final store = fixture.store;
-      final repository = ConstellationAnchorRepository(remote);
-      final placement = ConstellationPlacementCase(
-        repository,
-        store,
-        clock,
-        FakeWakeUpPort(),
-        realtime: sync.case_,
-        env: const Env.fromEnvironment(),
-        logger: Logger('LayoutHistoryTest'),
-      );
-      final cubit = ConstellationCubit(
-        case_: store,
-        viewer: const Profile(id: 'ego', displayName: 'Ego'),
-        anchorCase: buildTestAnchorCase(),
-        placementCase: placement,
-        loadOnCreate: false,
-      );
-      addTearDown(() async {
-        await cubit.close();
-        await placement.dispose();
-      });
-      await cubit.load();
-      return (
-        fixture: fixture,
-        cubit: cubit,
-        placement: placement,
-        repository: repository,
-        clock: clock,
-      );
-    }, () => server.client);
+Future<LayoutHistoryHarness> layoutHistoryHarness(
+  LayoutHistoryServer server, {
+  ConstellationRepositoryPort? fields,
+}) => http.runWithClient(() async {
+  final remote = RemoteApiService(
+    const Env(),
+    const WebSocketClientRealtimeSocketFactory(),
+  );
+  addTearDown(remote.close);
+  await remote.setSessionAuth();
+  // Session authentication is lazy. Fetch the token while the HTTP client
+  // factory is still scoped to this server, before widget actions run.
+  await remote.getAuthToken();
+  final clock = FakeClockPort(DateTime.utc(2026, 10, 25, 12));
+  final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
+  final fixture = ConstellationStoreFixture(
+    fields ?? _FieldRepository(server),
+    accountId: 'ego',
+    clock: clock,
+    realtime: sync.case_,
+  );
+  final store = fixture.store;
+  final repository = ConstellationAnchorRepository(remote);
+  final placement = ConstellationPlacementCase(
+    repository,
+    store,
+    clock,
+    FakeWakeUpPort(),
+    realtime: sync.case_,
+    env: const Env.fromEnvironment(),
+    logger: Logger('LayoutHistoryTest'),
+  );
+  final cubit = ConstellationCubit(
+    case_: store,
+    viewer: const Profile(id: 'ego', displayName: 'Ego'),
+    anchorCase: buildTestAnchorCase(),
+    placementCase: placement,
+    loadOnCreate: false,
+  );
+  addTearDown(() async {
+    await cubit.close();
+    await placement.dispose();
+  });
+  await cubit.load();
+  return (
+    fixture: fixture,
+    cubit: cubit,
+    placement: placement,
+    repository: repository,
+    clock: clock,
+  );
+}, () => server.client);
 
 /// A second route using the same account stream, store and placement singleton.
 Future<ConstellationCubit> openHistoryField(LayoutHistoryHarness h) async {

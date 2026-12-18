@@ -426,7 +426,10 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     ConstellationPlacedLayoutInput input,
   })
   _prepare(GraphLayoutRequest request) {
-    final graphIdByDomain = tenturaGraphIdsByDomainId(request.nodeIds);
+    final graphIdByDomain = tenturaGraphIdsByDomainId(
+      request.nodeIds,
+      beaconLayoutId: (id) => fieldBeaconLayoutId(id, egoId, keptPeerIds),
+    );
     final sizes = <String, ConstellationSize>{
       ...nodeSizes,
       for (final entry in graphIdByDomain.entries)
@@ -445,7 +448,7 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
         pinnedRequestIds: pinnedRequestIds,
         supportPersonIds: supportPersonIds,
         anchorByNodeId: anchorByNodeId,
-        priorHints: _mergePriorHints(request),
+        priorHints: _mergePriorHints(request, graphIdByDomain),
         nodeSizes: sizes,
         satelliteRequestIdsByAuthor: visibleRequestsByAuthor,
         requestAuthorById: requestAuthorById,
@@ -561,13 +564,15 @@ final class ConstellationSceneLayoutAlgorithm implements SceneLayoutAlgorithm {
     return result;
   }
 
-  ConstellationLayoutPriorHints? _mergePriorHints(GraphLayoutRequest request) {
+  ConstellationLayoutPriorHints? _mergePriorHints(
+    GraphLayoutRequest request,
+    Map<String, GraphNodeId> graphIdByDomain,
+  ) {
     final previous = request.previous?.positions ?? const {};
     if (previous.isEmpty) {
       return priorHints;
     }
 
-    final graphIdByDomain = tenturaGraphIdsByDomainId(request.nodeIds);
     final positions = <String, ConstellationPoint>{};
     final ring = <String, int>{...?priorHints?.ring};
     for (final entry in graphIdByDomain.entries) {

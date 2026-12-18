@@ -50,6 +50,7 @@ import 'package:web/web.dart' as web;
 
 import '../test/features/constellation/fixtures/field_arrangement_keys.dart';
 import '../test/features/constellation/fixtures/field_choose_caller.dart';
+import '../test/features/constellation/fixtures/selection_categories.dart';
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/browser_history.dart' show browserRoute;
 import 'support/e2e_test_helpers.dart';
@@ -646,6 +647,7 @@ Future<void> main() async {
   registerFieldForwardTreeReturn();
   registerFieldNestedBack();
   registerFieldSelectionDismissal();
+  registerMixedFieldSelection();
   registerFieldInputRouting();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
@@ -1163,7 +1165,86 @@ void registerFieldSelectionDismissal() {
   }
 }
 
-// Both matrices need a cold Field with two known, live server placements.
+void registerMixedFieldSelection() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Removing categories from a mixed box after reload at $window $locale',
+      (tester) async {
+        final (person, request, network) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+          withPost: true,
+        );
+        final field = readConstellationCubit(tester);
+        final post = ConstellationAnchorTarget.beacon(
+          field.state.field!.posts.single.id,
+        );
+        final selection = tester
+            .element(find.byType(ConstellationBody))
+            .read<ConstellationSelectionCubit>();
+        final desktop = window.width >= 840;
+        if (desktop) {
+          await _tapFieldControl(
+            tester,
+            find.byKey(const Key('constellation.app_bar.select')),
+          );
+        } else {
+          // As in the input-routing matrix, the compact app bar omits Select.
+          selection.setSelecting(true);
+          await pumpBounded(tester);
+        }
+        expect(selection.state.arranging, isFalse);
+        expect(selection.state.selecting, isTrue);
+        field.frameField(
+          insets: desktop
+              ? const EdgeInsets.all(180)
+              : const EdgeInsets.fromLTRB(48, 130, 70, 120),
+        );
+        await pumpBounded(tester, frames: 20);
+        final bounds = Rect.fromPoints(
+          tester.getCenter(_node(person)),
+          tester.getCenter(_node(request)),
+        ).expandToInclude(tester.getRect(_node(post)));
+        // All three QA pins are on or below the horizontal through Ego.
+        await drawSelectionBox(
+          tester,
+          Rect.fromPoints(
+            bounds.topLeft - const Offset(8, 60),
+            bounds.bottomRight + const Offset(8, 8),
+          ),
+          kind: desktop ? PointerDeviceKind.mouse : PointerDeviceKind.touch,
+        );
+        await pumpBounded(tester);
+        expect(selection.state.targets, {person, request, post});
+        expectSelectionCategories(tester, people: 1, requests: 1, posts: 1);
+        final copy = L10n.of(tester.element(selectionBar))!;
+        Future<void> remove(String noun) async {
+          final action = removeCategory(noun);
+          await tester.ensureVisible(action);
+          await _tapFieldControl(tester, action);
+        }
+
+        await remove(copy.constellationFieldSearchRequests);
+        expect(selection.state.targets, {person, post});
+        expectSelectionCategories(tester, people: 1, posts: 1);
+        await remove(copy.constellationFieldSearchPosts);
+        expect(selection.state.targets, {person});
+        expectSelectionCategories(tester, people: 1);
+        await remove(copy.constellationFieldSearchPeople);
+        expect(selection.state, ConstellationMultiSelection.empty);
+        expect(selectionBar, findsNothing);
+        expect(_appApplies(network), isEmpty);
+      },
+    );
+  }
+}
+
+// The matrices need a cold Field with known, live server placements.
 Future<
   (
     ConstellationAnchorTarget,
@@ -1176,6 +1257,7 @@ _reloadAnchoredField(
   Size window,
   String locale, {
   bool twoContacts = false,
+  bool withPost = false,
   Offset secondAnchor = const Offset(2, 0),
 }) async {
   e2eDrainExceptions = false;
@@ -1199,6 +1281,14 @@ _reloadAnchoredField(
       await createPublishedBeacon(title: uniqueRequestTitle('Field selection')),
     );
   }
+  final post = withPost
+      ? ConstellationAnchorTarget.beacon(
+          await createPublishedPost(
+            body: 'Field update $runId',
+            recipientIds: [person.id],
+          ),
+        )
+      : null;
   final settings = GetIt.I<SettingsCubit>();
   final previous = settings.state.localePreference;
   addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
@@ -1206,6 +1296,7 @@ _reloadAnchoredField(
   for (final (kind, target, position) in [
     ('PERSON', person, const Offset(-2, 0)),
     (twoContacts ? 'PERSON' : 'BEACON', other, secondAnchor),
+    if (post != null) ('BEACON', post, const Offset(0, 1.2)),
   ]) {
     await upsertConstellationAnchor(
       targetKind: kind,
@@ -1250,7 +1341,8 @@ _reloadAnchoredField(
           (r) => r['completed'] == true && r['failed'] == false,
         ) &&
         cubit.isAnchored(person) &&
-        cubit.isAnchored(other),
+        cubit.isAnchored(other) &&
+        (post == null || cubit.isAnchored(post)),
     step: _frame,
     label: 'live Field response with both QA anchors',
   );
@@ -1262,7 +1354,10 @@ _reloadAnchoredField(
   );
   await pumpUntil(
     tester,
-    () => finderHasMatch(_node(person)) && finderHasMatch(_node(other)),
+    () =>
+        finderHasMatch(_node(person)) &&
+        finderHasMatch(_node(other)) &&
+        (post == null || finderHasMatch(_node(post))),
     step: _frame,
     label: 'both QA markers after Fit all',
   );

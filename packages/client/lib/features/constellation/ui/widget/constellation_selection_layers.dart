@@ -10,6 +10,7 @@ import 'package:flutter/services.dart'
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
@@ -395,22 +396,26 @@ List<ConstellationAnchorTarget> _targetsIn(
   final controller = cubit.graphController;
   final snapshot = controller.renderSnapshot;
   final scale = controller.cameraScale;
-  final hits = <ConstellationAnchorTarget>[];
+  // Pick people (including private markers) before items, regardless of
+  // the paint layer used for the markers.
+  final people = <ConstellationAnchorTarget>[];
+  final items = <ConstellationAnchorTarget>[];
   for (final MapEntry(key: graphId, value: node)
       in snapshot.topology.nodesById.entries) {
     final point = snapshot.resolvePosition(graphId);
-    final payload = controller.nodePayloadForId(graphId);
-    if (point == null || payload is! NodeDetails) continue;
+    if (point == null) continue;
     final body = Rect.fromCenter(
       center: controller.sceneToViewportLocal(Offset(point.x, point.y)),
       width: math.max(node.size.width * scale, minExtent),
       height: math.max(node.size.height * scale, minExtent),
     );
     if (!body.overlaps(rect)) continue;
+    final payload = node.payload;
     final target = cubit.anchorTargetForNode(payload);
-    if (target != null) hits.add(target);
+    if (target == null || !cubit.canDragNode(payload)) continue;
+    (payload is FieldBeaconNode ? items : people).add(target);
   }
-  return hits;
+  return people..addAll(items);
 }
 
 /// Whether a pointer at [local] lands on a node (yourself included).
@@ -765,6 +770,35 @@ LPoint _clampToEnvelope(LPoint point) => (
   y: point.y.clamp(_envelope.top, _envelope.bottom),
 );
 
+typedef _LivePick = ({
+  GraphNodeId graphId,
+  ConstellationAnchorTarget target,
+  NodeDetails payload,
+  ScenePoint point,
+});
+
+// Resolve only direct picks against the current frame. A stale key, even
+// one sharing its id with a live node of another kind, is not actionable.
+Iterable<_LivePick> _livePicks(
+  ConstellationCubit cubit,
+  ConstellationMultiSelection selection,
+) sync* {
+  final controller = cubit.graphController;
+  final snapshot = controller.renderSnapshot;
+  for (final target in selection.targets) {
+    final graphId = constellationGraphNodeIdForTarget(target);
+    final payload = snapshot.topology.nodesById[graphId]?.payload;
+    final point = snapshot.resolvePosition(graphId);
+    if (payload == null ||
+        point == null ||
+        !cubit.canDragNode(payload) ||
+        cubit.anchorTargetForNode(payload) != target) {
+      continue;
+    }
+    yield (graphId: graphId, target: target, payload: payload, point: point);
+  }
+}
+
 /// The selected nodes «Arrange in a sector» can place now (drawn on the map
 /// and draggable), by graph node id, and how many selected ones it cannot.
 typedef ConstellationSectorItems = ({
@@ -777,26 +811,20 @@ ConstellationSectorItems constellationSectorItems(
   ConstellationCubit cubit,
   ConstellationMultiSelection selection,
 ) {
-  final controller = cubit.graphController;
-  final snapshot = controller.renderSnapshot;
   final targets = <String, ConstellationAnchorTarget>{};
   final members = <ConstellationSectorMember>[];
-  var skipped = 0;
-  for (final target in selection.targets) {
-    final graphId = constellationGraphNodeIdForTarget(target);
-    final payload = controller.nodePayloadForId(graphId);
-    final point = snapshot.resolvePosition(graphId);
-    if (payload is! NodeDetails ||
-        point == null ||
-        !cubit.canDragNode(payload) ||
-        cubit.anchorTargetForNode(payload) != target) {
-      skipped++;
-      continue;
-    }
-    targets[graphId] = target;
-    members.add((id: graphId, position: (x: point.x, y: point.y)));
+  for (final pick in _livePicks(cubit, selection)) {
+    targets[pick.graphId] = pick.target;
+    members.add((
+      id: pick.graphId,
+      position: (x: pick.point.x, y: pick.point.y),
+    ));
   }
-  return (targets: targets, members: members, skipped: skipped);
+  return (
+    targets: targets,
+    members: members,
+    skipped: selection.count - members.length,
+  );
 }
 
 /// The room each node takes in the sector: its marker and name (its layout
@@ -1756,7 +1784,10 @@ class ConstellationSelectionBar extends StatelessWidget {
   ) {
     final tt = context.tt;
     final inner = state.sector == null
-        ? _selectionRow(context, selection, state)
+        ? ListenableBuilder(
+            listenable: cubit.graphController,
+            builder: (_, _) => _selectionRow(context, selection, state),
+          )
         : _sectorControls(context, selection, state);
     if (arrangingEmbedded) return inner;
     final bar = Material(
@@ -1795,9 +1826,47 @@ class ConstellationSelectionBar extends StatelessWidget {
   ) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
-    final reason = state.count < 2
+    final targets = <ConstellationAnchorTarget>{};
+    final people = <ConstellationAnchorTarget>{};
+    final requests = <ConstellationAnchorTarget>{};
+    final posts = <ConstellationAnchorTarget>{};
+    for (final pick in _livePicks(cubit, state)) {
+      targets.add(pick.target);
+      switch (pick.payload) {
+        case FieldBeaconNode(kind: BeaconKind.post):
+          posts.add(pick.target);
+        case FieldBeaconNode(kind: BeaconKind.request):
+          requests.add(pick.target);
+        default:
+          people.add(pick.target);
+      }
+    }
+    if (arrangingEmbedded && targets.isEmpty) return const SizedBox.shrink();
+    final categories = [
+      for (final (label, group) in [
+        (l10n.constellationFieldSearchPeople, people),
+        (l10n.constellationFieldSearchRequests, requests),
+        (l10n.constellationFieldSearchPosts, posts),
+      ])
+        if (group.isNotEmpty)
+          Tooltip(
+            message: '${l10n.constellationSelectionClear}: $label',
+            child: TextButton.icon(
+              icon: const Icon(Icons.close),
+              label: Text('$label ${group.length}'),
+              onPressed: _guard(
+                context,
+                () => selection.applyBox(
+                  targets.difference(group),
+                  ConstellationBoxMerge.replace,
+                ),
+              ),
+            ),
+          ),
+    ];
+    final reason = targets.length < 2
         ? l10n.constellationArrangeNeedsTwo
-        : state.count > kConstellationSectorMaxItems
+        : targets.length > kConstellationSectorMaxItems
         ? l10n.constellationArrangeTooMany(kConstellationSectorMaxItems)
         : null;
     final arrange = Tooltip(
@@ -1817,7 +1886,7 @@ class ConstellationSelectionBar extends StatelessWidget {
       ),
     );
     final peopleIds = [
-      for (final target in state.targets)
+      for (final target in people)
         if (target.kind == ConstellationAnchorTargetKind.person) target.id,
     ];
     final status = Row(
@@ -1830,8 +1899,8 @@ class ConstellationSelectionBar extends StatelessWidget {
             child: ListenableBuilder(
               listenable: RendererBinding.instance.mouseTracker,
               builder: (context, _) => Text(
-                !state.isEmpty
-                    ? l10n.constellationSelectionCount(state.count)
+                targets.isNotEmpty
+                    ? l10n.constellationSelectionCount(targets.length)
                     : RendererBinding.instance.mouseTracker.mouseIsConnected
                     ? l10n.constellationSelectionHintMouse
                     : l10n.constellationSelectionHint,
@@ -1871,7 +1940,7 @@ class ConstellationSelectionBar extends StatelessWidget {
     final actions = [
       if (arrangeFirst) arrange,
       TextButton(
-        onPressed: _guard(context, () => cubit.gather(state.targets)),
+        onPressed: _guard(context, () => cubit.gather(targets)),
         child: Text(l10n.constellationGather),
       ),
       if (peopleIds.isNotEmpty && peopleTagsEnabled)
@@ -1890,11 +1959,11 @@ class ConstellationSelectionBar extends StatelessWidget {
           ),
           child: Text(l10n.constellationTidyUp),
         ),
-      if (state.targets.any(cubit.isAnchored))
+      if (targets.any(cubit.isAnchored))
         TextButton(
           onPressed: _guard(
             context,
-            () => cubit.unpinAnchors(state.targets),
+            () => cubit.unpinAnchors(targets),
           ),
           child: Text(l10n.constellationUnpinTarget),
         ),
@@ -1904,12 +1973,12 @@ class ConstellationSelectionBar extends StatelessWidget {
       return Row(
         children: [
           Expanded(child: status),
-          if (!state.isEmpty)
+          if (targets.isNotEmpty)
             Flexible(
               flex: 3,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                child: Row(children: actions),
+                child: Row(children: [...actions, ...categories]),
               ),
             ),
         ],
@@ -1919,7 +1988,12 @@ class ConstellationSelectionBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         status,
-        if (!state.isEmpty)
+        if (categories.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: categories),
+          ),
+        if (targets.isNotEmpty)
           Wrap(alignment: WrapAlignment.end, children: actions),
       ],
     );
