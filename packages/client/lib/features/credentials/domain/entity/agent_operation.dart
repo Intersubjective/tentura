@@ -14,16 +14,19 @@ final class AgentOperationEffect {
 final class AgentOperation {
   const AgentOperation({
     required this.id,
+    required this.createdAt,
     required this.effects,
     required this.undoStatus,
   });
 
   final String id;
+  final DateTime createdAt;
   final List<AgentOperationEffect> effects;
   final AgentOperationUndoStatus undoStatus;
 
   AgentOperation markUndone() => AgentOperation(
     id: id,
+    createdAt: createdAt,
     effects: effects,
     undoStatus: AgentOperationUndoStatus.undone,
   );

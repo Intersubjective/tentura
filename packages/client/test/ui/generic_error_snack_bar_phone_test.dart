@@ -123,7 +123,7 @@ void main() {
                   child: child!,
                 ),
                 home: const Scaffold(
-                  body: MutualFriendsButton(userId: 'Ufriend000001'),
+                  body: MutualFriendsButton.onDemand(userId: 'Ufriend000001'),
                 ),
               ),
             );

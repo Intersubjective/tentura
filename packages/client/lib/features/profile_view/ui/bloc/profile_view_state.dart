@@ -11,6 +11,9 @@ part 'profile_view_state.freezed.dart';
 abstract class ProfileViewState extends StateBase with _$ProfileViewState {
   const factory ProfileViewState({
     @Default(Profile()) Profile profile,
+    @Default(false) bool isPlaceholder,
+    @Default(false) bool trustWritePending,
+    @Default(false) bool preferLiveTrust,
     @Default(StateIsSuccess()) StateStatus status,
     @Default(PersonCapabilityCues.empty) PersonCapabilityCues cues,
     @Default([]) List<TagProjection> subjectiveTags,
@@ -24,4 +27,7 @@ abstract class ProfileViewState extends StateBase with _$ProfileViewState {
   bool get hasError => loadError != null;
 
   bool get isBlockedFallback => blockedProfile != null;
+
+  bool get hasLoadedIdentity =>
+      !isPlaceholder && !isBlockedFallback && profile.id.isNotEmpty;
 }

@@ -48,7 +48,8 @@ final class HttpRequestCancellationFixture {
   late DisposablePgWriterSession session;
   late _PausingAuthMiddleware _auth;
   late _ProbingBeaconRepository _beacons;
-  late Uri origin;
+  final _origin = Uri.parse('http://127.0.0.1');
+  late InternetAddress _proxyAddress;
   late String _bearer;
   late Process _caddy;
   late Directory _directory;
@@ -91,17 +92,15 @@ final class HttpRequestCancellationFixture {
     );
     await _installSqlBarriers();
 
-    final upstreamPort = await _unusedPort();
-    final proxyPort = await _unusedPort();
     final base = target.databaseEnv;
     final env = Env(
       environment: Environment.dev,
       printEnv: false,
       isDebugModeOn: false,
       bindAddress: '127.0.0.1',
-      listenWebPort: upstreamPort,
-      serverUri: Uri.parse('http://127.0.0.1:$proxyPort'),
-      publicOrigin: 'http://127.0.0.1:$proxyPort',
+      listenWebPort: 0,
+      serverUri: _origin,
+      publicOrigin: _origin.origin,
       publicKey: Env.kJwtPublicKey,
       privateKey: Env.kJwtPrivateKey,
       pgHost: base.pgHost,
@@ -144,17 +143,30 @@ final class HttpRequestCancellationFixture {
     // This is the production entry point, including its IO adapter. Starting
     // a separate shelf_io server in the fixture would bypass the wiring under
     // test and could remain green while serveWeb was still uncancellable.
-    _worker = serveWeb((sendPort: _workerMessages.sendPort, env: env));
+    final listening = Completer<int>();
+    _worker = serveWeb(
+      (sendPort: _workerMessages.sendPort, env: env),
+      onListening: listening.complete,
+    );
     _stopWorker = await ready.future.timeout(kStableStateWait);
+    final upstreamPort = await listening.future.timeout(kStableStateWait);
 
-    _directory = await Directory.systemTemp.createTemp('request-cancellation-');
+    // Both listeners must bind addresses they own, not ports probed and then
+    // released. The worker asks the kernel for a TCP port; Caddy binds a socket
+    // in a private directory. Use a short path even when TMPDIR is nested.
+    _directory = await Directory('/tmp').createTemp('tentura-cancel-');
+    _proxyAddress = InternetAddress(
+      '${_directory.path}/caddy.sock',
+      type: InternetAddressType.unix,
+    );
     final config = File('${_directory.path}/Caddyfile');
     await config.writeAsString('''
 {
   admin off
   auto_https off
 }
-http://127.0.0.1:$proxyPort {
+http://127.0.0.1 {
+  bind unix/${_proxyAddress.address}
   reverse_proxy 127.0.0.1:$upstreamPort
 }
 ''');
@@ -162,7 +174,6 @@ http://127.0.0.1:$proxyPort {
     _caddyExit = _caddy.exitCode;
     _caddy.stdout.transform(utf8.decoder).listen(_caddyOutput.write);
     _caddy.stderr.transform(utf8.decoder).listen(_caddyOutput.write);
-    origin = Uri.parse('http://127.0.0.1:$proxyPort');
     await _waitForHealth();
 
     // Verify the fixture and schema before any cancellation assertions.
@@ -248,13 +259,17 @@ http://127.0.0.1:$proxyPort {
     const {},
   );
 
+  HttpClient _proxyClient() => HttpClient()
+    ..findProxy = ((_) => 'DIRECT')
+    ..connectionFactory = (_, _, _) => Socket.startConnect(_proxyAddress, 0);
+
   Future<CancellationHttpCall> graphql(
     String document,
     String operation,
     Map<String, Object?> variables,
   ) async {
-    final client = HttpClient();
-    final request = await client.postUrl(origin.resolve('/api/v2/graphql'));
+    final client = _proxyClient();
+    final request = await client.postUrl(_origin.resolve('/api/v2/graphql'));
     request.headers
       ..contentType = ContentType.json
       ..set(HttpHeaders.authorizationHeader, 'Bearer $_bearer');
@@ -380,9 +395,9 @@ http://127.0.0.1:$proxyPort {
   Future<void> _waitForHealth() async {
     final clock = Stopwatch()..start();
     while (clock.elapsed < kStableStateWait) {
-      final client = HttpClient();
+      final client = _proxyClient();
       try {
-        final request = await client.getUrl(origin.resolve('/health'));
+        final request = await client.getUrl(_origin.resolve('/health'));
         final response = await request.close();
         await response.drain<void>();
         if (response.statusCode == HttpStatus.ok) return;
@@ -581,11 +596,4 @@ final class _PausingAuthMiddleware extends AuthMiddleware {
       }
     };
   };
-}
-
-Future<int> _unusedPort() async {
-  final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-  final port = socket.port;
-  await socket.close();
-  return port;
 }

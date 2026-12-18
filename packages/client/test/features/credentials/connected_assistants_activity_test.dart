@@ -64,6 +64,119 @@ void main() {
       );
     }
 
+    for (final locale in [_en, _ru]) {
+      accessWidgetTest(
+        'Same-title draft rows and confirmations identify the draft each Undo '
+        'affects (${locale.languageCode})',
+        (tester, app) async {
+          const details = [
+            (minute: 42, description: 'Atlases'),
+            (minute: 17, description: 'Dictionaries'),
+          ];
+          final drafts = [
+            for (final (index, detail) in details.indexed)
+              _operation(
+                  2 - index,
+                  name: _draft,
+                  description: detail.description,
+                )
+                ..['createdAt'] = DateTime(
+                  2026,
+                  1,
+                  1,
+                  12,
+                  detail.minute,
+                ).toUtc().toIso8601String(),
+          ];
+          await _startWithActivity(
+            tester,
+            app,
+            locale: locale,
+            operations: drafts,
+          );
+          final l10n = lookupL10n(locale);
+          final rows = find.ancestor(
+            of: _inSheet(find.textContaining(_draft, findRichText: true)),
+            matching: _activityRows,
+          );
+          expect(rows, findsNWidgets(2));
+          expectDiscoveryPhone(tester, rows.first);
+          expect(Localizations.localeOf(tester.element(rows.first)), locale);
+
+          Finder undoIn(Finder parent) =>
+              _within(parent, _buttons(l10n.assistantActivityUndo));
+          final dialog = find.byType(TenturaConfirmDialog);
+          final missingDetails = <String>[];
+          final expectedRequests = <Map<String, Object?>>[];
+          const undoOrder = [1, 0]; // Start with the older (non-first) draft.
+          for (final index in undoOrder) {
+            // Activity is newest first. Check the identifying text inside
+            // the same row whose Undo control is tapped, not elsewhere.
+            final row = rows.at(index);
+            final detail = details[index];
+            final other = details[1 - index];
+            void checkDetail(Finder surface, String name) {
+              if (!_showsOnlyDraftDetail(surface, detail, other)) {
+                missingDetails.add(
+                  '$name for 12:${detail.minute} (${detail.description})',
+                );
+              }
+            }
+
+            await tester.ensureVisible(row);
+            await settleAccessScreen(tester);
+            checkDetail(row, 'row');
+
+            await tapAccessControl(tester, undoIn(row));
+            expect(dialog, findsOneWidget);
+            checkDetail(dialog, 'confirmation before Cancel');
+            expect(app.server.undoRequests, hasLength(expectedRequests.length));
+            await tapAccessControl(
+              tester,
+              _within(dialog, _buttons(l10n.buttonCancel)),
+            );
+            expect(dialog, findsNothing);
+            expect(app.server.undoRequests, hasLength(expectedRequests.length));
+            expect(undoIn(row), findsOneWidget);
+
+            await tapAccessControl(tester, undoIn(row));
+            expect(dialog, findsOneWidget);
+            checkDetail(dialog, 'confirmation before Undo');
+            expect(app.server.undoRequests, hasLength(expectedRequests.length));
+            await tapAccessControl(tester, undoIn(dialog));
+            expect(dialog, findsNothing);
+
+            expectedRequests.add({'id': drafts[index]['id']});
+            expect(
+              app.server.undoRequests.map((payload) => payload['variables']),
+              expectedRequests,
+            );
+            expect(undoIn(row), findsNothing);
+            expect(
+              _within(
+                row,
+                find.text(l10n.assistantActivityUndone, findRichText: true),
+              ),
+              findsOneWidget,
+            );
+            if (index == undoOrder.first) {
+              expect(undoIn(rows.at(1 - index)), findsOneWidget);
+            }
+          }
+
+          // Defer this assertion so the baseline also exercises both ID
+          // bindings and the no-mutation Cancel path before failing on copy.
+          expect(
+            missingDetails,
+            isEmpty,
+            reason:
+                'Each surface must show its own time or description '
+                'snippet, without showing the other draft’s detail.',
+          );
+        },
+      );
+    }
+
     accessWidgetTest(
       'Show more appends the oldest row and lets the owner undo it',
       (tester, app) async {
@@ -607,6 +720,32 @@ void _expectRow(String name, {bool undo = false, String? statusKey}) {
   }
 }
 
+typedef _DraftDetail = ({int minute, String description});
+
+bool _showsOnlyDraftDetail(
+  Finder surface,
+  _DraftDetail selected,
+  _DraftDetail other,
+) {
+  // The drafts were made in the same local hour. Match the clock reading
+  // without prescribing the surrounding copy, date pattern or AM/PM.
+  Finder cue(_DraftDetail detail) => _within(
+    surface,
+    find.textContaining(
+      RegExp(
+        '12[:.]${detail.minute}(?![0-9])|${RegExp.escape(detail.description)}',
+      ),
+      findRichText: true,
+    ),
+  );
+
+  return cue(other).evaluate().isEmpty &&
+      cue(selected).hitTestable().evaluate().any((element) {
+        final paragraph = element.renderObject;
+        return paragraph is RenderParagraph && !paragraph.didExceedMaxLines;
+      });
+}
+
 String _l10nUndo(Locale locale) => lookupL10n(locale).constellationUndo;
 
 // Read new messages by catalog key until the feature adds the generated L10n
@@ -651,6 +790,7 @@ Map<String, Object?> _contactUpdate(int index, {bool removed = false}) =>
 Map<String, Object?> _operation(
   int index, {
   required String? name,
+  String? description,
   String? operationId,
   bool undoable = true,
   bool undone = false,
@@ -672,6 +812,7 @@ Map<String, Object?> _operation(
           : '${tool == 'tentura_person_update' ? 'P' : 'B'}8FjdEMPDQd$index',
       'removed': removed,
       'name': name,
+      if (description != null) 'description': description,
     },
   ],
 };

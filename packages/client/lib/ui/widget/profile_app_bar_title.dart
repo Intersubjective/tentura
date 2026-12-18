@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -24,9 +25,7 @@ class ProfileAppBarTitle extends StatelessWidget {
       children: [
         Text(
           primary,
-          style: textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
+          style: TenturaText.titleLarge(theme.colorScheme.onSurface),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

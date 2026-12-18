@@ -4,14 +4,11 @@ import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_mutual_trust_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_trust_chain_repository.dart';
-import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
-import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_tag_magnet.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_trust_chain_person.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_field_hide_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_mutual_trust_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_tag_magnet_repository_port.dart';
-import 'package:tentura/features/constellation/domain/port/constellation_targeted_read_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_trust_chain_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_anchor_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
@@ -25,7 +22,7 @@ ConstellationAnchorCase buildTestAnchorCase() => ConstellationAnchorCase();
 ConstellationFieldHideCase buildTestFieldHideCase(
   ConstellationFieldHidePort port,
   ConstellationFieldStoreCase store,
-) => ConstellationFieldHideCase(port, store, _EmptyTargetedReads());
+) => ConstellationFieldHideCase(port, store);
 
 ConstellationTagMagnetCase buildTestSavedTagMagnetCase(
   String tagId,
@@ -66,20 +63,6 @@ final class ControlledTrustChainPort implements ConstellationTrustChainPort {
 
   void answer(String personId, List<ConstellationTrustChainPerson> chain) =>
       pending[personId]!.complete(chain);
-}
-
-final class _EmptyTargetedReads implements ConstellationTargetedReadPort {
-  @override
-  Future<List<ConstellationRequest>> fetchRequests(
-    Set<String> beaconIds, {
-    ConstellationFieldMembershipFilters membershipFilters =
-        ConstellationFieldMembershipFilters.defaults,
-  }) async => const [];
-
-  @override
-  Future<List<ConstellationViewerRelation>> readViewerRelations(
-    Set<String> personIds,
-  ) async => const [];
 }
 
 final class _SavedMagnet implements ConstellationTagMagnetRepositoryPort {

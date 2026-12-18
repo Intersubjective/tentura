@@ -22,6 +22,10 @@ import 'meritrank_lock_probe.dart';
 /// version skew). Serialize recreate → migrate and close → drop at the harness.
 const _lifecycleAdvisoryLockKey = 'tentura_disposable_pg_lifecycle';
 
+/// Application name for lifecycle-lock sessions in a spawned pg suite.
+const pgLifecycleApplicationNameEnvVar =
+    'TENTURA_TEST_PG_LIFECYCLE_APPLICATION_NAME';
+
 /// Environment variable that forces every disposable-target Env to this many
 /// pooled connections (and constellation DB admission slots), whatever
 /// `POSTGRES_MAXCONN` says. CI sets it to 1 so a scope that re-enters its own
@@ -406,6 +410,7 @@ Future<T> withDisposablePgLifecycleLock<T>(
   Env adminEnv,
   Future<T> Function() action, {
   void Function(int)? onBackendReady,
+  String? applicationName,
 }) async {
   // tentura-8xf acceptance: the lock session must not inherit the postgres
   // default queryTimeout (5 minutes) from Env.pgEndpointSettings — under
@@ -416,6 +421,9 @@ Future<T> withDisposablePgLifecycleLock<T>(
     settings: ConnectionSettings(
       sslMode: adminEnv.pgEndpointSettings.sslMode,
       queryTimeout: const Duration(minutes: 15),
+      applicationName:
+          applicationName ??
+          Platform.environment[pgLifecycleApplicationNameEnvVar],
     ),
   );
   try {

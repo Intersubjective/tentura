@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,7 @@ import 'package:tentura/ui/widget/focus_flash_highlight.dart';
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/notice_expectations.dart';
 import '../../support/phone_surface.dart';
+import '../../support/profile_screen_harness.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -118,6 +120,7 @@ PersonForwardRow _eligibleRow() => PersonForwardRow(
 
 void main() {
   _personForwardCardTests();
+  _personForwardLinkTests();
   const locale = Locale('ru');
   final l10n = lookupL10n(locale);
   const personId = 'U-target';
@@ -964,6 +967,164 @@ void _personForwardCardTests() {
           tester.widget<BeaconCardShell>(_row(open, BeaconCardShell)).muted,
           isTrue,
         );
+      },
+    );
+  });
+}
+
+// Exercise the real load/reload flow without seeding a successful screen state.
+class _ForwardLinkProfiles extends _TargetProfiles {
+  _ForwardLinkProfiles(this.read);
+
+  final Future<List<Profile>> Function() read;
+  final lookups = <Set<String>>[];
+
+  @override
+  Future<List<Profile>> fetchProfilesByIds(Set<String> ids) {
+    lookups.add(ids);
+    return read();
+  }
+}
+
+PersonForwardCubit _forwardLinkCubit(String id, _ForwardLinkProfiles profiles) {
+  final auth = StreamingAuthLocal('U-me');
+  final names = ContactNameStore();
+  final sync = buildTestRealtimeSync();
+  final contacts = ContactsCase(
+    FakeContactsRepository()..fetchMineHandler = () async => {},
+    buildTestAuthCase(auth, EmptyAuthRemote()),
+    names,
+    sync.case_,
+    env: const Env(),
+    logger: Logger('PersonForwardLinkTest'),
+  );
+  final requests = _AuthoredRequests([]);
+  final cubit = PersonForwardCubit(
+    personId: id,
+    effects: FakeUiEffectPort(),
+    personForwardCase: PersonForwardCase(
+      _NoForwardChanges(),
+      requests,
+      profiles,
+      auth,
+      contacts,
+      env: const Env(),
+      logger: Logger('PersonForwardLinkTest'),
+    ),
+  );
+  addTearDown(() async {
+    await cubit.close();
+    await contacts.dispose();
+    await sync.port.dispose();
+    await names.dispose();
+    await auth.dispose();
+  });
+  return cubit;
+}
+
+class _NoForwardChanges extends Fake implements ForwardRepository {
+  @override
+  Stream<String> get forwardChanges => const Stream.empty();
+}
+
+Future<void> _pumpForwardLink(
+  WidgetTester tester,
+  PersonForwardCubit cubit,
+  Locale locale,
+) async {
+  final viewer = LoadedOwnProfile(const Profile(id: 'U-me'));
+  addTearDown(viewer.close);
+  await tester.pumpWidget(
+    profileTestApp(
+      viewer: viewer,
+      locale: locale,
+      home: wrapWithMockStackRouter(
+        BlocProvider<PersonForwardCubit>.value(
+          value: cubit,
+          child: PersonForwardScreen(personId: cubit.state.personId),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+}
+
+void _personForwardLinkTests() {
+  group('Forward-to-person links', () {
+    for (final (id, locale, scenario) in const [
+      ('bad', Locale('en'), 'malformed'),
+      ('U-target', Locale('en'), 'erased'),
+      ('U-target', Locale('ru'), 'erased (Russian)'),
+    ]) {
+      testWidgets(
+        'a $scenario recipient link offers unavailable copy and Back without forwarding controls',
+        (tester) async {
+          if (locale.languageCode == 'ru') {
+            useProfileViewport(tester, const Size(375, 667), scale: 1.3);
+          }
+          final profiles = _ForwardLinkProfiles(() async => []);
+          final cubit = _forwardLinkCubit(id, profiles);
+          await _pumpForwardLink(tester, cubit, locale);
+          final error = cubit.state.loadError;
+          if (id != 'bad') {
+            expect(profiles.lookups, [
+              {id},
+            ]);
+          }
+          expectLocalizedUnavailablePanel(tester, locale);
+          if (error != null) {
+            expect(find.textContaining(error.toString()), findsNothing);
+          }
+          expect(find.textContaining('ProfileFetchException'), findsNothing);
+          expect(find.byType(BeaconIdentityTile), findsNothing);
+          expect(find.byType(FocusFlashHighlight), findsNothing);
+          expect(find.byIcon(Icons.radio_button_unchecked), findsNothing);
+          final l10n = lookupL10n(locale);
+          expect(
+            find.text(l10n.beaconForwardPersonNewRequest('Ada')),
+            findsNothing,
+          );
+          expect(find.text(l10n.beaconForwardPersonSend), findsNothing);
+          expect(find.byType(ListView), findsNothing);
+        },
+      );
+    }
+
+    testWidgets(
+      'Retry after a timeout reloads the person and shows the forwarding choices',
+      (tester) async {
+        var timeOut = true;
+        final profiles = _ForwardLinkProfiles(() async {
+          if (timeOut) throw TimeoutException('the person lookup timed out');
+          return [_reachablePerson()];
+        });
+        const locale = Locale('en');
+        final l10n = lookupL10n(locale);
+        final cubit = _forwardLinkCubit('U-target', profiles);
+        await _pumpForwardLink(tester, cubit, locale);
+        expect(cubit.state.loadError, isA<TimeoutException>());
+        expect(profiles.lookups, [
+          {'U-target'},
+        ]);
+        final retry = find.text(l10n.myWorkRetry).hitTestable();
+        expect(retry, findsOneWidget);
+        timeOut = false;
+        await tester.tap(retry);
+        await tester.pumpAndSettle();
+        expect(profiles.lookups, [
+          {'U-target'},
+          {'U-target'},
+        ]);
+        expect(
+          find.text(l10n.beaconForwardToPersonTitle('Ada')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.beaconForwardPersonNewRequest('Ada')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.myWorkRetry), findsNothing);
       },
     );
   });

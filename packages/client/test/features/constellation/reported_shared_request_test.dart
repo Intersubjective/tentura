@@ -18,7 +18,6 @@ import 'package:tentura/features/complaint/ui/bloc/complaint_messages.dart';
 import 'package:tentura/features/complaint/ui/screen/complaint_screen.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_field_hide_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
-import 'package:tentura/features/constellation/data/repository/constellation_targeted_read_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -72,7 +71,6 @@ void main() {
           final hideCase = ConstellationFieldHideCase(
             ConstellationFieldHideRepository(remote),
             fixture.store,
-            ConstellationTargetedReadRepository(remote),
           );
           final field = ConstellationCubit(
             case_: fixture.store,

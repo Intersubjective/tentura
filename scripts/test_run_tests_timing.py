@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -172,7 +173,25 @@ for path in files:
 with open(os.environ["FAKE_LOG"], "a") as log:
     for test in ran:
         log.write(test + "\n")
-sys.exit(0 if ran else 79)
+# Reporter output like `dart test`'s compact reporter: tests listed in
+# FAKE_FAIL fail, the last progress line carries the totals.
+failing = set(os.environ.get("FAKE_FAIL", "").split())
+passed = failed = 0
+for test in ran:
+    path, name = test.split("/", 1)[1].split("::")
+    if test in failing:
+        failed += 1
+    else:
+        passed += 1
+    counters = f"+{passed}" + (f" -{failed}" if failed else "")
+    suffix = " [E]" if test in failing else ""
+    print(f"00:01 {counters}: {path}: {name} ({test}){suffix}", flush=True)
+if not ran:
+    print("No tests ran.", flush=True)
+    sys.exit(79)
+counters = f"+{passed}" + (f" -{failed}" if failed else "")
+print(f"00:02 {counters}: " + ("Some tests failed." if failed else "All tests passed!"), flush=True)
+sys.exit(1 if failed else 0)
 '''
 
 
@@ -228,17 +247,93 @@ class Fixture:
         self.write(path, text)
         (self.repo / path).chmod(0o755)
 
-    def run(self, *arguments, env=None):
-        """Runs the profile for real; returns (exit code, output, tests that ran)."""
+    def run(self, *arguments, env=None, merged=False):
+        """Runs the profile for real; returns (exit code, output, tests that ran).
+        [merged]: stdout and stderr interleaved in one stream, in order."""
         self.log.write_text("")
         result = subprocess.run(
             ["bash", "scripts/run_tests.sh", *arguments], cwd=self.repo, text=True,
-            capture_output=True, timeout=60, env={**self.env, **(env or {})})
-        return result.returncode, result.stdout + result.stderr, set(self.log.read_text().split())
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT if merged else subprocess.PIPE,
+            timeout=60, env={**self.env, **(env or {})})
+        return (result.returncode, result.stdout + (result.stderr or ""),
+                set(self.log.read_text().split()))
 
 
 SERVER_TIMING = timing_tests("server", SERVER)
 CLIENT_TIMING = timing_tests("client", CLIENT)
+
+
+class EvidenceCountsTest(unittest.TestCase):
+    """Check evidence against the runner log after profile and timing exclusions."""
+
+    def assert_counts(self, output, counts):
+        reported = [line for line in output.splitlines() if line.startswith("ALLOY_EVIDENCE")]
+        expected = [f"ALLOY_EVIDENCE component={profile} executed={count}"
+                    for profile, count in counts.items()]
+        self.assertCountEqual(reported, expected, output)
+
+    def test_chunks_sum_all_logged_executions_across_nonempty_batches(self):
+        # Keep the perf-only batch empty and give two other batches work.
+        with patch.dict(SERVER, {"test/mr_second_test.dart": SERVER["test/mr_plain_test.dart"]}):
+            fixture = Fixture(self)
+        rc, output, ran = fixture.run("-j", "1", "server-mr", env={"TENTURA_TEST_CHUNK": "1"})
+        self.assertEqual(rc, 0, output)
+        self.assertGreaterEqual(output.count("[run-tests] dart test"), 2, output)
+        self.assertEqual(output.count("All tests passed!"), 2, output)
+        logged = fixture.log.read_text().splitlines()
+        self.assertCountEqual(logged, ["server/test/mr_plain_test.dart::a",
+                                      "server/test/mr_second_test.dart::a"])
+        self.assertEqual(len(logged), 2)
+        self.assertEqual(len(ran), len(logged))
+        self.assert_counts(output, {"server-mr": len(logged)})
+
+    def test_combined_counts_match_each_packages_logged_tests(self):
+        for include_mixed in (False, True):
+            with self.subTest(include_mixed=include_mixed):
+                changed = ["packages/client/test/a_test.dart"]
+                expected = {"server/test/mr_plain_test.dart::a", "client/test/a_test.dart::a"}
+                if include_mixed:
+                    changed.append("packages/client/test/mixed_timing_test.dart")
+                    expected.add("client/test/mixed_timing_test.dart::fast")
+                fixture = Fixture(self, changed)
+                rc, output, ran = fixture.run("server-mr", "client-affected", merged=True)
+                self.assertEqual(rc, 0, output)
+                self.assertEqual(ran, expected)
+                self.assertCountEqual(fixture.log.read_text().splitlines(), expected)
+                self.assert_counts(output, {
+                    "client-affected": sum(test.startswith("client/") for test in ran),
+                    "server-mr": sum(test.startswith("server/") for test in ran),
+                })
+
+    def test_retry_counts_each_logged_test_once_even_when_the_failure_runs_twice(self):
+        failing = "server/test/unit_test.dart::a"
+        for include_extra in (False, True):
+            with self.subTest(include_extra=include_extra):
+                changed = ["packages/server/test/mixed_timing_test.dart", "packages/server/test/unit_test.dart"]
+                expected = {"server/test/mixed_timing_test.dart::fast", failing}
+                if include_extra:
+                    changed.append("packages/server/test/mentions_timing_test.dart")
+                    expected.add("server/test/mentions_timing_test.dart::a")
+                fixture = Fixture(self, changed)
+                rc, output, ran = fixture.run("-j", "2", "server-affected", env={"FAKE_FAIL": failing})
+                self.assertNotEqual(rc, 0, output)
+                self.assertIn("retrying 1 failed test files", output)
+                self.assertCountEqual(fixture.log.read_text().splitlines(), [*expected, failing])
+                self.assertEqual(ran, expected)
+                self.assert_counts(output, {"server-affected": len(ran)})
+
+    def test_failed_profile_counts_the_logged_failure(self):
+        failing = "server/test/unit_test.dart::a"
+        for extra in ([], ["test/mixed_timing_test.dart"]):
+            with self.subTest(extra=extra):
+                fixture = Fixture(self)
+                rc, output, ran = fixture.run("server-files", "test/unit_test.dart", *extra,
+                                              env={"FAKE_FAIL": failing})
+                self.assertNotEqual(rc, 0, output)
+                expected = {failing, "server/test/mixed_timing_test.dart::fast"} if extra else {failing}
+                self.assertEqual(ran, expected)
+                self.assertCountEqual(fixture.log.read_text().splitlines(), expected)
+                self.assert_counts(output, {"server-files": len(ran)})
 
 
 class BeadProfilesNeverRunTimingTests(unittest.TestCase):

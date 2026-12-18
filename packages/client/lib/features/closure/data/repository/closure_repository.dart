@@ -149,6 +149,7 @@ class ClosureRepository {
     required String helperId,
     required List<String> slugs,
     required ConfirmationAttribution attribution,
+    bool fitTagLimit = false,
   }) => _remoteApiService
       .request(
         GClosureSaveAcknowledgementsReq(
@@ -157,7 +158,8 @@ class ClosureRepository {
             ..expectedEpoch = expectedEpoch
             ..helperId = helperId
             ..slugs.replace(slugs)
-            ..attribution = attribution.name,
+            ..attribution = attribution.name
+            ..fitTagLimit = fitTagLimit,
         ),
       )
       .firstLinkResponse(label: _label)

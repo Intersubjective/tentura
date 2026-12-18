@@ -13,6 +13,7 @@ import 'package:tentura/features/constellation/domain/use_case/constellation_fie
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../../integration_test/support/field_tag_menu.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/fake_clock_port.dart';
@@ -263,7 +264,7 @@ void main() {
             .map((request) => request.variables['projection']),
         contains('FULL'),
       );
-      await tester.tap(find.text(tag.name));
+      await tester.tap(fieldTagChip(tag.name));
       await settleTagLensBody(tester);
 
       await tester.tap(find.text('Open tag view'));

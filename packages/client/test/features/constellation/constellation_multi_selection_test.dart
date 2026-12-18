@@ -1,9 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show Locale, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+
+import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/constellation_layout_history_harness.dart';
+import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/selection_categories.dart';
 
 // Field multi-selection (#642) and the sector being aimed (#644).
 
@@ -17,6 +23,37 @@ void main() {
 
   setUp(() => cubit = ConstellationSelectionCubit());
   tearDown(() => cubit.close());
+
+  testWidgets(
+    'Field selection categories: tag additions and two individual toggles form one ordered, removable People group',
+    (tester) async {
+      final history = (await tester.runAsync(
+        () => layoutHistoryHarness(LayoutHistoryServer()),
+      ))!;
+      await pumpConstellationBody(
+        tester,
+        history.cubit,
+        size: const Size(1200, 900),
+        locale: const Locale('en'),
+      );
+      await tester.pumpAndSettle();
+      final selection = tester.constellationSelectionUnderTest();
+      final people = [
+        for (final id in ['p1', 'p2', 'p3', 'p4'])
+          ConstellationAnchorTarget.person(id),
+      ];
+      selection
+        ..setSelecting(true)
+        ..addAll(people.take(2))
+        ..toggle(people[2])
+        ..toggle(people[3]);
+      expect(selection.state.targets, orderedEquals(people));
+      await tester.pumpAndSettle();
+      expectSelectionCategories(tester, people: 4);
+      await tapCategory(tester, 'People');
+      expect(selection.state, ConstellationMultiSelection.empty);
+    },
+  );
 
   test('enter and exit arranging', () {
     cubit.enterArranging();

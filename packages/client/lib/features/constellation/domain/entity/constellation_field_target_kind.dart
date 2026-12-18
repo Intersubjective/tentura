@@ -3,7 +3,8 @@ import 'constellation_field.dart';
 /// Wire values for `fieldHide` / `fieldUnhide` (server `FieldTargetKind`).
 enum ConstellationFieldTargetKind {
   request(0),
-  post(1);
+  post(1),
+  person(2);
 
   const ConstellationFieldTargetKind(this.wireValue);
 
@@ -12,6 +13,7 @@ enum ConstellationFieldTargetKind {
   static ConstellationFieldTargetKind fromWireValue(int value) => switch (value) {
         0 => ConstellationFieldTargetKind.request,
         1 => ConstellationFieldTargetKind.post,
+        2 => ConstellationFieldTargetKind.person,
         _ => ConstellationFieldTargetKind.request,
       };
 

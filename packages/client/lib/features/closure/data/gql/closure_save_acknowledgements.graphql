@@ -4,6 +4,7 @@ mutation ClosureSaveAcknowledgements(
   $helperId: String!
   $slugs: [String!]!
   $attribution: String!
+  $fitTagLimit: Boolean
 ) {
   closureSaveAcknowledgements(
     beaconId: $beaconId
@@ -11,5 +12,6 @@ mutation ClosureSaveAcknowledgements(
     helperId: $helperId
     slugs: $slugs
     attribution: $attribution
+    fitTagLimit: $fitTagLimit
   )
 }

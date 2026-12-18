@@ -202,16 +202,19 @@ HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
   HASURA_METADATA_MAX_TIME=15 \
   run_step bash "$ROOT/scripts/hasura_apply_metadata.sh" || die "Hasura metadata application failed"
 
-# A reused server may predate the current build; /health cannot tell. Placement
-# apply needs ConstellationAnchorOpInput, so refuse a server whose GraphQL schema
-# lacks it (or cannot be introspected) rather than fail every apply mid-run.
+# /health cannot tell whether a reused server supports placement apply and the
+# Field's post thumbnail selection. Check both before bootstrapping the tests.
 if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } }"}' ||
-  ! jq -e '.data.__type.name == "ConstellationAnchorOpInput"' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (no ConstellationAnchorOpInput on :2080/api/v2/graphql) — restart it from the current build (stop the server on :2080 and rerun)"
+  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } }"}' ||
+  ! jq -e '
+    .data.__type.name == "ConstellationAnchorOpInput" and
+    .data.post.name == "ConstellationPost" and
+    any(.data.post.fields[]?; .name == "coverThumb")
+  ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
+  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput and ConstellationPost.coverThumb) — stop the server on :2080 and rerun from the current build"
 fi
-log "tentura-server schema OK (ConstellationAnchorOpInput)"
+log "tentura-server schema OK (ConstellationAnchorOpInput and ConstellationPost.coverThumb)"
 
 # sanity: QA bootstrap endpoint answers (fails fast on token/env mismatch)
 run_step curl -sf -m 10 http://127.0.0.1:2080/_qa/integration/bootstrap \
@@ -398,10 +401,14 @@ for target in "${TARGETS[@]}"; do
       # Asserts the compact nested-route/browser-history contract.
       integration_test/request_threads_navigation_test.dart)
         browser_dimension="390x844" ;;
+      # Pin the content viewport, not the outer window: browser chrome
+      # height varies and affects the sheet bounds through MediaQuery.
+      integration_test/constellation_sheet_frames_web_test.dart)
+        browser_dimension="375x667@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
-      integration_test/constellation_sheet_frames_web_test.dart | \
       integration_test/constellation_add_person_gestures_test.dart | \
+      integration_test/constellation_tag_hull_drag_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
       integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \

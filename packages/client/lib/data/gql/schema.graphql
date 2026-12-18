@@ -3959,7 +3959,7 @@ type mutation_root {
   capabilityPrivateLabelSet(slugs: [String!], subjectUserId: String!): Boolean!
   capabilitySetViewerVisible(slugs: [String!], subjectUserId: String!): Boolean!
   closureDone(beaconId: String!, expectedEpoch: Int!): Boolean!
-  closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, helperId: String!, slugs: [String!]): Boolean!
+  closureSaveAcknowledgements(attribution: String, beaconId: String!, expectedEpoch: Int!, fitTagLimit: Boolean, helperId: String!, slugs: [String!]): Boolean!
   closureSaveAuthorSplit(beaconId: String!, expectedEpoch: Int!, split: [v2_ClosureSplitEntryInput!]): Boolean!
   closureSaveOutcome(beaconId: String!, expectedEpoch: Int!, helperId: String!, outcome: v2_ClosureOutcome): Boolean!
   closureSaveStory(beaconId: String!, body: String!, expectedEpoch: Int!): Boolean!
@@ -5673,6 +5673,7 @@ type query_root {
   reviewWindowStatuses(beaconIds: [String!]): [v2_ReviewWindowStatus!]
   roomMessageTarget(beaconId: String!, messageId: String!): v2_RoomMessageRow
   subjectiveTags(targetId: String!): [v2_v2_TagProjection!]
+  capabilityTagEvidence(cursor: String, slug: String!, targetId: String!): v2_TagEvidencePage!
   tagExplanation(slug: String!, targetId: String!): String
 
   """
@@ -8634,6 +8635,7 @@ type v2_ConstellationBondContext {
 }
 
 type v2_ConstellationPeer {
+  autoTagKinds: [Int!]
   mergedPhantomId: String
   removalRequested: Boolean
   hasPrivateAvatar: Boolean
@@ -8652,6 +8654,7 @@ type v2_ConstellationPeer {
 }
 
 type v2_ConstellationPost {
+  coverThumb: v2_image
   has_unread: Boolean!
   authorId: String!
   hasUnread: Boolean!
@@ -9459,6 +9462,27 @@ type v2_v2_RoomReadWatermark {
   userPicHeight: Int!
   userPicWidth: Int!
   userTitle: String!
+}
+
+type v2_TagEvidenceBeacon {
+  id: String!
+  title: String!
+}
+
+type v2_TagEvidenceEvent {
+  kind: String!
+  actorUserId: String
+  actorVisible: Boolean!
+  occurredAt: String!
+  beacon: v2_TagEvidenceBeacon
+  beaconVisible: Boolean!
+  role: String!
+  tier: String!
+}
+
+type v2_TagEvidencePage {
+  events: [v2_TagEvidenceEvent!]
+  nextCursor: String
 }
 
 type v2_v2_TagBeaconRef {

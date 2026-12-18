@@ -200,19 +200,19 @@ void main() {
         );
         final overridden = _expectFieldRegistration(overriddenTheme);
         final scheme = theme.colorScheme;
-        final good = theme.extension<TenturaTokens>()!.good;
+        final tt = theme.extension<TenturaTokens>()!;
         final expected = {
           'line': Color.lerp(scheme.surface, scheme.onSurface, ink),
           'selectionRing': scheme.primary,
           'trust': scheme.primary,
-          'viewer': good,
-          'edgeForward': good,
-          'edgeHelp': good,
-          'edgeDraft': good,
+          'viewer': tt.good,
+          'edgeForward': tt.good,
+          'edgeHelp': tt.good,
+          'edgeDraft': tt.good,
           'edgeAttachment': scheme.primary,
           'edgeGrewFrom': scheme.primary,
-          'labelPlate': scheme.surface,
-          'labelPlateHairline': scheme.outlineVariant,
+          'labelPlate': tt.card,
+          'labelPlateHairline': tt.photoHairline,
           'minimapViewport': scheme.primary,
           'minimapDot': scheme.primary,
         };
@@ -230,6 +230,7 @@ void main() {
           inInclusiveRange(1.05, 1.25),
         );
         expect(field.line.a, 1.0);
+        expect(field.labelPlate.a, 1.0);
       });
     }
   });

@@ -222,16 +222,26 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           return const ConstellationNoContactsEmptyState();
         }
         if (people.isEmpty && phantoms.isEmpty) {
+          final layers = state.visibility;
+          final layersOff =
+              !layers.requests &&
+              !layers.posts &&
+              !layers.firstDegree &&
+              !layers.secondDegree &&
+              !layers.furtherDegrees &&
+              (!layers.phantoms || field.mapPlaceholders.isEmpty);
+          final message = layersOff
+              ? l10n.constellationLayersOff
+              : cubit.hasActiveFilters || cubit.hasHiddenLayers
+              ? l10n.constellationEmptyFiltered
+              : l10n.constellationTextEmptyField;
           return Semantics(
             liveRegion: true,
-            label: l10n.constellationEmptyFiltered,
             child: Center(
               child: Padding(
                 padding: EdgeInsets.all(tt.screenHPadding),
                 child: Text(
-                  cubit.hasActiveFilters || cubit.hasHiddenLayers
-                      ? l10n.constellationEmptyFiltered
-                      : l10n.constellationTextEmptyField,
+                  message,
                   key: const Key('constellation.text.empty'),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -248,17 +258,19 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           ownTagIdsOf: ownTagIdsOf,
           viewerId: cubit.viewerId,
         );
+        final taggedPeople = people.where(
+          (person) => !lens.isAuthorDimmed(person.id),
+        );
+        final taggedPhantoms = phantoms.where(filter.matchesPhantom);
+        final tagNoMatch =
+            lens.isActive && taggedPeople.isEmpty && taggedPhantoms.isEmpty;
         final matching = [
-          for (final person in people)
-            if (constellationPersonMatches(person, _query) &&
-                !lens.isAuthorDimmed(person.id))
-              person,
+          for (final person in taggedPeople)
+            if (constellationPersonMatches(person, _query)) person,
         ];
         final matchingPhantoms = [
-          for (final phantom in phantoms)
-            if (constellationNameMatches(phantom.displayName, _query) &&
-                filter.matchesPhantom(phantom))
-              phantom,
+          for (final phantom in taggedPhantoms)
+            if (constellationNameMatches(phantom.displayName, _query)) phantom,
         ];
         final store = _peopleTags;
         final ownTags = {
@@ -319,7 +331,17 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                 ),
               ),
             ),
-          if (matching.isEmpty && matchingPhantoms.isEmpty)
+          if (tagNoMatch)
+            Semantics(
+              liveRegion: true,
+              child: TenturaNotice(
+                message: l10n.constellationEmptyFiltered,
+                messageKey: const Key('constellation.text.empty'),
+                actionLabel: l10n.constellationTagsClearAll,
+                onAction: maybeConstellationTagLens(context)?.clearAll,
+              ),
+            )
+          else if (matching.isEmpty && matchingPhantoms.isEmpty)
             Semantics(
               liveRegion: true,
               child: Text(

@@ -21,6 +21,7 @@ final class AnchorBatchEntry extends ArrangementEntry {
   AnchorBatchEntry.placement({
     required this.changes,
     required this.newOpId,
+    this.readConfirmed,
     this.tagMagnetsBefore,
     this.tagMagnetsAfter,
   });
@@ -35,29 +36,41 @@ final class AnchorBatchEntry extends ArrangementEntry {
   changes;
   final String Function() newOpId;
 
+  /// Settled placements replay only where the expected position still holds.
+  /// Guard the write with that row's revision in case it moves after the read.
+  final Map<ConstellationAnchorTarget, ConstellationAnchor> Function()?
+  readConfirmed;
+
   /// Optional tag-magnet scene positions paired with this anchor batch (e.g.
   /// tag-area drag). Undo restores [tagMagnetsBefore]; redo applies
   /// [tagMagnetsAfter]. When null, magnet state is not part of this entry.
   final Map<String, LPoint>? tagMagnetsBefore;
   final Map<String, LPoint>? tagMagnetsAfter;
 
-  List<ConstellationAnchorApplyOp> _ops({required bool undo}) => [
-    for (final entry in changes.entries)
-      switch (undo ? entry.value.before : entry.value.after) {
-        final ConstellationAnchorPosition position =>
-          ConstellationAnchorApplyOp(
-            clientOpId: newOpId(),
-            kind: ConstellationAnchorOpKind.upsert,
-            target: entry.key,
-            position: position,
-          ),
-        null => ConstellationAnchorApplyOp(
+  List<ConstellationAnchorApplyOp> _ops({required bool undo}) {
+    final current = readConfirmed?.call();
+    final ops = <ConstellationAnchorApplyOp>[];
+    for (final entry in changes.entries) {
+      final (:before, :after) = entry.value;
+      final anchor = current?[entry.key];
+      if (current != null && anchor?.position != (undo ? after : before)) {
+        continue;
+      }
+      final position = undo ? before : after;
+      ops.add(
+        ConstellationAnchorApplyOp(
           clientOpId: newOpId(),
-          kind: ConstellationAnchorOpKind.delete,
+          kind: position == null
+              ? ConstellationAnchorOpKind.delete
+              : ConstellationAnchorOpKind.upsert,
           target: entry.key,
+          position: position,
+          ifRevision: anchor?.revision,
         ),
-      },
-  ];
+      );
+    }
+    return ops;
+  }
 }
 
 /// A local-only layout move.
@@ -205,6 +218,7 @@ final class ConstellationArrangementHistory {
     switch (entry) {
       case final AnchorBatchEntry e:
         final ops = e._ops(undo: undo);
+        if (ops.isEmpty && e.changes.isNotEmpty) return null;
         for (var i = 0; i < ops.length; i += _batchCap) {
           final end = i + _batchCap < ops.length ? i + _batchCap : ops.length;
           if (!await applyOps(ops.sublist(i, end)) ||

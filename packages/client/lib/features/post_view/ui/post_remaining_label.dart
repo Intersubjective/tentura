@@ -140,30 +140,33 @@ PostLifetimePlateMetadata postLifetimePlateMetadataForDeadline(
   required bool archived,
   bool visible = false,
 }) {
-  if (archived) {
-    return PostLifetimePlateMetadata(
-      label: l10n.postArchivedMarker,
-      warn: false,
-    );
+  final state = _postLifetimeStateAt(
+    l10n,
+    now,
+    expiresAt,
+    archived,
+    forFeed: false,
+  );
+  final remaining = state.remaining;
+  if (remaining == null) {
+    return PostLifetimePlateMetadata(label: state.label, warn: state.warn);
   }
-  final end = expiresAt;
-  if (end == null) return const PostLifetimePlateMetadata.empty();
-  final remaining = end.difference(now);
-  if (remaining.isNegative) {
-    return PostLifetimePlateMetadata(
-      label: l10n.postArchivedMarker,
-      warn: false,
-    );
+  if (remaining == Duration.zero) {
+    return const PostLifetimePlateMetadata.empty();
   }
-  return postLifetimePlateMetadata(l10n, remaining, visible: visible);
+  return PostLifetimePlateMetadata(
+    label: visible ? '$_hourglass${state.label}' : state.label,
+    warn: state.warn,
+  );
 }
 
-PostLifetimeState _lifetimeStateAt(
+PostLifetimeState _postLifetimeStateAt(
   L10n l10n,
   DateTime now,
   DateTime? expiresAt,
-  bool archived,
-) {
+  bool archived, {
+  bool forFeed = true,
+}) {
   final remaining = expiresAt?.difference(now);
   if (archived || (remaining?.isNegative ?? false)) {
     return PostLifetimeState.inactive(label: l10n.postArchivedMarker);
@@ -171,7 +174,7 @@ PostLifetimeState _lifetimeStateAt(
   if (remaining == null) return const PostLifetimeState.inactive(label: '');
   return PostLifetimeState(
     remaining: remaining,
-    label: postRemainingLabel(l10n, remaining, forFeed: true),
+    label: postRemainingLabel(l10n, remaining, forFeed: forFeed),
     warn: postLifetimeShowsWarn(remaining),
   );
 }
@@ -208,7 +211,12 @@ class PostLifetimeTicker extends StatelessWidget {
   }) : this._(
          (context, l10n, now) => builder(
            context,
-           _lifetimeStateAt(l10n, clock?.call() ?? now, expiresAt, archived),
+           _postLifetimeStateAt(
+             l10n,
+             clock?.call() ?? now,
+             expiresAt,
+             archived,
+           ),
          ),
          key: key,
        );

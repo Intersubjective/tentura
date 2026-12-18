@@ -48,6 +48,7 @@ ConstellationRequestStatusPresentation? constellationRequestStatusPresentation({
   required int rawStatus,
   required L10n l10n,
   required TenturaTokens tt,
+  Color? primary,
 }) {
   if (!isKnownConstellationBeaconStatus(rawStatus) &&
       rawStatus != 1 &&
@@ -81,7 +82,7 @@ ConstellationRequestStatusPresentation? constellationRequestStatusPresentation({
       rawStatus: rawStatus,
       status: status,
       icon: Icons.schedule,
-      color: tt.info,
+      color: primary ?? tt.info,
       label: l10n.constellationRequestStatusWrappingUp,
     ),
     BeaconStatus.cancelled => ConstellationRequestStatusPresentation(
@@ -138,6 +139,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
         rawStatus: rawStatus!,
         l10n: l10n,
         tt: tt,
+        primary: Theme.of(context).colorScheme.primary,
       );
       if (presentation != null) {
         children.add(
@@ -254,6 +256,7 @@ class ConstellationMarkerBadge extends StatelessWidget {
       rawStatus: rawStatus,
       l10n: l10n,
       tt: tt,
+      primary: scheme.primary,
     );
     if (presentation == null) {
       return const ConstellationMarkerBadge._(

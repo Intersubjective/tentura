@@ -42,6 +42,9 @@ final class PhantomCreationCase {
   List<PersonTag> get tags => _peopleTags.tags;
   Future<void> loadTags() => _peopleTags.ensureLoaded();
 
+  Future<PersonTag> createTag(String name, String? glyph, int color) =>
+      _peopleTags.createTag(name: name, glyph: glyph, color: color);
+
   Future<PhantomCreationResult> save({
     required String name,
     required ConstellationAnchorPosition? position,

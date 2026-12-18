@@ -130,7 +130,7 @@ class _EditCapabilitiesDialogState extends State<EditCapabilitiesDialog> {
             ),
             children: [
               Text(
-                l10n.profileYourTagsFor(widget.subjectName),
+                l10n.capabilityEditorTitle(widget.subjectName),
                 style: theme.textTheme.titleMedium,
               ),
               SizedBox(height: tt.tightGap),

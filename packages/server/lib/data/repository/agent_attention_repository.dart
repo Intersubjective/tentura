@@ -16,11 +16,17 @@ final class AgentAttentionRepository implements AgentAttentionPort {
   // the checkpoint is not lost. Carry only the still-overlapping part forward.
   static const _lag = Duration(seconds: 5);
   static const _idleCutoff = "now() - interval '24 hours'";
+  // Prune only unlocked windows: reconciliation may already hold a receipt
+  // lock that an acknowledgement needs while holding its window lock.
   static const _open =
       '''
 WITH expired AS (
   DELETE FROM public.agent_attention_window
-  WHERE last_fetched_at < $_idleCutoff
+  WHERE (grant_id, id) IN (
+    SELECT grant_id, id FROM public.agent_attention_window
+    WHERE last_fetched_at < $_idleCutoff
+    FOR UPDATE SKIP LOCKED
+  )
 ), cutoff AS (
 '''
       r'''

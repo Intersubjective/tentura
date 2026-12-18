@@ -101,6 +101,7 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
         for (final item in page.items)
           AgentOperation(
             id: item.id,
+            createdAt: DateTime.parse(item.createdAt),
             effects: List.unmodifiable([
               for (final effect in item.effects)
                 if (effect.removed)

@@ -1201,6 +1201,7 @@ final gqlTypeConstellationPeer =
         field('contactOnly', graphQLBoolean.nonNullable()),
         // Deleted-person tombstones carry identity only, with no New flag.
         field('isNew', graphQLBoolean),
+        field('autoTagKinds', GraphQLListType(graphQLInt.nonNullable())),
         field('presence', graphQLString.nonNullable()),
         field('temporaryBeaconId', graphQLString),
         field(
@@ -1290,6 +1291,7 @@ final gqlTypeConstellationPost =
         field('expiresAt', graphQLString),
         field('status', graphQLInt.nonNullable()),
         field('rootExcerpt', graphQLString.nonNullable()),
+        field('coverThumb', gqlTypeImagePublic),
         field('isPinned', graphQLBoolean.nonNullable()),
         field('hiddenReachCount', graphQLInt.nonNullable()),
       ]);

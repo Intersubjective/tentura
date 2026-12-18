@@ -407,6 +407,8 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Select a person",
+  "peopleDetailHintBody": "Their profile and actions will appear here",
   "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
   "@peopleRootSubtitle": {
     "description": "Counts of trusted and new people on the People screen",
@@ -1489,10 +1491,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Unspecified",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Backups welcome",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"
@@ -1561,6 +1559,18 @@
   "constellationPersonHideRequests": "Hide requests",
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
+  },
+  "constellationPersonSharedTitle": "Shared with you",
+  "@constellationPersonSharedTitle": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Posts are not listed here.",
+  "@constellationPersonSharedCaption": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedMore": "There may be more shared Requests. Open profile",
+  "@constellationPersonSharedMore": {
+    "context": "ConstellationField"
   },
   "constellationPersonItemsActive": "Active",
   "@constellationPersonItemsActive": {
@@ -1631,6 +1641,10 @@
   "@constellationForwardTreeRestoreLayout": {
     "description": "Restores pre-overlay positions after tree layout (#774).",
     "context": "ConstellationField"
+  },
+  "constellationLayersOff": "All layers are off",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
   },
   "constellationEmptyFiltered": "No requests match these filters",
   "@constellationEmptyFiltered": {
@@ -1891,7 +1905,11 @@
   },
   "profileOverflowEdit": "Edit profile",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Add a few words about yourself",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Show QR code and link",
   "@tooltipShareCode": {
@@ -2007,11 +2025,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "See all",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Retry",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Show mutual trust",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "No mutual trust",
+  "noMutualFriends": "No mutual trust yet",
   "@noMutualFriends": {
     "context": "Profile"
   },
@@ -2325,6 +2351,7 @@
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
   "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "helpTagVisibilityConfirmationAnonymous": "Your name will not be shown with this confirmation.",
   "closureAttributionShowName": "Show my name",
   "closureAttributionAnonymous": "Anonymous",
   "helpTagVisibilityLink": "Who can see this",
@@ -5622,6 +5649,7 @@
   "profileTrustNotYet": "You don't trust them yet",
   "profileReachOpen": "You see each other",
   "profileReachClosed": "You don't see each other yet",
+  "profileConnectionDetails": "Connection details",
   "profileReachInfoTitle": "Who sees whom",
   "profileReachReasonMutualTrust": "Because you trust each other.",
   "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
@@ -5631,8 +5659,44 @@
   "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
-  "profileYourTagsFor": "Your tags for {name}",
-  "@profileYourTagsFor": {
+  "profilePrivateTagsTitle": "Your private tags",
+  "profilePrivateTagsHint": "Only you see these",
+  "profileCanHelpWith": "Can help with",
+  "profileHelpTierOwnOutcomeLabel": "You confirmed",
+  "profileHelpTierOwnOutcomeSentence": "You confirmed this person helped with this on a Request.",
+  "profileHelpTierNetworkOutcomeLabel": "Network confirmed",
+  "profileHelpTierNetworkOutcomeSentence": "Someone in your network confirmed this person helped with this on a Request.",
+  "profileHelpTierOwnRoutingLabel": "You forwarded",
+  "profileHelpTierOwnRoutingSentence": "You picked this person when forwarding a Request for this kind of help.",
+  "profileHelpTierNetworkSeedLabel": "Network suggested",
+  "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
+  "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
+  "profileHelpEvidenceDetails": "View details",
+  "profileHelpEvidenceOutcome": "confirmed after {title}",
+  "@profileHelpEvidenceOutcome": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
+  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
+  "@profileHelpEvidenceForward": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceSeed": "picked by people in your network",
+  "profileHelpEvidenceHiddenActor": "someone in your network",
+  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
+  "profileHelpEvidenceEmpty": "No evidence to show yet",
+  "profileTagSuggestionHint": "Select tags to add",
+  "profilePrivateTagsAdd": "+ Add tag",
+  "capabilityEditorTitle": "Your tags for {name}",
+  "@capabilityEditorTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -11673,6 +11737,7 @@
   "@peopleTagsAddToTag": {
     "description": "Title of the add-to-tag sheet"
   },
+  "peopleTagsEmpty": "No tags yet",
   "peopleTagsNewTag": "+ Tag",
   "@peopleTagsNewTag": {
     "description": "Row in the add-to-tag sheet that opens the tag editor"
@@ -11761,6 +11826,26 @@
   "constellationTagHullDragHint": "Press and hold empty space inside to move the whole tag",
   "@constellationTagHullDragHint": {
     "description": "Screen-reader hint on a tag's hull on the Field: a press and hold on its empty space lifts and drags all its people (#1021)"
+  },
+  "constellationTagHullSelectVisible": "Select visible members",
+  "@constellationTagHullSelectVisible": {
+    "description": "Field tag menu action: Select visible members"
+  },
+  "constellationTagHullFilter": "Filter",
+  "@constellationTagHullFilter": {
+    "description": "Field tag menu action: Filter"
+  },
+  "constellationTagHullMembership": "Membership",
+  "@constellationTagHullMembership": {
+    "description": "Field tag menu action: Membership"
+  },
+  "constellationTagHullMove": "Move area",
+  "@constellationTagHullMove": {
+    "description": "Field tag menu action: Move area"
+  },
+  "constellationTagHullMagnet": "Magnet",
+  "@constellationTagHullMagnet": {
+    "description": "Field tag menu action: Magnet"
   },
   "constellationTagHullMoveArea": "Move area «{tagName}»",
   "@constellationTagHullMoveArea": {
@@ -12672,5 +12757,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "profileUnavailableTitle": "Profile unavailable",
+  "profileUnavailableBody": "This profile could not be opened."
 }

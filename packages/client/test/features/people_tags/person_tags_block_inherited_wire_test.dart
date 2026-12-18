@@ -253,7 +253,7 @@ void main() {
 
       await _withNovaProfile(tester, server, sent, (realtime) async {
         expect(_chipT, findsNothing);
-        expect(find.text(ru.constellationTagRowAdd), findsOneWidget);
+        expect(find.text(ru.profilePrivateTagsAdd), findsOneWidget);
 
         // Anna's Field read meets Nova live and the server copies «T».
         server.novaInherited = true;

@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 import 'constellation_anchor_composition.dart';
 import 'constellation_trust_chain.dart';
 import 'constellation_visibility.dart';
@@ -98,6 +100,7 @@ final class ConstellationShownFieldMemo {
   ConstellationField? _source;
   String? _viewerId;
   ConstellationVisibility? _visibility;
+  Set<String> _hiddenPersonIds = const {};
   DateTime? _asOfUtc;
   late ConstellationField _shown;
   Set<String> _hiddenItemHolderIds = const {};
@@ -115,21 +118,28 @@ final class ConstellationShownFieldMemo {
     ConstellationField field, {
     required String viewerId,
     required ConstellationVisibility visibility,
+    Set<String> hiddenPersonIds = const {},
     DateTime? asOfUtc,
   }) {
     if (!identical(field, _source) ||
         viewerId != _viewerId ||
         visibility != _visibility ||
+        !const SetEquality<String>().equals(
+          hiddenPersonIds,
+          _hiddenPersonIds,
+        ) ||
         asOfUtc != _asOfUtc) {
       _source = field;
       _viewerId = viewerId;
       _visibility = visibility;
+      _hiddenPersonIds = hiddenPersonIds;
       _asOfUtc = asOfUtc;
       final degrees = visibility.hidesPeople
           ? constellationTrustDegrees(field: field, viewerId: viewerId)
           : null;
       _degrees = degrees ?? const {};
       _shown = constellationVisibleField(
+        hiddenPersonIds: hiddenPersonIds,
         field: field,
         viewerId: viewerId,
         visibility: visibility,
@@ -141,7 +151,7 @@ final class ConstellationShownFieldMemo {
         visibility: visibility,
         asOfUtc: asOfUtc,
         degrees: degrees,
-      );
+      ).difference(hiddenPersonIds);
     }
     return _shown;
   }

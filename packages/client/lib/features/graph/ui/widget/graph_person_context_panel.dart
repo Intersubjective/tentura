@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -72,7 +73,7 @@ class GraphPersonContextPanel extends StatelessWidget {
   /// [discoverableRequests] on the Constellation field.
   final Widget? personFieldItemsSection;
 
-  /// Extra action drawn on the same card surface, below the scrollable body.
+  /// Extra actions pinned below the body, with scrolling in a short pane.
   final Widget? footer;
 
   /// A line under the name, e.g. the field's chain of trust (#641).
@@ -122,6 +123,17 @@ class GraphPersonContextPanel extends StatelessWidget {
       final loaded? when loaded.id == this.profile.id => loaded,
       _ => this.profile,
     };
+    // Field search can preview a person without an intentional map tap.
+    // Bind that preview only when an action needs the graph selection.
+    GraphPersonContextCubit actionContext() {
+      final state = contextCubit.state;
+      if (state.selectedProfile?.id != profile.id ||
+          state.dismissedFocusId == profile.id) {
+        contextCubit.selectProfile(profile, intentional: true);
+      }
+      return contextCubit;
+    }
+
     final todayUtc = availabilityTodayUtc();
     final policy =
         contextState.hasLoadedAuthoritativeProfile &&
@@ -149,6 +161,7 @@ class GraphPersonContextPanel extends StatelessWidget {
           leadingGap: tt.avatarTextGap,
           leading: TenturaAvatar(
             profile: profile,
+            onTap: () => _openProfile(context),
             imageBuilder: objectKey == null
                 ? null
                 : (size, fallback) => PrivatePersonAvatar(
@@ -169,7 +182,7 @@ class GraphPersonContextPanel extends StatelessWidget {
           },
           closeKey: TestIds.key(TestIds.graphPersonContextClose),
           closeFocusOrder: const NumericFocusOrder(5),
-          onClose: contextCubit.dismiss,
+          onClose: () => actionContext().dismiss(),
         ),
         ?subtitle,
         SizedBox(height: tt.rowGap),
@@ -187,8 +200,8 @@ class GraphPersonContextPanel extends StatelessWidget {
               trusts: profile.viewerExplicitlyTrustsSubject,
               switchKey: TestIds.key(TestIds.graphPersonContextTrust),
               onChanged: (on) => on
-                  ? unawaited(contextCubit.trustSelected())
-                  : unawaited(_confirmUntrust(context, contextCubit)),
+                  ? unawaited(actionContext().trustSelected())
+                  : unawaited(_confirmUntrust(context, actionContext())),
             ),
           ),
         if (reach != null &&
@@ -201,6 +214,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         if (peopleTagsEnabled) ...[
           SizedBox(height: tt.sectionGap),
           PersonTagsBlock(
+            compact: false,
             personId: profile.id,
             trust: contextState.selectedProfile?.id == profile.id
                 ? (
@@ -233,13 +247,13 @@ class GraphPersonContextPanel extends StatelessWidget {
           canShowMore: canShowMore,
           hiddenCount: hiddenNeighborCount,
           focusedNode: focusedNode,
-          contextCubit: contextCubit,
           onExpand: onExpand,
         ),
       ],
     );
 
     final Widget paddedBody;
+    final footer = this.footer;
     if (footer == null) {
       paddedBody = SingleChildScrollView(child: body);
     } else {
@@ -251,6 +265,10 @@ class GraphPersonContextPanel extends StatelessWidget {
               SliverToBoxAdapter(child: body),
             ],
           );
+          final actions = Padding(
+            padding: EdgeInsets.only(top: tt.rowGap),
+            child: footer,
+          );
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -259,8 +277,21 @@ class GraphPersonContextPanel extends StatelessWidget {
                 Flexible(child: scroll)
               else
                 scroll,
-              SizedBox(height: tt.rowGap),
-              footer!,
+              if (context.windowClass == WindowClass.compact &&
+                  constraints.hasBoundedHeight)
+                // The footer still pins when it fits. On a short peek, reserve
+                // room for the person's identity and let the actions scroll.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: math.max(
+                      0,
+                      constraints.maxHeight - tt.avatarSize,
+                    ),
+                  ),
+                  child: SingleChildScrollView(primary: false, child: actions),
+                )
+              else
+                actions,
             ],
           );
         },
@@ -283,6 +314,11 @@ class GraphPersonContextPanel extends StatelessWidget {
     );
   }
 
+  void _openProfile(BuildContext context) {
+    onBeforeOpenProfile?.call();
+    context.read<ScreenCubit>().showProfile(profile.id);
+  }
+
   List<Widget> _buildActions({
     required BuildContext context,
     required L10n l10n,
@@ -290,7 +326,6 @@ class GraphPersonContextPanel extends StatelessWidget {
     required bool canShowMore,
     required int hiddenCount,
     required UserNode focusedNode,
-    required GraphPersonContextCubit contextCubit,
     VoidCallback? onExpand,
   }) {
     final screenCubit = context.read<ScreenCubit>();
@@ -365,10 +400,7 @@ class GraphPersonContextPanel extends StatelessWidget {
         order: const NumericFocusOrder(3),
         child: OutlinedButton.icon(
           key: TestIds.key(TestIds.graphPersonContextViewProfile),
-          onPressed: () {
-            onBeforeOpenProfile?.call();
-            screenCubit.showProfile(profile.id);
-          },
+          onPressed: () => _openProfile(context),
           icon: const Icon(Icons.person_outline),
           label: Text(l10n.profile),
         ),

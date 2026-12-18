@@ -50,6 +50,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/people_tags_widget_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/field_choose_caller.dart';
+import 'fixtures/selection_categories.dart';
 
 // Field multi-select (#642): the rubber-band box is the main tool — with the
 // select tool on a one-finger or mouse drag on empty map draws it and two
@@ -532,6 +533,81 @@ Future<void> _boxPeople(
 }
 
 void main() {
+  group('Field selection categories', () {
+    for (final input in ['taps', 'a touch box', 'a Shift box']) {
+      testWidgets(
+        'adding two outsiders with $input keeps the tag members first in People',
+        (tester) async {
+          final dan = ConstellationAnchorTarget.person('d');
+          final h = await _mount(
+            tester,
+            includePosts: false,
+            seed: (server) {
+              server.people.addAll(const [
+                ConstellationPerson(id: 'c', displayName: 'Cid'),
+                ConstellationPerson(id: 'd', displayName: 'Dan'),
+              ]);
+              for (final (target, x, y) in [
+                (_ann, -1.3, -0.8),
+                (_bob, -1.3, 0.8),
+                (_cid, 1.3, -0.8),
+                (dan, 1.3, 0.8),
+              ]) {
+                server.anchors[target] = ConstellationAnchor(
+                  target: target,
+                  position: ConstellationAnchorPosition(
+                    xUnits: x,
+                    yUnits: y,
+                    coordinateSpaceVersion:
+                        kConstellationCoordinateSpaceVersionV1,
+                  ),
+                  revision: _revision(server.revision),
+                  placedAt: DateTime.utc(2026, 10, 22),
+                );
+              }
+            },
+          );
+          h.selection
+            ..setSelecting(true)
+            ..addAll([_ann, _bob]);
+          await _settle(tester);
+          if (input == 'taps') {
+            await tester.tap(_node('c'));
+            await _frames(tester);
+            expect(h.selected, orderedEquals([_ann, _bob, _cid]));
+            await tester.tap(_node('d'));
+          } else {
+            final bounds = tester
+                .getRect(_node('c'))
+                .expandToInclude(tester.getRect(_node('d')))
+                .inflate(36);
+            for (final member in ['a', 'b']) {
+              expect(bounds.overlaps(tester.getRect(_node(member))), isFalse);
+            }
+            final shift = input == 'a Shift box';
+            if (shift) {
+              await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+            }
+            try {
+              await drawSelectionBox(
+                tester,
+                bounds,
+                kind: shift ? PointerDeviceKind.mouse : PointerDeviceKind.touch,
+              );
+            } finally {
+              if (shift) {
+                await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+              }
+            }
+          }
+          await _settle(tester);
+          expect(h.selected, orderedEquals([_ann, _bob, _cid, dan]));
+          expectSelectionCategories(tester, people: 4);
+        },
+      );
+    }
+  });
+
   group('Panning and selecting with mouse or touch', () {
     for (final arranging in [false, true]) {
       for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
@@ -2055,6 +2131,34 @@ void main() {
         )!;
         return Offset(point.x, point.y);
       }
+
+      testWidgets(
+        'Field selection categories: a pinned drag companion counts only after a direct tap',
+        (tester) async {
+          final h = await _mount(tester, seed: seed, includePosts: false);
+          h.selection.setSelecting(true);
+          await _settle(tester);
+          await tester.tap(_node('a'));
+          await _frames(tester);
+          expect(h.selected, {_ann});
+          final before = drawnAt(h, request);
+          final ann = tester.getCenter(_node('a'));
+          await _drag(tester, ann, ann + const Offset(60, 40));
+          await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          await _settle(tester);
+          expect(drawnAt(h, request), isNot(before));
+          expect(
+            h.server.applies.single.map((op) => op.target),
+            unorderedEquals([_ann, request]),
+          );
+          expect(h.selected, {_ann});
+          expectSelectionCategories(tester, people: 1);
+          await tester.tap(_node('req-a'));
+          await _settle(tester);
+          expect(h.selected, orderedEquals([_ann, request]));
+          expectSelectionCategories(tester, people: 1, requests: 1);
+        },
+      );
 
       testWidgets('follows its author by the same move when it is not '
           'arranged itself', (tester) async {

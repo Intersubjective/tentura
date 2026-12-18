@@ -19,6 +19,7 @@ class PersonOwnTagChip extends StatelessWidget {
     this.onKeep,
     this.maxWidth,
     this.selected = false,
+    this.compact = false,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class PersonOwnTagChip extends StatelessWidget {
   final VoidCallback? onKeep;
   final double? maxWidth;
   final bool selected;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,7 @@ class PersonOwnTagChip extends StatelessWidget {
       colorIndex: tag.color,
       maxWidth: maxWidth,
       selected: selected,
+      compact: compact,
       showInheritedMarker: inherited,
       semanticsLabel: inherited
           ? peopleTagsInheritedSemantics(l10n, tags, profiles, tag.id, personId)

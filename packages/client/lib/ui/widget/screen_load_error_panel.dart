@@ -175,7 +175,11 @@ final class ScreenLoadReportGate {
 /// Timeout, cancelled read, connectivity loss, or the server being unavailable.
 /// A parse, mapping, or GraphQL error is not transient.
 bool isTransientScreenLoadFailure(Object error) =>
-    _isTransientKind(_classifyLoadError(error));
+    _isTransientCause(_unwrapLoadError(error));
+
+bool _isTransientCause(Object error) =>
+    error is RemoteApiRetryLaterException ||
+    _isTransientKind(_classifyFlat(error));
 
 bool _isTransientKind(ScreenLoadErrorKind kind) => switch (kind) {
   ScreenLoadErrorKind.network ||
@@ -206,7 +210,7 @@ Object _unwrapLoadError(Object error) {
     Object? firstTransient;
     for (final cause in causes) {
       final inner = _unwrapLoadError(cause);
-      if (!_isTransientKind(_classifyFlat(inner))) {
+      if (!_isTransientCause(inner)) {
         return inner;
       }
       firstTransient ??= inner;
@@ -215,9 +219,6 @@ Object _unwrapLoadError(Object error) {
   }
   return error;
 }
-
-ScreenLoadErrorKind _classifyLoadError(Object error) =>
-    _classifyFlat(_unwrapLoadError(error));
 
 ScreenLoadErrorKind _classifyFlat(Object error) {
   if (error is AuthSessionLostException ||

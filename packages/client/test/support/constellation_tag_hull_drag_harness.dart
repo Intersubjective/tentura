@@ -11,6 +11,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
@@ -63,6 +64,7 @@ final class HullDragHarness {
     required this.lens,
     required this.server,
     required this.scene,
+    required this.sent,
   });
 
   final ConstellationCubit cubit;
@@ -70,6 +72,11 @@ final class HullDragHarness {
   final ConstellationSelectionCubit selection;
   final ConstellationTagLensCubit lens;
   final ArrangeAnchorRepository server;
+  final List<WireSent> sent;
+
+  Iterable<Object?> get membershipBatches => sent
+      .where((r) => r.operationName == 'PersonTagMembersApply')
+      .map((r) => r.variables['ops']);
 }
 
 final class _ContextCubit extends Cubit<GraphPersonContextState>
@@ -176,6 +183,7 @@ Map<String, dynamic> _peer(String id, {bool contactOnly = false}) => {
 Map<String, dynamic> _fieldWire(
   ArrangeAnchorRepository server, {
   required List<String> unreachablePeerIds,
+  required Map<String, dynamic> extraFieldData,
 }) => {
   '__typename': 'query_root',
   'constellationField': {
@@ -217,6 +225,7 @@ Map<String, dynamic> _fieldWire(
         },
     ],
     'memberWebs': <dynamic>[],
+    ...extraFieldData,
     'anchorProjection': {
       '__typename': 'v2_ConstellationAnchorProjection',
       'revision': '${server.revision}',
@@ -283,6 +292,10 @@ Future<void> withHullDragField(
   // Keeps the mocked wire open for the whole test body, so a test can change
   // [tagMembers] and have `PeopleTagsCase.load()` fetch the new membership.
   bool keepWireOpen = false,
+  // Optional edits for journeys that write tags, then read them back.
+  bool acceptDrops = false,
+  Map<String, dynamic> Function(WireSent)? tagResponse,
+  Map<String, dynamic> extraFieldData = const {},
   Locale locale = const Locale('ru'),
   // The test surface; the phone by default, a desktop window on request.
   Size surface = kPhoneSurface,
@@ -330,6 +343,9 @@ Future<void> withHullDragField(
           clock: FakeClockPort(DateTime.utc(2026, 11, 7)),
           wakeUp: FakeWakeUpPort(),
         ).store;
+        if (tagResponse != null || acceptDrops) {
+          GetIt.I.registerSingleton<ConstellationFieldStoreCase>(store);
+        }
         final placement = ConstellationPlacementCase(
           server,
           store,
@@ -357,6 +373,7 @@ Future<void> withHullDragField(
           lens: lens,
           server: server,
           scene: scene,
+          sent: sent,
         );
         dispose = () async {
           await lens.close();
@@ -373,9 +390,16 @@ Future<void> withHullDragField(
         }
       },
       responseFor: (request) async => switch (request.operationName) {
+        'PersonTagMembersApply' when tagResponse == null && acceptDrops => {
+          '__typename': 'mutation_root',
+          'personTagMembersApply': true,
+        },
+        final op when op.startsWith('PersonTag') && tagResponse != null =>
+          tagResponse(request),
         'ConstellationFieldFetch' || 'ConstellationAnchorsFetch' => _fieldWire(
           server,
           unreachablePeerIds: unreachablePeerIds,
+          extraFieldData: extraFieldData,
         ),
         'PersonTags' => {
           '__typename': 'query_root',

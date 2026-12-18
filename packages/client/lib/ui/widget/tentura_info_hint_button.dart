@@ -6,15 +6,24 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/tentura_focus_semantics.dart';
 
-/// Compact (i) button that opens [fullText] in a dismissible dialog.
+/// Info button that opens [fullText] in a dialog or a supplied explanation.
 class TenturaInfoHintButton extends StatelessWidget {
   const TenturaInfoHintButton({
     required this.fullText,
     this.semanticsLabel,
     super.key,
-  });
+  }) : onPressed = null;
+
+  /// A neutral, standard-size info button for an existing explanation.
+  const TenturaInfoHintButton.action({
+    required String label,
+    required VoidCallback this.onPressed,
+    super.key,
+  }) : fullText = label,
+       semanticsLabel = null;
 
   final String fullText;
+  final VoidCallback? onPressed;
 
   /// Screen reader label; defaults to [fullText].
   final String? semanticsLabel;
@@ -23,7 +32,9 @@ class TenturaInfoHintButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final muted = tt.textMuted;
+    final onPressed = this.onPressed;
+    final isCompact = onPressed == null;
+    final color = isCompact ? tt.textMuted : tt.icon;
     final label = semanticsLabel ?? fullText;
 
     void open() {
@@ -54,6 +65,7 @@ class TenturaInfoHintButton extends StatelessWidget {
       );
     }
 
+    final activate = onPressed ?? open;
     // Its own node (container), with the IconButton's node folded in: a
     // non-container `button` wrapper merged up into the nearest ancestor
     // node and turned the whole surrounding area (e.g. a sheet's scroll
@@ -66,21 +78,23 @@ class TenturaInfoHintButton extends StatelessWidget {
         button: true,
         focused: focused,
         label: label,
-        onTap: open,
+        onTap: activate,
         excludeSemantics: true,
         child: IconButton(
           tooltip: fullText,
-          visualDensity: VisualDensity.compact,
+          visualDensity: isCompact
+              ? VisualDensity.compact
+              : VisualDensity.standard,
           padding: EdgeInsets.zero,
           constraints: BoxConstraints(
-            minWidth: tt.buttonHeight,
-            minHeight: tt.buttonHeight,
+            minWidth: isCompact ? tt.buttonHeight : kMinInteractiveDimension,
+            minHeight: isCompact ? tt.buttonHeight : kMinInteractiveDimension,
           ),
-          onPressed: open,
+          onPressed: activate,
           icon: Icon(
             Icons.info_outline,
-            size: tt.iconSize * 0.85,
-            color: muted,
+            size: isCompact ? tt.iconSize * 0.85 : tt.iconSize,
+            color: color,
           ),
         ),
       ),

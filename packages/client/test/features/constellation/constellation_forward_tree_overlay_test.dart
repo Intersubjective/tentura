@@ -1,9 +1,12 @@
 // #774 31ve.6: forward tree on Field (overlay, replay, arrange, preview).
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
@@ -23,6 +26,7 @@ import '../../support/test_forward_case.dart';
 import '../graph/scene_layout_test_support.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/field_edge_paint.dart';
+import 'fixtures/forward_tree_field.dart';
 
 const _viewer = Profile(id: 'ego', displayName: 'Ego');
 
@@ -202,6 +206,7 @@ Future<void> _pumpPreview(
 }
 
 void main() {
+  group('Field forwarding tree: return to caller', _returnToCaller);
   for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
     testWidgets('semantic Field edge roles colour the help path '
         '(${theme.brightness.name})', (tester) async {
@@ -429,4 +434,169 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+}
+
+void _returnToCaller() {
+  group('Request preview: Show on Field', () {
+    for (final (label, key) in [
+      ('Show on Field', 'constellation.request_preview.forward_tree'),
+      ('Forwarded through', 'constellation.field_preview.forwarded'),
+    ]) {
+      testWidgets('$label opens one tree through reload and returns to the '
+          'same preview and framing', (tester) async {
+        await usePhoneSurface(tester);
+        final reads = TreeReads((_) => _sixEdgeGraph());
+        final cubit = treeField(reads);
+        await cubit.load();
+        await mountTreeField(tester, cubit);
+        cubit.selectRequest(treeRequest);
+        final before = await frameCaller(tester, cubit);
+        final preview = find.byType(ConstellationRequestPreviewSheet);
+        expect(
+          tester.widget<ConstellationRequestPreviewSheet>(preview).request.id,
+          treeRequest,
+        );
+        expect(before.state.selectedRequestId, treeRequest);
+        final action = find.byKey(Key(key));
+        await Scrollable.ensureVisible(tester.element(action), alignment: 0.5);
+        await tester.pumpAndSettle();
+        await tester.tap(action.hitTestable());
+        await tester.pumpAndSettle();
+
+        void expectSingleTree() {
+          expect(reads.ids, [treeRequest]);
+          expect(cubit.state.forwardTreeOverlay?.beaconId, treeRequest);
+          expect(closeTree, findsOneWidget);
+        }
+
+        expectSingleTree();
+        before.expectFitted(cubit);
+        await tester.pump();
+        expectSingleTree();
+        await cubit.load();
+        await tester.pumpAndSettle();
+        expect(cubit.state.status, isA<StateIsSuccess>());
+        expectSingleTree();
+        await tester.tap(closeTree);
+        await tester.pumpAndSettle();
+        before.expectRestored(cubit);
+        expect(
+          tester.widget<ConstellationRequestPreviewSheet>(preview).request.id,
+          treeRequest,
+        );
+        expect(reads.ids, [treeRequest]);
+      });
+    }
+  });
+
+  for (final size in [kPhoneSurface, const Size(320, 568)]) {
+    group('Readable phone map at $size', () {
+      testWidgets('close restores the selected person and original camera '
+          'instead of keeping the tree fit', (tester) async {
+        final cubit = treeField(TreeReads((_) => _sixEdgeGraph()));
+        await cubit.load();
+        await mountTreeField(tester, cubit, size: size);
+        cubit.selectPerson('sm');
+        final before = await frameCaller(tester, cubit);
+        expect(before.state.selectedPersonId, 'sm');
+        await cubit.enterForwardTreeMode(beaconId: treeRequest);
+        await tester.pumpAndSettle();
+        expect(closeTree, findsOneWidget);
+        expect(treeEdgeIds(cubit), hasLength(6));
+        before.expectFitted(cubit);
+        await tester.tap(closeTree);
+        await tester.pumpAndSettle();
+        before.expectRestored(cubit);
+      });
+
+      testWidgets('a response after close cannot reopen the tree or move '
+          'the caller', (tester) async {
+        final response = Completer<ForwardGraph>();
+        final reads = TreeReads((_) => response.future);
+        final cubit = treeField(reads);
+        await cubit.load();
+        await mountTreeField(tester, cubit, size: size);
+        cubit.selectPerson('in');
+        final before = await frameCaller(tester, cubit);
+        final pending = cubit.enterForwardTreeMode(beaconId: treeRequest);
+        await tester.pump();
+        expect(reads.ids, [treeRequest]);
+        expect(cubit.state.forwardTreeOverlay?.loading, isTrue);
+        cubit.exitForwardTreeMode();
+        await tester.pumpAndSettle();
+        expect(cubit.state.forwardTreeOverlay, isNull);
+        final closed = FieldCaller(cubit);
+        expectReadable(cubit);
+        response.complete(_sixEdgeGraph());
+        await pending;
+        await tester.pumpAndSettle();
+        before.expectRestored(cubit);
+        closed.expectRestored(cubit);
+        expect(treeEdgeIds(cubit), isEmpty);
+      });
+
+      testWidgets('the newer tree owns its edges and fit even when the '
+          'older response finishes last', (tester) async {
+        final a = Completer<ForwardGraph>();
+        final b = Completer<ForwardGraph>();
+        final reads = TreeReads(
+          (id) => id == treeRequest ? a.future : b.future,
+        );
+        final cubit = treeField(reads);
+        await cubit.load();
+        await mountTreeField(tester, cubit, size: size);
+        cubit.selectPerson('sm');
+        final before = await frameCaller(tester, cubit);
+        final first = cubit.enterForwardTreeMode(beaconId: treeRequest);
+        await tester.pump();
+        final second = cubit.enterForwardTreeMode(beaconId: otherRequest);
+        await tester.pump();
+        expect(reads.ids, [treeRequest, otherRequest]);
+        final latest = singleDelivery(otherRequest);
+        b.complete(latest);
+        await second;
+        await tester.pumpAndSettle();
+        expect(cubit.state.forwardTreeOverlay?.beaconId, otherRequest);
+        expectReadable(cubit);
+        final newerFit = FieldCaller(cubit);
+        a.complete(_sixEdgeGraph());
+        await first;
+        await tester.pumpAndSettle();
+        expect(cubit.state.forwardTreeOverlay?.beaconId, otherRequest);
+        expect(cubit.forwardTreeVisibleEdgesForTest, latest.edges);
+        expect(
+          treeEdgeIds(cubit).single,
+          endsWith('#ft_${latest.edges.single.id}'),
+        );
+        newerFit.expectCamera(cubit);
+        await tester.tap(closeTree);
+        await tester.pumpAndSettle();
+        before.expectRestored(cubit);
+      });
+    });
+  }
+
+  for (final locale in [const Locale('en'), const Locale('ru')]) {
+    for (final (reason, code) in [
+      ('access denied', '1102'),
+      ('request missing', '1002'),
+      ('no deliveries', null),
+    ]) {
+      testWidgets('$locale: $reason has a readable explanation, no edges and '
+          'a working close button', (tester) async {
+        await usePhoneSurface(tester);
+        final reads = TreeReads((id) {
+          if (code != null) throw RemoteApiException('internal', code: code);
+          return ForwardGraph(beaconId: id, authorId: 'am');
+        });
+        final cubit = treeField(reads);
+        await cubit.load();
+        await mountTreeField(tester, cubit, locale: locale);
+        await cubit.enterForwardTreeMode(beaconId: treeRequest);
+        await tester.pumpAndSettle();
+        expect(reads.ids, [treeRequest]);
+        await expectExplainedTree(tester, cubit, locale, errorCode: code);
+      });
+    }
+  }
 }

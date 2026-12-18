@@ -16,11 +16,13 @@ class ConstellationTagMagnetLayer extends StatefulWidget {
     required this.cubit,
     required this.tags,
     required this.frameHolder,
+    required this.onMagnetDrop,
     super.key,
   });
 
   final ConstellationCubit cubit;
   final List<PersonTag> tags;
+  final void Function(PersonTag tag, Offset globalPosition) onMagnetDrop;
 
   /// Source of the node bodies, labels and overflow chips a magnet must clear.
   final ConstellationPresentationFrameHolder frameHolder;
@@ -97,6 +99,7 @@ class _ConstellationTagMagnetLayerState
                   child: ConstellationTagMagnetControl(
                     actionLabel: L10n.of(context)!.buttonRemove,
                     onAction: () => cubit.removeTagMagnet(tag.id),
+                    onDrop: (position) => widget.onMagnetDrop(tag, position),
                     child: LayoutBuilder(
                       builder: (context, constraints) => PersonTagChip(
                         glyph: tag.glyph,

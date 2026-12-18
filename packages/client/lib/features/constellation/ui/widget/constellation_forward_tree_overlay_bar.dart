@@ -43,22 +43,34 @@ class ConstellationForwardTreeOverlayBar extends StatelessWidget {
                   onPressed: cubit.exitForwardTreeMode,
                   icon: const Icon(Icons.close),
                 ),
-                if (!overlay.reduceMotion)
-                  TextButton.icon(
+                if (overlay.error != null ||
+                    (!overlay.loading && !overlay.hasGraph))
+                  Flexible(
+                    child: Text(
+                      overlay.error == null
+                          ? l10n.beaconForwardsEmpty
+                          : l10n.beaconViewUnavailableBody,
+                    ),
+                  ),
+                if (overlay.hasGraph && !overlay.reduceMotion)
+                  IconButton(
                     key: const Key('constellation.forward_tree.replay'),
                     onPressed: cubit.replayForwardTree,
                     icon: const Icon(Icons.replay_outlined),
-                    label: Text(l10n.constellationForwardTreeReplay),
+                    tooltip: l10n.constellationForwardTreeReplay,
                   ),
-                TextButton(
-                  key: const Key('constellation.forward_tree.arrange'),
-                  onPressed: cubit.toggleForwardTreeArrange,
-                  child: Text(
-                    overlay.arrangeAsTree
-                        ? l10n.constellationForwardTreeRestoreLayout
-                        : l10n.constellationForwardTreeArrangeAsTree,
+                if (overlay.hasGraph)
+                  Flexible(
+                    child: TextButton(
+                      key: const Key('constellation.forward_tree.arrange'),
+                      onPressed: cubit.toggleForwardTreeArrange,
+                      child: Text(
+                        overlay.arrangeAsTree
+                            ? l10n.constellationForwardTreeRestoreLayout
+                            : l10n.constellationForwardTreeArrangeAsTree,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
           ),

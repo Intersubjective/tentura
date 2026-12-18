@@ -7,6 +7,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
+import '../../../integration_test/support/field_tag_menu.dart';
 import '../../support/constellation_tag_hull_drag_harness.dart';
 
 // What these tests pin down, in user terms (#1021, «Move area»):
@@ -141,6 +142,11 @@ void _expectUndoEnabled(WidgetTester tester) {
 }
 
 void _expectOneBatchOfMembers(HullDragHarness h) {
+  expect(
+    h.membershipBatches,
+    isEmpty,
+    reason: 'right-click Move area must not add or remove any tag members',
+  );
   expect(h.server.applies, hasLength(1), reason: 'one batch write');
   expect(
     h.server.applies.single
@@ -230,6 +236,40 @@ void _expectDroppedAt(
 
 void main() {
   group('the click that drops a «Move area» area only drops it', () {
+    testWidgets(
+      'right-click Move area preserves membership and the moved label opens the same tag',
+      (tester) async {
+        await withHullDragField(
+          tester,
+          (h) async {
+            final started = await _menuMoveArea(tester, h);
+            await _hoverAndClick(
+              tester,
+              started.mouse,
+              started.point,
+              tester.getCenter(_node('eve')),
+              onPersons: const ['eve'],
+            );
+            await started.mouse.removePointer();
+            _expectOneBatchOfMembers(h);
+            h.selection.exitArranging();
+            await tester.pumpAndSettle();
+            final label = fieldHullLabel('Соседи');
+            expect(label.hitTestable(), findsOneWidget);
+            await tester.tap(label);
+            await tester.pumpAndSettle();
+            expect(tagMenuTitle('Соседи'), findsOneWidget);
+            expect(tagMenuFaces, findsOneWidget);
+            expect(h.membershipBatches, isEmpty);
+          },
+          keepWireOpen: true,
+          acceptDrops: true,
+          arranging: false,
+          surface: _desktop,
+        );
+      },
+    );
+
     for (final arranging in [false, true]) {
       final mode = arranging ? 'in Arranging' : 'outside Arranging';
       testWidgets(
@@ -281,6 +321,8 @@ void main() {
               );
               expect(tester.takeException(), isNull);
             },
+            keepWireOpen: true,
+            acceptDrops: true,
             arranging: arranging,
             surface: _desktop,
           );
@@ -326,6 +368,8 @@ void main() {
             );
             expect(tester.takeException(), isNull);
           },
+          keepWireOpen: true,
+          acceptDrops: true,
           arranging: false,
           surface: _desktop,
         );
@@ -376,6 +420,8 @@ void main() {
             );
             expect(tester.takeException(), isNull);
           },
+          keepWireOpen: true,
+          acceptDrops: true,
           arranging: false,
           tagMembers: const {
             'tag-a': hullDragMembers,
@@ -390,51 +436,62 @@ void main() {
       '375×667 RU: the menu offers one «Переместить область» entry; a tap '
       'drops the area in one batch, enables Undo and opens no panel',
       (tester) async {
-        await withHullDragField(tester, (h) async {
-          final initialAnchors = {...h.server.anchors};
-          final undoBefore = h.cubit.canUndoArrangement;
-          final point = _emptyHullPoint(tester);
-          final mouse = await tester.startGesture(
-            point,
-            kind: PointerDeviceKind.mouse,
-            buttons: kSecondaryMouseButton,
-          );
-          await tester.pump();
-          await mouse.up();
-          await tester.pumpAndSettle();
-          expect(find.text('Переместить область «Соседи»'), findsOneWidget);
-          expect(find.byType(PopupMenuItem<bool>), findsOneWidget);
-          await tester.tap(find.text('Переместить область «Соседи»'));
-          await tester.pumpAndSettle();
-          expect(h.selection.state.arranging, isTrue);
-          final lifted = _positions(h);
-          // A finger has no hover: the tap itself says where the area goes.
-          // It lands on a person node other than the handle (Ann, already
-          // under the lift point), so the area travels: a carried member
-          // when one is on screen and uncovered, else a person outside it.
-          final to = _tappableNodeCentre(tester, ['bob', 'cid', 'dan', 'eve']);
-          await tester.tapAt(to);
-          await tester.pump();
-          await flushHullDragWrites(tester);
-          _expectOneBatchOfMembers(h);
-          _expectUndoEnabled(tester);
-          _expectNoPanelOpened(h);
-          _expectDroppedAt(
-            tester,
-            h,
-            lifted,
-            handle: 'ann',
-            dropGlobal: to,
-            reason: 'after the tap drop',
-          );
-          await _expectOneUndoRestores(
-            tester,
-            h,
-            initialAnchors,
-            undoBefore: undoBefore,
-          );
-          expect(tester.takeException(), isNull);
-        }, arranging: false);
+        await withHullDragField(
+          tester,
+          (h) async {
+            final initialAnchors = {...h.server.anchors};
+            final undoBefore = h.cubit.canUndoArrangement;
+            final point = _emptyHullPoint(tester);
+            final mouse = await tester.startGesture(
+              point,
+              kind: PointerDeviceKind.mouse,
+              buttons: kSecondaryMouseButton,
+            );
+            await tester.pump();
+            await mouse.up();
+            await tester.pumpAndSettle();
+            expect(find.text('Переместить область «Соседи»'), findsOneWidget);
+            expect(find.byType(PopupMenuItem<bool>), findsOneWidget);
+            await tester.tap(find.text('Переместить область «Соседи»'));
+            await tester.pumpAndSettle();
+            expect(h.selection.state.arranging, isTrue);
+            final lifted = _positions(h);
+            // A finger has no hover: the tap itself says where the area goes.
+            // It lands on a person node other than the handle (Ann, already
+            // under the lift point), so the area travels: a carried member
+            // when one is on screen and uncovered, else a person outside it.
+            final to = _tappableNodeCentre(tester, [
+              'bob',
+              'cid',
+              'dan',
+              'eve',
+            ]);
+            await tester.tapAt(to);
+            await tester.pump();
+            await flushHullDragWrites(tester);
+            _expectOneBatchOfMembers(h);
+            _expectUndoEnabled(tester);
+            _expectNoPanelOpened(h);
+            _expectDroppedAt(
+              tester,
+              h,
+              lifted,
+              handle: 'ann',
+              dropGlobal: to,
+              reason: 'after the tap drop',
+            );
+            await _expectOneUndoRestores(
+              tester,
+              h,
+              initialAnchors,
+              undoBefore: undoBefore,
+            );
+            expect(tester.takeException(), isNull);
+          },
+          keepWireOpen: true,
+          acceptDrops: true,
+          arranging: false,
+        );
       },
     );
   });

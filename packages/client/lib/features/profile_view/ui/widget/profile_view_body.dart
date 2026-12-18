@@ -4,47 +4,53 @@ import 'package:flutter/material.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
+import 'package:tentura/domain/capability/projection_tier.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
+import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
-import 'package:tentura/ui/util/profile_presence_line.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/other_profile_availability_line.dart';
-import 'package:tentura/ui/widget/show_more_text.dart';
+import 'package:tentura/ui/widget/tentura_info_hint_button.dart';
 import 'package:tentura/ui/widget/trust_info_sheet.dart';
 import 'package:tentura/ui/widget/trust_toggle_line.dart';
-import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
-import 'package:tentura/ui/widget/tentura_selection_area.dart';
-import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
 import 'package:tentura/features/people_tags/ui/widget/person_tags_block.dart';
 import 'package:tentura/features/people_tags/ui/widget/mutual_trust_tag_suggestion.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
-import 'package:tentura/features/profile/ui/widget/profile_member_since_line.dart';
+import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 
 import '../../domain/port/person_shared_context_port.dart';
 import '../bloc/profile_view_cubit.dart';
 import '../dialog/edit_capabilities_dialog.dart';
 import 'mutual_friends_button.dart';
+import 'profile_help_evidence.dart';
 import 'profile_info_sheet.dart';
 import 'profile_view_app_bar.dart' show confirmAndRemoveProfileFriend;
 import 'seen_helping_with_strip.dart';
 
+enum ProfileViewBodyPart { all, hero, relationship, supporting }
+
 class ProfileViewBody extends StatelessWidget {
   const ProfileViewBody({
     this.showNetwork = true,
+    this.part = ProfileViewBodyPart.all,
+    this.identityKey,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     super.key,
   });
 
-  /// False when [ProfileViewNetworkGroup] is placed in a supporting pane.
+  final ProfileViewBodyPart part;
+
+  /// Whether to include the Network menu when rendering supporting content.
   final bool showNetwork;
+  final Key? identityKey;
 
   /// Shows the viewer's private tags on another person; off with the gate.
   final bool peopleTagsEnabled;
@@ -52,7 +58,6 @@ class ProfileViewBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     return BlocSelector<
       ProfileViewCubit,
       ProfileViewState,
@@ -73,83 +78,88 @@ class ProfileViewBody extends StatelessWidget {
               todayUtc: todayUtc,
             );
 
+            final other = !isSelf && profile.id.isNotEmpty;
+            final inlineAction = context.windowClass != WindowClass.compact;
+            final showHero =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.hero;
+            final showRelationship =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.relationship;
+            final showSupporting =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.supporting;
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ProfileAvatarSection(profile: profile),
-                Padding(
-                  padding: kPaddingT,
-                  child: TenturaSelectionArea(
-                    child: ShowMoreText(
-                      profile.description,
-                      style: theme.textTheme.bodyMedium,
-                      colorClickableText: theme.colorScheme.primary,
-                      annotations: buildUrlAnnotations(
-                        linkColor: context.tt.info,
+                if (showHero) ...[
+                  ProfileIdentityHeader(
+                    profile: profile,
+                    isSelf: isSelf,
+                    showSelfRing: false,
+                    identityKey: identityKey,
+                    availability: other
+                        ? OtherProfileAvailabilityLine(
+                            profile: profile,
+                            todayUtc: todayUtc,
+                            padding: EdgeInsets.only(top: context.tt.tightGap),
+                          )
+                        : null,
+                    actions:
+                        other && policy.canDirectSendRequest && inlineAction
+                        ? _buildProfileRequestAction(
+                            context,
+                            l10n,
+                            profile.id,
+                            policy,
+                          )
+                        : null,
+                  ),
+                  if (other && policy.canDirectSendRequest && !inlineAction)
+                    _buildProfileRequestAction(
+                      context,
+                      l10n,
+                      profile.id,
+                      policy,
+                    ),
+                ],
+                if (showRelationship) ...[
+                  if (other) ...[
+                    _ProfileTrustRelationLine(
+                      // Request actions can move around this stateful card.
+                      key: ValueKey(profile.id),
+                      profile: profile,
+                      showConnectionDetails: peopleTagsEnabled,
+                      reach: _ProfileVisibilitySection(
+                        l10n: l10n,
+                        profile: profile,
+                        policy: policy,
+                        sharedContexts: sharedContexts,
                       ),
                     ),
-                  ),
-                ),
-                ProfileMemberSinceLine(profile: profile),
-                Builder(
-                  builder: (ctx) {
-                    final line = profilePresenceDisplayLine(
-                      l10n: l10n,
-                      locale: Localizations.localeOf(ctx),
-                      status: profile.presenceStatus,
-                      lastSeenAt: profile.presenceLastSeenAt,
-                    );
-                    if (line.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: kPaddingSmallT,
-                      child: Text(
-                        line,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
+                    if (!policy.canDirectSendRequest)
+                      _buildProfileRequestAction(
+                        context,
+                        l10n,
+                        profile.id,
+                        policy,
                       ),
-                    );
-                  },
-                ),
-                if (!isSelf && profile.id.isNotEmpty) ...[
-                  OtherProfileAvailabilityLine(
-                    profile: profile,
-                    todayUtc: todayUtc,
-                    padding: kPaddingSmallT,
-                  ),
-                  _ProfileTrustRelationLine(l10n: l10n, profile: profile),
-                  _ProfileVisibilitySection(
-                    l10n: l10n,
-                    profile: profile,
-                    policy: policy,
-                    sharedContexts: sharedContexts,
-                  ),
-                  _ProfilePrimaryAction(
-                    l10n: l10n,
-                    profile: profile,
-                    policy: policy,
-                  ),
-                  _ProfileSecondaryActions(
-                    l10n: l10n,
-                    theme: theme,
-                    profile: profile,
-                    policy: policy,
-                  ),
+                  ],
+                  const _SeenHelpingWithSection(),
                 ],
-                const _SeenHelpingWithSection(),
-                _ProfileCapabilitySection(
-                  profile: profile,
-                  peopleTagsEnabled: peopleTagsEnabled,
-                ),
-                if (peopleTagsEnabled && !isSelf && profile.id.isNotEmpty)
-                  MutualTrustTagSuggestion(
-                    personId: profile.id,
-                    personName: profile.shownName,
-                    isMutual: profile.isMutualFriend,
-                  ),
-                if (showNetwork) ProfileViewNetworkGroup(profile: profile),
+                if (showSupporting) ...[
+                  if (other)
+                    _ProfileCapabilitySection(
+                      profile: profile,
+                      peopleTagsEnabled: peopleTagsEnabled,
+                    ),
+                  if (part == ProfileViewBodyPart.supporting &&
+                      profile.id.isNotEmpty)
+                    MutualFriendsButton(userId: profile.id),
+                  if (showNetwork && profile.id.isNotEmpty)
+                    ProfileViewNetworkGroup(profile: profile),
+                ],
               ],
             );
           },
@@ -157,58 +167,133 @@ class ProfileViewBody extends StatelessWidget {
       ),
     );
   }
+
+  /// The single entry to the person-forward picker, driven by profile policy.
+  Widget _buildProfileRequestAction(
+    BuildContext context,
+    L10n l10n,
+    String personId,
+    PersonActionPolicy policy,
+  ) {
+    void openRequestPicker() =>
+        context.read<ScreenCubit>().showForwardToPerson(personId);
+
+    final Widget child;
+    if (policy.canDirectSendRequest) {
+      child = FilledButton.icon(
+        onPressed: openRequestPicker,
+        icon: const Icon(Icons.send_outlined),
+        label: Text(l10n.profileSendRequestTo),
+      );
+    } else if (policy.showRequestOptions) {
+      child = FilledButton.tonalIcon(
+        onPressed: openRequestPicker,
+        icon: const Icon(Icons.alt_route_outlined),
+        label: Text(l10n.profileRequestOptions),
+      );
+    } else if (policy.showSubjectCantSeeViewerReason) {
+      child = Text(
+        l10n.profileRequestUnavailable,
+        style: TenturaText.bodySmall(context.tt.textMuted),
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(top: context.tt.tightGap),
+      child: child,
+    );
+  }
 }
 
-class _ProfileAvatarSection extends StatelessWidget {
-  const _ProfileAvatarSection({required this.profile});
-
-  final Profile profile;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: profile.hasAvatar
-        ? GestureDetector(
-            onTap: () => openProfileAvatarFullscreen(context, profile),
-            child: TenturaAvatar.big(
-              profile: profile,
-            ),
-          )
-        : TenturaAvatar.big(
-            profile: profile,
-          ),
-  );
-}
-
-/// Your own trust vote toward this person, with the toggle that casts or
-/// withdraws it (#140). Incoming trust is part of why the eye is open, so it
-/// lives behind the eye's ⓘ.
-class _ProfileTrustRelationLine extends StatelessWidget {
+/// The trust vote and reach facts for this relationship, on one surface.
+class _ProfileTrustRelationLine extends StatefulWidget {
   const _ProfileTrustRelationLine({
-    required this.l10n,
     required this.profile,
+    required this.showConnectionDetails,
+    required this.reach,
+    super.key,
   });
 
-  final L10n l10n;
   final Profile profile;
+  final bool showConnectionDetails;
+  final Widget reach;
+
+  @override
+  State<_ProfileTrustRelationLine> createState() =>
+      _ProfileTrustRelationState();
+}
+
+class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
+  PersonAutoFacts? _auto;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateFacts();
+  }
+
+  @override
+  void didUpdateWidget(_ProfileTrustRelationLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _updateFacts();
+  }
+
+  void _updateFacts() {
+    if (!widget.showConnectionDetails) {
+      _auto = null;
+      return;
+    }
+    _auto ??= PersonAutoFacts(widget.profile.id);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final trusts = profile.viewerExplicitlyTrustsSubject;
+    final profile = widget.profile;
     final cubit = context.read<ProfileViewCubit>();
-    return Padding(
-      padding: kPaddingSmallT,
-      child: TrustToggleLine(
-        trusts: trusts,
-        onTextTap: () => showTrustInfoSheet(context),
-        onChanged: (on) => on
-            ? unawaited(cubit.addFriend())
-            : unawaited(
-                confirmAndRemoveProfileFriend(
-                  context,
-                  cubit,
-                  profile.shownName,
-                ),
-              ),
+    final (pending, preferLiveTrust) = context
+        .select<ProfileViewCubit, (bool, bool)>(
+          (cubit) =>
+              (cubit.state.trustWritePending, cubit.state.preferLiveTrust),
+        );
+    final tt = context.tt;
+    return TenturaTechCard(
+      padding: EdgeInsets.symmetric(
+        horizontal: tt.iconTextGap,
+        vertical: tt.cardPadding.vertical / 2,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TrustToggleLine(
+            trusts: profile.viewerExplicitlyTrustsSubject,
+            useRowTitle: true,
+            onTextTap: () => showTrustInfoSheet(context),
+            onChanged: pending
+                ? null
+                : (on) => on
+                      ? unawaited(cubit.addFriend())
+                      : unawaited(
+                          confirmAndRemoveProfileFriend(
+                            context,
+                            cubit,
+                            profile.shownName,
+                          ),
+                        ),
+          ),
+          widget.reach,
+          if (_auto case final auto?)
+            PersonAutoTagsRow.forFacts(
+              auto,
+              trust: preferLiveTrust
+                  ? (
+                      viewerTrusts: profile.viewerExplicitlyTrustsSubject,
+                      trustsViewer: profile.subjectExplicitlyTrustsViewer,
+                    )
+                  : null,
+            ),
+        ],
       ),
     );
   }
@@ -264,117 +349,19 @@ class _ProfileVisibilitySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final reach = policy.visibilityState;
     return ProfileFactRow(
+      compactLeading: true,
       icon: reach.reachIcon,
       text: reach.reachText(
         l10n,
         sharedRequestTitle: sharedContexts.firstOrNull?.title,
       ),
-      trailing: IconButton(
+      trailing: TenturaInfoHintButton.action(
+        label: l10n.profileReachInfoTitle,
         onPressed: () => showProfileInfoSheet(
           context,
           title: l10n.profileReachInfoTitle,
           lines: _reasons(),
         ),
-        tooltip: l10n.profileReachInfoTitle,
-        icon: const Icon(Icons.info_outline),
-      ),
-    );
-  }
-}
-
-class _ProfilePrimaryAction extends StatelessWidget {
-  const _ProfilePrimaryAction({
-    required this.l10n,
-    required this.profile,
-    required this.policy,
-  });
-
-  final L10n l10n;
-  final Profile profile;
-  final PersonActionPolicy policy;
-
-  @override
-  Widget build(BuildContext context) {
-    final screenCubit = context.read<ScreenCubit>();
-
-    return switch (policy.primaryAction) {
-      PersonPrimaryAction.none => const SizedBox.shrink(),
-      // The trust toggle on the trust line is the trust action (#140).
-      PersonPrimaryAction.trust => const SizedBox.shrink(),
-      PersonPrimaryAction.sendRequest => Padding(
-        padding: kPaddingSmallT,
-        child: FilledButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.send_outlined),
-          label: Text(l10n.profileSendRequestTo),
-        ),
-      ),
-    };
-  }
-}
-
-class _ProfileSecondaryActions extends StatelessWidget {
-  const _ProfileSecondaryActions({
-    required this.l10n,
-    required this.theme,
-    required this.profile,
-    required this.policy,
-  });
-
-  final L10n l10n;
-  final ThemeData theme;
-  final Profile profile;
-  final PersonActionPolicy policy;
-
-  @override
-  Widget build(BuildContext context) {
-    final screenCubit = context.read<ScreenCubit>();
-    final children = <Widget>[];
-
-    if (policy.canDirectSendRequest) {
-      children.add(
-        OutlinedButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.forward_outlined),
-          label: Text(l10n.labelForward),
-        ),
-      );
-    }
-
-    if (policy.primaryAction == PersonPrimaryAction.none &&
-        policy.showSubjectCantSeeViewerReason) {
-      children.add(
-        Text(
-          l10n.profileRequestUnavailable,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-
-    if (policy.showRequestOptions) {
-      children.add(
-        OutlinedButton.icon(
-          onPressed: () => screenCubit.showForwardToPerson(profile.id),
-          icon: const Icon(Icons.alt_route_outlined),
-          label: Text(l10n.profileRequestOptions),
-        ),
-      );
-    }
-
-    if (children.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: kPaddingSmallT,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) SizedBox(height: context.tt.rowGap),
-            children[i],
-          ],
-        ],
       ),
     );
   }
@@ -415,81 +402,177 @@ class _ProfileCapabilitySection extends StatelessWidget {
     );
   }
 
+  void _explain(
+    BuildContext context,
+    L10n l10n,
+    CapabilityTag tag,
+    ProjectionTier tier,
+  ) {
+    final cubit = context.read<ProfileViewCubit>();
+    unawaited(
+      showProfileInfoSheet(
+        context,
+        title: tag.labelOf(l10n),
+        lines: [
+          _tierCopy(l10n, tier).sentence,
+          l10n.profileHelpEvidencePrivacy,
+        ],
+        details: cubit.fetchTagExplanation(tag.slug),
+        afterDetails: profileHelpEvidence(
+          tag: tag,
+          fetch: (cursor) => cubit.fetchTagEvidence(tag.slug, cursor),
+        ),
+        alwaysBottomSheet: true,
+      ),
+    );
+  }
+
+  static ({String label, String sentence}) _tierCopy(
+    L10n l10n,
+    ProjectionTier tier,
+  ) => switch (tier) {
+    ProjectionTier.ownOutcome => (
+      label: l10n.profileHelpTierOwnOutcomeLabel,
+      sentence: l10n.profileHelpTierOwnOutcomeSentence,
+    ),
+    ProjectionTier.networkOutcome => (
+      label: l10n.profileHelpTierNetworkOutcomeLabel,
+      sentence: l10n.profileHelpTierNetworkOutcomeSentence,
+    ),
+    ProjectionTier.ownRouting => (
+      label: l10n.profileHelpTierOwnRoutingLabel,
+      sentence: l10n.profileHelpTierOwnRoutingSentence,
+    ),
+    ProjectionTier.networkSeed => (
+      label: l10n.profileHelpTierNetworkSeedLabel,
+      sentence: l10n.profileHelpTierNetworkSeedSentence,
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
-    return BlocSelector<
-      ProfileViewCubit,
-      ProfileViewState,
-      (List<CapabilityWithSource>, bool)
-    >(
-      selector: (s) => (s.cues.viewerVisible, s.profile.isFriend),
-      builder: (context, rec) {
-        final (viewerVisible, isFriend) = rec;
-        final myId = context.read<ProfileCubit>().state.profile.id;
-        final isSelf = profile.id == myId;
-        final showPeopleTags =
-            peopleTagsEnabled && !isSelf && profile.id.isNotEmpty;
-        if (isSelf || profile.id.isEmpty) return const SizedBox.shrink();
-        if (!isFriend && !showPeopleTags) return const SizedBox.shrink();
-        final name = profile.shownName;
-        return Padding(
-          padding: kPaddingSmallT,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (isFriend)
+    final (viewerVisible, projections) = context
+        .select<
+          ProfileViewCubit,
+          (List<CapabilityWithSource>, List<TagProjection>)
+        >(
+          (cubit) => (
+            cubit.state.cues.viewerVisible,
+            cubit.state.subjectiveTags,
+          ),
+        );
+    final projectedSlugs = projections.map((row) => row.tagSlug).toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (peopleTagsEnabled) ...[
+          SizedBox(height: tt.rowGap),
+          TenturaTechCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: tt.rowGap,
+              children: [
+                Row(
+                  spacing: tt.iconTextGap,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.profilePrivateTagsTitle,
+                        style: TenturaText.titleSmall(tt.text),
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        l10n.profilePrivateTagsHint,
+                        textAlign: TextAlign.end,
+                        style: TenturaText.meta(tt.textMuted),
+                      ),
+                    ),
+                  ],
+                ),
+                PersonTagsBlock(
+                  personId: profile.id,
+                  showHeading: false,
+                  showAutomatic: false,
+                ),
+                MutualTrustTagSuggestion(
+                  personId: profile.id,
+                  personName: profile.shownName,
+                  isMutual: profile.isMutualFriend,
+                  inline: true,
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (profile.isFriend || projections.isNotEmpty) ...[
+          SizedBox(height: tt.rowGap),
+          TenturaTechCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Row(
                   children: [
                     Expanded(
                       child: Text(
-                        l10n.profileYourTagsFor(name),
-                        style: theme.textTheme.titleSmall,
+                        l10n.profileCanHelpWith,
+                        style: TenturaText.titleSmall(tt.text),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => _edit(context, viewerVisible),
-                      child: Text(l10n.profileEditLabels),
-                    ),
+                    if (profile.isFriend)
+                      TextButton(
+                        onPressed: () => _edit(context, viewerVisible),
+                        child: Text(l10n.profileEditLabels),
+                      ),
                   ],
                 ),
-              if (isFriend && viewerVisible.isNotEmpty) ...[
-                SizedBox(height: tt.tightGap),
-                Wrap(
-                  spacing: tt.tightGap,
-                  runSpacing: tt.tightGap,
-                  children: [
-                    for (final c in viewerVisible)
-                      if (CapabilityTag.fromSlug(c.slug) case final tag?)
-                        CapabilityTagFilterChip(
-                          tag: tag,
-                          l10n: l10n,
-                          theme: theme,
-                          selected: true,
-                          isAutomatic: !c.hasManualLabel,
-                          readOnly: true,
-                          onSelected: null,
-                        ),
-                  ],
-                ),
-              ],
-              if (showPeopleTags) ...[
-                if (isFriend) SizedBox(height: tt.rowGap),
-                PersonTagsBlock(
-                  personId: profile.id,
-                  showHeading: !isFriend,
-                  trust: (
-                    viewerTrusts: profile.viewerExplicitlyTrustsSubject,
-                    trustsViewer: profile.subjectExplicitlyTrustsViewer,
+                if (projections.isNotEmpty ||
+                    (profile.isFriend && viewerVisible.isNotEmpty)) ...[
+                  SizedBox(height: tt.tightGap),
+                  Wrap(
+                    spacing: tt.tightGap,
+                    runSpacing: tt.tightGap,
+                    children: [
+                      // Bucket by tier without disturbing the server's
+                      // ordering of evidence within a tier.
+                      for (final tier in ProjectionTier.values)
+                        for (final row in projections)
+                          if (CapabilityTag.fromSlug(row.tagSlug)
+                              case final tag? when row.tier == tier)
+                            CapabilityTagFilterChip(
+                              tag: tag,
+                              l10n: l10n,
+                              theme: theme,
+                              selected: false,
+                              isAutomatic: true,
+                              secondaryLabel: _tierCopy(l10n, tier).label,
+                              onSelected: (_) =>
+                                  _explain(context, l10n, tag, tier),
+                            ),
+                      if (profile.isFriend)
+                        for (final c in viewerVisible)
+                          if (CapabilityTag.fromSlug(c.slug) case final tag?
+                              when !projectedSlugs.contains(c.slug))
+                            CapabilityTagFilterChip(
+                              tag: tag,
+                              l10n: l10n,
+                              theme: theme,
+                              selected: true,
+                              isAutomatic: !c.hasManualLabel,
+                              readOnly: true,
+                              onSelected: null,
+                            ),
+                    ],
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
-        );
-      },
+        ],
+      ],
     );
   }
 }
@@ -545,30 +628,8 @@ class ProfileViewNetworkGroup extends StatelessWidget {
             title: l10n.showBeaconsInvolvedIn,
             onTap: () => screenCubit.showInvolvedBeaconsOf(profile.id),
           ),
-          MutualFriendsButton(userId: profile.id),
         ],
       ),
     );
   }
-}
-
-/// [ProfileViewNetworkGroup] for the current [ProfileViewCubit] profile, as a
-/// sliver — the supporting pane's first section. Hidden for the viewer's own
-/// profile and a blocked fallback, like the body it came from.
-class ProfileViewNetworkSliver extends StatelessWidget {
-  const ProfileViewNetworkSliver({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
-        selector: (state) => state.profile,
-        builder: (context, profile) => SliverPadding(
-          padding: context.tt.cardPadding,
-          sliver: SliverToBoxAdapter(
-            child: profile.id.isEmpty
-                ? const SizedBox.shrink()
-                : ProfileViewNetworkGroup(profile: profile),
-          ),
-        ),
-      );
 }

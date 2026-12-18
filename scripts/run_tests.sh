@@ -75,6 +75,11 @@
 
 set -euo pipefail
 
+# Selection markers are created here and written from package directories.
+if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then
+  export TMPDIR="$PWD/$TMPDIR"
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WRAP="$ROOT/scripts/run_with_test_cleanup.sh"
 SELECT="$ROOT/scripts/ci_select_tests.py"
@@ -133,9 +138,29 @@ concurrency() {
   echo "$j"
 }
 
-# Gate batches run serially but in different subshells. Defer only failures
-# attributable to files in this invocation; never feed arbitrary output back
-# to the runner as arguments. Keep the original output visible to Alloy.
+# Batches run serially within a profile, but in different subshells. The
+# last reporter counters are cumulative: count passes and failures, not skips.
+record_batch_count() {
+  awk -v RS='[\r\n]' '
+    { gsub(/\033\[[0-9;]*m/, "") }
+    match($0, /^[0-9]+:[0-9]+ \+[0-9]+( ~[0-9]+)?( -[0-9]+)?:/) {
+      $0 = substr($0, 1, RLENGTH)
+      count = $2 + 0
+      if ($NF ~ /^-/) count -= $NF
+    }
+    END { print count + 0 }
+  ' "$profile_dir/output" >> "$profile_dir/counts"
+}
+
+finish_profile() {
+  local executed
+  executed=$(awk '{sum += $1} END {print sum + 0}' "$profile_dir/counts")
+  printf 'ALLOY_EVIDENCE component=%s executed=%s\n' "$profile" "$executed" >&2
+  rm -rf -- "$profile_dir"
+}
+
+# Defer only failures attributable to files in this invocation; never feed
+# arbitrary output back to the runner as arguments.
 record_failed_files() {
   python3 - "$gate_dir/output" "$@" >> "$gate_dir/failed" <<'PYTHON'
 import os, re, sys
@@ -172,12 +197,13 @@ run() {
   log "$(quote_args "$@") (timeout $timeout)"
   if [[ "$dry_run" -eq 1 ]]; then return 0; fi
   local -a command=("$WRAP" --timeout "$timeout" -- "$@") status
-  if [[ -n "${gate_dir:-}" && "$2" == test ]]; then
-    TENTURA_TEST_TIMING_SWEEP="${timing_sweep:-0}" TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$gate_dir/output" || {
+  if [[ "$2" == test ]]; then
+    TENTURA_TEST_TIMING_SWEEP="${timing_sweep:-0}" TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$profile_dir/output" || {
       status=("${PIPESTATUS[@]}")
       (( status[1] == 0 )) || return 1
       rc="${status[0]}"
     }
+    if (( ! retrying )); then record_batch_count || return 1; fi
   else
     TENTURA_TEST_TIMING_SWEEP="${timing_sweep:-0}" TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" || rc=$?
   fi
@@ -212,15 +238,14 @@ run() {
 # tags and timeouts still apply. An unclassified failure aborts either pass.
 run_gate() (
   if (( dry_run )); then "$@"; return; fi
-  local gate_dir file
+  local gate_dir="$profile_dir" file
   local -a retry
-  gate_dir="$(mktemp -d)" || return 1
-  trap 'rm -rf -- "$gate_dir"' EXIT
   "$@" || return "$?"
   [[ -s "$gate_dir/failed" ]] || return 0
   mapfile -t retry < "$gate_dir/failed"
   : > "$gate_dir/failed" || return 1
   log "retrying ${#retry[@]} failed test files"
+  retrying=1
   TENTURA_TEST_CHUNK="${#retry[@]}" "$1" "${retry[@]}" || return "$?"
   for file in "${retry[@]}"; do
     grep -Fxq -- "$file" "$gate_dir/failed" || log "flaky (passed on retry): $file"
@@ -960,16 +985,16 @@ run_profile() (
         " ${test_options[*]} " =~ \ -[nNt][^\ ] ]]; then
     allow_empty=0
   fi
-  # A selection the caller made must run at least one test over all its
-  # batches (run() marks a batch that ran something). Empty when there is
-  # nothing to check (dry runs, automatic selections, the sweep): every rm of
-  # it below is guarded, it only ever removes the directory made here.
-  local selection_ran=
-  if (( ! allow_empty && ! timing_sweep && ! dry_run )); then
-    selection_ran="$(mktemp -d "${TMPDIR:-/tmp}/run-tests-selection.XXXXXX")" || exit 1
-  fi
-
   if green_hit; then exit 0; fi
+
+  local profile_dir selection_ran= retrying=0
+  if (( ! dry_run )); then
+    profile_dir="$(mktemp -d "${TMPDIR:-/tmp}/run-tests-selection.XXXXXX")" || exit 1
+    trap finish_profile EXIT
+    : > "$profile_dir/counts" || exit 1
+    # A caller selection must run at least one test across all its batches.
+    if (( ! allow_empty && ! timing_sweep )); then selection_ran="$profile_dir"; fi
+  fi
 
   case "$profile" in
     server-files)
@@ -984,7 +1009,6 @@ run_profile() (
           if [[ -n "$selection_ran" ]]; then rm -f -- "$selection_ran/ran"; fi
           server_files "${test_paths[@]}" && selection_ran_something "$name" || rc=1
         done
-        if [[ -n "$selection_ran" ]]; then rm -rf -- "$selection_ran"; fi
         exit "$rc"
       fi
       ;;
@@ -1038,7 +1062,6 @@ run_profile() (
   profile_rc=$?
   if [[ -n "$selection_ran" ]]; then
     (( profile_rc )) || selection_ran_something || profile_rc=1
-    rm -rf -- "$selection_ran"
   fi
   # Cache only a profile that passed; keep the failing status otherwise.
   if (( profile_rc == 0 )); then green_store; fi

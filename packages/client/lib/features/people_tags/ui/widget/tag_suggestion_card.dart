@@ -21,6 +21,7 @@ class TagSuggestionCard extends StatefulWidget {
     required this.personIds,
     required this.names,
     this.alreadyEligible = false,
+    this.inline = false,
     this.onDismissed,
     super.key,
   });
@@ -29,6 +30,9 @@ class TagSuggestionCard extends StatefulWidget {
   final List<String> personIds;
   final String names;
   final bool alreadyEligible;
+
+  /// The profile supplies the surrounding private tags card.
+  final bool inline;
   final VoidCallback? onDismissed;
 
   @override
@@ -124,64 +128,78 @@ class _TagSuggestionCardState extends State<TagSuggestionCard> {
     if (!_visible) return const SizedBox.shrink();
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    return Card(
-      key: const ValueKey('tag-suggestion-card'),
-      child: Padding(
-        padding: EdgeInsets.all(tt.screenHPadding),
-        child: StreamBuilder<void>(
-          stream: _peopleTags.changes,
-          builder: (context, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
+    const cardKey = ValueKey('tag-suggestion-card');
+    final isMutualTrust =
+        widget.event.kind == PeopleTagSuggestionKind.mutualTrust;
+    final content = StreamBuilder<void>(
+      stream: _peopleTags.changes,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.inline) ...[
+            const TenturaHairlineDivider(),
+            SizedBox(height: tt.rowGap),
+          ],
+          Text(
+            l10n.peopleTagsSuggestionTitle(widget.names),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (isMutualTrust)
+            Text(
+              l10n.profileTagSuggestionHint,
+              style: TenturaText.meta(tt.textMuted),
+            ),
+          SizedBox(height: tt.rowGap),
+          Wrap(
+            spacing: tt.rowGap,
             children: [
-              Text(
-                l10n.peopleTagsSuggestionTitle(widget.names),
-                style: Theme.of(context).textTheme.titleMedium,
+              for (final tag in _peopleTags.tags)
+                ChoiceChip(
+                  label: Text(tag.name),
+                  selected: _pickedTagId == tag.id,
+                  onSelected: (_) => setState(() => _pickedTagId = tag.id),
+                ),
+            ],
+          ),
+          SizedBox(height: tt.rowGap),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runSpacing: tt.tightGap,
+            children: [
+              TextButton(
+                key: const ValueKey('tag-suggestion-not-now'),
+                onPressed: _notNow,
+                child: Text(l10n.peopleTagsSuggestionNotNow),
               ),
-              SizedBox(height: tt.rowGap),
-              Wrap(
-                spacing: tt.rowGap,
-                children: [
-                  for (final tag in _peopleTags.tags)
-                    ChoiceChip(
-                      label: Text(tag.name),
-                      selected: _pickedTagId == tag.id,
-                      onSelected: (_) => setState(() => _pickedTagId = tag.id),
-                    ),
-                ],
+              (isMutualTrust ? FilledButton.tonal : FilledButton.new)(
+                key: const ValueKey('tag-suggestion-add'),
+                onPressed: _pickedTagId == null ? null : _add,
+                child: Text(l10n.peopleTagsSuggestionAdd),
               ),
-              SizedBox(height: tt.rowGap),
-              Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: tt.tightGap,
-                children: [
-                  TextButton(
-                    key: const ValueKey('tag-suggestion-not-now'),
-                    onPressed: _notNow,
-                    child: Text(l10n.peopleTagsSuggestionNotNow),
-                  ),
-                  FilledButton(
-                    key: const ValueKey('tag-suggestion-add'),
-                    onPressed: _pickedTagId == null ? null : _add,
-                    child: Text(l10n.peopleTagsSuggestionAdd),
-                  ),
-                  PopupMenuButton<void>(
-                    key: const ValueKey('tag-suggestion-menu'),
-                    popUpAnimationStyle: AnimationStyle.noAnimation,
-                    itemBuilder: (_) => [
-                      PopupMenuItem<void>(
-                        key: const ValueKey('tag-suggestion-dont-suggest'),
-                        onTap: () => unawaited(_disable()),
-                        child: Text(l10n.peopleTagsDontSuggest),
-                      ),
-                    ],
+              PopupMenuButton<void>(
+                key: const ValueKey('tag-suggestion-menu'),
+                popUpAnimationStyle: AnimationStyle.noAnimation,
+                itemBuilder: (_) => [
+                  PopupMenuItem<void>(
+                    key: const ValueKey('tag-suggestion-dont-suggest'),
+                    onTap: () => unawaited(_disable()),
+                    child: Text(l10n.peopleTagsDontSuggest),
                   ),
                 ],
               ),
             ],
           ),
-        ),
+        ],
+      ),
+    );
+    if (widget.inline) return KeyedSubtree(key: cardKey, child: content);
+    return Card(
+      key: cardKey,
+      child: Padding(
+        padding: EdgeInsets.all(tt.screenHPadding),
+        child: content,
       ),
     );
   }

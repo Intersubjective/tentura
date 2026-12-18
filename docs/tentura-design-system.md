@@ -338,7 +338,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Count badge | `TenturaCountBadge` (DS) | |
 | Inline notice | `TenturaNotice` (DS) | Plain, `.card`, `.inset` or `.bar`. `ClosedRequestBanner`, `RequestAccessReasonBanner` and `DeclinedOfferNotice` adapt it. Retired: `_UnreachableBanner`, `_AvailabilityPausedBanner`, `_Notice` (Post invite step), `_GroupErrorRow`, `_WithdrawalNotice`, `_ComposerUnsentNotice`, `_RealtimeOfflineBanner` and `_RealtimeBackOnlineBanner`. |
 | Room timeline system notice | `RoomSystemLine` (beacon threads) | Replaces `_CenteredSystemNotice`. `_CenteredLinkNotice`, `_CenteredTimelineBar` and `_FactSystemLine` keep their feature content/actions. |
-| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS); `BeaconCardPill` (ui) | Use the status pill variant in detail headers. `BeaconCardPill` is retiring (Profile redesign). |
+| Status line / lifecycle | `TenturaStatusText`, `TenturaStatusLine`, `TenturaStatusPill` (DS) | Use the status pill variant in detail headers. Profile retired `BeaconCardPill` and merged lifecycle into the Shared Requests meta line. |
 | Other person’s availability | `OtherProfileAvailabilityLine` (ui) | Replaces both `_OtherProfileAvailabilityLine` copies (profile and Field person panel). Open availability takes no space. |
 | Read-only tonal chip | `TenturaToneChip` (DS) | Compact label with optional icon and outline. Replaces `TenturaRelationChip`, `_CapabilityHintChip` and `_LineageMemoryBadge`. |
 | Lifetime | `TenturaLifetimePill`, `TenturaLifetimeBar` (DS) | Both render the snapshot from `PostLifetimeTicker.state` |

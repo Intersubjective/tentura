@@ -609,10 +609,9 @@ Rect _singleAvatarTarget(WidgetTester tester) {
   final view = tester.binding.renderViews.single;
   final root = view.owner!.semanticsOwner!.rootSemanticsNode!;
   final sheet = tester.getRect(find.byType(TenturaSheetDismissGuard));
-  // These scenarios supply no tags. All other tap targets on the draft
-  // are the fixed form actions or the text fields.
+  // Even with no existing tags the draft offers the fixed + Tag action.
   final formAction = RegExp(
-    r'^(?:Close|(?:Private )?Note|Add to (?:the )?map|Import (?:from )?contacts(?:…|\.\.\.)?)$',
+    r'^(?:Close|\+ Tag|(?:Private )?Note|Add to (?:the )?map|Import (?:from )?contacts(?:…|\.\.\.)?)$',
     caseSensitive: false,
   );
   final targets = <(String, Rect)>[];

@@ -74,7 +74,12 @@ abstract final class TenturaTheme {
         tokens,
         capabilityColors,
         tagColors,
-        TenturaFieldColors.fromScheme(colorScheme, good: tokens.good),
+        TenturaFieldColors.fromScheme(
+          colorScheme,
+          good: tokens.good,
+          card: tokens.card,
+          photoHairline: tokens.photoHairline,
+        ),
       ],
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.card,
@@ -144,6 +149,11 @@ abstract final class TenturaTheme {
         ),
         dividerColor: tokens.divider,
         dividerHeight: 1,
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          textStyle: WidgetStatePropertyAll(textTheme.labelMedium),
+        ),
       ),
       chipTheme: ChipThemeData(
         shape: const RoundedRectangleBorder(

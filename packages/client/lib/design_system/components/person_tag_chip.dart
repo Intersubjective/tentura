@@ -6,10 +6,20 @@ import '../tentura_spacing.dart';
 import '../tentura_tag_colors.dart';
 import '../tentura_text.dart';
 import '../tentura_tokens.dart';
+import 'tentura_inset_box.dart';
 import 'tentura_top_bar_control.dart';
 
 const double _tagGlyphSize = 20;
 const double _tagDotSize = 8;
+
+enum PersonTagChipAppearance { standard, field }
+
+Widget _tagDot(Color color, double size) => SizedBox.square(
+  dimension: size,
+  child: DecoratedBox(
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  ),
+);
 
 /// A tag glyph (a letter or emoji), boxed when used on its own.
 class TagGlyph extends StatelessWidget {
@@ -38,15 +48,7 @@ class TagGlyph extends StatelessWidget {
         child: Center(
           heightFactor: 1,
           child: glyph.trim().isEmpty
-              ? SizedBox.square(
-                  dimension: _tagDotSize,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: swatch.accent,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                )
+              ? _tagDot(swatch.accent, _tagDotSize)
               : Text(glyph, style: TenturaText.labelMedium(swatch.accent)),
         ),
       );
@@ -101,6 +103,8 @@ class PersonTagChip extends StatelessWidget {
     this.tooltipMessage,
     this.maxWidth,
     this.selected = false,
+    this.compact = false,
+    this.appearance = PersonTagChipAppearance.standard,
     super.key,
   });
 
@@ -119,6 +123,10 @@ class PersonTagChip extends StatelessWidget {
   /// Tooltip for inherited chips; defaults to [semanticsLabel] when inherited.
   final String? tooltipMessage;
   final bool selected;
+
+  /// Uses the compact private-tag row density instead of standalone targets.
+  final bool compact;
+  final PersonTagChipAppearance appearance;
 
   /// When set (e.g. in a wrapped tag list), the name ellipsizes instead of
   /// overflowing the line.
@@ -147,7 +155,12 @@ class PersonTagChip extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final labelStyle = TenturaText.labelMedium(scheme.onSurface);
+    final fieldSwatch = appearance == PersonTagChipAppearance.field
+        ? context.tagColors.swatchFor(colorIndex)
+        : null;
+    final labelStyle = TenturaText.labelMedium(
+      fieldSwatch?.onContainer ?? scheme.onSurface,
+    );
     final onRemove = this.onRemove;
     final onKeep = this.onKeep;
     final maxWidth = this.maxWidth;
@@ -169,6 +182,8 @@ class PersonTagChip extends StatelessWidget {
           Icon(Icons.check, size: 16, color: scheme.primary),
           SizedBox(width: tt.tightGap),
         ],
+        // The Field row keeps the tag's own glyph (Field R3 04c); its B2
+        // appearance changes only the container and label colours.
         TagGlyph._chip(glyph: glyph, colorIndex: colorIndex),
         SizedBox(width: tt.iconTextGap),
         if (maxWidth != null) Flexible(child: namePart) else namePart,
@@ -186,7 +201,12 @@ class PersonTagChip extends StatelessWidget {
       child: labelRow,
     );
     Widget actionTarget(Widget child) => ConstrainedBox(
-      constraints: TenturaSpacing.interactiveMinConstraints,
+      constraints: compact
+          ? BoxConstraints(
+              minWidth: kMinInteractiveDimension,
+              minHeight: tt.tagHeight,
+            )
+          : TenturaSpacing.interactiveMinConstraints,
       child: Center(widthFactor: 1, heightFactor: 1, child: child),
     );
     final row = Row(
@@ -232,17 +252,22 @@ class PersonTagChip extends StatelessWidget {
     );
     Widget chip = DecoratedBox(
       decoration: BoxDecoration(
-        color: isDark ? tt.chipInCard : tt.inset,
+        color: fieldSwatch?.container ?? (isDark ? tt.chipInCard : tt.inset),
         borderRadius: BorderRadius.circular(TenturaRadii.tag),
         border: selected
             ? Border.all(color: scheme.primary, width: 2)
-            : isDark
+            : isDark && fieldSwatch == null
             ? Border.all(color: tt.chipInCardBorder)
             : null,
       ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: tt.tagHeight),
-        child: Padding(padding: _chipPadding(tt), child: row),
+        child: Padding(
+          padding: compact
+              ? EdgeInsets.symmetric(horizontal: tt.tightGap * 2)
+              : _chipPadding(tt),
+          child: row,
+        ),
       ),
     );
     if (maxWidth != null) {
@@ -264,26 +289,69 @@ class PersonTagChip extends StatelessWidget {
 class AutoTagChip extends StatelessWidget {
   const AutoTagChip({
     required this.name,
+    this.leadingIcon,
     this.enabled = true,
     this.selected = false,
+    this.appearance = PersonTagChipAppearance.standard,
     super.key,
-  });
+  }) : _connection = false;
+
+  const AutoTagChip.connection({required this.name, super.key})
+    : enabled = true,
+      selected = false,
+      appearance = PersonTagChipAppearance.standard,
+      leadingIcon = null,
+      _connection = true;
 
   final String name;
+  final IconData? leadingIcon;
+  final bool _connection;
   final bool enabled;
   final bool selected;
+  final PersonTagChipAppearance appearance;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
-    final foreground = enabled ? tt.text : tt.textMuted;
+    final field = appearance == PersonTagChipAppearance.field;
+    // Selected wins (tag filters, 99ugy 04c); the Field appearance mutes the
+    // unselected chip (B2 style).
+    final foreground = selected
+        ? scheme.primary
+        : field || !enabled
+        ? tt.textMuted
+        : tt.text;
     final chipSemantics =
         L10n.of(context)?.peopleTagsAutoChipSemantics(name) ??
         '$name, automatic tag';
+    if (_connection) {
+      return Semantics(
+        label: chipSemantics,
+        excludeSemantics: true,
+        child: SizedBox(
+          height: tt.tagHeight,
+          child: TenturaInsetBox(
+            padding: EdgeInsets.symmetric(horizontal: tt.iconTextGap),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TenturaText.labelSmall(foreground),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final outlineColor = selected ? scheme.primary : tt.border;
     final dashed = !enabled && !selected;
-    final fill = selected
+    final fill = field
+        ? tt.inset
+        : selected
         ? Color.alphaBlend(
             scheme.primary.withValues(alpha: 0.12),
             scheme.surfaceContainerHighest,
@@ -295,48 +363,60 @@ class AutoTagChip extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: fill,
-          borderRadius: BorderRadius.circular(TenturaRadii.avatar),
+          borderRadius: BorderRadius.circular(
+            field ? TenturaRadii.tag : TenturaRadii.avatar,
+          ),
         ),
         child: CustomPaint(
-          painter: _TagOutlinePainter(
-            color: outlineColor,
-            dashed: dashed,
-            strokeWidth: selected ? 2 : _TagOutlinePainter.defaultStrokeWidth,
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.iconTextGap * 2,
-              vertical: tt.tightGap * 2 + 2,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (selected) ...[
-                  Icon(Icons.check, size: 16, color: scheme.primary),
-                  SizedBox(width: tt.tightGap),
-                ],
-                // RichText, not Text: one widget carries the mark.
-                RichText(
-                  textScaler: MediaQuery.textScalerOf(context),
-                  text: TextSpan(
-                    text: '✦',
-                    style: TenturaText.labelSmall(
-                      selected ? scheme.primary : foreground,
-                    ),
-                  ),
+          painter: field
+              ? null
+              : _TagOutlinePainter(
+                  color: outlineColor,
+                  dashed: dashed,
+                  strokeWidth: selected
+                      ? 2
+                      : _TagOutlinePainter.defaultStrokeWidth,
                 ),
-                SizedBox(width: tt.iconTextGap),
-                Flexible(
-                  child: Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TenturaText.labelSmall(
-                      selected ? scheme.primary : foreground,
-                    ),
-                  ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: field ? tt.tagHeight : 0),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tt.iconTextGap * 2,
+                  vertical: field ? 0 : tt.tightGap * 2 + 2,
                 ),
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (selected) ...[
+                      Icon(Icons.check, size: 16, color: scheme.primary),
+                      SizedBox(width: tt.tightGap),
+                    ],
+                    if (leadingIcon case final icon?)
+                      Icon(icon, size: tt.iconSize, color: foreground)
+                    else
+                      // RichText, not Text: one widget carries the mark.
+                      RichText(
+                        textScaler: MediaQuery.textScalerOf(context),
+                        text: TextSpan(
+                          text: '✦',
+                          style: TenturaText.labelSmall(foreground),
+                        ),
+                      ),
+                    SizedBox(width: tt.iconTextGap),
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TenturaText.labelSmall(foreground),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

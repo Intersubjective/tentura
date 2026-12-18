@@ -1,156 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/profile_view/data/repository/profile_shared_beacons_repository.dart'
-    show ProfileSharedBeaconsRepository;
-import 'package:tentura/features/profile_view/domain/use_case/profile_shared_beacons_case.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_shared_beacons_sliver.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura/consts.dart' show kPathBeaconInvolvedAll;
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../../../support/phone_surface.dart';
-import '../../../../support/remote_wire_harness.dart';
+import '../../../../support/profile_shared_requests_wire.dart';
 import '../../../../support/semantic_color_test_theme.dart';
-import '../../../../support/test_realtime_sync.dart';
-
-const _title = 'Принести лестницу';
-const _targetId = 'Uhelper000001';
-const _createdAt = '2026-06-30T12:00:00Z';
-const _emptyOffers = {
-  '__typename': 'beacon_help_offer_aggregate',
-  'aggregate': null,
-};
-
-Map<String, Object?> _request(String id, String title) => {
-  '__typename': 'beacon',
-  'id': id,
-  'title': title,
-  'description': '',
-  'needs': '',
-  'tags': '',
-  'created_at': _createdAt,
-  'updated_at': _createdAt,
-  'status': BeaconStatus.open.smallintValue,
-  'kind': 0,
-  'forward_policy': 1,
-  'cover_source': 0,
-  'is_discoverable': true,
-  'can_read_content': true,
-  'author': {
-    '__typename': 'user',
-    'id': 'Uviewer000001',
-    'display_name': 'Анна',
-    'description': '',
-  },
-  'beacon_images': <Object>[],
-  'help_offers_aggregate': {
-    '__typename': 'beacon_help_offer_aggregate',
-    'aggregate': {
-      '__typename': 'beacon_help_offer_aggregate_fields',
-      'count': 1,
-    },
-  },
-  'active_help_offers': [
-    {'__typename': 'beacon_help_offer', 'user_id': _targetId},
-  ],
-  'participant_help_offers': <Object>[],
-  'unanswered_help_offers': _emptyOffers,
-  'admitted_helpers_aggregate': _emptyOffers,
-};
-
-Map<String, Map<String, dynamic>> _sharedRequestResponse({
-  bool includeCoHelp = false,
-}) => {
-  'ProfileForwardedToUser': {
-    '__typename': 'query_root',
-    'beacon_forward_edge': [
-      {
-        '__typename': 'beacon_forward_edge',
-        'id': 'Fforward00001',
-        'note': '',
-        'recipient_rejected': false,
-        'recipient_rejection_message': '',
-        'created_at': _createdAt,
-        'beacon': {
-          ..._request('Brequest00001', _title),
-          'help_offers': [
-            {'__typename': 'beacon_help_offer', 'user_id': _targetId},
-          ],
-          'forward_edges': <Object>[],
-        },
-      },
-    ],
-  },
-  'ProfileCoCommitted': {
-    '__typename': 'query_root',
-    'beacon': [
-      if (includeCoHelp)
-        {
-          ..._request('Brequest00002', 'Принести инструменты'),
-          'help_offers': [
-            {
-              '__typename': 'beacon_help_offer',
-              'user_id': _targetId,
-              'message': '',
-              'help_type': null,
-            },
-          ],
-        },
-    ],
-  },
-};
-
-Future<ProfileSharedBeaconsCubit> _loadSharedRequests(
-  WidgetTester tester, {
-  bool includeCoHelp = false,
-}) async {
-  final realtime = buildTestRealtimeSync();
-  addTearDown(realtime.port.dispose);
-  final sent = <WireSent>[];
-  const timeout = Duration(seconds: 10);
-  final cubit = (await tester.runAsync(() async {
-    late ProfileSharedBeaconsCubit loaded;
-    await withRemoteWire(
-      _sharedRequestResponse(includeCoHelp: includeCoHelp),
-      sent,
-      (remote) async {
-        loaded = ProfileSharedBeaconsCubit(
-          meId: 'Uviewer000001',
-          targetId: _targetId,
-          profileSharedBeaconsCase: ProfileSharedBeaconsCase(
-            ProfileSharedBeaconsRepository(remote),
-            realtime.case_,
-          ),
-        );
-        addTearDown(loaded.close);
-        if (loaded.state.isLoading) {
-          await loaded.stream.firstWhere((s) => !s.isLoading).timeout(timeout);
-        }
-      },
-    ).timeout(timeout);
-    return loaded;
-  }))!;
-  expect(cubit.state.loadError, isNull);
-  expect(
-    sent.map((request) => request.operationName),
-    unorderedEquals([
-      'ProfileForwardedToUser',
-      'ProfileCoCommitted',
-    ]),
-  );
-
-  return cubit;
-}
+import '../../../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
   testWidgets(
-    'shared profile Requests have separate forwarded and co-help headings',
+    'shared profile Requests show working together before forwarded Requests',
     (
       tester,
     ) async {
       await usePhoneSurface(tester);
-      final cubit = await _loadSharedRequests(tester, includeCoHelp: true);
+      final cubit = await loadSharedRequests(tester, togetherCount: 1);
       await pumpSemanticColorSurface(
         tester,
         TenturaTheme.light(),
@@ -161,14 +32,14 @@ void main() {
           ),
         ),
       );
-      expect(find.text(_title), findsOneWidget);
-      expect(find.text('Принести инструменты'), findsOneWidget);
+      expect(find.text(sharedForwardedTitle), findsOneWidget);
+      expect(find.text(sharedTogetherTitle), findsOneWidget);
       final l10n = lookupL10n(const Locale('ru'));
       for (final label in [
         l10n.profileSharedBeaconsForwardedSection,
         l10n.profileSharedBeaconsCoHelpOfferedSection,
       ]) {
-        final title = find.text(label.toUpperCase());
+        final title = _heading(label);
         final sliver = find.byType(ProfileSharedBeaconsSliver);
         final heading = find.descendant(
           of: sliver,
@@ -186,20 +57,184 @@ void main() {
           isTrue,
         );
       }
+      expect(
+        tester
+            .getTopLeft(_heading(l10n.profileSharedBeaconsCoHelpOfferedSection))
+            .dy,
+        lessThan(
+          tester
+              .getTopLeft(_heading(l10n.profileSharedBeaconsForwardedSection))
+              .dy,
+        ),
+      );
     },
   );
+
+  for (final count in [3, 5]) {
+    testWidgets(
+      'shared Request preview navigation with $count entries per section',
+      (
+        tester,
+      ) async {
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final cubit = await loadSharedRequests(
+          tester,
+          forwardedCount: count,
+          togetherCount: count,
+        );
+        final effects = FakeUiEffectPort();
+        final screen = _RecordingScreenCubit(effects);
+        addTearDown(screen.close);
+        await _pumpShared(tester, cubit, screen: screen);
+        final seeAll = find.text('See all', skipOffstage: false);
+        if (count > 3) {
+          expect(seeAll, findsWidgets);
+        } else {
+          expect(seeAll, findsNothing);
+        }
+        for (final section in [sharedTogetherTitle, sharedForwardedTitle]) {
+          final shown = Iterable<int>.generate(count).where((i) {
+            return find
+                .ancestor(
+                  of: find.text(sharedTitleAt(section, i), skipOffstage: false),
+                  matching: find.byType(BeaconCardShell, skipOffstage: false),
+                )
+                .evaluate()
+                .isNotEmpty;
+          });
+          expect(shown, hasLength(3), reason: 'preview size for $section');
+        }
+        expect(
+          find.byType(BeaconCardShell, skipOffstage: false),
+          findsNWidgets(6),
+        );
+        if (count > 3) {
+          await tester.ensureVisible(seeAll.first);
+          await tester.pumpAndSettle();
+          await tester.tap(seeAll.first);
+          expect(screen.involvedProfileIds, [sharedTargetId]);
+          expect(effects.emitted, [
+            isA<NavigatePush>().having(
+              (effect) => effect.path,
+              'path',
+              '$kPathBeaconInvolvedAll/$sharedTargetId',
+            ),
+          ]);
+        }
+      },
+    );
+  }
+
+  testWidgets('a shared Request displays lifecycle and reaction on one line', (
+    tester,
+  ) async {
+    final cubit = await loadSharedRequests(tester);
+    await _pumpShared(tester, cubit);
+    final l10n = lookupL10n(const Locale('en'));
+    final card = find.byType(BeaconCardShell);
+    expect(card, findsOneWidget);
+    // Match by name so this regression check still compiles once the widget
+    // is deleted, but catches any card that still builds the legacy pill.
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (widget) => widget.runtimeType.toString() == 'BeaconCardPill',
+          description: 'legacy lifecycle pill',
+        ),
+      ),
+      findsNothing,
+    );
+    final meta = find.descendant(of: card, matching: _helpMeta(l10n));
+    expect(meta, findsOneWidget);
+    expect(tester.widget<Text>(meta).maxLines, 1);
+    expect(
+      find.descendant(
+        of: card,
+        matching: find.textContaining(
+          RegExp(
+            '^${RegExp.escape(l10n.beaconsFilterActive)}\$',
+            caseSensitive: false,
+          ),
+          findRichText: true,
+        ),
+      ),
+      findsNothing,
+      reason: 'the lifecycle is not repeated as a separate status pill',
+    );
+  });
+
+  testWidgets('a forward note is an inset quote limited to two lines', (
+    tester,
+  ) async {
+    const note =
+        'Please bring a ladder and leave it at the back entrance. '
+        'If nobody is there, call before carrying it up the stairs.';
+    final cubit = await loadSharedRequests(tester, note: note);
+    await _pumpShared(tester, cubit);
+    expect(find.text(note), findsOneWidget);
+    final quote = find.descendant(
+      of: find.byType(TenturaInsetBox),
+      matching: find.text(note),
+    );
+    expect(quote, findsOneWidget);
+    expect(tester.widget<Text>(quote).maxLines, 2);
+  });
+
+  for (final (forwarded, together) in [(0, 1), (1, 0), (0, 0)]) {
+    testWidgets(
+      'shared Request sections omit empty previews ($forwarded forwarded, $together together)',
+      (
+        tester,
+      ) async {
+        final cubit = await loadSharedRequests(
+          tester,
+          forwardedCount: forwarded,
+          togetherCount: together,
+        );
+        await _pumpShared(tester, cubit);
+        final l10n = lookupL10n(const Locale('en'));
+        expect(
+          _heading(l10n.profileSharedBeaconsForwardedSection),
+          findsNWidgets(forwarded),
+        );
+        expect(
+          _heading(l10n.profileSharedBeaconsCoHelpOfferedSection),
+          findsNWidgets(together),
+        );
+        expect(
+          find.byType(BeaconCardShell),
+          findsNWidgets(forwarded + together),
+        );
+        if (forwarded > 0) {
+          expect(find.text(sharedForwardedTitle), findsOneWidget);
+        }
+        if (together > 0) {
+          expect(find.text(sharedTogetherTitle), findsOneWidget);
+        }
+      },
+    );
+  }
 
   group('Semantic colors', () {
     testWidgets('keep a shared Request’s help-offered icon and label green', (
       tester,
     ) async {
       await usePhoneSurface(tester);
-      final cubit = await _loadSharedRequests(tester);
+      final cubit = await loadSharedRequests(tester);
 
       final l10n = lookupL10n(const Locale('ru'));
-      final observed = <({Color? icon, Color? text})>[];
       for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
-        for (final variant in [theme, withRemappedSemanticColors(theme)]) {
+        final remapped = withRemappedSemanticColors(theme).copyWith(
+          extensions: [
+            ...theme.extensions.values.where(
+              (value) => value is! TenturaTokens,
+            ),
+            theme.extension<TenturaTokens>()!.copyWith(good: Colors.teal),
+          ],
+        );
+        for (final variant in [theme, remapped]) {
           await pumpSemanticColorSurface(
             tester,
             variant,
@@ -210,28 +245,92 @@ void main() {
               ),
             ),
           );
-          expect(find.text(_title), findsOneWidget);
-          final label = find.text(l10n.forwardReactionHelpOffered);
+          expect(find.text(sharedForwardedTitle), findsOneWidget);
+          final label = _helpMeta(l10n);
           final marker = find.byIcon(Icons.check_circle_outline);
           expect(label, findsOneWidget);
           expect(marker, findsOneWidget);
-          observed.add((
-            icon: tester.widget<Icon>(marker).color,
-            text: tester.widget<Text>(label).style?.color,
-          ));
+          final context = tester.element(label);
+          final tertiary = Theme.of(context).colorScheme.tertiary;
+          final iconColor = tester.widget<Icon>(marker).color;
+          final labelColor = _reactionColor(
+            tester.widget<Text>(label),
+            l10n.forwardReactionHelpOffered,
+          );
+          expect(iconColor, context.tt.good);
+          expect(labelColor, context.tt.good);
+          expect(iconColor, isNot(tertiary));
+          expect(labelColor, isNot(tertiary));
           expect(tester.takeException(), isNull);
         }
       }
 
-      const light = Color(0xFF047857);
-      const dark = Color(0xFF7DDB9E);
-      expect(observed, const [
-        (icon: light, text: light),
-        (icon: light, text: light),
-        (icon: dark, text: dark),
-        (icon: dark, text: dark),
-      ]);
       expectNoSemanticColorSentinel(find.byType(ProfileSharedBeaconsSliver));
     });
   });
+}
+
+Finder _heading(String label) => find.textContaining(
+  RegExp('^${RegExp.escape(label)}\$', caseSensitive: false),
+  findRichText: true,
+);
+
+Finder _helpMeta(L10n l10n) => find.byWidgetPredicate((widget) {
+  if (widget is! Text) return false;
+  final copy = (widget.data ?? widget.textSpan?.toPlainText() ?? '')
+      .toLowerCase();
+  return copy.contains(l10n.beaconsFilterActive.toLowerCase()) &&
+      copy.contains(l10n.forwardReactionHelpOffered.toLowerCase());
+});
+
+Color? _reactionColor(Text line, String label) {
+  Color? color;
+  line.textSpan?.visitChildren((span) {
+    if (span is TextSpan &&
+        (span.text ?? '').toLowerCase().contains(label.toLowerCase())) {
+      color = span.style?.color;
+      return false;
+    }
+    return true;
+  });
+  return color ?? line.textSpan?.style?.color ?? line.style?.color;
+}
+
+Future<void> _pumpShared(
+  WidgetTester tester,
+  ProfileSharedBeaconsCubit cubit, {
+  ScreenCubit? screen,
+}) async {
+  final scroll = BlocProvider.value(
+    value: cubit,
+    child: const CustomScrollView(slivers: [ProfileSharedBeaconsSliver()]),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: const Locale('en'),
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: screen == null
+              ? scroll
+              : BlocProvider.value(value: screen, child: scroll),
+        ),
+      ),
+    ),
+  );
+  expect(tester.takeException(), isNull);
+}
+
+class _RecordingScreenCubit extends ScreenCubit {
+  _RecordingScreenCubit(super.effects);
+
+  final involvedProfileIds = <String>[];
+
+  @override
+  void showInvolvedBeaconsOf(String id) {
+    involvedProfileIds.add(id);
+    super.showInvolvedBeaconsOf(id);
+  }
 }

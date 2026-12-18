@@ -157,7 +157,7 @@ class _MockProfileCubit extends Mock implements ProfileCubit {
   Stream<ProfileState> get stream => Stream.value(state);
 }
 
-void _registerFriendsScreenDeps(
+void registerFriendsScreenDeps(
   FriendsState state,
   FriendsRemoteRepository? friendsRepository,
 ) {
@@ -210,7 +210,7 @@ Future<void> _pumpFriendsScreen(
   Brightness brightness = Brightness.light,
   double textScale = 1,
 }) async {
-  _registerFriendsScreenDeps(state, friendsRepository);
+  registerFriendsScreenDeps(state, friendsRepository);
   final screenCubit = ScreenCubit.local(FakeUiEffectPort());
   addTearDown(screenCubit.close);
   useTitleTestViewport(tester, viewport, textScale);
@@ -238,19 +238,26 @@ Future<void> _pumpFriendsScreen(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openSearchWithNoMatch(WidgetTester tester) async {
-  await _openSearch(tester);
+Future<void> _openSearchWithNoMatch(
+  WidgetTester tester, {
+  required bool inline,
+}) async {
+  await _openSearch(tester, inline: inline);
   await _commitQuery(tester, 'zzz');
   expect(find.text('Anna Keller'), findsNothing);
   expect(find.text('Boris Volkov'), findsNothing);
 }
 
-Future<void> _expectFullListAndEmptyQuery(WidgetTester tester) async {
-  expect(_searchField, findsNothing);
+Future<void> _expectFullListAndEmptyQuery(
+  WidgetTester tester, {
+  required bool inline,
+}) async {
+  expect(_searchField, inline ? findsOneWidget : findsNothing);
   expect(find.text('Anna Keller'), findsOneWidget);
   expect(find.text('Boris Volkov'), findsOneWidget);
-  await _openSearch(tester);
+  await _openSearch(tester, inline: inline);
   expect(_searchController(tester).text, isEmpty);
+  if (inline) return;
   await tester.tap(_searchToggle);
   await tester.pumpAndSettle();
 }
@@ -270,9 +277,14 @@ EditableText _searchInput(WidgetTester tester) =>
 TextEditingController _searchController(WidgetTester tester) =>
     _searchInput(tester).controller;
 
-Future<void> _openSearch(WidgetTester tester) async {
-  await tester.tap(_searchToggle);
-  await tester.pumpAndSettle();
+Future<void> _openSearch(WidgetTester tester, {bool inline = false}) async {
+  if (inline) {
+    expect(_searchToggle, findsNothing);
+    expect(_searchField.hitTestable(), findsOneWidget);
+  } else {
+    await tester.tap(_searchToggle);
+    await tester.pumpAndSettle();
+  }
   expect(_searchField, findsOneWidget);
 }
 
@@ -312,6 +324,7 @@ Future<void> _withPlaceholderSearch(
   Map<String, Map<String, dynamic>> friendsWire = const {},
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  bool openSearch = true,
 }) async {
   final now = DateTime.utc(2026, 6);
   final sent = <WireSent>[];
@@ -361,7 +374,9 @@ Future<void> _withPlaceholderSearch(
           contains(_lena),
           reason: 'The wire response reached the Field store',
         );
-        await _openSearch(tester);
+        if (openSearch) {
+          await _openSearch(tester, inline: viewport.width == 1440);
+        }
         await exercise(lookupL10n(locale));
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -380,6 +395,30 @@ void _expectOnlyLena(L10n l10n) {
 }
 
 void main() {
+  testWidgets(
+    'a People list with only a wire-loaded placeholder is not empty',
+    (
+      tester,
+    ) async {
+      await _withPlaceholderSearch(
+        tester,
+        (l10n) async {
+          expectPeopleSectionHeader(tester, l10n.peopleWithoutAccounts, 1);
+          expectPeopleSectionCard(tester, [find.text(_lena)]);
+          expect(find.byType(TenturaEmptyState), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+        locale: _ru,
+        textScale: 1.3,
+        openSearch: false,
+        friendsWire: const {
+          'FriendsFetch': {'vote_user': <Object>[]},
+          'PeopleListMetaFetch': {'peopleListMeta': <Object>[]},
+        },
+      );
+    },
+  );
+
   group('Friends people search', () {
     testWidgets('typing filters the list by display name', (tester) async {
       await _pumpFriendsScreen(tester);
@@ -503,7 +542,7 @@ void main() {
 
     testWidgets('filters at desktop width', (tester) async {
       await _pumpFriendsScreen(tester, viewport: const Size(1024, 800));
-      await _openSearch(tester);
+      await _openSearch(tester, inline: true);
       await tester.enterText(_searchField, 'anna');
       await tester.pump();
       expect(find.text('Boris Volkov'), findsNothing);
@@ -780,9 +819,10 @@ void main() {
     }
   });
 
-  group('FriendsScreen closes people search', () {
+  group('FriendsScreen resets people search', () {
     for (final locale in [const Locale('ru'), const Locale('en')]) {
       for (final width in [kPhoneSurface.width, 1024.0]) {
+        final inline = width == 1024;
         final label = '${locale.languageCode}, ${width.toInt()}×800';
 
         testWidgets('escape restores full list ($label)', (tester) async {
@@ -793,10 +833,10 @@ void main() {
                 ? kPhoneSurface
                 : Size(width, 800),
           );
-          await _openSearchWithNoMatch(tester);
+          await _openSearchWithNoMatch(tester, inline: inline);
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await tester.pump();
-          await _expectFullListAndEmptyQuery(tester);
+          await _expectFullListAndEmptyQuery(tester, inline: inline);
         });
 
         testWidgets('browser back restores full list ($label)', (tester) async {
@@ -807,14 +847,15 @@ void main() {
                 ? kPhoneSurface
                 : Size(width, 800),
           );
-          await _openSearchWithNoMatch(tester);
+          await _openSearchWithNoMatch(tester, inline: inline);
           final handled = await tester.binding.handlePopRoute();
           expect(handled, isTrue);
           await tester.pump();
-          await _expectFullListAndEmptyQuery(tester);
+          await _expectFullListAndEmptyQuery(tester, inline: inline);
         });
 
-        testWidgets('search toggle restores full list ($label)', (
+        final control = inline ? 'clear button' : 'search toggle';
+        testWidgets('$control restores full list ($label)', (
           tester,
         ) async {
           await _pumpFriendsScreen(
@@ -824,10 +865,14 @@ void main() {
                 ? kPhoneSurface
                 : Size(width, 800),
           );
-          await _openSearchWithNoMatch(tester);
-          await tester.tap(_searchToggle);
+          await _openSearchWithNoMatch(tester, inline: inline);
+          await tester.tap(
+            inline
+                ? find.byTooltip(lookupL10n(locale).capabilitySearchClear)
+                : _searchToggle,
+          );
           await tester.pumpAndSettle();
-          await _expectFullListAndEmptyQuery(tester);
+          await _expectFullListAndEmptyQuery(tester, inline: inline);
         });
       }
     }
