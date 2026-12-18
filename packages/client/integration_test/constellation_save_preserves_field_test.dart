@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -92,7 +94,14 @@ void main() {
       expect(find.byType(LinearPiActive), findsNothing);
       expect(find.byType(TenturaCircularProgress), findsNothing);
 
-      await tester.tap(find.byKey(const Key('constellation.arranging.done')));
+      // Saving must keep the arrangement selection until Done. The inspected
+      // person is separate and must remain selected after Done.
+      final rings = find.byKey(const Key('constellation.selection.rings'));
+      expect(selection.state.contains(target), isTrue);
+      expect(rings, findsOneWidget);
+      final done = find.byKey(const Key('constellation.arranging.done'));
+      expect(done.hitTestable(), findsOneWidget);
+      await tester.tap(done);
       // The web sentinel traverses browser history asynchronously. Let its
       // popstate and any subsequent route/store publications finish as well.
       final visibleStates = <ConstellationState>[];
@@ -140,11 +149,8 @@ void main() {
       final afterSelection = maybeConstellationSelection(
         tester.element(find.byType(ConstellationBody)),
       )!;
-      expect(afterSelection.state.contains(target), isTrue);
-      expect(
-        find.byKey(const Key('constellation.selection.rings')),
-        findsOneWidget,
-      );
+      expect(afterSelection.state, ConstellationMultiSelection.empty);
+      expect(rings, findsNothing);
       expect(find.byType(LinearPiActive), findsNothing);
       expect(find.byType(TenturaCircularProgress), findsNothing);
       expect(
@@ -166,4 +172,125 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
+
+  registerGroupPlacementUndo();
+}
+
+/// The wire test owns the 400+1 boundary. Here two mutually trusted contacts
+/// suffice to exercise a real touch drag, settlement and persisted inverse.
+void registerGroupPlacementUndo() {
+  for (final (window, locale) in [
+    (const Size(320, 568), kLocalePreferenceRu),
+    (const Size(375, 667), kLocalePreferenceRu),
+    (const Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Group placement undo restores both contacts after reload at $window $locale',
+      (tester) async {
+        e2eDrainExceptions = false;
+        await launchApp(app.main);
+        final first = await bootstrapFixture(runId: uniqueRunId('group-first'));
+        final second = await bootstrapFixture(
+          runId: uniqueRunId('group-second'),
+          authorEmail: first.authorEmail,
+        );
+        await loginAs(tester, first.authorEmail);
+        final settings = GetIt.I<SettingsCubit>();
+        final previous = settings.state.localePreference;
+        addTearDown(
+          () => GetIt.I<SettingsCubit>().setLocalePreference(previous),
+        );
+        await settings.setLocalePreference(locale);
+        final targets = [
+          ConstellationAnchorTarget.person(first.helperUserId),
+          ConstellationAnchorTarget.person(second.helperUserId),
+        ];
+        for (final target in targets) {
+          await upsertConstellationAnchor(
+            targetKind: 'PERSON',
+            targetId: target.id,
+            xUnits: target == targets.first ? -1 : 1,
+            yUnits: 0.5,
+          );
+        }
+        addTearDown(tester.view.resetPhysicalSize);
+        Future<ConstellationCubit> reload() async {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await pumpBounded(tester, frames: 8);
+          tester.view.physicalSize = window * tester.view.devicePixelRatio;
+          await launchApp(app.main);
+          await pumpBounded(tester, frames: 12);
+          await openConstellation(tester);
+          final context = tester.element(find.byType(ConstellationBody));
+          expect(MediaQuery.sizeOf(context), window);
+          expect(Localizations.localeOf(context).languageCode, locale);
+          final field = readConstellationCubit(tester);
+          expect(field.viewerId, first.authorUserId);
+          return field;
+        }
+
+        final cubit = await reload();
+        Map<ConstellationAnchorTarget, ConstellationAnchorPosition> positions(
+          ConstellationCubit field,
+        ) => {
+          for (final a in field.state.confirmedProjection!.anchors)
+            if (targets.contains(a.target)) a.target: a.position,
+        };
+        final before = positions(cubit);
+        expect(before, hasLength(2));
+        expect(cubit.canUndoArrangement, isFalse);
+        await tapConstellationControl(
+          tester,
+          find.byKey(const Key('constellation.camera.arrange')),
+        );
+        final selection = maybeConstellationSelection(
+          tester.element(find.byType(ConstellationBody)),
+        )!..addAll(targets);
+        await pumpBounded(tester, frames: 24);
+        final inFlightUndo = <bool>[];
+        final subscription = cubit.placementChanges.listen((outbox) {
+          if (targets.every((t) => outbox.targets[t]?.inFlight != null)) {
+            inFlightUndo.add(cubit.canUndoArrangement);
+          }
+        });
+        addTearDown(subscription.cancel);
+        await dragConstellationAnchorViaGraph(
+          tester: tester,
+          target: targets.first,
+          dragDelta: const Offset(36, 36),
+        );
+        await pumpUntil(tester, () {
+          final current = positions(cubit);
+          return cubit.canUndoArrangement &&
+              current.length == 2 &&
+              targets.every((t) => current[t] != before[t]);
+        }, label: 'both dragged contacts acknowledged');
+        await subscription.cancel();
+        selection.clearTargets();
+        await pumpBounded(tester, frames: 12);
+        final undo = find.byKey(const Key('constellation.arranging.undo'));
+        expect(tester.widget<IconButton>(undo).onPressed, isNotNull);
+        await tapConstellationControl(tester, undo);
+        await pumpUntil(
+          tester,
+          () =>
+              cubit.canRedoArrangement && !cubit.state.hasPendingPlacementWrite,
+          label: 'both inverse writes acknowledged',
+        );
+        expect(positions(cubit), before);
+        expect(cubit.canUndoArrangement, isFalse);
+        final fresh = await reload();
+        expect(fresh, isNot(same(cubit)));
+        expect(positions(fresh), before);
+        expect(inFlightUndo, isNotEmpty);
+        expect(
+          inFlightUndo,
+          everyElement(isFalse),
+          reason: 'Undo is not available before acknowledgement',
+        );
+        expect(tester.takeException(), isNull);
+      },
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+  }
 }

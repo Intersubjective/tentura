@@ -4,6 +4,7 @@
 // lock (as a frozen or background tab does) while this page opens the
 // database. The open must give up with a lock error well before the 60 s boot
 // timeout instead of waiting for the lock forever.
+@Tags(['timing'])
 @TestOn('browser')
 @Timeout(Duration(seconds: 150))
 library;

@@ -15,12 +15,21 @@ final class AgentAttentionRepository implements AgentAttentionPort {
   // for one lag interval as well, so a backdated receipt arriving just behind
   // the checkpoint is not lost. Carry only the still-overlapping part forward.
   static const _lag = Duration(seconds: 5);
-  static const _open = r'''
+  static const _idleCutoff = "now() - interval '24 hours'";
+  // Prune only unlocked windows: reconciliation may already hold a receipt
+  // lock that an acknowledgement needs while holding its window lock.
+  static const _open =
+      '''
 WITH expired AS (
   DELETE FROM public.agent_attention_window
-  WHERE grant_id = $1::text::uuid
-    AND last_fetched_at < now() - interval '24 hours'
+  WHERE (grant_id, id) IN (
+    SELECT grant_id, id FROM public.agent_attention_window
+    WHERE last_fetched_at < $_idleCutoff
+    FOR UPDATE SKIP LOCKED
+  )
 ), cutoff AS (
+'''
+      r'''
   SELECT least(now() - $2::text::interval,
                min(xact_start) - interval '1 second') AS upper
   FROM pg_stat_activity WHERE datname = current_database()
@@ -38,9 +47,13 @@ FROM cutoff LEFT JOIN public.agent_attention_checkpoint c
 RETURNING id::text, upper::text
 ''';
 
-  static const _resume = r'''
+  static const _resume =
+      r'''
 SELECT id::text, upper::text FROM public.agent_attention_window
 WHERE grant_id = $1::text::uuid AND id::text = $2 AND cursor::text = $3
+'''
+      '''
+  AND last_fetched_at >= $_idleCutoff
 FOR UPDATE
 ''';
 
@@ -191,6 +204,9 @@ RETURNING cursor::text
 WITH finished AS (
   DELETE FROM public.agent_attention_window
   WHERE grant_id = $1::text::uuid AND id::text = $2 AND cursor IS NULL
+'''
+          '''
+    AND last_fetched_at >= $_idleCutoff
   RETURNING grant_id, upper, boundary_ids
 ), advance AS (
   INSERT INTO public.agent_attention_checkpoint AS c (grant_id, upper, boundary_ids)

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/design_system/components/server_image_provider.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/image_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
-import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
@@ -26,6 +28,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/field_sheet_checks.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
@@ -137,8 +140,6 @@ Future<void> _pumpPreview(
     authorDisplayName: 'Ann',
     connectionThroughName: connectionThroughName,
     onOpen: () {},
-    onPrimaryAction: () {},
-    onForward: () {},
     onClose: () {},
     now: DateTime.utc(2026, 9, 13, 12),
   ),
@@ -241,17 +242,433 @@ Finder _previewClose(WidgetTester tester, Finder header) {
 }
 
 void _expectPreviewGeometry(WidgetTester tester, Finder sheet, Finder action) {
-  // Measured before the header migration at 375×667, Russian, in the
-  // centred 320×600 preview constraint supplied by this harness.
   expect(tester.getRect(sheet), const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5));
-  expect(
-    tester.getRect(action),
-    const Rect.fromLTRB(43.5, 339.5, 331.5, 387.5),
+  final header = find.descendant(
+    of: sheet,
+    matching: find.byType(TenturaSheetHeader),
   );
+  expect(
+    tester.getRect(action).top,
+    greaterThan(tester.getRect(header).bottom),
+  );
+  expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
   expect(action.hitTestable(), findsOneWidget);
 }
 
+const _author = ConstellationPerson(id: 'am', displayName: 'Анна Волкова');
+const _longTitle =
+    'Нужна помощь с переносом коробок и мебели из старого '
+    'дома в новую квартиру на другом конце города';
+
+Finder _inPreview(bool post, Finder matching) =>
+    find.descendant(of: _sheet(post), matching: matching);
+
+Future<ConstellationCubit> _pumpSelectedItem(
+  WidgetTester tester, {
+  ConstellationRequest? request,
+  ConstellationPost? post,
+  Size size = kPhoneSurface,
+  Locale locale = const Locale('en'),
+}) async {
+  final now = DateTime.now().toUtc();
+  final cubit = await _previewCubit(
+    ConstellationField(
+      loadedAt: now,
+      context: '',
+      peers: const [_author],
+      edges: const [
+        ConstellationTrustEdgeEntity(src: 'ego', dst: 'am', tier: 1),
+      ],
+      directContactIds: const ['am'],
+      requests: [?request],
+      posts: [?post],
+    ),
+  );
+  addTearDown(cubit.close);
+  await pumpConstellationBody(
+    tester,
+    cubit,
+    size: size,
+    locale: locale,
+    disableAnimations: true,
+  );
+  cubit.selectRequest(request?.id ?? post!.id);
+  await tester.pumpAndSettle();
+  expect(_sheet(post != null), findsOneWidget);
+  expect(tester.takeException(), isNull);
+  return cubit;
+}
+
+Future<void> _exerciseActionablePreview(
+  WidgetTester tester, {
+  required bool post,
+  required Size size,
+  required Locale locale,
+}) async {
+  final navigator = registerFakeAppNavigator();
+  final cubit = await _pumpSelectedItem(
+    tester,
+    request: post
+        ? null
+        : _request(id: _previewId, title: _longTitle).copyWith(authorId: 'am'),
+    post: post
+        ? ConstellationPost(
+            id: _previewId,
+            authorId: 'am',
+            rootExcerpt: _longTitle,
+            lastActivityAt: DateTime.now().toUtc(),
+          )
+        : null,
+    size: size,
+    locale: locale,
+  );
+  final strings = lookupL10n(locale);
+  final open = _inPreview(
+    post,
+    find.text(post ? strings.constellationOpenPost : strings.openBeacon),
+  );
+  final scale = cubit.graphController.cameraScale;
+  expect(open.hitTestable(), findsOneWidget);
+  await tester.tap(open.hitTestable());
+  await tester.pumpAndSettle();
+  expect(navigator.named('openBeacon'), [
+    const NavIntent('openBeacon', {'id': _previewId}),
+  ]);
+  expect(cubit.state.selectedRequestId, _previewId);
+  expect(cubit.graphController.cameraScale, scale);
+  expect(_sheet(post), findsOneWidget);
+  expect(open.hitTestable(), findsOneWidget);
+
+  final avatar = _inPreview(post, find.byType(TenturaAvatar));
+  expect(avatar.hitTestable(), findsOneWidget);
+  final avatarWidget = tester.widget<TenturaAvatar>(avatar);
+  expect(avatarWidget.profile.id, 'am');
+  final accessibleName = strings.avatarOpenProfile(_author.displayName!);
+  final authorButton = _inPreview(post, find.bySemanticsLabel(accessibleName));
+  expect(authorButton, findsWidgets);
+  expect(
+    tester
+        .getSemantics(authorButton.first)
+        .getSemanticsData()
+        .hasAction(SemanticsAction.tap),
+    isTrue,
+  );
+  await tester.tap(avatar);
+  await tester.pumpAndSettle();
+  expect(navigator.named('openProfile'), [
+    const NavIntent('openProfile', {'id': 'am'}),
+  ]);
+}
+
 void main() {
+  group('Actionable Field preview', () {
+    for (final (size, locale) in [
+      for (final locale in [const Locale('en'), const Locale('ru')])
+        for (final size in [const Size(320, 568), kPhoneSurface])
+          (size, locale),
+    ]) {
+      for (final post in [false, true]) {
+        final language = locale.languageCode;
+        final kind = post ? 'Post' : 'Request';
+        final width = size.width.toInt();
+        testWidgets(
+          '$kind first stop fits $width px in $language without scrolling',
+          (
+            tester,
+          ) async {
+            final strings = lookupL10n(locale);
+            await _pumpSelectedItem(
+              tester,
+              size: size,
+              locale: locale,
+              request: post
+                  ? null
+                  : _request(
+                      id: _previewId,
+                      title: _longTitle,
+                    ).copyWith(authorId: 'am'),
+              post: post
+                  ? ConstellationPost(
+                      id: _previewId,
+                      authorId: 'am',
+                      rootExcerpt: _longTitle,
+                      lastActivityAt: DateTime.now().toUtc(),
+                    )
+                  : null,
+            );
+            expect(_inPreview(post, find.text(_longTitle)), findsOneWidget);
+            final open = _inPreview(
+              post,
+              find.text(
+                post ? strings.constellationOpenPost : strings.openBeacon,
+              ),
+            );
+            expect(open.hitTestable(), findsOneWidget);
+            expect(_inPreview(post, find.byType(Image)), findsNothing);
+            expect(_inPreview(post, find.byType(TenturaPhoto)), findsNothing);
+            expect(
+              _inPreview(
+                post,
+                find.textContaining(
+                  RegExp(
+                    r'\b(assisted|shared)\b|помогал[аи]?|поделил(?:ся|ась|ись)',
+                    caseSensitive: false,
+                  ),
+                ),
+              ),
+              findsNothing,
+            );
+            for (final scrollable in tester.stateList<ScrollableState>(
+              _inPreview(post, find.byType(Scrollable)),
+            )) {
+              expect(scrollable.position.pixels, 0);
+              expect(scrollable.position.maxScrollExtent, 0);
+            }
+            expect(
+              _inPreview(post, find.byType(TenturaAvatar)).hitTestable(),
+              findsOneWidget,
+            );
+          },
+        );
+        testWidgets(
+          '$kind Open restores Field selection and the named avatar opens its profile at $width px in $language',
+          (tester) => _exerciseActionablePreview(
+            tester,
+            post: post,
+            size: size,
+            locale: locale,
+          ),
+        );
+      }
+    }
+
+    for (final (held, status) in [
+      for (final status in [0, 7, 8])
+        for (final held in ConstellationHeldState.values) (held, status),
+    ]) {
+      testWidgets(
+        'Request Open leaves work in detail for ${held.name}, '
+        '${const {0: 'open', 7: 'needs more help', 8: 'enough help'}[status]}',
+        (tester) async {
+          final navigator = registerFakeAppNavigator();
+          final strings = lookupL10n(const Locale('en'));
+          final request = _request(id: _previewId, held: held, status: status);
+          await _pumpSelectedItem(
+            tester,
+            size: const Size(1024, 800),
+            request: held == ConstellationHeldState.mine
+                ? request.copyWith(authorId: 'ego')
+                : request.copyWith(authorId: 'am'),
+          );
+          final open = _inPreview(false, find.text(strings.openBeacon));
+          expect(open, findsOneWidget);
+          expect(open.hitTestable(), findsOneWidget);
+          await tester.tap(open);
+          await tester.pumpAndSettle();
+          expect(navigator.named('openBeacon'), [
+            const NavIntent('openBeacon', {'id': _previewId}),
+          ]);
+          for (final action in [
+            strings.labelOfferHelp,
+            strings.beaconOfferHelpAsBackup,
+            strings.beaconCtaEditHelpOffer,
+            strings.labelForward,
+          ]) {
+            expect(_inPreview(false, find.text(action)), findsNothing);
+          }
+          for (final id in [
+            TestIds.constellationPinTarget,
+            TestIds.constellationHideFromField,
+          ]) {
+            expect(
+              _inPreview(false, find.byKey(TestIds.key(id))),
+              findsOneWidget,
+            );
+          }
+        },
+      );
+    }
+
+    for (final locale in [const Locale('en'), const Locale('ru')]) {
+      testWidgets('undated Request shows its status but no When in '
+          '${locale.languageCode}', (tester) async {
+        final strings = lookupL10n(locale);
+        final request = _request(id: _previewId);
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: request,
+            authorDisplayName: _author.displayName!,
+            onOpen: () {},
+          ),
+          locale: locale,
+        );
+        expect(find.text(request.title), findsOneWidget);
+        expect(find.byType(ConstellationRequestStatusMarker), findsOneWidget);
+        expect(
+          find.textContaining(
+            RegExp(
+              '^${RegExp.escape(strings.constellationPreviewWhenTitle)}\$',
+              caseSensitive: false,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.text(locale.languageCode == 'ru' ? 'Не указано' : 'Unspecified'),
+          findsNothing,
+        );
+      });
+    }
+
+    for (final expires in [false, true]) {
+      testWidgets('Post ${expires ? 'with' : 'without'} an expiration keeps '
+          'Open and its Field actions beside the author', (tester) async {
+        final strings = lookupL10n(const Locale('en'));
+        final now = DateTime.now().toUtc();
+        RelativeTimestampTicker.debugClock = () => now;
+        addTearDown(() => RelativeTimestampTicker.debugClock = null);
+        final navigator = registerFakeAppNavigator();
+        final cubit = await _pumpSelectedItem(
+          tester,
+          size: const Size(1024, 800),
+          post: ConstellationPost(
+            id: _previewId,
+            authorId: 'am',
+            rootExcerpt: 'Workshop notes',
+            lastActivityAt: now,
+            expiresAt: expires ? now.add(const Duration(hours: 3)) : null,
+          ),
+        );
+        try {
+          final open = _inPreview(
+            true,
+            find.text(strings.constellationOpenPost),
+          );
+          expect(open.hitTestable(), findsOneWidget);
+          await tester.tap(open);
+          await tester.pumpAndSettle();
+          expect(navigator.named('openBeacon'), [
+            const NavIntent('openBeacon', {'id': _previewId}),
+          ]);
+          expect(
+            find.byKey(const Key('constellation.post_preview.lifetime')),
+            expires ? findsOneWidget : findsNothing,
+          );
+          for (final action in [
+            strings.labelOfferHelp,
+            strings.beaconOfferHelpAsBackup,
+            strings.beaconCtaEditHelpOffer,
+            strings.labelForward,
+          ]) {
+            expect(_inPreview(true, find.text(action)), findsNothing);
+          }
+          for (final id in [
+            TestIds.constellationPinTarget,
+            TestIds.constellationHideFromField,
+          ]) {
+            expect(
+              _inPreview(true, find.byKey(TestIds.key(id))),
+              findsOneWidget,
+            );
+          }
+          expect(
+            _inPreview(true, find.byType(TenturaAvatar)).hitTestable(),
+            findsOneWidget,
+          );
+        } finally {
+          await cubit.close();
+        }
+      });
+    }
+
+    for (final post in [false, true]) {
+      testWidgets(
+        'a ${post ? 'Post' : 'Request'} found through Field search has '
+        'a preview even when it was not in the original snapshot',
+        (tester) async {
+          final navigator = registerFakeAppNavigator();
+          final cubit = await _previewCubit(
+            ConstellationField(
+              loadedAt: DateTime.now().toUtc(),
+              context: '',
+              peers: const [_author],
+              directContactIds: const ['am'],
+              edges: const [
+                ConstellationTrustEdgeEntity(src: 'ego', dst: 'am', tier: 1),
+              ],
+            ),
+          );
+          addTearDown(cubit.close);
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: const Size(1024, 800),
+            locale: const Locale('en'),
+            disableAnimations: true,
+          );
+          const title = 'Weekend workshop supplies';
+          expect(cubit.requestById(_previewId), isNull);
+          expect(cubit.postById(_previewId), isNull);
+          cubit.focusFieldSearchBeacon(
+            beaconId: _previewId,
+            authorId: 'am',
+            insets: EdgeInsets.zero,
+            hidden: false,
+            title: title,
+            isPost: post,
+          );
+          await tester.pumpAndSettle();
+          final strings = lookupL10n(const Locale('en'));
+          expect(_inPreview(post, find.text(title)), findsOneWidget);
+          expect(_inPreview(post, find.byType(Image)), findsNothing);
+          expect(navigator.named('openBeacon'), isEmpty);
+          final open = _inPreview(
+            post,
+            find.text(
+              post ? strings.constellationOpenPost : strings.openBeacon,
+            ),
+          );
+          await tester.tap(open.hitTestable());
+          await tester.pumpAndSettle();
+          expect(navigator.named('openBeacon'), [
+            const NavIntent('openBeacon', {'id': _previewId}),
+          ]);
+          expect(_inPreview(post, find.byType(TenturaAvatar)), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('Request preview uses only the authorized cropped thumbnail', (
+      tester,
+    ) async {
+      const thumb = ImageEntity(id: 'field-thumb', authorId: 'am');
+      const full = ImageEntity(id: 'field-cover', authorId: 'am');
+      final request = _request(id: _previewId).copyWith(coverImage: full);
+      for (final cover in [null, thumb]) {
+        await _pumpPreviewSheet(
+          tester,
+          ConstellationRequestPreviewSheet(
+            request: request.copyWith(coverThumb: cover),
+            authorDisplayName: _author.displayName!,
+            onOpen: () {},
+          ),
+        );
+        final images = _inPreview(false, find.byType(Image));
+        expect(images, cover == null ? findsNothing : findsOneWidget);
+        if (cover == null) {
+          expect(_inPreview(false, find.byType(TenturaPhoto)), findsNothing);
+        } else {
+          final provider = tester.widget<Image>(images).image;
+          expect(
+            provider is ResizeImage ? provider.imageProvider : provider,
+            serverImageProvider(Beacon.empty.urlForImage(thumb)),
+          );
+        }
+      }
+    });
+  });
+
   group('Field preview frame', () {
     for (final post in [true, false]) {
       for (final height in [167.0, 168.0, 169.0]) {
@@ -389,7 +806,7 @@ void main() {
           ConstellationRequestPreviewSheet(
             request: _request(id: 'Brequest', title: '  Починить забор  '),
             authorDisplayName: 'Анна',
-            onPrimaryAction: () {},
+            onOpen: () {},
             onShowForwardTreeOnField: () {},
             onClose: hasClose ? () => closes++ : null,
             now: DateTime.utc(2026, 9, 13, 12),
@@ -450,106 +867,6 @@ void main() {
     );
   }
 
-  group('constellationPreviewPrimaryActionLabel', () {
-    const statuses = <int, String>{
-      0: 'open',
-      7: 'needsMoreHelp',
-      8: 'enoughHelp',
-    };
-
-    const heldStates = <ConstellationHeldState, String>{
-      ConstellationHeldState.none: 'none',
-      ConstellationHeldState.offered: 'offered',
-      ConstellationHeldState.participant: 'participant',
-      ConstellationHeldState.mine: 'mine',
-    };
-
-    for (final statusEntry in statuses.entries) {
-      for (final heldEntry in heldStates.entries) {
-        test(
-          '${statusEntry.value} × ${heldEntry.value} primary action',
-          () {
-            final request = _request(
-              id: 'r',
-              status: statusEntry.key,
-              held: heldEntry.key,
-            );
-            final label = constellationPreviewPrimaryActionLabel(l10n, request);
-
-            final expected = switch (heldEntry.key) {
-              ConstellationHeldState.mine => l10n.openBeacon,
-              ConstellationHeldState.offered => l10n.beaconCtaEditHelpOffer,
-              ConstellationHeldState.participant => l10n.openBeacon,
-              ConstellationHeldState.none =>
-                statusEntry.key == 8
-                    ? l10n.beaconOfferHelpAsBackup
-                    : l10n.labelOfferHelp,
-              ConstellationHeldState.forwarded => l10n.openBeacon,
-            };
-
-            expect(label, expected);
-          },
-        );
-      }
-    }
-  });
-
-  test('Edit help offer from constellation opens People tab', () {
-    expect(
-      constellationHeldOpenViewTab(ConstellationHeldState.offered),
-      kBeaconViewTabPeople,
-    );
-    expect(constellationHeldOpenViewTab(ConstellationHeldState.none), isNull);
-    expect(constellationHeldOpenViewTab(ConstellationHeldState.mine), isNull);
-  });
-
-  group('CTA dedup', () {
-    testWidgets(
-      'hides outlined Open when primary label is also Open',
-      (tester) async {
-        await _pumpPreview(
-          tester,
-          request: _request(
-            id: 'fwd',
-            held: ConstellationHeldState.forwarded,
-          ),
-        );
-
-        expect(find.text(l10n.openBeacon), findsOneWidget);
-        expect(
-          find.widgetWithText(FilledButton, l10n.openBeacon),
-          findsOneWidget,
-        );
-        expect(
-          find.widgetWithText(OutlinedButton, l10n.openBeacon),
-          findsNothing,
-        );
-      },
-    );
-
-    testWidgets(
-      'keeps outlined Open when primary is a different action',
-      (tester) async {
-        await _pumpPreview(
-          tester,
-          request: _request(
-            id: 'new',
-            held: ConstellationHeldState.none,
-          ),
-        );
-
-        expect(
-          find.widgetWithText(OutlinedButton, l10n.openBeacon),
-          findsOneWidget,
-        );
-        expect(
-          find.widgetWithText(FilledButton, l10n.labelOfferHelp),
-          findsOneWidget,
-        );
-      },
-    );
-  });
-
   // #458: Pin was a full-width filled button, the same weight as the
   // primary action; it is a secondary (outlined or text) button whose
   // tooltip explains anchoring.
@@ -557,7 +874,7 @@ void main() {
     Finder pinButton() =>
         find.byKey(TestIds.key(TestIds.constellationPinTarget));
 
-    Iterable<Widget> filledInPreview(WidgetTester tester) => find
+    Iterable<Widget> filledInPreview() => find
         .descendant(
           of: find.byType(ConstellationRequestPreviewSheet),
           matching: find.byWidgetPredicate((w) => w is FilledButton),
@@ -568,7 +885,7 @@ void main() {
     testWidgets('Pin is a secondary button, not a filled one', (
       tester,
     ) async {
-      await _pumpPreview(tester, request: _request(id: 'new'));
+      await _pumpSelectedItem(tester, request: _request(id: 'new'));
 
       expect(pinButton(), findsOneWidget);
       final pin = tester.widget(pinButton());
@@ -584,12 +901,12 @@ void main() {
       );
       // Guard: the primary action keeps its filled weight and is the only
       // filled button on the sheet.
-      final filled = filledInPreview(tester).toList();
+      final filled = filledInPreview().toList();
       expect(filled, hasLength(1));
       expect(
         find.descendant(
           of: find.byWidget(filled.single),
-          matching: find.text(l10n.labelOfferHelp),
+          matching: find.text(l10n.openBeacon),
         ),
         findsOneWidget,
       );
@@ -693,7 +1010,6 @@ void main() {
           status: 8,
           startAt: DateTime.utc(2026, 9, 13, 18),
         ),
-        connectionThroughName: 'Bob',
       );
 
       _assertNoForbiddenCopy(_allRenderedStrings(tester));
@@ -851,6 +1167,7 @@ Future<void> exercisePreviewFooter(
               id: _previewId,
               authorId: 'am',
               rootExcerpt: List.filled(12, 'Собрание во дворе').join(' '),
+              coverThumb: const ImageEntity(id: 'thumb', authorId: 'am'),
               lastActivityAt: _previewNow,
             ),
             authorDisplayName: 'Анна',
@@ -865,7 +1182,7 @@ Future<void> exercisePreviewFooter(
             ),
             authorDisplayName: 'Анна',
             connectionThroughName: 'Борис',
-            onPrimaryAction: () => opens++,
+            onOpen: () => opens++,
             onClose: () {},
             now: _previewNow,
           ),
@@ -940,7 +1257,7 @@ Future<void> exercisePreviewControls(
         : ConstellationRequestPreviewSheet(
             request: request,
             authorDisplayName: 'Анна',
-            onPrimaryAction: () => taps.add('open'),
+            onOpen: () => taps.add('open'),
             onClose: () => taps.add('close'),
             onShowForwardTreeOnField: () => taps.add('tree'),
             onOpenParticipants: () => taps.add('participants'),
@@ -995,32 +1312,24 @@ Future<void> exercisePreviewControls(
   final hide = find.byKey(TestIds.key(TestIds.constellationHideFromField));
   expect(pin, findsOneWidget);
   expect(hide, findsOneWidget);
-  final targets = [sheet, header, ...actions.values, pin, hide];
-  // Chrome and the widget-test font differ in how Pin and Hide wrap.
-  expectSheetBounds(tester, targets, [
-    const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5),
-    const Rect.fromLTRB(43.5, 49.5, 331.5, 97.5),
-    const Rect.fromLTRB(43.5, 339.5, 331.5, 387.5),
-    if (post) ...const [
-      Rect.fromLTRB(43.5, 191.5, 331.5, 237.5),
-      Rect.fromLTRB(43.5, 249.5, 331.5, 295.5),
-    ] else ...const [
-      Rect.fromLTRB(43.5, 241.5, 331.5, 287.5),
-      Rect.fromLTRB(43.5, 299.5, 331.5, 345.5),
-      Rect.fromLTRB(43.5, 399.5, 331.5, 447.5),
-    ],
-    const Rect.fromLTRB(283.5, 49.5, 331.5, 97.5),
-    if (kIsWeb) ...[
-      Rect.fromLTRB(43.5, post ? 399.5 : 459.5, 181.5, post ? 447.5 : 507.5),
-      Rect.fromLTRB(193.5, post ? 399.5 : 459.5, 331.5, post ? 447.5 : 507.5),
-    ] else if (post) ...const [
-      Rect.fromLTRB(43.5, 409.5, 181.5, 469.5),
-      Rect.fromLTRB(193.5, 399.5, 331.5, 479.5),
-    ] else ...const [
-      Rect.fromLTRB(43.5, 469.5, 181.5, 529.5),
-      Rect.fromLTRB(193.5, 459.5, 331.5, 539.5),
-    ],
-  ]);
+  final sheetRect = tester.getRect(sheet);
+  expect(sheetRect, const Rect.fromLTRB(27.5, 33.5, 347.5, 633.5));
+  for (final control in [header, ...actions.values, pin, hide]) {
+    final bounds = tester.getRect(control);
+    expect(sheetRect.contains(bounds.topLeft), isTrue);
+    expect(sheetRect.contains(bounds.bottomRight), isTrue);
+    if (control != header) expect(control.hitTestable(), findsOneWidget);
+  }
+  _previewClose(tester, header);
+  Rect bounds(String action) => tester.getRect(actions[action]!);
+  expect(tester.getRect(header).bottom, lessThan(bounds('participants').top));
+  expect(bounds('participants').bottom, lessThan(bounds('forwarded').top));
+  expect(bounds('forwarded').bottom, lessThan(bounds('open').top));
+  if (!post) expect(bounds('open').bottom, lessThan(bounds('tree').top));
+  final last = bounds(post ? 'open' : 'tree');
+  expect(last.bottom, lessThan(tester.getRect(pin).top));
+  expect(last.bottom, lessThan(tester.getRect(hide).top));
+  expect(tester.getRect(pin).right, lessThan(tester.getRect(hide).left));
   for (final action in actions.values) {
     expect(action.hitTestable(), findsOneWidget);
     if (tapAction == null) {

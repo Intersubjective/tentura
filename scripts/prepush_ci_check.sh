@@ -97,6 +97,9 @@ client_checks
 # The architecture suite can launch multiple analyzers on the same checkout.
 # Give those tests one worker so their analyzer caches have only one writer.
 check server-architecture scripts/run_tests.sh -j 1 server-files test/architecture
+# Wall-clock-sensitive tests (tag `timing`) never run in bead gates; they run
+# here and in CI, serially and alone (docs/testing-resource-profile.md).
+check timing-sweep scripts/run_tests.sh timing-sweep
 printf '\nSummary\n'
 printf '%s\n' "${results[@]}"
 exit "$failed"

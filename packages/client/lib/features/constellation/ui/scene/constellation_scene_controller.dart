@@ -326,7 +326,7 @@ class ConstellationSceneController {
           egoOwnRequestIds: layoutEgoOwnRequestIds,
           requestAuthorById: layoutRequestAuthorById,
           pinnedPersonIds: layoutPinnedPersonIds,
-          pinnedRequestIds: layoutPinnedRequestIds,
+          pinnedRequestIds: layoutPinnedRequestIds.map(_beaconLayoutId).toSet(),
           supportPersonIds: layoutSupportPersonIds,
           anchorByNodeId: layoutAnchorByNodeId,
           forgetPriorHintNodeIds: forgetPriorHints,
@@ -832,6 +832,9 @@ class ConstellationSceneController {
     ConstellationPerf.timeSync('scene.build', build);
   }
 
+  String _beaconLayoutId(String id) =>
+      fieldBeaconLayoutId(id, layoutEgoId, layoutKeptPeerIds);
+
   /// Updates overflow / text-view display metadata when composition changes
   /// without relayout (same anchor projection and peer set).
   void syncLabelDisplayPlan(ConstellationLabelDisplayPlan plan) {
@@ -840,10 +843,15 @@ class ConstellationSceneController {
       hardPinnedRequestIds: layoutPinnedRequestIds,
     );
     layoutVisibleRequestsByAuthor = _mergeSatellitesByAuthor(
-      drawnSatellites.byAuthor,
+      {
+        for (final entry in drawnSatellites.byAuthor.entries)
+          entry.key: entry.value.map(_beaconLayoutId).toList(),
+      },
       _satellitesByAuthorFromRequestAuthors(layoutRequestAuthorById),
     );
-    layoutEgoOwnRequestIds = drawnSatellites.egoOwn;
+    layoutEgoOwnRequestIds = drawnSatellites.egoOwn
+        .map(_beaconLayoutId)
+        .toSet();
     displayedRequestIds = plan.drawnRequestIds;
     overflowHiddenCountByAuthor = plan.overflowHiddenCountByAuthor;
     expandedExtraCountByAuthor = plan.expandedExtraCountByAuthor;
@@ -918,7 +926,6 @@ class ConstellationSceneController {
               pinned: phantom is Phantom && phantom.pinState != null,
             ),
     ];
-    final phantomSatellitesByAuthor = <String, List<String>>{};
     final phantomSatelliteAuthors = <String, String>{};
     for (final node in phantomNodes) {
       final graphId = node.graphNodeId;
@@ -932,9 +939,6 @@ class ConstellationSceneController {
         continue;
       }
       phantomSatelliteAuthors[graphId] = layoutOwnerId;
-      phantomSatellitesByAuthor
-          .putIfAbsent(layoutOwnerId, () => <String>[])
-          .add(graphId);
     }
     layoutRequestAuthorById = phantomSatelliteAuthors;
     final phantomGraphIds = {
@@ -946,10 +950,15 @@ class ConstellationSceneController {
     final anchors = overlay?.anchors ?? const <ConstellationAnchor>[];
     layoutAnchorByNodeId = {
       for (final anchor in anchors)
-        (anchor.target.kind == ConstellationAnchorTargetKind.phantom
-                ? FieldPhantomNode.graphIdFor(anchor.target.id)
-                : anchor.target.graphNodeId):
-            anchor.position,
+        switch (anchor.target.kind) {
+          ConstellationAnchorTargetKind.person => anchor.target.id,
+          ConstellationAnchorTargetKind.phantom => FieldPhantomNode.graphIdFor(
+            anchor.target.id,
+          ),
+          ConstellationAnchorTargetKind.beacon => _beaconLayoutId(
+            anchor.target.id,
+          ),
+        }: anchor.position,
     };
     // Hard pins only: ids with an anchor coordinate. Peers listed as pinned
     // without a person anchor must not block automatic placement.
@@ -969,18 +978,7 @@ class ConstellationSceneController {
       if (overlay != null)
         for (final peer in overlay.supportPeers) peer.id,
     };
-    final drawnSatellites = constellationDrawnSatellites(
-      plan,
-      hardPinnedRequestIds: layoutPinnedRequestIds,
-    );
-    layoutVisibleRequestsByAuthor = _mergeSatellitesByAuthor(
-      drawnSatellites.byAuthor,
-      phantomSatellitesByAuthor,
-    );
-    layoutEgoOwnRequestIds = drawnSatellites.egoOwn;
-    displayedRequestIds = plan.drawnRequestIds;
-    overflowHiddenCountByAuthor = plan.overflowHiddenCountByAuthor;
-    expandedExtraCountByAuthor = plan.expandedExtraCountByAuthor;
+    syncLabelDisplayPlan(plan);
 
     final personIdsForFootprints = {
       viewer.id,
@@ -989,9 +987,11 @@ class ConstellationSceneController {
       ...layoutSupportPersonIds,
     };
     final requestIdsForFootprints = {
-      ...drawnSatellites.byAuthor.values.expand((ids) => ids),
-      ...drawnSatellites.egoOwn,
-      ...layoutPinnedRequestIds,
+      for (final ids in layoutVisibleRequestsByAuthor.values)
+        for (final id in ids)
+          if (!phantomGraphIds.contains(id)) id,
+      ...layoutEgoOwnRequestIds,
+      ...layoutPinnedRequestIds.map(_beaconLayoutId),
     };
     layoutFootprints = layoutFootprintsForNodes(
       metrics: footprintMetrics,
@@ -1813,29 +1813,7 @@ class ConstellationSceneController {
     if (!graphController.canLayout || pixel == null) {
       return null;
     }
-    final snapshot = graphController.renderSnapshot;
-    final sceneNode = snapshot.topology.nodesById[graphId];
-    final point = snapshot.resolvePosition(graphId);
-    if (sceneNode == null || point == null) {
-      return null;
-    }
-    final bounds = constellationPlacedNodeBounds(
-      centre: (x: point.x, y: point.y),
-      footprint: layoutFootprints[graphId],
-      size: (width: sceneNode.size.width, height: sceneNode.size.height),
-    );
-    final topLeft = graphController.sceneToViewportLocal(
-      Offset(bounds.left, bounds.top),
-    );
-    final bottomRight = graphController.sceneToViewportLocal(
-      Offset(bounds.right, bounds.bottom),
-    );
-    final usable = Rect.fromLTRB(
-      insets.left,
-      insets.top,
-      pixel.width - insets.right,
-      pixel.height - insets.bottom,
-    );
+    final usable = _fieldCameraSafeRect(insets);
     if (usable.width <= 0 || usable.height <= 0) {
       return null;
     }
@@ -1848,19 +1826,22 @@ class ConstellationSceneController {
       return 0;
     }
 
-    double shiftY(double lo, double hi, double min, double max) {
-      if (centreVertically || hi - lo > max - min) {
-        return (min + max) / 2 - (lo + hi) / 2;
-      }
-      if (lo < min) return min - lo;
-      if (hi > max) return max - hi;
-      return 0;
+    final Offset delta;
+    if (centreVertically) {
+      // Centre the marker itself, not its asymmetric label footprint.
+      final point = graphController.renderSnapshot.resolvePosition(graphId);
+      if (point == null) return null;
+      delta =
+          usable.center -
+          graphController.sceneToViewportLocal(Offset(point.x, point.y));
+    } else {
+      final rect = _fieldNodeBodyViewportRect(graphId);
+      if (rect == null) return null;
+      delta = Offset(
+        shift(rect.left, rect.right, usable.left, usable.right),
+        shift(rect.top, rect.bottom, usable.top, usable.bottom),
+      );
     }
-
-    final delta = Offset(
-      shift(topLeft.dx, bottomRight.dx, usable.left, usable.right),
-      shiftY(topLeft.dy, bottomRight.dy, usable.top, usable.bottom),
-    );
     if (delta == Offset.zero) {
       return null;
     }

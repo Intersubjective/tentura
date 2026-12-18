@@ -26,6 +26,7 @@ Future<void> main() => McpPgFixture.register('attention_window', (fixture) {
       await Future<void>.delayed(const Duration(milliseconds: 3200));
       expect(ids(await f.page()), [id]);
     },
+    tags: ['timing'],
   );
 
   test(

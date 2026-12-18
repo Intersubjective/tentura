@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/field_hidden_item.dart';
 import 'package:tentura_server/domain/entity/field_search_result.dart';
 import 'package:tentura_server/domain/entity/person_field_items_page.dart';
@@ -7,7 +8,19 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/field_visibility_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import 'field_population_sql.dart';
 import 'field_search_reader.dart';
+
+// As in Field search, neither a stale hide nor a guessed id grants a
+// viewer access to a person outside their current Field population.
+const _fieldPeople =
+    '''
+$fieldPopulationCtesSql, people AS (
+  SELECT u.id, u.display_name FROM public."user" u
+  WHERE u.id <> \$1 AND u.id IN (SELECT id FROM population)
+    AND NOT public.block_hides(\$1, u.id)
+)
+''';
 
 @LazySingleton(as: FieldVisibilityRepositoryPort)
 final class FieldVisibilityRepository implements FieldVisibilityRepositoryPort {
@@ -56,15 +69,26 @@ final class FieldVisibilityRepository implements FieldVisibilityRepositoryPort {
     // Unhiding only removes the viewer's own row, so it needs no read access
     // and stays idempotent after the viewer loses it.
     if (hidden) {
-      final readable = await _database.customSelect(
-        r'''
+      final person = targetKind == FieldTargetKind.person;
+      final readable = await _database
+          .customSelect(
+            person
+                ? 'WITH $_fieldPeople SELECT id FROM people WHERE id = \$3'
+                : r'''
 SELECT b.id FROM public.beacon b
 WHERE b.id = $3 AND b.kind = $2
   AND public.beacon_can_read_content(b.id, $1)
 FOR SHARE
 ''',
-        variables: variables,
-      ).get();
+            variables: person
+                ? [
+                    variables.first,
+                    Variable.withString(kConstellationContext),
+                    variables.last,
+                  ]
+                : variables,
+          )
+          .get();
       if (readable.isEmpty) {
         throw const UnauthorizedException(
           description: 'Viewer cannot read target',
@@ -98,22 +122,30 @@ WHERE viewer_id = $1 AND target_kind = $2 AND target_id = $3
   }) async {
     final rows = await _database
         .customSelect(
-          r'''
-SELECT h.target_kind::int, h.target_id, h.hidden_at::text,
+          '''
+WITH $_fieldPeople, hidden AS (
+  SELECT * FROM public.field_hidden h
+  WHERE h.viewer_id = \$1
+    AND (\$3::timestamptz IS NULL OR h.hidden_at < \$3::timestamptz)
+)
+SELECT h.target_kind::int, h.target_id, h.hidden_at::text AS hidden_at,
        b.user_id AS author_id,
        CASE WHEN b.kind = 1 THEN COALESCE(root.body, '') ELSE b.title END AS title
-FROM public.field_hidden h
+FROM hidden h
 JOIN public.beacon b ON b.id = h.target_id AND b.kind = h.target_kind
 LEFT JOIN public.beacon_room_message root
   ON root.id = b.post_root_message_id AND root.beacon_id = b.id
-WHERE h.viewer_id = $1
-  AND ($2::timestamptz IS NULL OR h.hidden_at < $2::timestamptz)
-  AND public.field_hide_is_effective(h.viewer_id, h.target_kind, h.target_id, h.hidden_at)
-  AND public.beacon_can_read_content(b.id, $1)
-ORDER BY h.hidden_at DESC, h.target_kind DESC, h.target_id DESC
+WHERE public.field_hide_is_effective(h.viewer_id, h.target_kind, h.target_id, h.hidden_at)
+  AND public.beacon_can_read_content(b.id, \$1)
+UNION ALL
+SELECT h.target_kind::int, h.target_id, h.hidden_at::text, p.id, COALESCE(p.display_name, p.id)
+FROM hidden h JOIN people p ON p.id = h.target_id
+WHERE h.target_kind = ${FieldTargetKind.person.value}
+ORDER BY hidden_at DESC, target_kind DESC, target_id DESC
 ''',
           variables: [
             Variable.withString(viewerId),
+            Variable.withString(kConstellationContext),
             Variable<String>(before?.toUtc().toIso8601String()),
           ],
         )

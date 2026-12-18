@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -51,9 +52,10 @@ Future<void> main() async {
       ? false
       : 'Postgres admin database not reachable for disposable test target';
 
-  Future<int> lifecycleLockWaiters(Connection admin) async {
-    final rows = await admin.execute('''
-SELECT count(*)::int
+  Future<bool> isWaiting(Connection admin, String applicationName) async {
+    final rows = await admin.execute(
+      Sql.named('''
+SELECT 1
 FROM pg_locks l
 JOIN pg_stat_activity a ON a.pid = l.pid
 WHERE l.locktype = 'advisory'
@@ -62,18 +64,21 @@ WHERE l.locktype = 'advisory'
     SELECT oid FROM pg_database WHERE datname = current_database()
   )
   AND a.datname = current_database()
+  AND a.application_name = @application_name
   AND a.query LIKE '%pg_advisory_lock(hashtext%'
-''');
-    return rows.single.single! as int;
+'''),
+      parameters: {'application_name': applicationName},
+    );
+    return rows.isNotEmpty;
   }
 
-  Future<void> waitForWaiters(
+  Future<void> waitForWaiter(
     Connection admin,
-    int atLeast,
+    String applicationName,
     String what,
   ) async {
     final deadline = DateTime.now().add(const Duration(minutes: 2));
-    while (await lifecycleLockWaiters(admin) < atLeast) {
+    while (!await isWaiting(admin, applicationName)) {
       if (DateTime.now().isAfter(deadline)) {
         fail('Timed out waiting for $what to block on the lifecycle lock');
       }
@@ -89,6 +94,11 @@ WHERE l.locktype = 'advisory'
         target.adminEnv.pgEndpoint,
         settings: target.adminEnv.pgEndpointSettings,
       );
+      // Other suites use the same lock in this admin database. Match the
+      // two requests from this run rather than changes in queue length.
+      final runName = 'm0148-$pid-${Random.secure().nextInt(1 << 32)}';
+      final migrationName = '$runName-migration';
+      final holdName = '$runName-hold';
       final stdoutBuffer = StringBuffer();
       final stderrBuffer = StringBuffer();
       final releaseA = Completer<void>();
@@ -104,7 +114,6 @@ WHERE l.locktype = 'advisory'
       late final Future<void> lockB;
       try {
         await aHeld.future;
-        final baseline = await lifecycleLockWaiters(admin);
 
         inner = await Process.start(
           Platform.resolvedExecutable,
@@ -119,6 +128,7 @@ WHERE l.locktype = 'advisory'
             'expanded',
           ],
           workingDirectory: Directory.current.path,
+          environment: {pgLifecycleApplicationNameEnvVar: migrationName},
         );
         unawaited(
           inner.stdout.transform(utf8.decoder).forEach(stdoutBuffer.write),
@@ -126,13 +136,14 @@ WHERE l.locktype = 'advisory'
         unawaited(
           inner.stderr.transform(utf8.decoder).forEach(stderrBuffer.write),
         );
-        await waitForWaiters(admin, baseline + 1, 'the m0148 file (setUpAll)');
+        await waitForWaiter(admin, migrationName, 'the m0148 file (setUpAll)');
 
         lockB = withDisposablePgLifecycleLock(
           target.adminEnv,
           () => Future<void>.delayed(_lockHold),
+          applicationName: holdName,
         );
-        await waitForWaiters(admin, baseline + 2, 'the contention hold');
+        await waitForWaiter(admin, holdName, 'the contention hold');
       } finally {
         releaseA.complete();
         await lockA;

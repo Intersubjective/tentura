@@ -197,7 +197,7 @@ void main() {
           ],
         );
 
-        expect(await resolveSubjectiveTags(), const []);
+        expect(await resolveSubjectiveTags(), const <Map<String, dynamic>>[]);
         expect(await resolveTagExplanation(), isNull);
         verifyZeroInteractions(witnessWindow);
         verifyZeroInteractions(cellPort);

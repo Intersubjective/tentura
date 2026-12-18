@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -92,27 +93,34 @@ void main() {
   // or the 15 s init timeout.
   test(
     'a blocked Firebase web SDK import skips initializeApp immediately',
-    () async {
-      var initializeAppCalled = false;
-      final stopwatch = Stopwatch()..start();
-      final service = await FirebaseService.create(
-        env: env,
-        settings: FakeSettings(pushNotificationsEnabled: true),
-        logger: logger,
-        assertWebSdkReachable: () async => throw StateError(
-          'TypeError: Failed to fetch dynamically imported module: '
-          'https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js',
-        ),
-        initializeApp: (_) async {
-          initializeAppCalled = true;
-        },
-      );
-      stopwatch.stop();
+    () {
+      // Fake time: "immediately" means without any time passing, so a wait
+      // for the init timeout (or any timer) leaves the future pending.
+      fakeAsync((async) {
+        var initializeAppCalled = false;
+        FirebaseService? service;
+        unawaited(
+          FirebaseService.create(
+            env: env,
+            settings: FakeSettings(pushNotificationsEnabled: true),
+            logger: logger,
+            assertWebSdkReachable: () async => throw StateError(
+              'TypeError: Failed to fetch dynamically imported module: '
+              'https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js',
+            ),
+            initializeApp: (_) async {
+              initializeAppCalled = true;
+            },
+          ).then((created) => service = created),
+        );
+        async.flushMicrotasks();
 
-      expect(initializeAppCalled, isFalse);
-      expect(service.isInitialized, isFalse);
-      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 1)));
-      expect(warnings, isNotEmpty);
+        expect(service, isNotNull, reason: 'completed with no time elapsed');
+        expect(async.elapsed, Duration.zero);
+        expect(initializeAppCalled, isFalse);
+        expect(service!.isInitialized, isFalse);
+        expect(warnings, isNotEmpty);
+      });
     },
   );
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -109,6 +110,20 @@ final class _QueryKeyedFakeSearchPort implements ConstellationFieldSearchPort {
       await Future<void>.delayed(delay);
     }
     return resultsByQuery[query] ?? emptyConstellationFieldSearchResult;
+  }
+}
+
+final class _PendingSearchPort implements ConstellationFieldSearchPort {
+  final pending = <String, Completer<ConstellationFieldSearchResult>>{};
+
+  @override
+  Future<ConstellationFieldSearchResult> search({
+    required String query,
+    required String context,
+  }) => (pending[query] = Completer<ConstellationFieldSearchResult>()).future;
+
+  void complete(String query, List<ConstellationFieldSearchPersonHit> people) {
+    pending[query]!.complete(ConstellationFieldSearchResult(people: people));
   }
 }
 
@@ -908,6 +923,127 @@ void _hiddenItemsOnTheFieldTests() {
 }
 
 void main() {
+  for (final pick in [false, true]) {
+    testWidgets(
+      'late hits never replace the current search and ${pick ? 'picking' : 'Back'} opens a fresh search next time',
+      (tester) async {
+        final port = _PendingSearchPort();
+        final field = _emptyFieldBase();
+        final cubit = await _loadCubit(
+          field: field.copyWith(
+            peers: [
+              ...field.peers,
+              const ConstellationPerson(id: 'boris', displayName: 'Boris'),
+            ],
+            edges: [
+              ...field.edges,
+              const ConstellationTrustEdgeEntity(
+                src: 'ego',
+                dst: 'boris',
+                tier: 1,
+              ),
+            ],
+            directContactIds: [...field.directContactIds, 'boris'],
+          ),
+          searchCase: _searchCase(port),
+        );
+        addTearDown(cubit.close);
+        await _pumpFieldMapScreen(tester, cubit);
+        final graph = cubit.graphController;
+        await _parkCameraInEmptyCorner(tester, cubit, const Offset(2000, 2000));
+        await _openFieldSearchOverlay(tester);
+        await _typeFieldSearchQuery(tester, 'Bori');
+        await _waitFieldSearchSettle(tester);
+        expect(port.pending.keys, ['Bori']);
+        await _typeFieldSearchQuery(tester, 'Boris');
+        await _waitFieldSearchSettle(tester);
+        expect(port.pending.keys, ['Bori', 'Boris']);
+        final before = (
+          graph.viewportLocalToScene(Offset.zero),
+          graph.cameraScale,
+        );
+        void expectNoFocus() {
+          expect(cubit.state.selectedPersonId, isNull);
+          expect(cubit.state.selectedRequestId, isNull);
+          expect((
+            graph.viewportLocalToScene(Offset.zero),
+            graph.cameraScale,
+          ), before);
+        }
+
+        port.complete('Boris', [
+          const ConstellationFieldSearchPersonHit(
+            id: 'boris',
+            displayName: 'Boris',
+          ),
+          if (!pick)
+            const ConstellationFieldSearchPersonHit(
+              id: 'boris-two',
+              displayName: 'Boris Two',
+            ),
+        ]);
+        await tester.pumpAndSettle();
+        final hit = find.byKey(
+          const Key('constellation.field_search.person.boris'),
+        );
+        expect(hit, findsOneWidget);
+        if (!pick) expect(find.text('Boris Two'), findsOneWidget);
+        expectNoFocus();
+        port.complete('Bori', const [
+          ConstellationFieldSearchPersonHit(
+            id: 'stale',
+            displayName: 'Stale hit',
+          ),
+        ]);
+        await tester.pumpAndSettle();
+        expect(hit, findsOneWidget);
+        expect(find.text('Stale hit'), findsNothing);
+        expectNoFocus();
+
+        if (pick) {
+          await tester.tap(hit);
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(EditableText), findsNothing);
+        expect(hit, findsNothing);
+        if (pick) {
+          expect(cubit.state.selectedPersonId, 'boris');
+          final point = graph.getPositionOrNullForId('fp:boris')!;
+          expect(
+            (Offset.zero & graph.viewportSize!).contains(
+              graph.sceneToViewportLocal(point),
+            ),
+            isTrue,
+          );
+          expect(graph.viewportLocalToScene(Offset.zero), isNot(before.$1));
+        } else {
+          expect(cubit.state.selectedPersonId, isNull);
+          expect(cubit.state.selectedRequestId, isNull);
+        }
+        await _openFieldSearchOverlay(tester);
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText).last)
+              .controller
+              .text,
+          isEmpty,
+        );
+        expect(
+          find.byKey(const Key('constellation.field_search.prompt')),
+          findsOneWidget,
+        );
+        expect(hit, findsNothing);
+        expect(find.text('Stale hit'), findsNothing);
+        if (pick) {
+          await tester.pump(const Duration(seconds: 2));
+          expect(cubit.state.selectedPersonId, isNull);
+        }
+      },
+    );
+  }
+
   _hiddenItemsOnTheFieldTests();
 
   group('Field search (#255)', () {

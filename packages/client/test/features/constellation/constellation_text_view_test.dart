@@ -402,6 +402,52 @@ void main() {
     );
   });
 
+  testWidgets(
+    'touching blank List space dismisses the keyboard but keeps the query',
+    (
+      tester,
+    ) async {
+      final cubit = await _loadCubit(_multiAuthorField());
+      addTearDown(cubit.close);
+      cubit.setViewMode(ConstellationViewMode.text);
+      await _pumpTextView(tester, cubit);
+      final search = find.byKey(const Key('constellation.text.search'));
+      final editor = find.descendant(
+        of: search,
+        matching: find.byType(EditableText),
+      );
+      await tester.enterText(search, 'Ann');
+      await tester.pumpAndSettle();
+      final field = tester.widget<EditableText>(editor);
+      final list = tester.getRect(
+        find.byKey(const PageStorageKey<String>('constellation.text.list')),
+      );
+      final ann = tester.getRect(
+        find.byKey(const Key('constellation.text.person.a')),
+      );
+      final blank = list.bottomCenter - const Offset(0, 12);
+      expect(blank.dy, greaterThan(ann.bottom));
+      expect(FocusManager.instance.primaryFocus, same(field.focusNode));
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tester.tapAt(blank);
+      await tester.pumpAndSettle();
+
+      expect(FocusManager.instance.primaryFocus, isNot(same(field.focusNode)));
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(field.controller.text, 'Ann');
+      expect(
+        find.byKey(const Key('constellation.text.person.a')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('constellation.text.person.b')),
+        findsNothing,
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   group('ConstellationTextView', () {
     test(
       'eligible request ids match map-side filters for each filter state',

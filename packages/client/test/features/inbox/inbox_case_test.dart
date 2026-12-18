@@ -32,6 +32,7 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 
 import '../../support/burst_coalescer_test_timing.dart';
+import '../../support/eventually.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../block/support/controllable_block_case.dart';
 
@@ -701,7 +702,8 @@ void main() {
         initial.complete(const []);
         await pumpEventQueue(times: 30);
         expect(repo.fetchCallCount, greaterThanOrEqualTo(1));
-        await Future<void>.delayed(BurstCoalescer.window);
+        // The coalesced burst fetch, however late its window timer fires.
+        await eventually(() => repo.fetchCallCount >= 2);
         expect(repo.fetchCallCount, 2);
         scheduleMicrotask(
           () => silent.completeError(Exception('silent refresh failed')),

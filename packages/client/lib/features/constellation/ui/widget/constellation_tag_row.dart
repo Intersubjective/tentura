@@ -10,7 +10,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
-import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -121,6 +120,7 @@ class ConstellationTagRow extends StatelessWidget {
       builder: (context) => ConstellationTagMagnetControl(
         actionLabel: L10n.of(context)!.constellationPlaceAsMagnet,
         onAction: () => place(tag),
+        inScrollableRow: layout == ConstellationTagRowLayout.scroll,
         onDrop: (position) => onMagnetDrop?.call(tag, position),
         child: chip,
       ),
@@ -128,14 +128,19 @@ class ConstellationTagRow extends StatelessWidget {
   }
 
   Widget _autoChip(L10n l10n, ConstellationAutoTagKind kind) {
-    final selected = filter.selectedAuto.contains(kind);
+    final isSelected = filter.selectedAuto.contains(kind);
     return _Toggle(
-      selected: selected,
+      selected: isSelected,
       onTap: () => onToggleAuto(kind),
       child: AutoTagChip(
         name: constellationAutoTagName(l10n, kind),
-        selected: selected,
-        enabled: selected,
+        leadingIcon: switch (kind) {
+          ConstellationAutoTagKind.mutualContact => Icons.people_outline,
+          ConstellationAutoTagKind.iTrust => Icons.arrow_outward,
+          ConstellationAutoTagKind.trustsMe => Icons.call_received,
+        },
+        selected: isSelected,
+        enabled: isSelected,
         appearance: _appearance,
       ),
     );
@@ -228,12 +233,13 @@ class ConstellationTagRow extends StatelessWidget {
   Widget _modeToggle(BuildContext context) {
     final l10n = L10n.of(context)!;
     final isAnd = filter.mode == ConstellationTagFilterMode.and;
-    return TextButton(
+    return TextButton.icon(
       key: modeToggleKey,
       onPressed: () => onModeChanged(
         isAnd ? ConstellationTagFilterMode.or : ConstellationTagFilterMode.and,
       ),
-      child: Text(
+      icon: const Icon(Icons.rule),
+      label: Text(
         isAnd ? l10n.constellationTagModeAnd : l10n.constellationTagModeOr,
       ),
     );
@@ -242,16 +248,17 @@ class ConstellationTagRow extends StatelessWidget {
   Widget _allTagsButton(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final selectedCount =
-        filter.selectedOwn.length + filter.selectedAuto.length;
+    final selectedCount = filter.selectedCount;
     final semanticsLabel = selectedCount == 0
         ? l10n.constellationTagAllTags
         : l10n.constellationTagAllTagsSelected(selectedCount);
-    return SemanticsFreeTooltip(
+    return Tooltip(
+      excludeFromSemantics: true,
       message: l10n.constellationTagAllTags,
       child: IconButton(
         key: allTagsButtonKey,
         onPressed: onShowAll,
+        // One name: the badge count is part of the label, not a second node.
         icon: Semantics(
           label: semanticsLabel,
           excludeSemantics: true,
@@ -274,8 +281,6 @@ class ConstellationTagRow extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final theme = Theme.of(context);
-    final selectedCount =
-        filter.selectedOwn.length + filter.selectedAuto.length;
 
     if (layout == ConstellationTagRowLayout.wrap) {
       return Wrap(
@@ -284,7 +289,7 @@ class ConstellationTagRow extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ..._wrapChipChildren(context),
-          if (selectedCount >= 2) _modeToggle(context),
+          if (filter.canIntersect) _modeToggle(context),
         ],
       );
     }
@@ -305,7 +310,7 @@ class ConstellationTagRow extends StatelessWidget {
                 padding: EdgeInsetsDirectional.only(start: tt.screenHPadding),
                 child: _allTagsButton(context),
               ),
-              if (selectedCount >= 2) _modeToggle(context),
+              if (filter.canIntersect) _modeToggle(context),
               Expanded(
                 child: TenturaEdgeFadedRow(
                   fadeKeyPrefix: 'constellation.tags',

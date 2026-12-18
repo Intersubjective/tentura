@@ -1,5 +1,6 @@
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -11,7 +12,7 @@ NORMAL = "test/domain/people_tags_exception_codes_test.dart"
 NORMAL_2 = "test/domain/util/attachment_filename_test.dart"
 MR = "test/trust_untrust_graph_readers_pg_test.dart"
 ISOLATED = "test/data/database/main_db_scope_admission_pg_test.dart"
-EXCLUSIONS = ["-x", "perf", "-x", "load"]
+EXCLUSIONS = ["-x", "perf || load || timing"]
 
 
 def run_profile_dry_run(*arguments, repo=ROOT, check=True):
@@ -29,7 +30,7 @@ def invoke_dry_run(*files, repo=ROOT, check=True):
 def dart_commands(out):
     prefix = "[run-tests] dart test "
     return [
-        line.removeprefix(prefix).split(" (timeout ", 1)[0].split()
+        shlex.split(line.removeprefix(prefix).split(" (timeout ", 1)[0])
         for line in out.splitlines()
         if line.startswith(prefix)
     ]
@@ -69,6 +70,7 @@ class ServerFilesOptionsTest(unittest.TestCase):
             scripts = repo / "scripts"
             scripts.mkdir()
             shutil.copy2(ROOT / "scripts/run_tests.sh", scripts / "run_tests.sh")
+            shutil.copy2(ROOT / "scripts/test_tags.py", scripts / "test_tags.py")
 
             # Keep the real runner and file scans. Replace the cleanup
             # launcher and Dart to observe the invocation without a test queue.
@@ -123,6 +125,7 @@ class ServerFilesDirectorySelectionTest(unittest.TestCase):
         scripts = self.repo / "scripts"
         scripts.mkdir()
         shutil.copy2(ROOT / "scripts/run_tests.sh", scripts / "run_tests.sh")
+        shutil.copy2(ROOT / "scripts/test_tags.py", scripts / "test_tags.py")
         (self.repo / "packages/server/test").mkdir(parents=True)
 
     def write_test_source(self, path, *tags):

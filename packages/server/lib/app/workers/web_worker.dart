@@ -13,6 +13,7 @@ import '../sentry/sentry_init.dart';
 Future<void> serveWeb(
   ({SendPort sendPort, Env env}) params, {
   Future<GetIt> Function(Env) configureGraph = configureDependencies,
+  void Function(int port)? onListening,
 }) async {
   await initSentry(
     env: params.env,
@@ -27,9 +28,12 @@ Future<void> serveWeb(
 
       final webServer = await shelfRun(
         () => requestContextIoAdapter(rootRouter.routeHandler()),
-        onStarted: (address, port) => print(
-          '${Isolate.current.debugName} web server listen [$address:$port]',
-        ),
+        onStarted: (address, port) {
+          print(
+            '${Isolate.current.debugName} web server listen [$address:$port]',
+          );
+          onListening?.call(port);
+        },
         defaultEnableHotReload: params.env.isDebugModeOn,
         defaultBindAddress: params.env.bindAddress,
         defaultBindPort: params.env.listenWebPort,

@@ -302,6 +302,9 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   /// Field map context sheet peek height as a fraction of the map stack height.
   final double fieldSheetPeekFraction;
 
+  /// Item previews have a header, an author and a footer at their first stop.
+  double get fieldItemPreviewPeekFraction => 0.78;
+
   /// Minimum map strip kept visible when the Field context sheet is expanded.
   final double fieldSheetMinMapHeight;
 

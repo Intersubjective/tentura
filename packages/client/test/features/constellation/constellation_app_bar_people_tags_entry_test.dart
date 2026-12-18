@@ -171,23 +171,37 @@ void main() {
       );
     }
 
-    testWidgets('the desktop bar opens People tags directly', (tester) async {
+    // The wide bar keeps one overflow menu (Field R3 02b): People tags is an
+    // item of More, not a second one-item menu or an inline button.
+    testWidgets('the desktop bar opens People tags from its one More menu', (
+      tester,
+    ) async {
       final cubit = await _loadCubit();
       addTearDown(cubit.close);
       final router = _RecordingRouter();
       final navigator = registerFakeAppNavigator();
+      final item = legacyItem('peopleTags');
 
       await _pumpAppBar(tester, cubit: cubit, router: router, gate: false);
-      expect(peopleTags, findsNothing);
+      if (more.evaluate().isNotEmpty) {
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(item, findsNothing);
+        await tester.tapAt(Offset.zero);
+        await tester.pumpAndSettle();
+      }
       await _pumpAppBar(tester, cubit: cubit, router: router, gate: true);
-      expect(peopleTags, findsOneWidget);
+      expect(peopleTags, findsNothing);
       expect(find.byKey(const Key('constellation.app_bar.menu')), findsNothing);
+      expect(more, findsOneWidget);
+      expect(tester.getSize(more).height, greaterThanOrEqualTo(48));
+      await tester.tap(more);
+      await tester.pumpAndSettle();
       expect(
-        find.descendant(of: peopleTags, matching: find.text('People tags')),
+        find.descendant(of: item, matching: find.text('People tags')),
         findsOneWidget,
       );
-      expect(tester.getSize(peopleTags).height, greaterThanOrEqualTo(48));
-      await tester.tap(peopleTags);
+      await tester.tap(item);
       await tester.pumpAndSettle();
       expect(navigator.intents, [const NavIntent('openPeopleTags')]);
       expect(router.pushed, isEmpty);
@@ -291,7 +305,9 @@ void main() {
       (const Locale('ru'), 'Выбрать несколько'),
     ]) {
       testWidgets(
-        '$locale: the phone map overflow starts multi-select, not arranging',
+        // Field R3 (99ugy 02b): the phone's Select several opens Arrange with
+        // multi-select on, so the selection tools have their compact chrome.
+        '$locale: the phone map overflow starts multi-select inside Arrange',
         (tester) async {
           final cubit = await _loadCubit();
           addTearDown(cubit.close);
@@ -317,7 +333,7 @@ void main() {
           await tester.tap(item);
           await tester.pumpAndSettle();
           expect(selection.state.selecting, isTrue);
-          expect(selection.state.arranging, isFalse);
+          expect(selection.state.arranging, isTrue);
         },
       );
     }
@@ -345,7 +361,7 @@ void main() {
         await tester.tap(select);
         await tester.pumpAndSettle();
         expect(selection.state.selecting, isTrue);
-        expect(selection.state.arranging, isFalse);
+        expect(selection.state.arranging, isTrue);
       },
     );
 

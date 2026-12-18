@@ -127,6 +127,10 @@ final class ConstellationSectorDraft {
 double _clampSpan(double span) =>
     span.clamp(kConstellationSectorMinSpan, kConstellationSectorMaxSpan);
 
+/// The foremost interaction owns taps and dismissal. Choose can cover any
+/// existing selection without changing its tools or targets.
+enum ConstellationSelectionMode { inspect, select, arrange, sector, choose }
+
 /// Field multi-selection (#642): people and Requests/Posts picked for a bulk
 /// action. Selecting never changes the person panel or the focus spotlight.
 @immutable
@@ -136,6 +140,7 @@ final class ConstellationMultiSelection {
     this.selecting = false,
     this.targets = const {},
     this.sector,
+    this.chooseTargets,
   });
 
   static const empty = ConstellationMultiSelection();
@@ -152,6 +157,32 @@ final class ConstellationMultiSelection {
   /// Set while the user edits an «Arrange in sector».
   final ConstellationSectorDraft? sector;
 
+  /// A caller's unconfirmed picks. Null means no Choose is in progress;
+  /// an empty set is still a pending choice.
+  final Set<ConstellationAnchorTarget>? chooseTargets;
+
+  bool get choosing => chooseTargets != null;
+  bool get handlesBack => choosing || arranging;
+  Set<ConstellationAnchorTarget> get activeTargets => chooseTargets ?? targets;
+
+  ConstellationSelectionMode get mode {
+    if (choosing) return ConstellationSelectionMode.choose;
+    if (sector != null) return ConstellationSelectionMode.sector;
+    if (arranging) return ConstellationSelectionMode.arrange;
+    if (isActive) return ConstellationSelectionMode.select;
+    return ConstellationSelectionMode.inspect;
+  }
+
+  ConstellationMultiSelection withChooseTargets(
+    Set<ConstellationAnchorTarget>? picks,
+  ) => ConstellationMultiSelection(
+    arranging: arranging,
+    selecting: selecting,
+    targets: targets,
+    sector: sector,
+    chooseTargets: picks == null ? null : Set.unmodifiable(picks),
+  );
+
   int get count => targets.length;
 
   bool get isEmpty => targets.isEmpty;
@@ -167,7 +198,7 @@ final class ConstellationMultiSelection {
   /// selection stays as it is) or while a sector is being aimed.
   Set<ConstellationAnchorTarget> dragGroupFor(
     ConstellationAnchorTarget grabbed,
-  ) => sector != null || !targets.contains(grabbed)
+  ) => choosing || sector != null || !targets.contains(grabbed)
       ? const {}
       : {
           for (final target in targets)
@@ -179,14 +210,14 @@ final class ConstellationMultiSelection {
   bool get canArrange => count >= 2 && count <= kConstellationSectorMaxItems;
 
   ConstellationMultiSelection toggle(ConstellationAnchorTarget target) {
-    final next = {...targets};
+    final next = {...activeTargets};
     if (!next.remove(target)) next.add(target);
     return _with(targets: next);
   }
 
   ConstellationMultiSelection addAll(
     Iterable<ConstellationAnchorTarget> added,
-  ) => _with(targets: {...targets, ...added});
+  ) => _with(targets: {...activeTargets, ...added});
 
   /// The nodes of a rubber-band box, merged as [merge] says.
   ConstellationMultiSelection applyBox(
@@ -197,10 +228,10 @@ final class ConstellationMultiSelection {
     ConstellationBoxMerge.add => addAll(inside),
     ConstellationBoxMerge.toggle => _with(
       targets: {
-        for (final target in targets)
+        for (final target in activeTargets)
           if (!inside.contains(target)) target,
         for (final target in inside)
-          if (!targets.contains(target)) target,
+          if (!activeTargets.contains(target)) target,
       },
     ),
   };
@@ -219,12 +250,14 @@ final class ConstellationMultiSelection {
   );
 
   ConstellationMultiSelection withSector(ConstellationSectorDraft? sector) =>
-      ConstellationMultiSelection(
-        arranging: arranging,
-        selecting: selecting,
-        targets: targets,
-        sector: sector,
-      );
+      choosing
+      ? this
+      : ConstellationMultiSelection(
+          arranging: arranging,
+          selecting: selecting,
+          targets: targets,
+          sector: sector,
+        );
 
   /// A changed selection drops a sector being aimed at the old one.
   ConstellationMultiSelection _with({
@@ -232,7 +265,11 @@ final class ConstellationMultiSelection {
     bool? selecting,
     Set<ConstellationAnchorTarget>? targets,
   }) {
+    if (choosing) return targets == null ? this : withChooseTargets(targets);
     final nextTargets = targets ?? this.targets;
+    if (!this.arranging && this.targets.isNotEmpty && nextTargets.isEmpty) {
+      return empty;
+    }
     return ConstellationMultiSelection(
       arranging: arranging ?? this.arranging,
       selecting: selecting ?? this.selecting,
@@ -250,14 +287,23 @@ final class ConstellationMultiSelection {
       other.arranging == arranging &&
       other.selecting == selecting &&
       other.sector == sector &&
+      const SetEquality<ConstellationAnchorTarget>().equals(
+        other.chooseTargets,
+        chooseTargets,
+      ) &&
       const ListEquality<ConstellationAnchorTarget>().equals(
         other.targets.toList(),
         targets.toList(),
       );
 
   @override
-  int get hashCode =>
-      Object.hash(arranging, selecting, sector, Object.hashAll(targets));
+  int get hashCode => Object.hash(
+    arranging,
+    selecting,
+    sector,
+    Object.hashAll(targets),
+    const SetEquality<ConstellationAnchorTarget>().hash(chooseTargets),
+  );
 }
 
 double _normalize(double angle) {

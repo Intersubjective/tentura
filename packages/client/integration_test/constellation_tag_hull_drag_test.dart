@@ -178,15 +178,43 @@ void main() {
     // Frame the tagged pair as a user zooming in on it would: at the
     // whole-Field zoom a touch target around a node covers the space
     // between them.
-    readConstellationCubit(tester).graphController.fitToNodeIds([
-      for (final id in [bob, carol])
-        constellationGraphNodeIdForTarget(ConstellationAnchorTarget.person(id)),
-    ], padding: 96);
-    await _settle(tester);
-    debugPrint(
-      '[e2e] hull drag camera scale='
-      '${readConstellationCubit(tester).graphController.cameraScale}',
-    );
+    Future<void> framePair() async {
+      readConstellationCubit(tester).graphController.fitToNodeIds([
+        for (final id in [bob, carol])
+          constellationGraphNodeIdForTarget(
+            ConstellationAnchorTarget.person(id),
+          ),
+      ], padding: 96);
+      await _settle(tester);
+    }
+
+    // Reload fits the whole Field again. Restore the pair zoom before the
+    // next hold so the empty hull point is outside the person's tap target.
+    Future<void> reloadPair() async {
+      await reloadConstellation(tester);
+      await _settle(tester);
+      await framePair();
+    }
+
+    await framePair();
+
+    void expectHullLift(String input) {
+      expect(
+        readConstellationCubit(tester).state.placementPhase,
+        ConstellationPlacementPhase.draggingExisting,
+        reason: '$input: holding empty hull space starts a group drag',
+      );
+      expect(
+        tester
+            .widget<ConstellationTagHullLayer>(
+              find.byType(ConstellationTagHullLayer),
+            )
+            .liftedTagId,
+        isNotNull,
+        reason: '$input: the hull lifts before any pointer movement',
+      );
+      expect(_selection(tester).state.arranging, isTrue);
+    }
 
     // A two-member hull is a disc around each member; grab its empty space
     // above Bob (his name label hangs below him).
@@ -298,8 +326,7 @@ void main() {
         );
         expect(_scene(tester, other), otherBefore, reason: 'nobody moved');
         expect(cubit.writeCount, writes, reason: 'nothing was saved');
-        await reloadConstellation(tester);
-        await _settle(tester);
+        await reloadPair();
         expect(_scene(tester, handle), isNotNull, reason: 'handle is back');
       }
       // Dragging one drawn person afterwards moves only that person.
@@ -372,6 +399,7 @@ void main() {
             kind: kind,
           );
           await tester.pump(const Duration(milliseconds: 550));
+          expectHullLift(input);
           await gesture.up();
           await _settle(tester);
           expect(
@@ -424,6 +452,7 @@ void main() {
             kind: kind,
           );
           await tester.pump(const Duration(milliseconds: 550));
+          expectHullLift(input);
           await _moveInSteps(tester, gesture);
           final bobDelta = _scene(tester, bob)! - bobBefore;
           final carolDelta = _scene(tester, carol)! - carolBefore;
@@ -486,8 +515,7 @@ void main() {
               xUnits: original[bob]!.dx,
               yUnits: original[bob]!.dy,
             );
-            await reloadConstellation(tester);
-            await _settle(tester);
+            await reloadPair();
             _expectUnits(await _savedUnits([bob, carol]), original);
           },
         );

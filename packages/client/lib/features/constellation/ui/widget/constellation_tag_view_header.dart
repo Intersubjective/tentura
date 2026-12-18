@@ -74,9 +74,8 @@ class _ConstellationTagViewHeaderState
       ),
   ];
 
-  Widget _othersRow(L10n l10n, TenturaTokens tt) {
+  Widget _othersRow(L10n l10n, TenturaTokens tt, WindowClass windowClass) {
     final chips = _othersChips(l10n);
-    final windowClass = windowClassForWidth(MediaQuery.sizeOf(context).width);
     if (windowClass == WindowClass.compact) {
       return TenturaEdgeFadedRow(
         fadeKeyPrefix: 'constellation.tag_view.others',
@@ -100,6 +99,7 @@ class _ConstellationTagViewHeaderState
   Widget _findResults(
     List<ConstellationFieldPerson> matches,
     TenturaTokens tt,
+    WindowClass windowClass,
   ) {
     final list = Column(
       key: const Key('constellation-tag-view-find-results'),
@@ -113,7 +113,6 @@ class _ConstellationTagViewHeaderState
           ),
       ],
     );
-    final windowClass = windowClassForWidth(MediaQuery.sizeOf(context).width);
     if (windowClass != WindowClass.compact) return list;
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: tt.fieldFindResultsMaxHeight),
@@ -125,8 +124,8 @@ class _ConstellationTagViewHeaderState
     BuildContext context,
     L10n l10n,
     Color onContainer,
+    WindowClass windowClass,
   ) {
-    final windowClass = windowClassForWidth(MediaQuery.sizeOf(context).width);
     final titleStyle = Theme.of(context).textTheme.titleSmall?.copyWith(
       color: onContainer,
     );
@@ -202,33 +201,38 @@ class _ConstellationTagViewHeaderState
       for (final person in widget.members)
         if (constellationPersonMatches(person, _query)) person,
     ];
-    return Material(
-      color: swatch.container,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tt.screenHPadding,
-          vertical: tt.tightGap,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _titleRow(context, l10n, swatch.onContainer),
-            _othersRow(l10n, tt),
-            if (_finding) ...[
-              TextField(
-                key: const Key('constellation-tag-view-find-field'),
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: l10n.constellationTagViewFindHint,
-                ),
-                onChanged: (value) => setState(() => _query = value),
-              ),
-              _findResults(matches, tt),
-            ],
-          ],
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final windowClass = windowClassForWidth(constraints.maxWidth);
+        return Material(
+          color: swatch.container,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tt.screenHPadding,
+              vertical: tt.tightGap,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _titleRow(context, l10n, swatch.onContainer, windowClass),
+                _othersRow(l10n, tt, windowClass),
+                if (_finding) ...[
+                  TextField(
+                    key: const Key('constellation-tag-view-find-field'),
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: l10n.constellationTagViewFindHint,
+                    ),
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                  _findResults(matches, tt, windowClass),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

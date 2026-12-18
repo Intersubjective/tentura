@@ -78,18 +78,111 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
 |---|---|---|
 | `server-files <files>` | named server suites; `mr` files split into their own `-j 1` run | ≤ 8 |
 | `server-affected` | server tests that the files changed vs `HEAD` reach through imports, with fallbacks for non-Dart inputs (`scripts/affected_tests.py`) | ≤ 8 unit, ≤ 6 pg, ≤ 3 multi-connection, 1 mr or RSS-isolated |
-| `server-unit` | `--exclude-tags pg -x toolchain` | ≤ 8 |
-| `server-pg` | `--tags pg -x mr -x perf -x load`, only files carrying `pg` | ≤ 6 |
-| `server-mr` | `--tags mr -x perf -x load -j 1`, only files carrying `mr` | 1 |
+| `server-unit` | `-x 'pg \|\| toolchain \|\| timing'` | ≤ 8 |
+| `server-pg` | `--tags pg -x 'mr \|\| perf \|\| load \|\| timing'`, only files carrying `pg` | ≤ 6 |
+| `server-mr` | `--tags mr -x 'perf \|\| load \|\| timing' -j 1`, only files carrying `mr` | 1 |
 | `server-gates` | `check-analyze-baseline.sh` + `check-custom-lints.sh` (what the `toolchain` tests re-run) | — |
 | `server-regression` | gates + unit + pg (+ mr when relevant) | — |
-| `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` | ≤ 8 |
+| `client-files`, `client-affected`, `client-all`, `client-gates` | same idea for `packages/client` (`-x timing`, merged with the caller's exclusions) | ≤ 8 |
+| `timing-sweep [paths]` | only the `timing`-tagged tests: server (`--tags timing -x 'perf \|\| load'`, Postgres and MeritRank required), then client on the VM, then browser-only client suites in Chrome; exclusive lane | 1 |
 
 `-j` = clamp(MemAvailable / budget, 1, cap); budgets 1.0–1.5 GB per suite.
 The runner reads and logs MemAvailable and the selected job count when each
 profile starts. `server-mr` uses one job.
 Tag runs pass only the files that carry the tag (`scripts/ci_select_tests.py`):
 `dart test --tags X` otherwise loads and compiles every suite to find them.
+
+## Timing-sensitive tests
+
+Owner rule (2026-12-15): ordinary beads never run a test whose verdict
+depends on wall-clock time. That covers latency and admission-time
+assertions, elapsed-time upper or lower bounds on a real `Stopwatch` /
+`DateTime.now()`, real sleeps that order concurrent work or assert that
+something has not happened yet, and frame or perf budgets. Machine load alone
+turns these red, and a landing gate runs many suites at once.
+
+- **Prefer determinism.** Replace the real clock with fake time
+  (`fake_async`, `tester.pump`, an injected clock or timer factory), wait for
+  an observable state instead of sleeping (for example a `pg_locks` poll), or
+  bracket a "now" between two reads of the same clock. Tag only what cannot be
+  fixed cheaply.
+- **Tag.** `timing` is declared in both `dart_test.yaml` files. Tag the
+  narrowest scope that keeps deterministic neighbours running: the test
+  (`tags: ['timing']`), the group, or the library (`@Tags([..., 'timing'])`)
+  when every test in the file depends on time. Keep the other tags (`pg`,
+  `mr`, `multi-connection`).
+- **Bead gates exclude it.** Every `scripts/run_tests.sh` profile except
+  `timing-sweep` passes ONE exclusion selector that ORs `timing` with the
+  profile's own exclusions and the caller's `-x` / `--exclude-tags`
+  (`-x 'pg || toolchain || timing'`): Flutter keeps only the last
+  `--exclude-tags`, so separate flags would let a caller's exclusion replace
+  the timing one. Asking a `-files` profile for timing tests is an error in
+  every spelling (`--tags`, `--tag`, `-t`, `=`-joined or attached, alone or
+  inside a selector; use `timing-sweep <paths>`). Files whose library-level `@Tags` carry
+  `timing` are dropped before the runner is called, so a selection made only
+  of them runs nothing and passes. The affected profiles, per-file
+  `rss-isolated` reruns and the gate retry all go through the same functions;
+  `scripts/affected_tests.py` still reports what a change reaches.
+- **Direct runs too.** `scripts/run_with_test_cleanup.sh` merges `timing`
+  into the exclusion of every test-runner command it runs and refuses a
+  timing selection, unless `timing-sweep` launched it
+  (`TENTURA_TEST_TIMING_SWEEP=1`). A runner is `dart` / `flutter` by basename
+  (any path), after optional global options (`flutter --no-version-check`),
+  running `test`, `run test`, `run test:test` or `pub run test` (VM options
+  after `run` included: `dart run --enable-asserts test`), optionally after
+  `env` with options and assignments (`env PATH=... dart test`).
+  Nested runners are covered too: the wrapper puts `scripts/test_runner_shims`
+  (`dart`, `flutter`, `env`) first on `PATH`, so `bash -c 'flutter test ...'`,
+  `bash -c 'env PATH=... dart test'` and scripts that call a runner get the
+  same rewrite. `scripts/composer_autopilot` runs its test gates through the
+  `-files` profiles.
+- **The boundary.** This is a guard against accidents, not a sandbox:
+  accidental and common spellings are refused or rewritten; a deliberately
+  crafted command line is out of scope (an absolute SDK path inside a nested
+  shell, `env -S`, an alias, a copied binary, a runner started without the
+  wrapper, which AGENTS.md forbids). The daily CI audit runs the timing tests
+  on its own runner and is the backstop.
+- **One parser.** `scripts/test_tags.py` decides which files carry a tag for
+  all of the above and for the CI audit: it reads code, not text (comments
+  ignored, strings never read as code), and understands typed lists
+  (`@Tags(<String>[...])`), several annotations in any order or indentation,
+  test-level `tags:` and `part` files. `scripts/test_run_tests_timing.py` runs
+  the profiles against a fake runner that applies the selectors the way
+  `dart` / `flutter` do and checks which tests actually ran.
+- **Empty batches.** A batch a profile selected by itself can lose every test
+  to the tag filters (a `mr` file whose only test is `perf`); exit 79 ("No
+  tests ran") from such a batch is logged and skipped. A selection the caller
+  made by name (`--plain-name` / `-N`, `--name` / `-n`, any spelling) or tag
+  (`--tags`, `-t`) must run at least one test over all its batches (chunks,
+  the `mr` split): one empty batch is fine when another matched, a selection
+  that runs nothing fails, also when every named file was a timing-only suite
+  or a named directory holds no suite. Repeated `--plain-name`s are checked
+  one by one. Every timing-sweep batch must run something.
+- **They run rarely.** `scripts/run_tests.sh timing-sweep [paths]` runs only
+  the tagged tests, serially (`-j 1`) in the exclusive lane (no other wrapped
+  run at the same time): server first (Postgres and MeritRank required), then
+  client suites on the VM, then the client suites whose `@TestOn` selects only
+  browsers, with `--platform chrome` (on the VM they would be skipped, not
+  run). `scripts/prepush_ci_check.sh` runs it as the `timing-sweep` check
+  before each push. In CI the Pipeline jobs keep running the VM ones where
+  they ran before (no coverage dropped), and the daily CI audit
+  (`ci-audit.yml`, job `timing-sweep`) runs the whole set serially on its own
+  runner, `mr`-tagged and browser-only suites included.
+- **Not in the sweep: strict budgets and measurements.** The sweep runs
+  `constellation_pan_frame_bench_test.dart` (`bench`, `timing`) in its default
+  mode: the deterministic no-repaint guard plus the loose frame sanity bound.
+  Its strict frame budget (`TENTURA_ENFORCE_BENCH_BUDGET=1`) stays a manual,
+  serial measurement on an idle machine: shared runners and a pre-push on a
+  busy workstation cannot give stable frame times, so enforcing it there
+  would only add noise. `perf` and `load` suites stay out of both sweeps for
+  the same reason: they are measurements (recorder, D8 burst) run by hand
+  (`dart test --tags perf|load -j 1`), not pass/fail gates.
+
+Known gap: these tests now guard their timing contracts only at pre-push, in
+the Pipeline and in the daily audit. A bead that slows a path past such a
+budget lands green and is caught at the next push. Browser-only timing suites
+run only in the sweep and the audit (the Pipeline has no Chrome run for
+them).
 
 ## Measurements (2026-10-24, idle, 16 cores / 61 GB, MemAvailable 41 GB)
 

@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,7 +107,6 @@ class _Room {
                 participants: const [],
                 isLoading: false,
                 enableComposerAttachments: true,
-                enableParticipantMentions: false,
                 imageRepository: imageRepository ?? images,
                 clipboardImageRepository: clipboard,
                 onToggleReaction: (_, _) async {},

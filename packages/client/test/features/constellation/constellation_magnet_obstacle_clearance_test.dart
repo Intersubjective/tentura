@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_magnet_label_clearance.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
@@ -115,6 +116,20 @@ void _expectClear(
 }
 
 void main() {
+  test('an in-view anchor keeps the menu inside even before fit-all', () {
+    const bounds = Rect.fromLTWH(0, 0, 375, 427);
+    Rect place(Rect wanted, List<Rect> labels) =>
+        clearMagnetOfLabels(wanted, labels, bounds: bounds);
+    const edge = Rect.fromLTWH(280, 288, 164, 48);
+    expect(place(edge, const []), const Rect.fromLTWH(211, 288, 164, 48));
+    const obstacle = Rect.fromLTWH(200, 270, 95, 92);
+    final moved = place(edge, const [obstacle]);
+    expect(moved.intersect(bounds), moved);
+    expect(moved.overlaps(obstacle), isFalse);
+    final outside = edge.shift(const Offset(200, 0));
+    expect(place(outside, const []), outside);
+  });
+
   group('magnet labels clear Field obstacles', () {
     for (final target in ['ego', 'bob']) {
       testWidgets(

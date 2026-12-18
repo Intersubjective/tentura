@@ -7,6 +7,8 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_field_search_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
@@ -156,6 +158,25 @@ ConstellationField tagLensHarnessField() => ConstellationField(
   directContactIds: const ['ann', 'bob', 'cid', 'dan'],
 );
 
+/// Loads the real Field cubit for a named viewer without mounting a body.
+Future<ConstellationCubit> loadTagLensViewer(
+  Profile viewer,
+  ConstellationField field, {
+  ConstellationFieldSearchCase? searchCase,
+}) async {
+  final cubit = ConstellationCubit(
+    case_: ConstellationStoreFixture(
+      _StubRepository(field),
+      accountId: viewer.id,
+    ).store,
+    viewer: viewer,
+    fieldSearchCase: searchCase,
+  );
+  addTearDown(cubit.close);
+  await cubit.stream.firstWhere((state) => state.status is StateIsSuccess);
+  return cubit;
+}
+
 /// The tag-lens field plus the viewer's own Requests in every lifecycle
 /// state, and one open Request of somebody else.
 ConstellationField tagLensHarnessFieldWithViewerRequests() {
@@ -210,6 +231,8 @@ Future<TagLensBodyHarness> mountTagLensBody(
   ConstellationField? field,
   ConstellationRepositoryPort? fieldRepository,
   ConstellationFieldStoreCase? fieldStore,
+  ConstellationFieldHideCase? fieldHideCase,
+  bool waitForField = true,
   ConstellationTagMagnetCase? tagMagnetCase,
   List<PersonTag>? tagList,
   List<PersonTagMembers>? memberList,
@@ -247,12 +270,15 @@ Future<TagLensBodyHarness> mountTagLensBody(
       ).store;
   final cubit = ConstellationCubit(
     case_: store,
+    fieldHideCase: fieldHideCase,
     placementCase: placementFor?.call(store),
     tagMagnetCase: tagMagnetCase,
     viewer: tagLensHarnessEgo,
   );
   addTearDown(cubit.close);
-  await cubit.stream.firstWhere((state) => state.status is StateIsSuccess);
+  if (waitForField) {
+    await cubit.stream.firstWhere((state) => state.status is StateIsSuccess);
+  }
   cubit.updateLabelBudgetContext(
     viewport: const Size(1200, 900),
     textScaleFactor: 1,

@@ -18,7 +18,7 @@ class ServerUnitDiscoveryTest(unittest.TestCase):
             repo = Path(temporary)
             scripts = repo / "scripts"
             scripts.mkdir()
-            for name in ("run_tests.sh", "ci_select_tests.py", "gen_test_bundles.py"):
+            for name in ("run_tests.sh", "test_tags.py", "ci_select_tests.py", "gen_test_bundles.py"):
                 shutil.copy2(ROOT / "scripts" / name, scripts / name)
 
             package = repo / "packages/server"
@@ -67,7 +67,7 @@ class ServerUnitDiscoveryTest(unittest.TestCase):
             repo = Path(temporary)
             scripts = repo / "scripts"
             scripts.mkdir()
-            for name in ("run_tests.sh", "ci_select_tests.py"):
+            for name in ("run_tests.sh", "test_tags.py", "ci_select_tests.py"):
                 shutil.copy2(ROOT / "scripts" / name, scripts / name)
 
             unit_test = "test/addition_test.dart"

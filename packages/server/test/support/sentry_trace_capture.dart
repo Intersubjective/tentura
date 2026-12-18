@@ -4,12 +4,21 @@ import 'package:sentry/sentry.dart';
 /// transaction tree of one simulated request, so tests can assert which spans
 /// a code path emits.
 final class SentryTraceCapture {
+  /// [clock] replaces Sentry's clock for span timestamps (fake time).
+  SentryTraceCapture({this.clock});
+
+  final DateTime Function()? clock;
+
   SentryTransaction? _sent;
 
   Future<void> start() async {
     await Sentry.close();
     _sent = null;
     await Sentry.init((options) {
+      final fakeClock = clock;
+      // Sentry's own test hook for span timestamps.
+      // ignore: invalid_use_of_internal_member
+      if (fakeClock != null) options.clock = fakeClock;
       options
         ..dsn = 'https://public@o123.ingest.sentry.io/1'
         // Deliberate: rethrow exceptions in user closures during tests.

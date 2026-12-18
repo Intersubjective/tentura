@@ -14,6 +14,7 @@ import 'package:tentura/features/constellation/data/repository/constellation_rep
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import 'package:tentura/features/constellation/domain/constellation_multi_selection.dart';
 import 'package:tentura/features/constellation/domain/placement_overlay.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
@@ -213,6 +214,11 @@ Map<String, dynamic> _fieldWire(Map<String, dynamic> anchor) => {
 };
 
 void main() {
+  testWidgets(
+    'Group placement undo enables once after both wire batches and restores all 401 anchors',
+    _undoGroupPlacement,
+  );
+
   for (final scenario in [
     (phone: false, fails: false),
     (phone: true, fails: false),
@@ -483,16 +489,22 @@ void main() {
             sent.where((r) => r.operationName == 'ConstellationAnchorsApply'),
             hasLength(fails ? 3 : 1),
           );
+          // Saving preserves the selection until the user finishes Arrange.
+          expect(selection.state.targets, selected.targets);
+          expect(
+            find.byKey(const Key('constellation.selection.rings')),
+            findsOneWidget,
+          );
           await tester.tap(
             find.byKey(const Key('constellation.arranging.done')),
           );
           await tester.pumpAndSettle();
-          expect(selection.state.arranging, isFalse);
+          expect(selection.state, ConstellationMultiSelection.empty);
           _expectNoFieldLoading();
           expect(find.byType(CircularProgressIndicator), findsNothing);
           expect(
             find.byKey(const Key('constellation.selection.rings')),
-            findsOneWidget,
+            findsNothing,
           );
           expect(
             sent.where(_isFullFieldFetch),
@@ -508,7 +520,6 @@ void main() {
             emissions.map((s) => s.field),
             fails ? everyElement(same(before.field)) : everyElement(isNotNull),
           );
-          expect(selection.state.targets, selected.targets);
           expect(cubit.state.selectedPersonId, before.selectedPersonId);
           expect(cubit.state.filters, before.filters);
           expect(cubit.state.membershipFilters, before.membershipFilters);
@@ -574,5 +585,280 @@ void main() {
         }
       },
     );
+  }
+}
+
+/// The HTTP boundary holds each forward acknowledgement independently. Undo
+/// is a real toolbar tap, so a second entry cannot hide behind an enabled icon.
+Future<void> _undoGroupPlacement(WidgetTester tester) async {
+  final sent = <WireSent>[];
+  final ids = [for (var i = 0; i < 401; i++) 'p$i'];
+  final peers = [
+    for (final id in ids) {..._peer(), 'id': id, 'displayName': id},
+  ];
+  final original = {
+    for (var i = 0; i < ids.length; i++)
+      ids[i]: {
+        'xUnits': 1.0 + i % 21,
+        'yUnits': 1.0 + i ~/ 21,
+        'coordinateSpaceVersion': 1,
+      },
+  };
+  final anchors = {
+    for (var i = 0; i < ids.length; i++)
+      ids[i]: {..._anchor(original[ids[i]]!, '${i + 1}'), 'targetId': ids[i]},
+  };
+  var revision = ids.length;
+  late List<Completer<void>> gates;
+  final batches = <List<Map<String, dynamic>>>[];
+  Future<Map<String, dynamic>> respond(WireSent request) async {
+    switch (request.operationName) {
+      case 'ConstellationFieldFetch':
+      case 'ConstellationAnchorsFetch':
+        final data = _fieldWire(anchors.values.first);
+        final field = data['constellationField'] as Map<String, dynamic>;
+        field['directContactIds'] = ids;
+        field['peers'] = peers;
+        field['edges'] = [
+          for (final id in ids)
+            {
+              '__typename': 'v2_ConstellationTrustEdge',
+              'src': 'ego',
+              'dst': id,
+              'tier': 1,
+            },
+        ];
+        final projection = field['anchorProjection'] as Map<String, dynamic>;
+        projection['revision'] = '$revision';
+        projection['anchors'] = anchors.values.toList();
+        projection['pinnedPeers'] = peers;
+        return data;
+      case 'ConstellationAnchorsApply':
+        final batch = (request.variables['ops'] as List)
+            .cast<Map<String, dynamic>>();
+        final index = batches.length;
+        batches.add(batch);
+        if (index < gates.length) await gates[index].future;
+        final before = revision;
+        final results = <Map<String, dynamic>>[];
+        for (final op in batch) {
+          final id = op['targetId'] as String;
+          final position = op['position'] as Map<String, dynamic>;
+          revision++;
+          anchors[id] = {..._anchor(position, '$revision'), 'targetId': id};
+          results.add({
+            '__typename': 'v2_ConstellationAnchorOpResult',
+            'clientOpId': op['clientOpId'],
+            'status': 'OK',
+            'reason': null,
+            'resultingTargetRevision': '$revision',
+            'anchor': anchors[id],
+            'replayed': false,
+          });
+        }
+        return {
+          'constellationAnchorsApply': {
+            '__typename': 'v2_ConstellationAnchorsApplyResult',
+            'beforeRevision': '$before',
+            'afterRevision': '$revision',
+            'results': results,
+          },
+        };
+      case 'PersonTags':
+        return {'personTags': <dynamic>[]};
+      case 'PersonTagMemberships':
+        return {'personTagMemberships': <dynamic>[]};
+      case 'PersonAutoTags':
+        return {'personAutoTags': <dynamic>[]};
+      case 'PersonTagsOf':
+        return {
+          'personTagsOf': {
+            '__typename': 'PersonTagsOf',
+            'own': <dynamic>[],
+            'auto': <dynamic>[],
+          },
+        };
+      default:
+        throw StateError('Unexpected operation: ${request.operationName}');
+    }
+  }
+
+  late ConstellationCubit cubit;
+  late Future<void> wire;
+  late Completer<void> ready;
+  late Completer<void> done;
+  await tester.runAsync(() async {
+    ready = Completer<void>();
+    done = Completer<void>();
+    gates = [Completer<void>(), Completer<void>()];
+    wire = withRemoteWire(const {}, sent, (remote) async {
+      final sync = buildTestRealtimeSync();
+      final tags = PeopleTagsCase(
+        PeopleTagsRepository(remote),
+        sync.case_,
+        env: const Env(),
+        logger: Logger('GroupPlacementTags'),
+      );
+      await tags.load();
+      GetIt.I.registerSingleton<PeopleTagsCase>(tags);
+      final store = ConstellationStoreFixture(
+        ConstellationRepository(remote),
+        accountId: 'ego',
+        realtime: sync.case_,
+      ).store;
+      final placement = ConstellationPlacementCase(
+        ConstellationAnchorRepository(remote),
+        store,
+        FakeClockPort(),
+        FakeWakeUpPort(),
+        realtime: sync.case_,
+        env: const Env(),
+        logger: Logger('GroupPlacementWire'),
+        recordAutomaticHistory: false,
+      );
+      cubit = ConstellationCubit(
+        case_: store,
+        placementCase: placement,
+        viewer: const Profile(id: 'ego', displayName: 'Ego'),
+        loadOnCreate: false,
+      );
+      try {
+        await cubit.load();
+        ready.complete();
+        await done.future;
+      } finally {
+        await cubit.close();
+        await placement.dispose();
+        await tags.dispose();
+        await GetIt.I.reset();
+        await sync.port.dispose();
+      }
+    }, responseFor: respond);
+    await Future.any([ready.future, wire]);
+  });
+  try {
+    await _pumpScreen(
+      tester,
+      cubit: cubit,
+      size: const Size(1200, 800),
+      locale: const Locale('en'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('constellation.camera.arrange')));
+    await tester.pumpAndSettle();
+    final undo = find.byKey(const Key('constellation.arranging.undo'));
+    bool enabled() => tester.widget<IconButton>(undo).onPressed != null;
+    expect(enabled(), isFalse);
+    // A pumpAndSettle snapshot alone misses a button that flickers on and
+    // off. Watch every drawn toolbar frame and every history publication,
+    // including the interval where selection temporarily replaces the row.
+    final frames = [(0, enabled())];
+    final publications = [(0, cubit.canUndoArrangement)];
+    void record(List<(int, bool)> transitions, bool available) {
+      if (transitions.last.$2 != available) {
+        transitions.add((
+          gates.where((gate) => gate.isCompleted).length,
+          available,
+        ));
+      }
+    }
+
+    late StreamSubscription<void> history;
+    await tester.runAsync(() async {
+      history = cubit.arrangementHistoryChanges.listen(
+        (_) => record(publications, cubit.canUndoArrangement),
+      );
+    });
+    addTearDown(history.cancel);
+    var watching = true;
+    void sampleFrame(Duration _) {
+      if (!watching) return;
+      if (undo.evaluate().isNotEmpty) record(frames, enabled());
+      tester.binding.addPostFrameCallback(sampleFrame);
+    }
+
+    tester.binding.addPostFrameCallback(sampleFrame);
+
+    final selection = tester.constellationSelectionUnderTest()
+      ..addAll(ids.map(ConstellationAnchorTarget.person));
+    final graph = cubit.graphController;
+    final start = graph.getPositionOrNullForId('fp:p0')!;
+    graph.jumpToPosition(start, resetScale: true);
+    await tester.pumpAndSettle();
+    expect(selection.state.targets, hasLength(401));
+    final gesture = await tester.startGesture(
+      tester.getTopLeft(find.byType(InteractiveViewer)) +
+          graph.sceneToViewportLocal(start),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(20, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(40, 30));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await gesture.up();
+      await pumpEventQueue();
+    });
+    // Return to the main arranging toolbar without leaving Arrange.
+    selection.clearTargets();
+    await tester.pumpAndSettle();
+    expect(batches.single, hasLength(400));
+    final enabledStates = [enabled()];
+    for (final gate in gates) {
+      await tester.runAsync(() async {
+        gate.complete();
+        await pumpEventQueue();
+      });
+      await tester.pumpAndSettle();
+      enabledStates.add(enabled());
+    }
+    expect(batches.map((ops) => ops.length), [400, 1]);
+    final forward = batches.expand((ops) => ops);
+    expect(forward.map((op) => op['targetId']), unorderedEquals(ids));
+    for (final op in forward) {
+      expect(op['kind'], 'UPSERT');
+      expect(op['position'], isNot(equals(original[op['targetId']])));
+    }
+    watching = false;
+    await tester.runAsync(history.cancel);
+    expect(enabled(), isTrue);
+    await tester.runAsync(() async {
+      await tester.tap(undo);
+      await pumpEventQueue();
+    });
+    await tester.pumpAndSettle();
+    const onceAfterBoth = [(0, false), (2, true)];
+    expect(
+      {'toolbar frames': frames, 'history publications': publications},
+      {'toolbar frames': onceAfterBoth, 'history publications': onceAfterBoth},
+      reason: 'Undo must enable exactly once, after both acknowledgements',
+    );
+    final restores = batches.skip(2).expand((ops) => ops);
+    expect(restores.map((op) => op['targetId']), unorderedEquals(ids));
+    for (final op in restores) {
+      expect(op['kind'], 'UPSERT');
+      expect(op['position'], original[op['targetId']]);
+    }
+    expect({
+      for (final anchor in cubit.state.confirmedProjection!.anchors)
+        anchor.target.id: {
+          'xUnits': anchor.position.xUnits,
+          'yUnits': anchor.position.yUnits,
+          'coordinateSpaceVersion': anchor.position.coordinateSpaceVersion,
+        },
+    }, original);
+    expect(enabledStates, [false, false, true]);
+    expect(enabled(), isFalse);
+    expect(cubit.canRedoArrangement, isTrue);
+    expect(tester.takeException(), isNull);
+  } finally {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      for (final gate in gates) {
+        if (!gate.isCompleted) gate.complete();
+      }
+      done.complete();
+      await wire;
+    });
   }
 }

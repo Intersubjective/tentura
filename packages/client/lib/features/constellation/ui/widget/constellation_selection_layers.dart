@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
@@ -41,21 +44,17 @@ bool constellationSelectionTap(
   NodeDetails node,
 ) {
   final selection = maybeConstellationSelection(context);
-  if (selection == null ||
-      cubit.state.isComposing ||
-      selection.state.sector != null) {
-    return false;
-  }
-  final byModifier = ConstellationSelectionCubit.modifierHeld;
-  if (selection.state.arranging) {
-    if (!selection.state.selecting && !byModifier) return false;
-  } else if (!selection.state.selecting && !byModifier) {
+  if (selection == null || cubit.state.isComposing) return false;
+  final state = selection.state;
+  final picking = state.choosing || state.selecting;
+  if (state.mode == ConstellationSelectionMode.sector ||
+      (!picking && !ConstellationSelectionCubit.modifierHeld)) {
     return false;
   }
   final target = cubit.anchorTargetForNode(node);
   if (target != null) selection.toggle(target);
   // In select mode a tap on yourself does nothing rather than open.
-  return target != null || selection.state.selecting;
+  return target != null || picking;
 }
 
 /// App-bar toggle for select mode.
@@ -101,6 +100,8 @@ class ConstellationSelectionLayers extends StatelessWidget {
   const ConstellationSelectionLayers({
     required this.cubit,
     this.hitsNode,
+    this.onCanvasSecondary,
+    this.onCanvasLongPress,
     super.key,
   });
 
@@ -109,6 +110,8 @@ class ConstellationSelectionLayers extends StatelessWidget {
   /// The map's own tap hit test (labels included): a pointer it claims is
   /// left to the map, so a label tap still toggles its node.
   final bool Function(Offset local)? hitsNode;
+  final ValueChanged<Offset>? onCanvasSecondary;
+  final ValueChanged<Offset>? onCanvasLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -128,15 +131,20 @@ class ConstellationSelectionLayers extends StatelessWidget {
             IgnorePointer(
               child: _ArrangingLiftRings(cubit: cubit),
             ),
-          if (!state.isEmpty)
+          if (state.activeTargets.isNotEmpty)
             IgnorePointer(
-              child: _SelectionRings(cubit: cubit, targets: state.targets),
+              child: _SelectionRings(
+                cubit: cubit,
+                targets: state.activeTargets,
+              ),
             ),
-          if (state.sector == null)
+          if (state.mode != ConstellationSelectionMode.sector)
             _BoxSelect(
               cubit: cubit,
               selection: selection,
               hitsNode: hitsNode,
+              onCanvasSecondary: onCanvasSecondary,
+              onCanvasLongPress: onCanvasLongPress,
             )
           else
             _SectorEditor(cubit: cubit, selection: selection),
@@ -388,22 +396,26 @@ List<ConstellationAnchorTarget> _targetsIn(
   final controller = cubit.graphController;
   final snapshot = controller.renderSnapshot;
   final scale = controller.cameraScale;
-  final hits = <ConstellationAnchorTarget>[];
+  // Pick people (including private markers) before items, regardless of
+  // the paint layer used for the markers.
+  final people = <ConstellationAnchorTarget>[];
+  final items = <ConstellationAnchorTarget>[];
   for (final MapEntry(key: graphId, value: node)
       in snapshot.topology.nodesById.entries) {
     final point = snapshot.resolvePosition(graphId);
-    final payload = controller.nodePayloadForId(graphId);
-    if (point == null || payload is! NodeDetails) continue;
+    if (point == null) continue;
     final body = Rect.fromCenter(
       center: controller.sceneToViewportLocal(Offset(point.x, point.y)),
       width: math.max(node.size.width * scale, minExtent),
       height: math.max(node.size.height * scale, minExtent),
     );
     if (!body.overlaps(rect)) continue;
+    final payload = node.payload;
     final target = cubit.anchorTargetForNode(payload);
-    if (target != null) hits.add(target);
+    if (target == null || !cubit.canDragNode(payload)) continue;
+    (payload is FieldBeaconNode ? items : people).add(target);
   }
-  return hits;
+  return people..addAll(items);
 }
 
 /// Whether a pointer at [local] lands on a node (yourself included).
@@ -456,7 +468,6 @@ final class _PointersDown {
 /// way and a pinch never turns back into a box or an aim.
 final class _Session {
   final _pointers = <int>{};
-  PointerDeviceKind? kind;
 
   /// More than one pointer took part: a pan or pinch from here on.
   bool multi = false;
@@ -465,7 +476,6 @@ final class _Session {
 
   void down(PointerEvent event) {
     if (_pointers.isEmpty) {
-      kind = event.kind;
       multi = false;
     }
     _pointers.add(event.pointer);
@@ -494,6 +504,8 @@ class _BoxSelect extends StatefulWidget {
     required this.cubit,
     required this.selection,
     this.hitsNode,
+    this.onCanvasSecondary,
+    this.onCanvasLongPress,
   });
 
   final ConstellationCubit cubit;
@@ -501,6 +513,8 @@ class _BoxSelect extends StatefulWidget {
 
   /// The map's own tap hit test (labels included), when there is one.
   final bool Function(Offset local)? hitsNode;
+  final ValueChanged<Offset>? onCanvasSecondary;
+  final ValueChanged<Offset>? onCanvasLongPress;
 
   @override
   State<_BoxSelect> createState() => _BoxSelectState();
@@ -510,11 +524,15 @@ class _BoxSelectState extends State<_BoxSelect> {
   late final _camera = _Camera(widget.cubit.graphController);
   final _everywhere = _PointersDown();
   final _session = _Session();
-  Offset? _start;
-  Offset? _end;
+  PointerDownEvent? _press;
+  Timer? _hold;
+  late ConstellationBoxMerge _merge;
+  late bool _contextClick;
+  Rect? _box;
 
   @override
   void dispose() {
+    _hold?.cancel();
     _everywhere.dispose();
     super.dispose();
   }
@@ -545,105 +563,109 @@ class _BoxSelectState extends State<_BoxSelect> {
   void _down(PointerEvent event) {
     _session.down(event);
     if (_session.multi) {
-      _clearBox();
+      _reset();
       return;
     }
-    if (_accepts(event.localPosition)) {
-      widget.cubit.graphController.setCameraInteractionGated(true);
-    }
-  }
-
-  /// A cancelled pointer abandons the box.
-  void _cancel(PointerEvent event) {
-    _session
-      ..up(event)
-      ..multi = true;
-    widget.cubit.graphController.setCameraInteractionGated(false);
-    _clearBox();
-  }
-
-  void _clearBox() {
-    if (_start == null && _end == null) return;
-    setState(() {
-      _start = null;
-      _end = null;
-    });
-  }
-
-  void _onStart(ScaleStartDetails details) {
-    if (_session.multi || details.pointerCount > 1) {
-      _clearBox();
-      _camera.start(details);
-      return;
-    }
-    widget.cubit.graphController.setCameraInteractionGated(true);
-    setState(() {
-      _start = details.localFocalPoint;
-      _end = details.localFocalPoint;
-    });
-  }
-
-  void _onUpdate(ScaleUpdateDetails details) {
-    if (_session.multi || details.pointerCount > 1) {
-      _camera.update(details);
-      return;
-    }
-    setState(() => _end = details.localFocalPoint);
-  }
-
-  void _onEnd(ScaleEndDetails _) {
-    _camera.end();
-    widget.cubit.graphController.setCameraInteractionGated(false);
-    final start = _start;
-    final end = _end;
-    // A finger joining or leaving ends the scale gesture, not the session:
-    // only a box drawn by one pointer from start to finish is applied.
-    if (_session.multi || _session.active) {
-      if (_session.multi) _clearBox();
-      return;
-    }
-    _clearBox();
-    if (start == null || end == null) return;
-    final rect = Rect.fromPoints(start, end);
-    if (rect.longestSide < kTouchSlop) return;
+    if (event is! PointerDownEvent) return;
+    _press = event;
+    _contextClick = isGraphContextClick(event.buttons);
     final keyboard = HardwareKeyboard.instance;
-    final kind = _session.kind;
-    final merge = keyboard.isControlPressed || keyboard.isMetaPressed
-        ? ConstellationBoxMerge.toggle
-        : keyboard.isShiftPressed ||
-              kind == PointerDeviceKind.touch ||
-              kind == PointerDeviceKind.stylus
-        ? ConstellationBoxMerge.add
-        : ConstellationBoxMerge.replace;
-    widget.selection.applyBox(_targetsIn(widget.cubit, rect), merge);
+    final toggle = defaultTargetPlatform == TargetPlatform.macOS
+        ? keyboard.isMetaPressed
+        : keyboard.isControlPressed;
+    _merge = switch (event.kind) {
+      PointerDeviceKind.touch ||
+      PointerDeviceKind.stylus => ConstellationBoxMerge.add,
+      _ when toggle => ConstellationBoxMerge.toggle,
+      _ when keyboard.isShiftPressed => ConstellationBoxMerge.add,
+      _ => ConstellationBoxMerge.replace,
+    };
+    widget.cubit.graphController.setCameraInteractionGated(true);
+    final hold = widget.onCanvasLongPress;
+    if (hold != null && event.kind == PointerDeviceKind.touch) {
+      _hold = Timer(kLongPressTimeout, () {
+        _reset();
+        hold(_scene(event));
+      });
+    }
+  }
+
+  Offset _scene(PointerDownEvent press) =>
+      widget.cubit.graphController.viewportLocalToScene(press.localPosition);
+
+  void _reset() {
+    _hold?.cancel();
+    _press = null;
+    widget.cubit.graphController.setCameraInteractionGated(false);
+    if (_box != null) setState(() => _box = null);
+  }
+
+  void _move(PointerMoveEvent event) {
+    final press = _press;
+    if (press == null) return;
+    if (_box == null &&
+        (event.position - press.position).distance < kTouchSlop) {
+      return;
+    }
+    if (press.buttons != kPrimaryButton) {
+      _reset();
+      return;
+    }
+    _hold?.cancel();
+    setState(
+      () => _box = Rect.fromPoints(press.localPosition, event.localPosition),
+    );
+  }
+
+  void _up(PointerEvent event) {
+    _session.up(event);
+    final press = _press;
+    if (press == null) return;
+    final box = _box;
+    _reset();
+    if (event is PointerCancelEvent) return;
+    if (box != null) {
+      widget.selection.applyBox(_targetsIn(widget.cubit, box), _merge);
+    } else if (_contextClick) {
+      widget.onCanvasSecondary?.call(_scene(press));
+    } else if (press.buttons == kPrimaryButton) {
+      final state = widget.selection.state;
+      if (state.mode == ConstellationSelectionMode.select &&
+          state.selecting &&
+          !state.isEmpty) {
+        widget.selection.escape();
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final start = _start;
-    final end = _end;
+    final box = _box;
     return _HitTestWhen(
       enabled: _accepts,
       child: Listener(
         onPointerDown: _down,
-        onPointerUp: _session.up,
-        onPointerCancel: _cancel,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
         onPointerPanZoomStart: _down,
         onPointerPanZoomEnd: _session.up,
         onPointerSignal: _camera.wheel,
         child: GestureDetector(
           key: const Key('constellation.selection.box'),
           behavior: HitTestBehavior.opaque,
-          onScaleStart: _onStart,
-          onScaleUpdate: _onUpdate,
-          onScaleEnd: _onEnd,
+          onScaleStart: _camera.start,
+          onScaleUpdate: (details) {
+            if (_session.multi) _camera.update(details);
+          },
+          onScaleEnd: (_) => _camera.end(),
           child: CustomPaint(
             key: const Key('constellation.selection.box_rect'),
-            painter: start == null || end == null
+            painter: box == null
                 ? null
                 : _BoxPainter(
-                    rect: Rect.fromPoints(start, end),
+                    rect: box,
                     color: scheme.primary,
                     stroke: context.tt.tightGap / 2,
                   ),
@@ -748,6 +770,35 @@ LPoint _clampToEnvelope(LPoint point) => (
   y: point.y.clamp(_envelope.top, _envelope.bottom),
 );
 
+typedef _LivePick = ({
+  GraphNodeId graphId,
+  ConstellationAnchorTarget target,
+  NodeDetails payload,
+  ScenePoint point,
+});
+
+// Resolve only direct picks against the current frame. A stale key, even
+// one sharing its id with a live node of another kind, is not actionable.
+Iterable<_LivePick> _livePicks(
+  ConstellationCubit cubit,
+  ConstellationMultiSelection selection,
+) sync* {
+  final controller = cubit.graphController;
+  final snapshot = controller.renderSnapshot;
+  for (final target in selection.targets) {
+    final graphId = constellationGraphNodeIdForTarget(target);
+    final payload = snapshot.topology.nodesById[graphId]?.payload;
+    final point = snapshot.resolvePosition(graphId);
+    if (payload == null ||
+        point == null ||
+        !cubit.canDragNode(payload) ||
+        cubit.anchorTargetForNode(payload) != target) {
+      continue;
+    }
+    yield (graphId: graphId, target: target, payload: payload, point: point);
+  }
+}
+
 /// The selected nodes «Arrange in a sector» can place now (drawn on the map
 /// and draggable), by graph node id, and how many selected ones it cannot.
 typedef ConstellationSectorItems = ({
@@ -760,26 +811,20 @@ ConstellationSectorItems constellationSectorItems(
   ConstellationCubit cubit,
   ConstellationMultiSelection selection,
 ) {
-  final controller = cubit.graphController;
-  final snapshot = controller.renderSnapshot;
   final targets = <String, ConstellationAnchorTarget>{};
   final members = <ConstellationSectorMember>[];
-  var skipped = 0;
-  for (final target in selection.targets) {
-    final graphId = constellationGraphNodeIdForTarget(target);
-    final payload = controller.nodePayloadForId(graphId);
-    final point = snapshot.resolvePosition(graphId);
-    if (payload is! NodeDetails ||
-        point == null ||
-        !cubit.canDragNode(payload) ||
-        cubit.anchorTargetForNode(payload) != target) {
-      skipped++;
-      continue;
-    }
-    targets[graphId] = target;
-    members.add((id: graphId, position: (x: point.x, y: point.y)));
+  for (final pick in _livePicks(cubit, selection)) {
+    targets[pick.graphId] = pick.target;
+    members.add((
+      id: pick.graphId,
+      position: (x: pick.point.x, y: pick.point.y),
+    ));
   }
-  return (targets: targets, members: members, skipped: skipped);
+  return (
+    targets: targets,
+    members: members,
+    skipped: selection.count - members.length,
+  );
 }
 
 /// The room each node takes in the sector: its marker and name (its layout
@@ -1590,18 +1635,48 @@ class _SectorPainter extends CustomPainter {
 class ConstellationSelectionBar extends StatelessWidget {
   const ConstellationSelectionBar({
     required this.cubit,
+    this.slot,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     this.arrangingEmbedded = false,
+    this.inline = false,
     super.key,
   });
 
   final ConstellationCubit cubit;
+
+  /// Immutable snapshot for the Home slot, outside the page's providers.
+  final ({
+    ConstellationSelectionCubit selection,
+    ConstellationMultiSelection state,
+  })?
+  slot;
+
+  // An old control must not operate on a subsequent selection, even if the
+  // same element is reused. Context is local to the rendered control only.
+  bool _isCurrent(BuildContext context) {
+    final snapshot = slot;
+    return snapshot == null ||
+        (context.mounted &&
+            identical(context.widget, this) &&
+            !cubit.isClosed &&
+            cubit.state.field != null &&
+            !cubit.state.isComposing &&
+            !snapshot.selection.isClosed &&
+            identical(snapshot.selection.state, snapshot.state));
+  }
+
+  VoidCallback _guard(BuildContext context, VoidCallback action) => () {
+    if (_isCurrent(context)) action();
+  };
 
   /// «Add to tag…» is offered for the selected people.
   final bool peopleTagsEnabled;
 
   /// Rendered inside the arranging toolbar row without outer chrome (#938).
   final bool arrangingEmbedded;
+
+  /// Share the visibility row without resizing the map on selection.
+  final bool inline;
 
   /// One turn of the rotate buttons.
   static const rotateStep = math.pi / 12;
@@ -1671,67 +1746,76 @@ class ConstellationSelectionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (slot case final snapshot?) {
+      return CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): _guard(
+            context,
+            snapshot.selection.escape,
+          ),
+        },
+        child: _bar(context, snapshot.selection, snapshot.state),
+      );
+    }
     final selection = maybeConstellationSelection(context);
     if (selection == null) return const SizedBox.shrink();
-    // A change of account drops the field (a reload keeps it): the new
-    // account starts with nothing selected.
-    return BlocListener<ConstellationCubit, ConstellationState>(
-      bloc: cubit,
-      listenWhen: (previous, current) =>
-          previous.field != null && current.field == null,
-      listener: (_, _) => selection.clear(),
-      child:
-          BlocBuilder<ConstellationSelectionCubit, ConstellationMultiSelection>(
-            bloc: selection,
-            builder: (context, state) {
-              if (cubit.state.isComposing) {
-                return const SizedBox.shrink();
-              }
-              if (state.arranging && !arrangingEmbedded) {
-                return const SizedBox.shrink();
-              }
-              if (!state.isActive && !arrangingEmbedded) {
-                return const SizedBox.shrink();
-              }
-              if (arrangingEmbedded && state.isEmpty && state.sector == null) {
-                return const SizedBox.shrink();
-              }
-              final tt = context.tt;
-              final inner = state.sector == null
-                  ? _selectionRow(context, selection, state)
-                  : _sectorControls(context, selection, state);
-              if (arrangingEmbedded) {
-                return inner;
-              }
-              return Padding(
-                padding: EdgeInsets.all(tt.rowGap),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: TenturaSpacing.listPaneWidth,
-                    ),
-                    child: Material(
-                      key: const Key('constellation.selection.bar'),
-                      color: tt.card,
-                      elevation: 3,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(tt.cardRadius),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: tt.screenHPadding,
-                          vertical: tt.tightGap,
-                        ),
-                        child: state.sector == null
-                            ? _selectionRow(context, selection, state)
-                            : _sectorControls(context, selection, state),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            },
+    return BlocBuilder<
+      ConstellationSelectionCubit,
+      ConstellationMultiSelection
+    >(
+      bloc: selection,
+      builder: (context, state) {
+        if (cubit.state.isComposing ||
+            state.choosing ||
+            (state.arranging && !arrangingEmbedded) ||
+            (!state.isActive && !arrangingEmbedded) ||
+            (arrangingEmbedded && state.isEmpty && state.sector == null)) {
+          return const SizedBox.shrink();
+        }
+        return _bar(context, selection, state);
+      },
+    );
+  }
+
+  Widget _bar(
+    BuildContext context,
+    ConstellationSelectionCubit selection,
+    ConstellationMultiSelection state,
+  ) {
+    final tt = context.tt;
+    final inner = state.sector == null
+        ? ListenableBuilder(
+            listenable: cubit.graphController,
+            builder: (_, _) => _selectionRow(context, selection, state),
+          )
+        : _sectorControls(context, selection, state);
+    if (arrangingEmbedded) return inner;
+    final bar = Material(
+      key: const Key('constellation.selection.bar'),
+      color: tt.card,
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tt.cardRadius),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tt.screenHPadding,
+          vertical: tt.tightGap,
+        ),
+        child: inner,
+      ),
+    );
+    if (slot != null || inline) return bar;
+    return Padding(
+      padding: EdgeInsets.all(tt.rowGap),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: TenturaSpacing.listPaneWidth,
           ),
+          child: bar,
+        ),
+      ),
     );
   }
 
@@ -1742,9 +1826,47 @@ class ConstellationSelectionBar extends StatelessWidget {
   ) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
-    final reason = state.count < 2
+    final targets = <ConstellationAnchorTarget>{};
+    final people = <ConstellationAnchorTarget>{};
+    final requests = <ConstellationAnchorTarget>{};
+    final posts = <ConstellationAnchorTarget>{};
+    for (final pick in _livePicks(cubit, state)) {
+      targets.add(pick.target);
+      switch (pick.payload) {
+        case FieldBeaconNode(kind: BeaconKind.post):
+          posts.add(pick.target);
+        case FieldBeaconNode(kind: BeaconKind.request):
+          requests.add(pick.target);
+        default:
+          people.add(pick.target);
+      }
+    }
+    if (arrangingEmbedded && targets.isEmpty) return const SizedBox.shrink();
+    final categories = [
+      for (final (label, group) in [
+        (l10n.constellationFieldSearchPeople, people),
+        (l10n.constellationFieldSearchRequests, requests),
+        (l10n.constellationFieldSearchPosts, posts),
+      ])
+        if (group.isNotEmpty)
+          Tooltip(
+            message: '${l10n.constellationSelectionClear}: $label',
+            child: TextButton.icon(
+              icon: const Icon(Icons.close),
+              label: Text('$label ${group.length}'),
+              onPressed: _guard(
+                context,
+                () => selection.applyBox(
+                  targets.difference(group),
+                  ConstellationBoxMerge.replace,
+                ),
+              ),
+            ),
+          ),
+    ];
+    final reason = targets.length < 2
         ? l10n.constellationArrangeNeedsTwo
-        : state.count > kConstellationSectorMaxItems
+        : targets.length > kConstellationSectorMaxItems
         ? l10n.constellationArrangeTooMany(kConstellationSectorMaxItems)
         : null;
     final arrange = Tooltip(
@@ -1754,7 +1876,7 @@ class ConstellationSelectionBar extends StatelessWidget {
       child: FilledButton.tonalIcon(
         key: const Key('constellation.selection.arrange'),
         onPressed: reason == null
-            ? () => _beginSector(context, selection)
+            ? _guard(context, () => _beginSector(context, selection))
             : null,
         icon: const Icon(Icons.pie_chart_outline),
         label: Text(
@@ -1764,78 +1886,115 @@ class ConstellationSelectionBar extends StatelessWidget {
       ),
     );
     final peopleIds = [
-      for (final target in state.targets)
+      for (final target in people)
         if (target.kind == ConstellationAnchorTargetKind.person) target.id,
     ];
+    final status = Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            // The empty hint fits the pointer (#681): a mouse or trackpad
+            // has no two fingers to move the map with.
+            child: ListenableBuilder(
+              listenable: RendererBinding.instance.mouseTracker,
+              builder: (context, _) => Text(
+                targets.isNotEmpty
+                    ? l10n.constellationSelectionCount(targets.length)
+                    : RendererBinding.instance.mouseTracker.mouseIsConnected
+                    ? l10n.constellationSelectionHintMouse
+                    : l10n.constellationSelectionHint,
+                key: const Key('constellation.selection.count'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ),
+        ),
+        Tooltip(
+          message: l10n.constellationSelectionClear,
+          excludeFromSemantics: true,
+          child: IconButton(
+            key: const Key('constellation.selection.clear'),
+            onPressed: _guard(
+              context,
+              state.arranging ? selection.clearTargets : selection.clear,
+            ),
+            icon: Icon(
+              Icons.deselect,
+              semanticLabel: l10n.constellationSelectionClear,
+            ),
+          ),
+        ),
+        if (state.selecting)
+          IconButton(
+            key: const Key('constellation.selection.done'),
+            tooltip: l10n.constellationSelectionDone,
+            onPressed: _guard(context, () => selection.setSelecting(false)),
+            icon: const Icon(Icons.check),
+          ),
+      ],
+    );
+    // The map starts below the capped top toolbar. Keep the primary action
+    // in the first run when the embedded actions wrap.
+    final arrangeFirst = arrangingEmbedded && !inline;
+    final actions = [
+      if (arrangeFirst) arrange,
+      TextButton(
+        onPressed: _guard(context, () => cubit.gather(targets)),
+        child: Text(l10n.constellationGather),
+      ),
+      if (peopleIds.isNotEmpty && peopleTagsEnabled)
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => showAddPeopleToTagSheet(context, personIds: peopleIds),
+          ),
+          child: Text(l10n.peopleTagsAddToTag),
+        ),
+      if (peopleIds.isNotEmpty)
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => _tidyUp(context, peopleIds.toSet()),
+          ),
+          child: Text(l10n.constellationTidyUp),
+        ),
+      if (targets.any(cubit.isAnchored))
+        TextButton(
+          onPressed: _guard(
+            context,
+            () => cubit.unpinAnchors(targets),
+          ),
+          child: Text(l10n.constellationUnpinTarget),
+        ),
+      if (!arrangeFirst) arrange,
+    ];
+    if (inline) {
+      return Row(
+        children: [
+          Expanded(child: status),
+          if (targets.isNotEmpty)
+            Flexible(
+              flex: 3,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [...actions, ...categories]),
+              ),
+            ),
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                // The empty hint fits the pointer (#681): a mouse or trackpad
-                // has no two fingers to move the map with.
-                child: ListenableBuilder(
-                  listenable: RendererBinding.instance.mouseTracker,
-                  builder: (context, _) => Text(
-                    !state.isEmpty
-                        ? l10n.constellationSelectionCount(state.count)
-                        : RendererBinding.instance.mouseTracker.mouseIsConnected
-                        ? l10n.constellationSelectionHintMouse
-                        : l10n.constellationSelectionHint,
-                    key: const Key('constellation.selection.count'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              key: const Key('constellation.selection.clear'),
-              tooltip: l10n.constellationSelectionClear,
-              onPressed: state.arranging
-                  ? selection.clearTargets
-                  : selection.clear,
-              icon: const Icon(Icons.deselect),
-            ),
-            if (state.selecting)
-              IconButton(
-                key: const Key('constellation.selection.done'),
-                tooltip: l10n.constellationSelectionDone,
-                onPressed: () => selection.setSelecting(false),
-                icon: const Icon(Icons.check),
-              ),
-          ],
-        ),
-        if (!state.isEmpty)
-          Wrap(
-            alignment: WrapAlignment.end,
-            children: [
-              TextButton(
-                onPressed: () => cubit.gather(state.targets),
-                child: Text(l10n.constellationGather),
-              ),
-              if (peopleIds.isNotEmpty && peopleTagsEnabled)
-                TextButton(
-                  onPressed: () =>
-                      showAddPeopleToTagSheet(context, personIds: peopleIds),
-                  child: Text(l10n.peopleTagsAddToTag),
-                ),
-              if (peopleIds.isNotEmpty)
-                TextButton(
-                  onPressed: () => _tidyUp(context, peopleIds.toSet()),
-                  child: Text(l10n.constellationTidyUp),
-                ),
-              if (state.targets.any(cubit.isAnchored))
-                TextButton(
-                  onPressed: () => cubit.unpinAnchors(state.targets),
-                  child: Text(l10n.constellationUnpinTarget),
-                ),
-              arrange,
-            ],
+        status,
+        if (categories.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: categories),
           ),
+        if (targets.isNotEmpty)
+          Wrap(alignment: WrapAlignment.end, children: actions),
       ],
     );
   }
@@ -1855,7 +2014,7 @@ class ConstellationSelectionBar extends StatelessWidget {
       l10n.constellationArrangeEditHint,
       if (items.skipped > 0) l10n.constellationArrangeSkipped(items.skipped),
     ];
-    return Column(
+    final hints = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1881,58 +2040,82 @@ class ConstellationSelectionBar extends StatelessWidget {
               ),
             ),
           ),
-        Row(
-          children: [
-            IconButton(
-              key: const Key('constellation.selection.rotate_left'),
-              tooltip: l10n.constellationArrangeRotateLeft,
-              onPressed: () => selection.aimSector(
-                direction: sector.direction - rotateStep,
-              ),
-              icon: const Icon(Icons.rotate_left),
+      ],
+    );
+    final angles = Row(
+      children: [
+        IconButton(
+          key: const Key('constellation.selection.rotate_left'),
+          tooltip: l10n.constellationArrangeRotateLeft,
+          onPressed: _guard(
+            context,
+            () => selection.aimSector(
+              direction: sector.direction - rotateStep,
             ),
-            Expanded(
-              child: Slider(
-                key: const Key('constellation.selection.width'),
-                value: sector.span,
-                min: kConstellationSectorMinSpan,
-                max: kConstellationSectorMaxSpan,
-                divisions: 23,
-                label: '$degrees°',
-                semanticFormatterCallback: (_) =>
-                    '${l10n.constellationArrangeWidth}: $degrees°',
-                onChanged: (value) => selection.aimSector(span: value),
-              ),
-            ),
-            IconButton(
-              key: const Key('constellation.selection.rotate_right'),
-              tooltip: l10n.constellationArrangeRotateRight,
-              onPressed: () => selection.aimSector(
-                direction: sector.direction + rotateStep,
-              ),
-              icon: const Icon(Icons.rotate_right),
-            ),
-          ],
+          ),
+          icon: const Icon(Icons.rotate_left),
         ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton(
-              key: const Key('constellation.selection.sector_cancel'),
-              onPressed: selection.cancelSector,
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        Expanded(
+          child: Slider(
+            key: const Key('constellation.selection.width'),
+            value: sector.span,
+            min: kConstellationSectorMinSpan,
+            max: kConstellationSectorMaxSpan,
+            divisions: 23,
+            label: '$degrees°',
+            semanticFormatterCallback: (_) =>
+                '${l10n.constellationArrangeWidth}: $degrees°',
+            onChanged: (value) {
+              if (_isCurrent(context)) selection.aimSector(span: value);
+            },
+          ),
+        ),
+        IconButton(
+          key: const Key('constellation.selection.rotate_right'),
+          tooltip: l10n.constellationArrangeRotateRight,
+          onPressed: _guard(
+            context,
+            () => selection.aimSector(
+              direction: sector.direction + rotateStep,
             ),
-            SizedBox(width: context.tt.rowGap),
-            FilledButton(
-              key: const Key('constellation.selection.sector_apply'),
-              onPressed: preview == null
-                  ? null
-                  : () => _apply(context, selection),
-              child: Text(l10n.constellationArrangeApply),
-            ),
-          ],
+          ),
+          icon: const Icon(Icons.rotate_right),
         ),
       ],
+    );
+    final buttons = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: context.tt.rowGap,
+      runSpacing: context.tt.tightGap,
+      children: [
+        TextButton(
+          key: const Key('constellation.selection.sector_cancel'),
+          onPressed: _guard(context, selection.cancelSector),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(
+          key: const Key('constellation.selection.sector_apply'),
+          onPressed: preview == null
+              ? null
+              : _guard(context, () => _apply(context, selection)),
+          child: Text(l10n.constellationArrangeApply),
+        ),
+      ],
+    );
+    if (inline) {
+      return Row(
+        children: [
+          Expanded(child: SingleChildScrollView(child: hints)),
+          Expanded(child: angles),
+          buttons,
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [hints, angles, buttons],
     );
   }
 }

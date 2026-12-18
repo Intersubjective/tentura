@@ -74,7 +74,7 @@ case " $* " in
   *' https://dev.lvh.me:9443/ '*)
     exec "$REAL_CURL" --noproxy '*' --connect-to "dev.lvh.me:9443:127.0.0.1:$TEST_PORT" "$@" ;;
   *' http://127.0.0.1:2080/api/v2/graphql '*)
-    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput"}}}' ;;
+    echo '{"data":{"__type":{"name":"ConstellationAnchorOpInput"},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}' ;;
 esac
 STUB
 printf '#!/usr/bin/env bash\necho "Google Chrome 143.0.0.0"\n' >"$T/bin/google-chrome"

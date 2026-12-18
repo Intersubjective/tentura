@@ -22,6 +22,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/attention_system_settlement_port.dart';
+import 'package:tentura_server/domain/port/beacon_access_guard.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
@@ -55,6 +56,7 @@ final class ClosureCase extends UseCaseBase {
     required super.env,
     required super.logger,
     this._planAttention,
+    BeaconAccessGuard? accessGuard,
   }) : _uow = unitOfWork,
        _repo = closureRepository,
        _beacons = beaconRepository,
@@ -64,7 +66,8 @@ final class ClosureCase extends UseCaseBase {
        _lifecycleEffects = lifecycleEffects,
        _settlement = attentionSystemSettlement,
        _receipts = receipts,
-       _finalizer = finalizer;
+       _finalizer = finalizer,
+       _accessGuard = accessGuard;
 
   final MutatingUnitOfWorkPort _uow;
   final ClosureRepositoryPort _repo;
@@ -77,6 +80,7 @@ final class ClosureCase extends UseCaseBase {
   final ClosureReceiptsPort _receipts;
   final ClosureFinalizerPort _finalizer;
   final PlanAttentionCase? _planAttention;
+  final BeaconAccessGuard? _accessGuard;
 
   static const Duration _window = Duration(days: 7);
   static const Duration closeNowGrace = Duration(hours: 48);
@@ -866,21 +870,30 @@ final class ClosureCase extends UseCaseBase {
         ? ClosureRole.voter
         : ClosureRole.member;
     final isAuthor = role == ClosureRole.author;
+    // Closure membership does not grant access to other helpers' offers.
+    final canReadOtherOffers =
+        await _accessGuard?.canReadInvolvement(
+          beaconId: beaconId,
+          viewerId: viewerId,
+        ) ??
+        false;
 
-    final members = [
-      for (final m in rows)
-        ClosureMemberView(
-          id: m.userId,
-          displayName: m.displayName,
-          avatarId: m.avatarId,
-          notInRequest: m.departure != null || blocked.contains(m.userId),
-          departure: isAuthor
-              ? (m.departure ??
-                        (blocked.contains(m.userId) ? Departure.removed : null))
-                    ?.name
-              : null,
-        ),
-    ];
+    final members = rows.map((m) {
+      final canReadOffer = canReadOtherOffers || m.userId == viewerId;
+      return ClosureMemberView(
+        id: m.userId,
+        displayName: m.displayName,
+        avatarId: m.avatarId,
+        helpTypes: canReadOffer ? m.helpTypes : null,
+        offerText: canReadOffer ? m.offerText : null,
+        notInRequest: m.departure != null || blocked.contains(m.userId),
+        departure: isAuthor
+            ? (m.departure ??
+                      (blocked.contains(m.userId) ? Departure.removed : null))
+                  ?.name
+            : null,
+      );
+    }).toList();
     final myMarks = [
       for (final r in await _repo.marks(beaconId))
         if (r.markerId == viewerId) r.targetId,

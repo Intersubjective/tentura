@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 
@@ -232,6 +233,10 @@ Future<void> _awaitListThreadsCount(
   );
 }
 
+/// Fake time that covers ThreadsCubit's 50 ms invalidation debounce many
+/// times over: a refetch scheduled by mistake runs within it.
+const _pastRefetchDebounce = Duration(milliseconds: 500);
+
 // tentura-n59 landing gate acceptance (chat read receipts)
 
 void main() {
@@ -397,21 +402,30 @@ void main() {
       expect(repo.listThreadsCallCount, 2);
     });
 
-    test('a read cursor clears unread without refetching threads', () async {
-      final watermark = RoomReadWatermarkStore.testing();
-      final repo = _FakeBeaconThreadsRepository()
-        ..threads = [_generalThread(unreadCount: 1)];
-      final cubit = _cubit(repo: repo, watermark: watermark);
-      addTearDown(cubit.close);
+    test('a read cursor clears unread without refetching threads', () {
+      fakeAsync((async) {
+        final watermark = RoomReadWatermarkStore.testing();
+        final repo = _FakeBeaconThreadsRepository()
+          ..threads = [_generalThread(unreadCount: 1)];
+        final cubit = _cubit(repo: repo, watermark: watermark);
 
-      await cubit.fetch();
-      expect(repo.listThreadsCallCount, 1);
+        unawaited(cubit.fetch());
+        async.flushMicrotasks();
+        expect(repo.listThreadsCallCount, 1);
 
-      watermark.observeServerCursor(_kBeaconId, DateTime.utc(2030));
-      await Future<void>.delayed(const Duration(milliseconds: 80));
+        watermark.observeServerCursor(_kBeaconId, DateTime.utc(2030));
+        // Fake time, well past the 50 ms debounced refetch: a refetch
+        // scheduled by the cursor would have run by now.
+        async.elapse(_pastRefetchDebounce);
 
-      expect(cubit.state.resolvedUnreadByThreadId[RequestThread.generalId], 0);
-      expect(repo.listThreadsCallCount, 1);
+        expect(
+          cubit.state.resolvedUnreadByThreadId[RequestThread.generalId],
+          0,
+        );
+        expect(repo.listThreadsCallCount, 1);
+        unawaited(cubit.close());
+        async.flushMicrotasks();
+      });
     });
 
     test('roomSeenPeer invalidation does not refetch threads', () async {
@@ -451,7 +465,7 @@ void main() {
   group('ThreadsCubit watermark changes', () {
     test(
       'optimistically suppresses unread without a network refetch',
-      () async {
+      () => fakeAsync((async) {
         final watermark = RoomReadWatermarkStore.testing();
         final repo = _FakeBeaconThreadsRepository()
           ..threads = [
@@ -467,9 +481,9 @@ void main() {
           beaconId: _kBeaconId,
           beaconThreadsCase: case_,
         );
-        addTearDown(cubit.close);
 
-        await cubit.fetch();
+        unawaited(cubit.fetch());
+        async.flushMicrotasks();
         expect(cubit.state.threadsTabUnreadCount, 3);
 
         case_.observeReadThrough(
@@ -477,12 +491,15 @@ void main() {
           _kReadThrough,
           threadId: RequestThread.generalId,
         );
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+        // Fake time past the debounced refetch window (see above).
+        async.elapse(_pastRefetchDebounce);
 
         expect(repo.listThreadsCallCount, 1);
         expect(cubit.state.resolvedUnreadFor(cubit.state.general!), 0);
         expect(cubit.state.threadsTabUnreadCount, 0);
-      },
+        unawaited(cubit.close());
+        async.flushMicrotasks();
+      }),
     );
   });
 }

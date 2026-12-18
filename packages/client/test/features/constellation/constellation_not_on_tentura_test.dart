@@ -1023,6 +1023,12 @@ void main() {
         expect(cubit.state.selectedPhantomId, isNull);
       }
 
+      // Closing the last card leaves the map centred on that person. Start
+      // the accessibility pass from the same overview as the touch pass.
+      expect(cubit.graphController.cameraScale, scale);
+      await tester.tap(find.byKey(TestIds.key(TestIds.constellationFitAll)));
+      await tester.pumpAndSettle();
+      expect(cubit.graphController.cameraScale, scale);
       for (final (id, name) in _peopleNotOnTentura) {
         final matches = _mapSemantics(tester)['fh:$id'] ?? [];
         if (matches.length != 1) {

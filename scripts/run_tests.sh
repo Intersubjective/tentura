@@ -14,6 +14,8 @@
 #   server-affected-db            server-affected without the server-fast files;
 #                                 the landing gate runs server-fast first and
 #                                 this after it (own green stamp)
+#                                 Both affected profiles run their server files
+#                                 longest measured first (gate_test_durations.py)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
 #   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
 #                                 Dropped for speed (nested builds and timed reads):
@@ -30,6 +32,18 @@
 #                                 (as server-affected)
 #   client-all                    the whole client suite
 #   client-gates                  analyzer baseline + custom lints
+#   timing-sweep [paths...]       only the `timing`-tagged tests (wall-clock
+#                                 bounds, real sleeps, latency budgets), server
+#                                 then client VM then client browser (Chrome),
+#                                 serially (-j 1, exclusive lane); optional
+#                                 repo-relative paths narrow it. Pre-push and the
+#                                 nightly CI audit run it.
+#
+# Timing-sensitive tests: every other profile excludes `timing` inside its one
+# merged exclusion selector (-x "... || timing", callers' -x folded in) and
+# drops files whose library-level @Tags carry it (scripts/test_tags.py), so a
+# bead gate never runs them; asking a -files profile for `--tags timing` is an
+# error. See docs/testing-resource-profile.md "Timing-sensitive tests".
 #
 # Green cache: server-gates, client-gates, server-unit and client-all are not
 # run again when the same profile passed on this exact tree (same HEAD, same
@@ -63,6 +77,11 @@
 
 set -euo pipefail
 
+# Selection markers are created here and written from package directories.
+if [[ -n "${TMPDIR:-}" && "$TMPDIR" != /* ]]; then
+  export TMPDIR="$PWD/$TMPDIR"
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WRAP="$ROOT/scripts/run_with_test_cleanup.sh"
 SELECT="$ROOT/scripts/ci_select_tests.py"
@@ -93,11 +112,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,40p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,66p' "$0" | sed 's/^# \?//'; exit 2; }
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -121,9 +140,29 @@ concurrency() {
   echo "$j"
 }
 
-# Gate batches run serially but in different subshells. Defer only failures
-# attributable to files in this invocation; never feed arbitrary output back
-# to the runner as arguments. Keep the original output visible to Alloy.
+# Batches run serially within a profile, but in different subshells. The
+# last reporter counters are cumulative: count passes and failures, not skips.
+record_batch_count() {
+  awk -v RS='[\r\n]' '
+    { gsub(/\033\[[0-9;]*m/, "") }
+    match($0, /^[0-9]+:[0-9]+ \+[0-9]+( ~[0-9]+)?( -[0-9]+)?:/) {
+      $0 = substr($0, 1, RLENGTH)
+      count = $2 + 0
+      if ($NF ~ /^-/) count -= $NF
+    }
+    END { print count + 0 }
+  ' "$profile_dir/output" >> "$profile_dir/counts"
+}
+
+finish_profile() {
+  local executed
+  executed=$(awk '{sum += $1} END {print sum + 0}' "$profile_dir/counts")
+  printf 'ALLOY_EVIDENCE component=%s executed=%s\n' "$profile" "$executed" >&2
+  rm -rf -- "$profile_dir"
+}
+
+# Defer only failures attributable to files in this invocation; never feed
+# arbitrary output back to the runner as arguments.
 record_failed_files() {
   python3 - "$gate_dir/output" "$@" >> "$gate_dir/failed" <<'PYTHON'
 import os, re, sys
@@ -146,19 +185,46 @@ for path in sorted(failed):
 PYTHON
 }
 
+# Shell-style quoting for the logged command (selectors contain spaces).
+quote_args() {
+  local a out=()
+  for a in "$@"; do
+    if [[ -z "$a" || "$a" =~ [[:space:]\|\&\(\)\'\"] ]]; then out+=("'${a//\'/\'\\\'\'}'"); else out+=("$a"); fi
+  done
+  printf '%s' "${out[*]}"
+}
+
 run() {
   local timeout="$1" rc=0; shift
-  log "$* (timeout $timeout)"
+  log "$(quote_args "$@") (timeout $timeout)"
   if [[ "$dry_run" -eq 1 ]]; then return 0; fi
   local -a command=("$WRAP" --timeout "$timeout" -- "$@") status
-  if [[ -n "${gate_dir:-}" && "$2" == test ]]; then
-    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$gate_dir/output" || {
+  if [[ "$2" == test ]]; then
+    TENTURA_TEST_TIMING_SWEEP="${timing_sweep:-0}" TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" 2>&1 | tee "$profile_dir/output" || {
       status=("${PIPESTATUS[@]}")
       (( status[1] == 0 )) || return 1
       rc="${status[0]}"
     }
+    if (( ! retrying )); then record_batch_count || return 1; fi
   else
-    TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" || rc=$?
+    TENTURA_TEST_TIMING_SWEEP="${timing_sweep:-0}" TENTURA_TEST_LANE="${test_lane:-}" "${command[@]}" || rc=$?
+  fi
+  # 79: the runner found no test to run. A batch the profile selected by
+  # itself can lose every test to the tag filters (a file whose only `mr`
+  # test is `perf`, say): skip it. A selection the caller made (names, tags)
+  # may span batches: one empty batch is fine as long as another ran a test
+  # (selection_ran, checked per selection by run_profile). Every sweep batch
+  # must run something.
+  if [[ "${2:-}" == test ]]; then
+    if (( rc == 79 && ${allow_empty:-0} )); then
+      log "no tests left in this batch after the tag filters; skipped"
+      rc=0
+    elif (( rc == 79 )) && [[ -n "${selection_ran:-}" ]]; then
+      log "no test in this batch matched the selection; another batch must run one"
+      rc=0
+    elif (( rc != 79 )) && [[ -n "${selection_ran:-}" ]]; then
+      : > "$selection_ran/ran"
+    fi
   fi
   if [[ -n "${LANE_ACCEPTANCE_EVENTS:-}" ]]; then
     "$LANE_ACCEPTANCE_PYTHON" "$LANE_ACCEPTANCE_SCRIPT" --observe "$profile" "$rc" "$@" || return 1
@@ -174,15 +240,14 @@ run() {
 # tags and timeouts still apply. An unclassified failure aborts either pass.
 run_gate() (
   if (( dry_run )); then "$@"; return; fi
-  local gate_dir file
+  local gate_dir="$profile_dir" file
   local -a retry
-  gate_dir="$(mktemp -d)" || return 1
-  trap 'rm -rf -- "$gate_dir"' EXIT
   "$@" || return "$?"
   [[ -s "$gate_dir/failed" ]] || return 0
   mapfile -t retry < "$gate_dir/failed"
   : > "$gate_dir/failed" || return 1
   log "retrying ${#retry[@]} failed test files"
+  retrying=1
   TENTURA_TEST_CHUNK="${#retry[@]}" "$1" "${retry[@]}" || return "$?"
   for file in "${retry[@]}"; do
     grep -Fxq -- "$file" "$gate_dir/failed" || log "flaky (passed on retry): $file"
@@ -255,6 +320,28 @@ lines_into() {
   done
 }
 
+# Reorders array $1 (server test paths) longest measured first
+# (scripts/gate_test_durations.py, table scripts/gate_test_durations.json), so
+# run_chunked fills its chunks with the long suites first instead of leaving
+# them to start late and run on alone. Only the order changes: the result
+# must hold exactly the same paths, or the given order is kept.
+order_longest_first() {
+  local -n order_files="$1"
+  (( ${#order_files[@]} > 1 )) || return 0
+  local -a order_read=()
+  # Each sort runs in its own status-checked assignment: inside [[ ]] a failing
+  # sort would be ignored and two empty results would compare equal.
+  local sorted_read sorted_given
+  if lines_into order_read python3 "$ROOT/scripts/gate_test_durations.py" order -- "${order_files[@]}" &&
+    sorted_read="$(printf '%s\n' "${order_read[@]}" | LC_ALL=C sort)" &&
+    sorted_given="$(printf '%s\n' "${order_files[@]}" | LC_ALL=C sort)" &&
+    [[ -n "$sorted_read" && "$sorted_read" == "$sorted_given" ]]; then
+    order_files=("${order_read[@]}")
+  else
+    log "kept the selection order: scripts/gate_test_durations.py gave no usable order"
+  fi
+}
+
 # Test files under packages/server/test that carry none of the given tags.
 # Fails when any file discovery fails.
 server_files_without_tags() {
@@ -275,7 +362,94 @@ server_files_without_tags() {
 # (relative to packages/server) carry the given quoted tag. awk's own exit
 # status, no pipe, so pipefail cannot misreport it.
 server_header_has_tag() {
-  awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$ROOT/packages/server/$2"
+  header_has_tag "$1" "$ROOT/packages/server/$2"
+}
+
+# The same for any test file path.
+header_has_tag() {
+  awk -v tag="$1" '/^library/ {exit} /^@Tags/ {t=1} t && index($0, "\x27" tag "\x27") || t && index($0, "\"" tag "\"") {found=1; exit} END {exit !found}' "$2"
+}
+
+# Timing-sensitive tests (tag `timing`: wall-clock bounds, real sleeps,
+# latency budgets) run only in timing-sweep. scripts/test_tags.py is the one
+# declaration-aware parser for them (comments, typed lists, several
+# annotations, `part` files).
+TAGS="$ROOT/scripts/test_tags.py"
+
+# Sets array $1 to `-x <selector>`: one boolean selector that ORs the given
+# tags, `timing` (outside timing-sweep) and the caller's own exclusions.
+# Flutter keeps only the last --exclude-tags, so there is exactly one.
+exclusion_args() {
+  local -n exclusion_out="$1"; shift
+  local -a parts=("$@") alternatives=() pieces=()
+  local part piece selector=""
+  exclusion_out=()
+  parts+=("${caller_exclusions[@]}")
+  (( ${timing_sweep:-0} )) || parts+=(timing)
+  for part in "${parts[@]}"; do
+    IFS=, read -r -a pieces <<< "$part"
+    for piece in "${pieces[@]}"; do
+      piece="${piece#"${piece%%[![:space:]]*}"}" piece="${piece%"${piece##*[![:space:]]}"}"
+      [[ -n "$piece" ]] || continue
+      [[ "$piece" =~ ^[[:alnum:]_-]+$ ]] || piece="($piece)"
+      [[ " ${alternatives[*]} " == *" $piece "* ]] || alternatives+=("$piece")
+    done
+  done
+  (( ${#alternatives[@]} )) || return 0
+  for piece in "${alternatives[@]}"; do selector+="${selector:+ || }$piece"; done
+  exclusion_out=(-x "$selector")
+}
+
+# Prints the given files of package $3 that scripts/test_tags.py $1 finds
+# carrying tag $2 (`browser` takes no tag: pass "").
+tagged_files() {
+  local mode="$1" tag="$2" pkg="$3"; shift 3
+  if [[ "$mode" == browser ]]; then
+    printf '%s\n' "$@" | python3 "$TAGS" browser "$ROOT/$pkg"
+  else
+    printf '%s\n' "$@" | python3 "$TAGS" "$mode" "$tag" "$ROOT/$pkg"
+  fi
+}
+
+# A selection that ended up empty: fine for a selection the profile made by
+# itself (allow_empty), a failure when the caller named tests or tags.
+nothing_selected() {
+  if (( ${allow_empty:-0} )); then
+    log "$1"
+    return 0
+  fi
+  log "$1: the selected tests were all left out (timing-sensitive suites run in timing-sweep)"
+  return 1
+}
+
+# The caller's selection ([$1]: which one, for the log) ran at least one test
+# in some batch; dry runs and automatic selections always pass.
+selection_ran_something() {
+  [[ -z "${selection_ran:-}" || -e "$selection_ran/ran" ]] && return 0
+  log "the selection${1:+ $1} ran no test: the selected tests were all left out or matched nothing (timing-sensitive suites run in timing-sweep)"
+  return 1
+}
+
+# Removes from array $1 (paths relative to package $2) the files whose
+# library-level @Tags carry `timing`: with every test excluded a batch made
+# of them would fail with "No tests ran" (exit 79).
+drop_timing_suites() {
+  local -n drop_files="$1"
+  local pkg="$2" f
+  (( ${timing_sweep:-0} )) && return 0
+  (( ${#drop_files[@]} )) || return 0
+  local -A whole=()
+  local -a kept=() listed=()
+  lines_into listed tagged_files library timing "$pkg" "${drop_files[@]}" || return 1
+  for f in "${listed[@]}"; do whole["$f"]=1; done
+  for f in "${drop_files[@]}"; do
+    if [[ -n "${whole[$f]:-}" ]]; then
+      log "skipping timing-sensitive suite (timing-sweep / pre-push / CI): $pkg/$f"
+    else
+      kept+=("$f")
+    fi
+  done
+  drop_files=("${kept[@]}")
 }
 
 # Match literal tags in annotations and group/test arguments, including multiline lists.
@@ -408,19 +582,23 @@ server_manual_suite() {
 
 server_file_chunks() {
   local j="$1"; shift
+  local -a x; exclusion_args x perf load
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 30m dart test -j "$j" -x perf -x load "${test_options[@]}" -- "$@")
+    run_chunked 30m dart test -j "$j" "${x[@]}" "${test_options[@]}" -- "$@")
 }
 
 server_files() {
-  local -a files=()
+  local -a files=() args=("$@")
   local f
+  drop_timing_suites args packages/server || return 1
+  set -- "${args[@]}"
   # perf and load suites are manual measurements on an idle machine (see the
-  # header): an affected-tests selection must not pull them into a gate.
+  # header), timing suites run in timing-sweep: an affected-tests selection
+  # must not pull them into a gate.
   for f in "$@"; do
     server_manual_suite "$f" || files+=("$f")
   done
-  (( ${#files[@]} > 0 )) || { log "no server test files"; return 0; }
+  (( ${#files[@]} > 0 )) || { nothing_selected "no server test files"; return; }
   # mr-tagged files must not share the run with others: split them out.
   # rss-isolated files (RSS-growth bound) run one by one, after the shared run.
   # A wide affected selection can include both suites. Use each suite's
@@ -436,6 +614,11 @@ server_files() {
       else unit+=("$f"); fi
     else rest+=("$f"); fi
   done
+  if [[ "$profile" == server-affected* ]]; then
+    order_longest_first unit
+    order_longest_first rest
+    order_longest_first multi_connection
+  fi
   if (( ${#unit[@]} > 0 )); then
     server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || merge_test_failure rc "$?"
   fi
@@ -447,13 +630,14 @@ server_files() {
   if (( ${#multi_connection[@]} > 0 )); then
     (test_lane=shared-instance; server_file_chunks "$(concurrency multi-connection)" "${multi_connection[@]}") || merge_test_failure rc "$?"
   fi
+  local -a x; exclusion_args x perf load
   if (( ${#mr[@]} > 0 )); then
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 -x perf -x load "${mr[@]}") || merge_test_failure rc "$?"
+      test_lane=shared-instance run 30m dart test "${test_options[@]}" -j 1 "${x[@]}" "${mr[@]}") || merge_test_failure rc "$?"
   fi
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 -x perf -x load "$f") || merge_test_failure rc "$?"
+      test_lane=shared-instance run 10m dart test "${test_options[@]}" -j 1 "${x[@]}" "$f") || merge_test_failure rc "$?"
   done
   return "$rc"
 }
@@ -472,10 +656,13 @@ server_unit() {
   local test_lane=cpu
   local j; j="$(concurrency server-unit)"
   # toolchain suites re-run the analyzer gates; server-gates runs those directly.
-  local -a files=("$@")
+  local -a files=("$@") x
   if (( $# == 0 )); then lines_into files server_files_without_tags pg toolchain || return 1; fi
+  drop_timing_suites files packages/server || return 1
+  (( ${#files[@]} > 0 )) || { nothing_selected "no server unit test files"; return; }
+  exclusion_args x pg toolchain
   (cd "$ROOT/packages/server" && \
-    run_chunked 25m dart test -j "$j" --exclude-tags pg -x toolchain -- "${files[@]}")
+    run_chunked 25m dart test -j "$j" "${x[@]}" -- "${files[@]}")
 }
 
 # The server-fast files: non-pg architecture and release configuration tests.
@@ -497,12 +684,14 @@ server_fast_files() {
 server_fast() {
   local test_lane=cpu j
   j="$(concurrency server-unit)"
-  local -a files=()
+  local -a files=() x
   lines_into files server_fast_files || return 1
+  drop_timing_suites files packages/server || return 1
+  exclusion_args x
   # 143 s when idle; 8 min leaves room for a cold compile under load, since a
   # timed-out run is an INCOMPLETE (124) red the landing gate never excuses.
   (cd "$ROOT/packages/server" && unset TENTURA_PG_TESTS_REQUIRED &&
-    run_chunked 8m dart test -j "$j" -- "${files[@]}")
+    run_chunked 8m dart test -j "$j" "${x[@]}" -- "${files[@]}")
 }
 
 gates() {
@@ -546,11 +735,14 @@ server_pg() {
   # RSS includes every isolate in a dart test process. Keep these suites out
   # of shared chunks, while still running them even if a shared chunk fails.
   local rc=0
+  local -a x; exclusion_args x mr perf load
+  drop_timing_suites files packages/server || return 1
+  drop_timing_suites isolated packages/server || return 1
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 40m dart test -j "$j" --tags pg -x mr -x perf -x load -- "${files[@]}") || rc=1
+    run_chunked 40m dart test -j "$j" --tags pg "${x[@]}" -- "${files[@]}") || rc=1
   for f in "${isolated[@]}"; do
     (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-      run 10m dart test -j 1 --tags pg -x mr -x perf -x load "$f") || rc=1
+      run 10m dart test -j 1 --tags pg "${x[@]}" "$f") || rc=1
   done
   return "$rc"
 }
@@ -562,15 +754,18 @@ server_mr() {
   for f in "${all[@]}"; do
     server_manual_suite "$f" || files+=("$f")
   done
+  local -a x; exclusion_args x perf load
+  drop_timing_suites files packages/server || return 1
   (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
-    run_chunked 45m dart test -j "$j" --tags mr -x perf -x load -- "${files[@]}")
+    run_chunked 45m dart test -j "$j" --tags mr "${x[@]}" -- "${files[@]}")
 }
 
 client_flutter() {
-  local j; j="$(concurrency client)"
+  local j; local -a x; j="$(concurrency client)"
+  exclusion_args x
   (cd "$ROOT/packages/client" && run 60m flutter test -j "$j" \
     --no-pub --dart-define=ENV=test --dart-define-from-file=env/test.env \
-    "${test_options[@]}" "$@")
+    "${x[@]}" "${test_options[@]}" "$@")
 }
 
 client_run() {
@@ -588,6 +783,12 @@ client_run() {
   if (( $# == 0 )); then
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
+  fi
+  local listed=${#files[@]}
+  drop_timing_suites files packages/client || return 1
+  if (( listed > 0 && ${#files[@]} == 0 )); then
+    nothing_selected "no client test files"
+    return
   fi
   for f in "${files[@]}"; do
     if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
@@ -631,14 +832,87 @@ client_run() {
   return "$rc"
 }
 
+# Only the timing-tagged tests, serially and alone (exclusive lane, -j 1):
+# their verdicts depend on wall-clock time, so nothing else may load the
+# machine. Server suites (Postgres and MeritRank required) first, then the
+# client's VM suites, then its browser-only suites in Chrome. A file
+# qualifies when it declares the tag at library, group or test level
+# (scripts/test_tags.py); `--tags timing` runs only the tagged tests in it.
+# Optional arguments: repo-relative paths (files or directories) to narrow it.
+timing_sweep_files() {
+  local -n sweep_out="$1"
+  local pkg="$2" f
+  local -a candidates=()
+  if (( ${#sweep_paths[@]} )); then
+    for f in "${sweep_paths[@]}"; do
+      [[ "$f" == "$pkg"/* ]] || continue
+      f="${f#"$pkg"/}"
+      if [[ -d "$ROOT/$pkg/$f" ]]; then
+        mapfile -t -O "${#candidates[@]}" candidates < <(cd "$ROOT/$pkg" && find "$f" -type f -name '*_test.dart' | LC_ALL=C sort)
+      else
+        candidates+=("$f")
+      fi
+    done
+  else
+    mapfile -t candidates < <(cd "$ROOT/$pkg" && find test -type f -name '*_test.dart' -not -path 'test/_bundle/*' | LC_ALL=C sort)
+  fi
+  (( ${#candidates[@]} )) || { sweep_out=(); return 0; }
+  lines_into sweep_out tagged_files declares timing "$pkg" "${candidates[@]}"
+}
+
+timing_sweep_server() {
+  local -a files=() x
+  timing_sweep_files files packages/server || return 1
+  (( ${#files[@]} > 0 )) || { log "timing-sweep: no server timing tests"; return 0; }
+  sweep_selected=1
+  exclusion_args x perf load
+  (cd "$ROOT/packages/server" && export TENTURA_PG_TESTS_REQUIRED=1 && \
+    run_chunked 60m dart test -j 1 --tags timing "${x[@]}" -- "${files[@]}")
+}
+
+timing_sweep_client() {
+  local -a files=() vm=() browser=() web=()
+  local -A is_browser=()
+  local f rc=0
+  timing_sweep_files files packages/client || return 1
+  (( ${#files[@]} > 0 )) || { log "timing-sweep: no client timing tests"; return 0; }
+  sweep_selected=1
+  # @TestOn('browser') suites are skipped on the VM: run them in Chrome.
+  lines_into web tagged_files browser "" packages/client "${files[@]}" || return 1
+  for f in "${web[@]}"; do is_browser["$f"]=1; done
+  for f in "${files[@]}"; do
+    if [[ -n "${is_browser[$f]:-}" ]]; then browser+=("$f"); else vm+=("$f"); fi
+  done
+  if (( ${#vm[@]} )); then
+    (force_j=1; client_flutter --tags timing "${vm[@]}") || rc=1
+  fi
+  if (( ${#browser[@]} )); then
+    (force_j=1; client_flutter --platform chrome --tags timing "${browser[@]}") || rc=1
+  fi
+  return "$rc"
+}
+
+timing_sweep() {
+  local test_lane= rc=0 sweep_selected=0
+  timing_sweep_server || rc=1
+  timing_sweep_client || rc=1
+  if (( ! sweep_selected )); then
+    log "timing-sweep selected no timing tests"
+    return 1
+  fi
+  return "$rc"
+}
+
 parse_file_args() {
   local package_dir="$ROOT/packages/${profile%%-*}" path resolved file fd find_pid
   local package_prefix="packages/${profile%%-*}/"
   while (( $# )); do
     path="$1"; shift
     if [[ "$profile" == server-files ]]; then
-      if [[ "$path" == --plain-name && $# -gt 0 ]]; then
+      if [[ ( "$path" == --plain-name || "$path" == -N ) && $# -gt 0 ]]; then
         path="--plain-name=$1"; shift
+      elif [[ "$path" == -N?* ]]; then
+        path="${path#-N}"; path="--plain-name=${path#=}"
       fi
       if [[ "$path" == --plain-name=* ]]; then
         plain_names+=("$path")
@@ -647,7 +921,25 @@ parse_file_args() {
       fi
     fi
     case "$path" in
-      --plain-name|--name|--tags|-t|--exclude-tags|-x|--platform|-p|\
+      --exclude-tags|--exclude-tag|-x)
+        # Folded into the profile's one exclusion selector (exclusion_args).
+        if (( $# )); then caller_exclusions+=("$1"); shift; fi
+        continue ;;
+      --exclude-tags=*|--exclude-tag=*|-x=*) caller_exclusions+=("${path#*=}"); continue ;;
+      -x?*) caller_exclusions+=("${path#-x}"); continue ;;
+      --tags|--tag|-t|--tags=*|--tag=*|-t=*|-t?*)
+        local selection
+        case "$path" in
+          *=*) selection="${path#*=}" ;;
+          -t?*) selection="${path#-t}" ;;
+          *) selection="${1:-}" ;;
+        esac
+        if [[ "$selection" =~ (^|[^[:alnum:]_-])timing($|[^[:alnum:]_-]) ]]; then
+          printf 'malformed command: timing-tagged tests run only in the timing-sweep profile (scripts/run_tests.sh timing-sweep [paths])\n' >&2
+          exit 2
+        fi
+        ;;&
+      --plain-name|-N|--name|--tags|--tag|-t|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
       --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
         test_options+=("$path")
@@ -699,12 +991,39 @@ run_profile() (
   profile="$1"; shift
   local -a plain_names=()
   local name_index
-  test_paths=() test_options=() paths_requested=0
+  test_paths=() test_options=() caller_exclusions=() sweep_paths=() paths_requested=0
   if [[ "$profile" == client-files || "$profile" == server-files ]]; then
     parse_file_args "$@"
   fi
-
+  timing_sweep=0 allow_empty=1
+  if [[ "$profile" == timing-sweep ]]; then
+    timing_sweep=1 sweep_paths=("$@")
+    local path
+    for path in "${sweep_paths[@]}"; do
+      [[ "$path" == packages/server/* || "$path" == packages/client/* ]] && [[ -e "$ROOT/$path" ]] || {
+        printf 'malformed command: timing-sweep takes existing repo-relative paths under packages/server or packages/client: %s\n' "$path" >&2
+        exit 2
+      }
+    done
+  fi
+  # Only a batch the profile selected by itself may come out empty (exit 79,
+  # or every file dropped as timing-only). Tests the caller selected by name
+  # or tag, and the sweep, must run something.
+  if (( timing_sweep || ${#plain_names[@]} )) ||
+     [[ " ${test_options[*]} " =~ \ (--name|-n|-N|--plain-name|--tags?|-t)(\ |=) ||
+        " ${test_options[*]} " =~ \ -[nNt][^\ ] ]]; then
+    allow_empty=0
+  fi
   if green_hit; then exit 0; fi
+
+  local profile_dir selection_ran= retrying=0
+  if (( ! dry_run )); then
+    profile_dir="$(mktemp -d "${TMPDIR:-/tmp}/run-tests-selection.XXXXXX")" || exit 1
+    trap finish_profile EXIT
+    : > "$profile_dir/counts" || exit 1
+    # A caller selection must run at least one test across all its batches.
+    if (( ! allow_empty && ! timing_sweep )); then selection_ran="$profile_dir"; fi
+  fi
 
   case "$profile" in
     server-files)
@@ -716,7 +1035,8 @@ run_profile() (
         local name rc=0
         for name in "${plain_names[@]}"; do
           test_options[name_index]="$name"
-          server_files "${test_paths[@]}" || rc=1
+          if [[ -n "$selection_ran" ]]; then rm -f -- "$selection_ran/ran"; fi
+          server_files "${test_paths[@]}" && selection_ran_something "$name" || rc=1
         done
         exit "$rc"
       fi
@@ -765,9 +1085,13 @@ run_profile() (
       affected_green
       ;;
     client-all) client_run ;;
+    timing-sweep) timing_sweep ;;
     *) log "unknown profile: $profile"; exit 2 ;;
   esac
   profile_rc=$?
+  if [[ -n "$selection_ran" ]]; then
+    (( profile_rc )) || selection_ran_something || profile_rc=1
+  fi
   # Cache only a profile that passed; keep the failing status otherwise.
   if (( profile_rc == 0 )); then green_store; fi
   exit "$profile_rc"
@@ -823,7 +1147,7 @@ run_stages() {
       fi
     else
       log "stage $stage serial: $1"
-      if [[ "$1" == client-files || "$1" == server-files ]]; then
+      if [[ "$1" == client-files || "$1" == server-files || "$1" == timing-sweep ]]; then
         run_serial "$@" || rc=$?
         break
       fi

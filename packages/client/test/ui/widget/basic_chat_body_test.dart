@@ -62,7 +62,7 @@ class _FakeClipboardImageRepository extends Fake
 
   @override
   Future<ClipboardImageReadResult> readImage() async {
-    final result = _resultFactory != null ? await _resultFactory!() : _result!;
+    final result = _resultFactory != null ? await _resultFactory() : _result!;
     return result;
   }
 }

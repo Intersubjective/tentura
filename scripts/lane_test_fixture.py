@@ -58,7 +58,7 @@ class LaneTestRepo:
         for directory in ("bin", "tmp", "proc", "scripts", "packages/client/test",
                           "packages/server/test"):
             (self.root / directory).mkdir(parents=True)
-        for script in (WRAPPER, RUNNER, "scripts/ci_select_tests.py"):
+        for script in (WRAPPER, RUNNER, "scripts/ci_select_tests.py", "scripts/test_tags.py"):
             shutil.copy2(ROOT / script, self.root / script)
         self.write_command("docker", "#!/bin/sh\nexit 1\n")
         for executable in ("dart", "flutter"):

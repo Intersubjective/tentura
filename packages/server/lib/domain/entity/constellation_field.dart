@@ -120,6 +120,7 @@ class ConstellationPostRecord {
     required this.expiresAt,
     required this.status,
     this.hasUnread = false,
+    this.coverThumb,
   });
 
   final String id;
@@ -130,6 +131,7 @@ class ConstellationPostRecord {
   final DateTime? expiresAt;
   final int status;
   final bool hasUnread;
+  final ImagePublicRecord? coverThumb;
 
   /// Members of the Post outside the viewer's visible peer set.
   final int hiddenReachCount;

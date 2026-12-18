@@ -19,6 +19,7 @@ import 'package:tentura/domain/attention/entity/attention_receipt.dart';
 import 'package:tentura/app/platform/landing_redirect.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/field_arranging_browser_back.dart';
 import 'package:tentura/features/invitation/domain/invite_code.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
@@ -603,6 +604,11 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   ];
 
   FutureOr<DeepLink> deepLinkBuilder(PlatformDeepLink deepLink) {
+    // AutoRoute already popped the pageless sheet in setNewRoutePath.
+    // Replaying the same Field URL would replace the underlying Home stack.
+    if (!deepLink.initial && fieldModalBack && deepLink.uri == urlState.uri) {
+      return DeepLink.none;
+    }
     // Platform history can remove an editor without invoking PopScope.
     final pending = _saveBeforeDraftRouteLeave(deepLink.uri);
     if (pending == null) return _resolveDeepLink(deepLink);
@@ -621,6 +627,19 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   DeepLink _resolveDeepLink(PlatformDeepLink deepLink) {
     _logger.info('DeepLinkBuilder: ${deepLink.uri}');
     final transformed = _transformDeepLink(deepLink.uri);
+    if (!deepLink.initial &&
+        transformed.path == kPathConstellation &&
+        transformed.query.isEmpty &&
+        current.name != HomeRoute.name &&
+        innerRouterOf<TabsRouter>(HomeRoute.name)?.activeIndex ==
+            HomeTabSpec.forTab(HomeTab.constellation).index) {
+      // The browser has already traversed history. Remove the covered
+      // pages from the declarative stack without asking the Navigator to
+      // traverse history again or replacing the mounted Field branch.
+      markUrlStateForReplace();
+      removeUntil((route) => route.name == HomeRoute.name);
+      return DeepLink.none;
+    }
     final browseStack = buildBrowseDeepLinkStack(transformed);
     if (browseStack != null) {
       if (deepLink.initial) {
@@ -1093,11 +1112,19 @@ class RootRouter extends RootStackRouter implements AppNavigator {
   }
 
   @override
-  Future<void> openPath(String path) => pushPath(
-    path,
-    includePrefixMatches: true,
-    onFailure: _logger.fine,
-  );
+  Future<void> openPath(String path) async {
+    // Pushing the absolute Field path builds a second Home. Switch the
+    // existing branch instead so the caller's selection and camera survive.
+    if (path == kPathConstellation) {
+      final tabs = innerRouterOf<TabsRouter>(HomeRoute.name);
+      if (tabs != null) {
+        popUntilRouteWithName(HomeRoute.name);
+        tabs.setActiveIndex(HomeTabSpec.forTab(HomeTab.constellation).index);
+        return;
+      }
+    }
+    await pushPath(path, includePrefixMatches: true, onFailure: _logger.fine);
+  }
 
   @override
   Future<void> popOrGoHome([Object? result]) async {

@@ -6,13 +6,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
-import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_view_header.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/main.dart' as app;
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:web/web.dart' as web;
+
+import 'browser_graphql_transport_probe.dart';
 
 const _inspection = 'fieldViewerInspection';
 const _snapshot = 'fieldViewerSnapshot';
@@ -32,12 +40,15 @@ Future<void> launchFieldInspection() async {
     web.window.setProperty(_snapshot.toJS, 'ready'.toJS);
     return;
   }
+  final magnets = Uri.base.queryParameters[_inspection] == 'magnets';
+  final probe = magnets || Uri.base.queryParameters[_inspection] == 'trust'
+      ? (BrowserGraphqlTransportProbe()..install())
+      : null;
   final String result;
   try {
     await app.main();
-    result = await _captureFieldSnapshot().timeout(
-      const Duration(seconds: 55),
-    );
+    result = await _captureFieldSnapshot(magnets: magnets, probe: probe)
+        .timeout(const Duration(seconds: 55));
   } on Object catch (error, stack) {
     web.window.setProperty(
       _snapshot.toJS,
@@ -48,7 +59,12 @@ Future<void> launchFieldInspection() async {
   web.window.setProperty(_snapshot.toJS, result.toJS);
 }
 
-Future<String> _captureFieldSnapshot() async {
+Future<String> _captureFieldSnapshot({
+  required bool magnets,
+  required BrowserGraphqlTransportProbe? probe,
+}) async {
+  // The caller bounds the whole capture; this only paces the magnet wait.
+  final deadline = DateTime.now().add(const Duration(seconds: 55));
   final body = find.byType(ConstellationBody);
   while (true) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
@@ -60,8 +76,114 @@ Future<String> _captureFieldSnapshot() async {
     // visibility transaction finish. Inspect the settled Field, not the
     // first frame of the initial transition.
     await Future<void>.delayed(const Duration(seconds: 2));
-    if (!context.mounted || field.isClosed || field.shownField == null)
+    if (!context.mounted || field.isClosed || field.shownField == null) {
       continue;
+    }
+    if (magnets) {
+      // A settled, empty response is also meaningful: report missing drops
+      // rather than waiting for a pair of chips that will never arrive.
+      final loaded = probe!.entries
+          .where(
+            (e) =>
+                e['operation'] == 'ConstellationTagMagnets' &&
+                e['completed'] == true &&
+                e['failed'] == false,
+          )
+          .lastOrNull;
+      if (loaded == null) continue;
+      final saved =
+          ((loaded['response'] as Map)['data']
+                  as Map)['constellationTagMagnets']
+              as List;
+      field.setViewMode(ConstellationViewMode.map);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted) continue;
+      final chips = find
+          .descendant(
+            of: find.byType(ConstellationTagMagnetLayer),
+            matching: find.byType(PersonTagChip),
+          )
+          .hitTestable();
+      if (chips.evaluate().length < saved.length &&
+          DateTime.now().isBefore(
+            deadline.subtract(const Duration(seconds: 5)),
+          )) {
+        continue;
+      }
+      final viewport = MediaQuery.sizeOf(context);
+      final snapshot = jsonEncode({
+        'width': viewport.width,
+        'height': viewport.height,
+        'viewer': field.viewerId,
+        'locale': Localizations.localeOf(context).languageCode,
+        'saved': saved.length,
+        'chips': [
+          for (final e in chips.evaluate()) (e.widget as PersonTagChip).name,
+        ],
+        'positions': {
+          for (final MapEntry(:key, :value) in field.tagMagnets.entries)
+            key: [value.dx, value.dy],
+        },
+      });
+      probe.dispose();
+      runApp(const SizedBox.shrink());
+      await WidgetsBinding.instance.endOfFrame;
+      await GetIt.I.reset();
+      return snapshot;
+    }
+    if (probe != null) {
+      final read = probe.fieldReads
+          .where(
+            (entry) =>
+                entry['operation'] == 'ConstellationFieldFetch' &&
+                entry['completed'] == true &&
+                entry['failed'] == false,
+          )
+          .lastOrNull;
+      if (read == null) continue;
+      final response = read['response'] as Map;
+      final data = response['data'] as Map;
+      final peers = (data['constellationField'] as Map)['peers'] as List;
+      final shown = field.shownField!.peers.map((p) => p.id).toSet();
+      final trusted = [
+        for (final peer in peers.cast<Map<String, Object?>>())
+          if (shown.contains(peer['id']) &&
+              (peer['autoTagKinds'] as List?)?.contains(1) == true)
+            peer['id'],
+      ];
+      field.setViewMode(ConstellationViewMode.map);
+      // The lens is screen-scoped. Select the same chip in the new document
+      // rather than assuming that a filter is persisted across sessions.
+      final lens = context.read<ConstellationTagLensCubit>();
+      if (!lens.state.selectedAuto.contains(ConstellationAutoTagKind.iTrust)) {
+        lens.toggleAuto(ConstellationAutoTagKind.iTrust);
+      }
+      await WidgetsBinding.instance.endOfFrame;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted) continue;
+      final viewport = MediaQuery.sizeOf(context);
+      final inspection = <String, Object>{
+        'width': viewport.width,
+        'height': viewport.height,
+        'locale': Localizations.localeOf(context).languageCode,
+        'viewer': field.viewerId,
+        'trusted': trusted,
+        // Use the Field's contact names (including private aliases), but
+        // choose the expected IDs only from the visible wire membership.
+        'names': {for (final p in field.fieldPeople) p.id: p.name},
+      };
+      try {
+        inspection.addAll(await _inspectTrustTag(L10n.of(context)!));
+      } catch (error) {
+        inspection['error'] = error.toString();
+      }
+      final snapshot = jsonEncode(inspection);
+      probe.dispose();
+      runApp(const SizedBox.shrink());
+      await WidgetsBinding.instance.endOfFrame;
+      await GetIt.I.reset();
+      return snapshot;
+    }
     final overlay = find.byType(PhantomContextPanel).evaluate().isNotEmpty;
     field.setViewMode(ConstellationViewMode.text);
     await WidgetsBinding.instance.endOfFrame;
@@ -118,14 +240,71 @@ Future<String> _captureFieldSnapshot() async {
   }
 }
 
+// The reloaded document runs a live app, not the driver's test binding.
+Future<Map<String, Object>> _inspectTrustTag(L10n l10n) async {
+  final live = LiveWidgetController(WidgetsBinding.instance);
+  Future<void> tap(Finder control) async {
+    final target = control.hitTestable();
+    final deadline = DateTime.now().add(const Duration(seconds: 4));
+    while (target.evaluate().isEmpty) {
+      if (DateTime.now().isAfter(deadline)) {
+        throw StateError('Cannot tap $control in the reloaded Field');
+      }
+      await live.pump(const Duration(milliseconds: 50));
+    }
+    await live.tap(target.first);
+    await live.pump(const Duration(milliseconds: 300));
+  }
+
+  List<String> textIn(Finder scope) => live
+      .widgetList<Text>(find.descendant(of: scope, matching: find.byType(Text)))
+      .map((text) => text.data ?? text.textSpan!.toPlainText())
+      .toList();
+
+  final panel = find.byType(ConstellationTagLensPanel);
+  final summary = textIn(panel);
+  final requests = live.widget<ConstellationTagLensPanel>(panel).requestCount;
+  await tap(find.text(l10n.constellationTagViewOpen));
+  final header = find.byType(ConstellationTagViewHeader);
+  final overflow = find.byKey(const Key('constellation-tag-view-overflow'));
+  if (overflow.evaluate().isNotEmpty) await tap(overflow);
+  await tap(find.text(l10n.constellationTagViewFind));
+  final results = find.descendant(
+    of: header,
+    matching: find.byKey(const Key('constellation-tag-view-find-results')),
+  );
+  return {
+    'summary': summary,
+    'requests': requests,
+    'header': textIn(header),
+    'memberIds': [
+      for (final p in live.widget<ConstellationTagViewHeader>(header).members)
+        p.id,
+    ],
+    'resultsOpen': results.evaluate().isNotEmpty,
+    'rows': textIn(results),
+  };
+}
+
 class FieldViewerReload {
-  FieldViewerReload(this.size, this.locale) {
+  FieldViewerReload(
+    this.size,
+    this.locale, {
+    bool inspectTrust = false,
+    bool inspectMagnets = false,
+  }) {
     _frame
       ..style.cssText =
           'position:fixed;top:0;left:0;border:0;pointer-events:none;width:${size.width}px;height:${size.height}px'
       ..src = Uri.base
           .replace(
-            queryParameters: {_inspection: '1'},
+            queryParameters: {
+              _inspection: inspectMagnets
+                  ? 'magnets'
+                  : inspectTrust
+                  ? 'trust'
+                  : '1',
+            },
             fragment: kPathConstellation,
           )
           .toString();
@@ -154,11 +333,7 @@ class FieldViewerReload {
     );
   }
 
-  Future<void> reloadAndCheckViewer(
-    String viewer,
-    List<String> ids,
-    String note,
-  ) async {
+  Future<Map<String, dynamic>> reload(String viewer) async {
     expect(await _read(handshakeTimeout: const Duration(seconds: 60)), 'ready');
     final child = _frame.contentWindow!;
     expect(child.innerWidth, size.width);
@@ -175,6 +350,15 @@ class FieldViewerReload {
     expect(data['height'], size.height);
     expect(data['locale'], locale);
     expect(data['viewer'], viewer);
+    return data;
+  }
+
+  Future<void> reloadAndCheckViewer(
+    String viewer,
+    List<String> ids,
+    String note,
+  ) async {
+    final data = await reload(viewer);
     expect((data['ids'] as List).where(ids.contains), isEmpty);
     expect(data['selected'], isNull);
     expect(data['overlay'], isFalse);

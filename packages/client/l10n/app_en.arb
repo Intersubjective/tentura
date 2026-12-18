@@ -1491,10 +1491,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Unspecified",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Backups welcome",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"
@@ -1563,6 +1559,18 @@
   "constellationPersonHideRequests": "Hide requests",
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
+  },
+  "constellationPersonSharedTitle": "Shared with you",
+  "@constellationPersonSharedTitle": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedCaption": "Requests you both take part in. Help offers, forwards and shared Posts are not listed here.",
+  "@constellationPersonSharedCaption": {
+    "context": "ConstellationField"
+  },
+  "constellationPersonSharedMore": "There may be more shared Requests. Open profile",
+  "@constellationPersonSharedMore": {
+    "context": "ConstellationField"
   },
   "constellationPersonItemsActive": "Active",
   "@constellationPersonItemsActive": {
@@ -1633,6 +1641,10 @@
   "@constellationForwardTreeRestoreLayout": {
     "description": "Restores pre-overlay positions after tree layout (#774).",
     "context": "ConstellationField"
+  },
+  "constellationLayersOff": "All layers are off",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
   },
   "constellationEmptyFiltered": "No requests match these filters",
   "@constellationEmptyFiltered": {
@@ -11815,6 +11827,26 @@
   "@constellationTagHullDragHint": {
     "description": "Screen-reader hint on a tag's hull on the Field: a press and hold on its empty space lifts and drags all its people (#1021)"
   },
+  "constellationTagHullSelectVisible": "Select visible members",
+  "@constellationTagHullSelectVisible": {
+    "description": "Field tag menu action: Select visible members"
+  },
+  "constellationTagHullFilter": "Filter",
+  "@constellationTagHullFilter": {
+    "description": "Field tag menu action: Filter"
+  },
+  "constellationTagHullMembership": "Membership",
+  "@constellationTagHullMembership": {
+    "description": "Field tag menu action: Membership"
+  },
+  "constellationTagHullMove": "Move area",
+  "@constellationTagHullMove": {
+    "description": "Field tag menu action: Move area"
+  },
+  "constellationTagHullMagnet": "Magnet",
+  "@constellationTagHullMagnet": {
+    "description": "Field tag menu action: Magnet"
+  },
   "constellationTagHullMoveArea": "Move area «{tagName}»",
   "@constellationTagHullMoveArea": {
     "description": "Field map context menu on a tag hull: lifts the tag so it follows the pointer until dropped (#1021)",
@@ -12165,6 +12197,8 @@
   "constellationTidyUp": "Tidy up",
   "constellationSaveFavourite": "Save as favourite",
   "constellationRestoreFavourite": "Restore favourite",
+  "constellationZoomIn": "Zoom in",
+  "constellationZoomOut": "Zoom out",
   "constellationLayoutHistory": "Layout history",
   "constellationFavouriteLayout": "Favourite",
   "constellationRestoreLayout": "Restore this",

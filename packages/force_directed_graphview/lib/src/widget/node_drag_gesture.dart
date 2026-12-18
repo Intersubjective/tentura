@@ -27,7 +27,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
   int? _canvasPointer;
   Offset? _canvasDownGlobal;
   Offset? _canvasDownViewport;
-  int? _canvasButtons;
+  bool _canvasSecondary = false;
   PointerDeviceKind? _canvasKind;
   Timer? _canvasLongPressTimer;
   var _canvasLongPressed = false;
@@ -37,11 +37,8 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
 
   GraphNodeId? _pendingNodeId;
   GraphNodeId? _pendingTapNodeId;
-  int? _pendingPointer;
-  Offset? _pendingDownScene;
-  Offset? _pendingLastScene;
-  PointerDeviceKind? _pendingKind;
-  var _pendingDragged = false;
+  PointerDownEvent? _pendingDown;
+  PointerMoveEvent? _pendingMove;
 
   GraphNodeId? _capturedNodeId;
   GraphPresentationToken? _captureToken;
@@ -108,7 +105,6 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
 
   void _abortActiveGestures() {
     _cancelCanvasPress();
-    _cancelNodeLongPress();
     _cancelPendingCapture();
     _releaseCapture(notifyCancel: true);
   }
@@ -149,6 +145,12 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
 
   void _onPointerDown(PointerDownEvent event) {
     _activePointers.add(event.pointer);
+    if (_activePointers.length > 1 &&
+        _configuration.cancelNodeDragOnMultiTouch) {
+      _scaleBlocked = true;
+      _abortActiveGestures();
+      return;
+    }
 
     if (_capturedNodeId != null) {
       return;
@@ -173,50 +175,32 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     // the one `event.localPosition` was resolved against.
     final hitPos = _controller.globalToScene(event.position) ?? pos;
     final pass = _captureDragPassSnapshot();
-    final canvasEnabled = _configuration.onCanvasTap != null ||
-        _configuration.onCanvasSecondaryTap != null ||
-        _configuration.onCanvasLongPress != null ||
-        _configuration.onCanvasLongPressDrag != null;
-    if (canvasEnabled) {
-      final nodeId = _hitTestTopmostNodeIdInSnapshot(
-        hitPos,
-        pass,
-        draggableOnly: false,
-      );
-      final tapId =
-          _configuration.nodeTapHitTester?.call(hitPos, pass.orderedNodeIds);
-      if (nodeId == null && tapId == null) {
-        _startCanvasPress(event);
-        return;
+    final tapId =
+        _configuration.nodeTapHitTester?.call(hitPos, pass.orderedNodeIds) ??
+            _hitTestTopmostNodeIdInSnapshot(hitPos, pass, draggableOnly: false);
+    final secondary = isGraphContextClick(event.buttons);
+    if (tapId == null) {
+      if (_configuration.onCanvasTap != null ||
+          _configuration.onCanvasSecondaryTap != null ||
+          _configuration.onCanvasLongPress != null ||
+          _configuration.onCanvasLongPressDrag != null) {
+        _startCanvasPress(event, secondary: secondary);
       }
+      return;
     }
-    // A visible but non-draggable marker must not block a draggable node
-    // underneath it. Taps still use the topmost node independently.
+    // The node's own menu handles contextual presses, never the primary
+    // tap or drag path (which receives the raw up before the menu opens).
+    if (secondary || event.buttons != kPrimaryButton) return;
+
+    // A non-draggable marker must not block a draggable node underneath.
     final bodyId = _hitTestTopmostNodeIdInSnapshot(
       hitPos,
       pass,
       draggableOnly: true,
     );
-    final tapId =
-        _configuration.nodeTapHitTester?.call(hitPos, pass.orderedNodeIds) ??
-            _hitTestTopmostNodeIdInSnapshot(hitPos, pass, draggableOnly: false);
-    if (bodyId == null && tapId == null) {
-      return;
-    }
-
     _pendingNodeId = bodyId;
     _pendingTapNodeId = tapId;
-    _pendingPointer = event.pointer;
-    _pendingDownScene = event.localPosition;
-    _pendingLastScene = event.localPosition;
-    _pendingKind = event.kind;
-    _pendingDragged = false;
-
-    if (event.kind == PointerDeviceKind.mouse &&
-        event.buttons == kPrimaryMouseButton) {
-      return;
-    }
-
+    _pendingDown = event;
     _maybeStartNodeLongPress(event, bodyId);
   }
 
@@ -239,7 +223,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     final downScene = event.localPosition;
     _nodeLongPressTimer = Timer(kLongPressTimeout, () {
       _nodeLongPressTimer = null;
-      if (_pendingPointer != pointer || _pendingNodeId != bodyId) {
+      if (_pendingDown?.pointer != pointer || _pendingNodeId != bodyId) {
         return;
       }
       _nodeLongPressed = true;
@@ -265,20 +249,16 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
   /// becomes the owner right away, and the recognizer then wins the extra
   /// pointers. A press that has not moved stays a pinch.
   bool _claimPendingNodeForOwner() {
-    if (_configuration.touchNodeDragLocked && _isTouchLike(_pendingKind)) {
-      return false;
-    }
     final nodeId = _pendingNodeId;
-    final pointer = _pendingPointer;
-    final down = _pendingDownScene;
-    final last = _pendingLastScene;
+    final down = _pendingDown;
+    final last = _pendingMove;
     if (nodeId == null ||
-        pointer == null ||
         down == null ||
         last == null ||
         _scaleBlocked ||
-        (last - down).distance < kTouchSlop ||
-        _pendingKind == PointerDeviceKind.mouse ||
+        (last.position - down.position).distance < kTouchSlop ||
+        down.kind == PointerDeviceKind.mouse ||
+        (_configuration.touchNodeDragLocked && _isTouchLike(down.kind)) ||
         !_configuration.nodeDragEnabled ||
         _activePointers.length != 2) {
       return false;
@@ -287,11 +267,11 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     if (payload == null || !_configuration.isNodeDraggable(payload)) {
       return false;
     }
-    _captureNode(nodeId, pointer, down);
+    _captureNode(nodeId, down.pointer, down.localPosition);
     if (_capturedNodeId == null) {
       return false;
     }
-    _updateCapturedPosition(last);
+    _updateCapturedPosition(last.localPosition);
     return true;
   }
 
@@ -308,25 +288,16 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
         _activePointers.length >= 2) {
       return null;
     }
-    var nodeId = _pendingNodeId;
-    if (nodeId == null) {
-      // Pan eligibility runs in the same pointer dispatch as [_onPointerDown];
-      // hit-test here when pending is not set yet.
-      final hitPos =
-          _controller.globalToScene(event.position) ?? event.localPosition;
-      final pass = _captureDragPassSnapshot();
-      nodeId = _hitTestTopmostNodeIdInSnapshot(
-        hitPos,
-        pass,
-        draggableOnly: true,
-      );
-    }
+    // The child Listener has already classified this down. A label-only
+    // tap or a contextual press must not join the node pan arena.
+    final nodeId = _pendingNodeId;
     final payload =
         nodeId == null ? null : _controller.nodePayloadForId(nodeId);
     if (payload == null || !_configuration.isNodeDraggable(payload)) {
       // An empty-canvas hold may lift a node; until then a move pans.
-      return _configuration.onCanvasLongPressDrag != null &&
-              event.buttons == kPrimaryButton
+      return _canvasPointer == event.pointer &&
+              !_canvasSecondary &&
+              _configuration.onCanvasLongPressDrag != null
           ? _NodeDragStart.hold
           : null;
     }
@@ -350,20 +321,16 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
   /// [_onPointerMove] once the press crosses [kTouchSlop], so a slightly
   /// jittery click stays a tap and never becomes a drop.
   void _onTouchNodeDragStart(DragStartDetails details) {
-    if (details.kind == PointerDeviceKind.mouse) {
-      return;
-    }
     final nodeId = _pendingNodeId;
-    final pointer = _pendingPointer;
-    final down = _pendingDownScene;
+    final down = _pendingDown;
     if (nodeId == null ||
-        pointer == null ||
         down == null ||
+        down.kind == PointerDeviceKind.mouse ||
         _scaleBlocked ||
         _activePointers.length != 1) {
       return;
     }
-    _captureNode(nodeId, pointer, down);
+    _captureNode(nodeId, down.pointer, down.localPosition);
     _updateCapturedPosition(details.localPosition);
   }
 
@@ -372,16 +339,6 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
         (event.position - _canvasDownGlobal!).distance >= kTouchSlop) {
       _cancelCanvasPress();
     }
-    if (_pendingNodeId == null &&
-        _pendingTapNodeId != null &&
-        event.pointer == _pendingPointer) {
-      final down = _pendingDownScene;
-      if (down != null && (event.localPosition - down).distance >= kTouchSlop) {
-        _cancelPendingCapture();
-        return;
-      }
-    }
-
     if (_capturedNodeId != null) {
       if (event.pointer != _capturePointer) {
         return;
@@ -400,39 +357,21 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
       return;
     }
 
-    if (_pendingNodeId == null || event.pointer != _pendingPointer) {
-      return;
-    }
-    _pendingLastScene = event.localPosition;
-
-    final down = _pendingDownScene;
-    if (down == null) {
-      return;
-    }
-
-    if ((event.localPosition - down).distance >= kTouchSlop) {
-      _cancelNodeLongPress();
-      if (_configuration.touchNodeDragLocked && _isTouchLike(_pendingKind)) {
-        _cancelPendingCapture();
-        return;
-      }
-    }
-
-    if (_activePointers.length >= 2) {
+    final down = _pendingDown;
+    if (down == null || down.pointer != event.pointer) return;
+    _pendingMove = event;
+    // Slop is measured in screen pixels, independent of the camera zoom.
+    if ((event.position - down.position).distance < kTouchSlop) return;
+    final nodeId = _pendingNodeId;
+    if (nodeId == null ||
+        (_configuration.touchNodeDragLocked && _isTouchLike(down.kind))) {
       _cancelPendingCapture();
-      _scaleBlocked = true;
       return;
     }
-
-    if ((event.localPosition - down).distance < kTouchSlop) {
-      return;
-    }
-
-    if (event.kind == PointerDeviceKind.mouse) {
-      _pendingDragged = true;
-      _captureNode(_pendingNodeId!, event.pointer, down);
+    _cancelNodeLongPress();
+    if (down.kind == PointerDeviceKind.mouse) {
+      _captureNode(nodeId, down.pointer, down.localPosition);
       _updateCapturedPosition(event.localPosition);
-      return;
     }
 
     // The touch-only pan recognizer captures this gesture once it crosses
@@ -445,7 +384,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
       final position = _controller.viewportLocalToScene(_canvasDownViewport!);
       final callback = _canvasLongPressed
           ? null
-          : _canvasButtons == kSecondaryMouseButton
+          : _canvasSecondary
               ? _configuration.onCanvasSecondaryTap
               : _configuration.onCanvasTap;
       _cancelCanvasPress();
@@ -466,17 +405,11 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
       return;
     }
 
-    if (_pendingPointer == event.pointer) {
-      final nodeId = _pendingTapNodeId ?? _pendingNodeId;
-      final dragged = _pendingDragged;
+    if (_pendingDown?.pointer == event.pointer) {
+      final nodeId = _pendingTapNodeId;
       final longPressed = _nodeLongPressed;
       _cancelPendingCapture();
-      _cancelNodeLongPress();
-      if (nodeId != null &&
-          !dragged &&
-          !longPressed &&
-          _configuration.onNodeTap != null &&
-          _capturedNodeId == null) {
+      if (nodeId != null && !longPressed && _configuration.onNodeTap != null) {
         final payload = _controller.nodePayloadForId(nodeId);
         if (payload != null) {
           _configuration.onNodeTap!.call(payload);
@@ -495,7 +428,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
 
     if (_capturedNodeId != null && event.pointer == _capturePointer) {
       _releaseCapture(notifyCancel: true);
-    } else if (_pendingPointer == event.pointer) {
+    } else if (_pendingDown?.pointer == event.pointer) {
       _cancelPendingCapture();
     }
 
@@ -504,9 +437,8 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     }
   }
 
-  void _startCanvasPress(PointerDownEvent event) {
-    if (event.buttons != kPrimaryButton &&
-        event.buttons != kSecondaryMouseButton) {
+  void _startCanvasPress(PointerDownEvent event, {required bool secondary}) {
+    if (event.buttons != kPrimaryButton && !secondary) {
       return;
     }
     _canvasPointer = event.pointer;
@@ -515,10 +447,10 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     // local coordinates are already scene coordinates. Store viewport-local
     // coordinates for the controller's conversion at callback dispatch.
     _canvasDownViewport = _controller.sceneToViewportLocal(event.localPosition);
-    _canvasButtons = event.buttons;
+    _canvasSecondary = secondary;
     _canvasKind = event.kind;
     _canvasLongPressed = false;
-    if (event.buttons == kPrimaryButton) {
+    if (!secondary) {
       _canvasLongPressTimer = Timer(kLongPressTimeout, () {
         _canvasLongPressed = true;
         final position = _controller.viewportLocalToScene(_canvasDownViewport!);
@@ -566,7 +498,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     _canvasPointer = null;
     _canvasDownGlobal = null;
     _canvasDownViewport = null;
-    _canvasButtons = null;
+    _canvasSecondary = false;
     _canvasKind = null;
     _canvasLongPressed = false;
   }
@@ -621,12 +553,7 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
   }
 
   void _captureNode(GraphNodeId nodeId, int pointer, Offset downScene) {
-    _cancelNodeLongPress();
-    _pendingNodeId = null;
-    _pendingPointer = null;
-    _pendingDownScene = null;
-    _pendingLastScene = null;
-    _pendingKind = null;
+    _cancelPendingCapture();
 
     final pass = _captureDragPassSnapshot();
     final point = pass.snapshot.resolvePosition(nodeId);
@@ -769,11 +696,8 @@ class _NodeDragGestureState extends State<NodeDragGesture> {
     _cancelNodeLongPress();
     _pendingNodeId = null;
     _pendingTapNodeId = null;
-    _pendingPointer = null;
-    _pendingDownScene = null;
-    _pendingLastScene = null;
-    _pendingKind = null;
-    _pendingDragged = false;
+    _pendingDown = null;
+    _pendingMove = null;
   }
 }
 

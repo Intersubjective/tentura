@@ -6,10 +6,12 @@ import 'dart:convert';
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:graphql_server2/graphql_server2.dart' show GraphQL;
 import 'package:postgres/postgres.dart';
+import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart';
+import 'package:tentura_server/api/controllers/graphql_controller.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/capability_cell_repository.dart';
@@ -20,6 +22,7 @@ import 'package:tentura_server/domain/entity/jwt_entity.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
+import '../../../support/tag_evidence_cursor_expectations.dart';
 import '../../../support/transaction_statement_recorder.dart';
 
 const _viewer = 'Utagviewer001';
@@ -51,6 +54,7 @@ Future<void> main() async {
 
   late Connection writer;
   late GraphQL schema;
+  late GraphqlController controller;
   late TenturaDb db;
   late TransactionStatementRecorder recorder;
   late DateTime anchor;
@@ -80,6 +84,7 @@ Future<void> main() async {
       ..registerSingleton<TenturaDb>(db, instanceName: 'auth');
     await configureSessionDatabaseTestGraph(env);
     schema = graphqlSchema;
+    controller = GraphqlController(env, schema: schema);
   });
 
   setUp(() async {
@@ -179,13 +184,12 @@ VALUES (@a, @b, @a)
           )
           as _Json;
 
-  Future<_Page> page({
-    String viewer = _viewer,
+  String evidenceDocument({
     String subject = _subject,
     String slug = _slug,
     String? cursor,
-  }) async {
-    final result = await query('''
+  }) =>
+      '''
 query {
   capabilityTagEvidence(targetId: "$subject", slug: "$slug"
     ${cursor == null ? '' : ', cursor: ${jsonEncode(cursor)}'}) {
@@ -196,7 +200,18 @@ query {
     nextCursor
   }
 }
-''', viewer);
+''';
+
+  Future<_Page> page({
+    String viewer = _viewer,
+    String subject = _subject,
+    String slug = _slug,
+    String? cursor,
+  }) async {
+    final result = await query(
+      evidenceDocument(subject: subject, slug: slug, cursor: cursor),
+      viewer,
+    );
     expect(result, isNot(contains('errors')));
     expect(jsonEncode(result), isNot(contains(_marker)));
     expect(result['capabilityTagEvidence'], isA<_Json>(), reason: '$result');
@@ -210,6 +225,131 @@ query {
     }
     return (events: events, nextCursor: data['nextCursor'] as String?);
   }
+
+  group('Private evidence pagination', () {
+    DateTime evidenceDay() =>
+        DateTime.utc(anchor.year, anchor.month, anchor.day - 4);
+
+    Future<List<String>> addConfirmations({bool tied = false}) async {
+      final noon = evidenceDay().add(const Duration(hours: 12));
+      final ids = <String>[];
+      for (var i = 0; i < 21; i++) {
+        final id = 'Btagpage${i.toString().padLeft(5, '0')}';
+        await writer.execute(
+          Sql.named('''
+INSERT INTO public.beacon
+  (id, user_id, title, description, status, kind, is_discoverable, published_at)
+VALUES (@id, '$_viewer', @title, '', 0, 0, true, now() - interval '7 days')
+'''),
+          parameters: {'id': id, 'title': 'Delivery $i'},
+        );
+        await add(
+          3,
+          _peer,
+          beacon: id,
+          at: tied
+              ? noon.add(const Duration(microseconds: 123456))
+              : noon.subtract(Duration(minutes: i)),
+        );
+        ids.add(id);
+      }
+      return ids;
+    }
+
+    Future<({String id, DateTime at})> ledgerPosition(String request) async {
+      final rows = await writer.execute(
+        Sql.named('''
+SELECT id, created_at FROM public.person_capability_event
+WHERE subject_user_id = '$_subject' AND tag_slug = '$_slug' AND beacon_id = @request
+'''),
+        parameters: {'request': request},
+      );
+      return switch (rows.single) {
+        [final String id, final DateTime at] => (id: id, at: at.toUtc()),
+        _ => fail('Expected a ledger row with an ID and timestamp'),
+      };
+    }
+
+    Iterable<String> requests(_Page result) => result.events.map(
+      (event) => (event['beacon'] as _Json)['id'] as String,
+    );
+
+    for (final tied in [false, true]) {
+      test(
+        tied
+            ? 'pages timestamp ties exactly once without revealing the boundary row'
+            : 'pages same-day confirmations in order without revealing the boundary time',
+        () async {
+          final ids = await addConfirmations(tied: tied);
+          final first = await page();
+          expect(first.events, hasLength(20));
+          expect(first.nextCursor, isNotEmpty);
+          final cursor = first.nextCursor!;
+          final second = await page(cursor: cursor);
+          expect(second.events, hasLength(1));
+          expect(second.nextCursor, isNull);
+          final returned = [...requests(first), ...requests(second)];
+          expect(returned, tied ? unorderedEquals(ids) : orderedEquals(ids));
+          expect(
+            [...first.events, ...second.events].map((e) => e['occurredAt']),
+            everyElement(evidenceDay().toIso8601String()),
+          );
+
+          final boundary = await ledgerPosition(requests(first).last);
+          expectOpaqueTagEvidenceCursor(
+            cursor: cursor,
+            encodedPayload: cursor,
+            occurredAt: boundary.at,
+            ledgerId: boundary.id,
+          );
+        },
+      );
+    }
+
+    test('rejects a client-supplied timestamp and ledger ID', () async {
+      final ids = await addConfirmations();
+      final first = await page();
+      expect(requests(first), orderedEquals(ids.take(20)));
+
+      Future<_Json> wirePage(String cursor) async {
+        final response = await controller.handler(
+          Request(
+            'POST',
+            Uri.parse('http://localhost/api/v2/graphql'),
+            headers: {'content-type': 'application/json'},
+            context: {kGlobalInputQueryJwt: const JwtEntity(sub: _viewer)},
+            body: jsonEncode({'query': evidenceDocument(cursor: cursor)}),
+          ),
+        );
+        final body = jsonDecode(await response.readAsString()) as _Json;
+        expect(response.statusCode, 200, reason: '$body');
+        return body;
+      }
+
+      expect(first.nextCursor, isNotEmpty);
+      final valid = await wirePage(first.nextCursor!);
+      expect(valid['errors'], isNull, reason: '$valid');
+      final validPage =
+          (valid['data'] as _Json)['capabilityTagEvidence'] as _Json;
+      expect(validPage['events'], [
+        containsPair('beacon', containsPair('id', ids.last)),
+      ]);
+
+      final boundary = await ledgerPosition(ids[19]);
+      final cursor = base64Url.encode(
+        utf8.encode(jsonEncode([boundary.at.toIso8601String(), boundary.id])),
+      );
+      final body = await wirePage(cursor);
+      expect(
+        body['errors'],
+        allOf(isA<List<Object?>>(), isNotEmpty),
+        reason: '$body',
+      );
+      final data = body['data'] as _Json?;
+      final evidence = data?['capabilityTagEvidence'] as _Json?;
+      expect(evidence?['events'], anyOf(isNull, isEmpty), reason: '$body');
+    });
+  });
 
   group('Confirmation attribution', () {
     for (final (reader, role) in [

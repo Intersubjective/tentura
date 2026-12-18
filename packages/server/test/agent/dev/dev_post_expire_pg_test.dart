@@ -72,7 +72,7 @@ Future<void> main() => DevPuppetPgFixture.register('post_expire', (fixture) {
       );
       final defaultAfter = await _seedPost(db, other);
       expect(await _lifetime(db, defaultAfter), lifetimeBefore);
-    });
+    }, tags: ['timing']);
 
     test('refuses a second expiry without duplicating the close', () async {
       final post = await _seedPost(db, actor);

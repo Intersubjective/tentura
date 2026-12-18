@@ -32,7 +32,15 @@ WITH created_phantom_effects AS (
   UNION ALL
   SELECT grant_id, created_at, tool
   FROM public.agent_operation
-  WHERE state = 'done' AND tool IN ('tentura_request_publish', 'tentura_offer_accept')
+  WHERE state = 'done' AND tool = 'tentura_request_publish'
+  UNION ALL
+  -- A completed accept may mean standby or already admitted. Older operations
+  -- without a recorded effect cannot distinguish these outcomes.
+  SELECT o.grant_id, o.created_at, o.tool
+  FROM public.agent_operation o
+  JOIN public.agent_operation_effect e USING (grant_id, tool, operation_id)
+  WHERE o.state = 'done' AND o.tool = 'tentura_offer_accept'
+    AND e.entity_kind = 'admission' AND e.outcome = 'accepted'
   UNION ALL
   SELECT grant_id, undone_at, 'undo'
   FROM public.agent_operation

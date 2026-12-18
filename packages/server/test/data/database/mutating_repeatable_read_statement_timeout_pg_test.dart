@@ -209,6 +209,7 @@ SELECT current_setting('transaction_isolation') AS isolation,
         expect(await statementTimeoutMs(db), connectionTimeoutMs);
       },
       skip: skipReason,
+      tags: ['timing'],
     );
   });
 }

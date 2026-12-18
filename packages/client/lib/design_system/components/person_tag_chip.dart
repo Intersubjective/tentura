@@ -11,7 +11,6 @@ import 'tentura_top_bar_control.dart';
 
 const double _tagGlyphSize = 20;
 const double _tagDotSize = 8;
-const double _fieldTagDotSize = 10;
 
 enum PersonTagChipAppearance { standard, field }
 
@@ -183,16 +182,9 @@ class PersonTagChip extends StatelessWidget {
           Icon(Icons.check, size: 16, color: scheme.primary),
           SizedBox(width: tt.tightGap),
         ],
-        if (fieldSwatch != null)
-          SizedBox(
-            width: _tagGlyphSize,
-            child: Center(
-              heightFactor: 1,
-              child: _tagDot(fieldSwatch.accent, _fieldTagDotSize),
-            ),
-          )
-        else
-          TagGlyph._chip(glyph: glyph, colorIndex: colorIndex),
+        // The Field row keeps the tag's own glyph (Field R3 04c); its B2
+        // appearance changes only the container and label colours.
+        TagGlyph._chip(glyph: glyph, colorIndex: colorIndex),
         SizedBox(width: tt.iconTextGap),
         if (maxWidth != null) Flexible(child: namePart) else namePart,
         if (showInheritedMarker) ...[
@@ -297,6 +289,7 @@ class PersonTagChip extends StatelessWidget {
 class AutoTagChip extends StatelessWidget {
   const AutoTagChip({
     required this.name,
+    this.leadingIcon,
     this.enabled = true,
     this.selected = false,
     this.appearance = PersonTagChipAppearance.standard,
@@ -307,9 +300,11 @@ class AutoTagChip extends StatelessWidget {
     : enabled = true,
       selected = false,
       appearance = PersonTagChipAppearance.standard,
+      leadingIcon = null,
       _connection = true;
 
   final String name;
+  final IconData? leadingIcon;
   final bool _connection;
   final bool enabled;
   final bool selected;
@@ -320,7 +315,13 @@ class AutoTagChip extends StatelessWidget {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
     final field = appearance == PersonTagChipAppearance.field;
-    final foreground = field || !enabled ? tt.textMuted : tt.text;
+    // Selected wins (tag filters, 99ugy 04c); the Field appearance mutes the
+    // unselected chip (B2 style).
+    final foreground = selected
+        ? scheme.primary
+        : field || !enabled
+        ? tt.textMuted
+        : tt.text;
     final chipSemantics =
         L10n.of(context)?.peopleTagsAutoChipSemantics(name) ??
         '$name, automatic tag';
@@ -393,25 +394,24 @@ class AutoTagChip extends StatelessWidget {
                       Icon(Icons.check, size: 16, color: scheme.primary),
                       SizedBox(width: tt.tightGap),
                     ],
-                    // RichText, not Text: one widget carries the mark.
-                    RichText(
-                      textScaler: MediaQuery.textScalerOf(context),
-                      text: TextSpan(
-                        text: '✦',
-                        style: TenturaText.labelSmall(
-                          selected && !field ? scheme.primary : foreground,
+                    if (leadingIcon case final icon?)
+                      Icon(icon, size: tt.iconSize, color: foreground)
+                    else
+                      // RichText, not Text: one widget carries the mark.
+                      RichText(
+                        textScaler: MediaQuery.textScalerOf(context),
+                        text: TextSpan(
+                          text: '✦',
+                          style: TenturaText.labelSmall(foreground),
                         ),
                       ),
-                    ),
                     SizedBox(width: tt.iconTextGap),
                     Flexible(
                       child: Text(
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TenturaText.labelSmall(
-                          selected && !field ? scheme.primary : foreground,
-                        ),
+                        style: TenturaText.labelSmall(foreground),
                       ),
                     ),
                   ],

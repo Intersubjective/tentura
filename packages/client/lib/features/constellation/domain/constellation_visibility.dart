@@ -225,11 +225,15 @@ ConstellationField constellationVisibleField({
   required String viewerId,
   required ConstellationVisibility visibility,
   Map<String, ConstellationTrustDegree>? degrees,
+  Set<String> hiddenPersonIds = const {},
 }) {
-  if (visibility.showsEverything) {
+  if (hiddenPersonIds.isEmpty && visibility.showsEverything) {
     return field;
   }
-  if (visibility.requests && visibility.posts && !visibility.hidesPeople) {
+  if (hiddenPersonIds.isEmpty &&
+      visibility.requests &&
+      visibility.posts &&
+      !visibility.hidesPeople) {
     return field.copyWith(
       phantoms: const [],
       foreignPhantoms: const [],
@@ -241,10 +245,11 @@ ConstellationField constellationVisibleField({
       : degrees ?? constellationTrustDegrees(field: field, viewerId: viewerId);
   bool shown(String personId) =>
       personId == viewerId ||
-      !visibility.hidesPeople ||
-      visibility.showsDegree(
-        byDegree[personId] ?? ConstellationTrustDegree.further,
-      );
+      (!hiddenPersonIds.contains(personId) &&
+          (!visibility.hidesPeople ||
+              visibility.showsDegree(
+                byDegree[personId] ?? ConstellationTrustDegree.further,
+              )));
   bool requestShown(ConstellationRequest request) =>
       visibility.requests && shown(request.authorId);
 

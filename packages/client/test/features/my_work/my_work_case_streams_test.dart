@@ -15,6 +15,7 @@ import 'package:tentura/features/my_work/domain/use_case/my_work_case.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 
 import '../../support/burst_coalescer_test_timing.dart';
+import '../../support/eventually.dart';
 import '../../support/test_realtime_sync.dart';
 import 'my_work_test_support.dart';
 
@@ -576,7 +577,7 @@ void main() {
         (s) => s.nonArchivedCards.any((c) => c.beaconId == 'b-new'),
       );
 
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await eventually(() => repo.fetchInitCallCount > callsAfterInit);
 
       expect(repo.fetchInitCallCount, greaterThan(callsAfterInit));
       expect(

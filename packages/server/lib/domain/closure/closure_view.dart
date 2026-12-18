@@ -14,6 +14,8 @@ final class ClosureMemberView {
     this.departure,
     this.displayName,
     this.avatarId,
+    this.helpTypes,
+    this.offerText,
   });
 
   final String id;
@@ -21,6 +23,8 @@ final class ClosureMemberView {
   final String? departure;
   final String? displayName;
   final String? avatarId;
+  final List<String>? helpTypes;
+  final String? offerText;
 }
 
 /// Role-specific read model of `closureState`: each role's builder fills only

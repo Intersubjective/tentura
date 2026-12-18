@@ -97,6 +97,128 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
       expect(await f.checkpoint(), upper(first));
     },
   );
+
+  group('attention window idle expiry', () {
+    test(
+      'refuses a stale cursor before any fresh check-in and redelivers all changes',
+      () async {
+        final f = await AttentionFixture.create(fixture());
+        final expected = await f.threeChanges();
+        final before = await f.checkpoint();
+        final first = await f.page(limit: 2);
+        expect(ids(first), expected.take(2).toList());
+        expect(cursor(first), isNotNull);
+        await _backdateWindows(f, await _grantForWindow(f, first));
+
+        final response = await callPeopleReadTool(
+          f.api,
+          f.token,
+          'tentura_attention',
+          {
+            'limit': 2,
+            'window_id': first['window_id'],
+            'cursor': cursor(first),
+          },
+        );
+        final resumed = requireResult(response);
+        expect(resumed['isError'], isTrue, reason: response.body);
+        expect(
+          resumed['structuredContent'],
+          isA<JsonObject>()
+              .having(
+                (output) => output['code'],
+                'code',
+                'invalid_window_cursor',
+              )
+              .having(
+                (output) => output['changes'],
+                'changes',
+                anyOf(isNull, isEmpty),
+              ),
+        );
+
+        final fresh = await f.page();
+        expect(fresh['window_id'], isNot(first['window_id']));
+        expect(ids(fresh), expected);
+        expect(await f.checkpoint(), before);
+      },
+    );
+
+    test(
+      'refuses to acknowledge a fully fetched stale window without changing the checkpoint',
+      () async {
+        final f = await AttentionFixture.create(fixture());
+        final expected = await f.threeChanges();
+        final page = await f.page();
+        expect(ids(page), expected);
+        expect(cursor(page), isNull);
+        await _backdateWindows(f, await _grantForWindow(f, page));
+        final before = await f.checkpoint();
+
+        final response = await f.callAck(page);
+        final acked = requireResult(response);
+        expect(acked['isError'], isTrue, reason: response.body);
+        expect(
+          acked['structuredContent'],
+          containsPair('code', 'window_not_complete'),
+        );
+        expect(await f.checkpoint(), before);
+      },
+    );
+
+    test('a window idle for 23 hours can finish and save its upper', () async {
+      final f = await AttentionFixture.create(fixture());
+      final expected = await f.threeChanges();
+      final first = await f.page(limit: 2);
+      expect(ids(first), expected.take(2).toList());
+      expect(cursor(first), isNotNull);
+      await _backdateWindows(
+        f,
+        await _grantForWindow(f, first),
+        hours: 23,
+        preserveUpper: true,
+      );
+
+      final last = await f.page(limit: 2, after: first);
+      expect(last['window_id'], first['window_id']);
+      expect(ids(last), [expected.last]);
+      expect(cursor(last), isNull);
+
+      await f.ack(last);
+      expect(await f.checkpoint(), upper(first));
+    });
+
+    for (final hasCheckpoint in [false, true]) {
+      test(
+        'another grant prunes an abandoned window '
+        '${hasCheckpoint ? 'without changing its checkpoint' : 'without creating a checkpoint'}',
+        () async {
+          final api = fixture();
+          final abandoned = await AttentionFixture.create(api);
+          final live = await AttentionFixture.create(api);
+          final expected = await live.threeChanges();
+          final acknowledged = hasCheckpoint ? await abandoned.page() : null;
+          if (acknowledged != null) await abandoned.ack(acknowledged);
+          final stale = await abandoned.page();
+          final staleGrant = await _grantForWindow(abandoned, stale);
+          final before = await _grantCheckpoint(abandoned, staleGrant);
+          if (acknowledged == null) {
+            expect(before, isNull);
+          } else {
+            expect(before?.upper, upper(acknowledged));
+          }
+          await _backdateWindows(abandoned, staleGrant);
+          expect(await _windows(abandoned, staleGrant), [stale['window_id']]);
+
+          final fresh = await live.page();
+          expect(ids(fresh), expected);
+          expect(await _grantForWindow(live, fresh), isNot(staleGrant));
+          expect(await _grantCheckpoint(abandoned, staleGrant), before);
+          expect(await _windows(abandoned, staleGrant), isEmpty);
+        },
+      );
+    }
+  });
 });
 
 Future<String> _grantForWindow(AttentionFixture f, JsonObject page) async =>
@@ -118,18 +240,44 @@ SELECT id::text FROM public.agent_attention_window WHERE grant_id = @grant
     row.single,
 ];
 
-Future<void> _backdateWindows(AttentionFixture f, String grant) async {
-  // Age the capture time and any lifetime timestamps, without modifying
-  // the checkpoint's lower bound or the last delivered event's position.
+Future<({DateTime upper, String boundaryIds})?> _grantCheckpoint(
+  AttentionFixture f,
+  String grant,
+) async {
+  final rows = await f.api.oauth.query(
+    '''
+SELECT upper, boundary_ids::text FROM public.agent_attention_checkpoint
+WHERE grant_id = @grant
+''',
+    {'grant': grant},
+  );
+  final row = rows.singleOrNull;
+  if (row == null) return null;
+  return (upper: row[0]! as DateTime, boundaryIds: row[1]! as String);
+}
+
+Future<void> _backdateWindows(
+  AttentionFixture f,
+  String grant, {
+  int hours = 25,
+  bool preserveUpper = false,
+}) async {
+  // For a resumable window, leave its snapshot upper intact: it bounds event
+  // delivery and is the checkpoint value the client expects after ack.
+  // The expiry cases shift upper too, so no other timestamp looks recent.
   final assignments =
-      (await f.writer.execute('''
-SELECT string_agg(format('%I = %I - make_interval(hours => 25)',
-                         column_name, column_name), ', ')
+      (await f.api.oauth.query(
+            '''
+SELECT string_agg(format('%I = %I - make_interval(hours => %s)',
+                         column_name, column_name, @hours::int), ', ')
 FROM information_schema.columns
 WHERE table_schema = 'public' AND table_name = 'agent_attention_window'
   AND data_type IN ('timestamp with time zone', 'timestamp without time zone')
   AND column_name NOT IN ('lower', 'after_at')
-''')).single.single!
+  AND NOT (@preserveUpper::boolean AND column_name = 'upper')
+''',
+            {'hours': hours, 'preserveUpper': preserveUpper},
+          )).single.single!
           as String;
   await f.api.oauth.query(
     'UPDATE public.agent_attention_window SET $assignments WHERE grant_id = @grant',

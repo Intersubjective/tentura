@@ -14,7 +14,7 @@ import '../bloc/constellation_selection_cubit.dart';
 /// The camera column and minimap toggle share one map control treatment.
 Widget constellationCameraButton(
   BuildContext context, {
-  required Key key,
+  Key? key,
   required Widget icon,
   required VoidCallback? onPressed,
   String? tooltip,
@@ -169,6 +169,22 @@ class ConstellationCameraControls extends StatelessWidget {
                   : null,
               icon: const Icon(Icons.my_location),
             ),
+            if (context.windowClass != WindowClass.compact) ...[
+              SizedBox(height: tt.tightGap * 2),
+              constellationCameraButton(
+                context,
+                tooltip: l10n.constellationZoomIn,
+                onPressed: enabled ? cubit.graphController.zoomIn : null,
+                icon: const Icon(Icons.zoom_in),
+              ),
+              SizedBox(height: tt.tightGap * 2),
+              constellationCameraButton(
+                context,
+                tooltip: l10n.constellationZoomOut,
+                onPressed: enabled ? cubit.graphController.zoomOut : null,
+                icon: const Icon(Icons.zoom_out),
+              ),
+            ],
             if (arrangeV2Enabled) ...[
               if (canArrange && !tagViewActive && !arranging) ...[
                 SizedBox(height: tt.tightGap * 2),

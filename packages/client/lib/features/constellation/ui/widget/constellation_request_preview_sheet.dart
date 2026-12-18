@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
-import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/features/beacon/ui/widget/coordination_ui.dart';
@@ -19,37 +18,6 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../bloc/constellation_cubit.dart';
 import 'constellation_preview_sheet_frame.dart';
 
-/// Primary action label for the preview action matrix (held state × coverage).
-String constellationPreviewPrimaryActionLabel(
-  L10n l10n,
-  ConstellationRequest request,
-) {
-  return switch (request.heldState) {
-    ConstellationHeldState.mine => l10n.openBeacon,
-    ConstellationHeldState.offered => l10n.beaconCtaEditHelpOffer,
-    ConstellationHeldState.participant => l10n.openBeacon,
-    ConstellationHeldState.forwarded => l10n.openBeacon,
-    ConstellationHeldState.none => switch (BeaconStatus.fromSmallint(
-      request.status,
-    )) {
-      BeaconStatus.enoughHelp => l10n.beaconOfferHelpAsBackup,
-      _ => l10n.labelOfferHelp,
-    },
-  };
-}
-
-/// People tab when the viewer already holds an offer (edit on the card).
-String? constellationHeldOpenViewTab(ConstellationHeldState held) =>
-    held == ConstellationHeldState.offered ? kBeaconViewTabPeople : null;
-
-/// Whether Forward is shown as a permitted secondary action.
-bool constellationPreviewShowsForward(ConstellationRequest request) {
-  if (request.isMine || request.isPlaceholder) {
-    return false;
-  }
-  return BeaconStatus.fromSmallint(request.status).isOpenFamily;
-}
-
 /// In-stack request preview card for Constellation (adaptive overlay child).
 class ConstellationRequestPreviewSheet extends StatelessWidget {
   const ConstellationRequestPreviewSheet({
@@ -57,8 +25,6 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
     required this.authorDisplayName,
     this.connectionThroughName,
     this.onOpen,
-    this.onPrimaryAction,
-    this.onForward,
     this.onShowForwardTreeOnField,
     this.onOpenParticipants,
     this.onOpenForwardedThrough,
@@ -71,8 +37,6 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
   final String authorDisplayName;
   final String? connectionThroughName;
   final VoidCallback? onOpen;
-  final VoidCallback? onPrimaryAction;
-  final VoidCallback? onForward;
   final VoidCallback? onShowForwardTreeOnField;
   final VoidCallback? onOpenParticipants;
   final VoidCallback? onOpenForwardedThrough;
@@ -99,39 +63,19 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       l10n,
       throughPeerName: connectionThroughName,
     );
-    final primaryLabel = constellationPreviewPrimaryActionLabel(l10n, request);
-    final showForward =
-        constellationPreviewShowsForward(request) && onForward != null;
+    final timing = constellationTimingSnippet(l10n, request, now: clock);
     final showForwardTree = onShowForwardTreeOnField != null;
-    final showOpenButton =
-        onOpen != null &&
-        (onPrimaryAction == null || primaryLabel != l10n.openBeacon);
 
     final footer = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (showOpenButton)
-          OutlinedButton(
+        if (onOpen != null)
+          FilledButton(
+            key: const Key('constellation.request_preview.primary'),
             onPressed: onOpen,
             child: Text(l10n.openBeacon),
           ),
-        if (onPrimaryAction != null) ...[
-          if (showOpenButton) SizedBox(height: tt.rowGap),
-          FilledButton(
-            key: const Key('constellation.request_preview.primary'),
-            onPressed: onPrimaryAction,
-            child: Text(primaryLabel),
-          ),
-        ],
-        if (showForward) ...[
-          SizedBox(height: tt.rowGap),
-          OutlinedButton.icon(
-            onPressed: onForward,
-            icon: const Icon(Icons.send_outlined),
-            label: Text(l10n.labelForward),
-          ),
-        ],
         if (showForwardTree) ...[
           SizedBox(height: tt.rowGap),
           OutlinedButton(
@@ -154,6 +98,13 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
       children: [
         TenturaSheetHeader(
           title: _titleLine(l10n),
+          titleMaxLines: 2,
+          subtitle: l10n.constellationPreviewAuthorLine(authorDisplayName),
+          leading: ConstellationPreviewSheetFrame.authorAvatar(
+            context,
+            request.authorId,
+            authorDisplayName,
+          ),
           padding: EdgeInsets.zero,
           crossAxisAlignment: CrossAxisAlignment.start,
           showClose: onClose != null,
@@ -180,11 +131,17 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
             tone: TenturaTone.info,
           ),
         ],
-        SizedBox(height: tt.sectionGap),
-        _PreviewSection(
-          title: l10n.constellationPreviewWhenTitle,
-          body: _whenLine(l10n, clock),
-        ),
+        if (request.coverThumb case final image?) ...[
+          SizedBox(height: tt.rowGap),
+          ConstellationPreviewSheetFrame.thumbnail(context, image),
+        ],
+        if (timing != null) ...[
+          SizedBox(height: tt.rowGap),
+          _PreviewSection(
+            title: l10n.constellationPreviewWhenTitle,
+            body: timing,
+          ),
+        ],
         if (_locationLine(l10n) != null) ...[
           SizedBox(height: tt.rowGap),
           _PreviewSection(
@@ -226,13 +183,6 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
           onOpenParticipants: onOpenParticipants,
           onOpenForwardedThrough: onOpenForwardedThrough,
         ),
-        SizedBox(height: tt.sectionGap),
-        Text(
-          l10n.constellationPreviewAuthorLine(authorDisplayName),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
       ],
     );
 
@@ -257,11 +207,6 @@ class ConstellationRequestPreviewSheet extends StatelessWidget {
         ?CapabilityTag.fromSlug(slug)?.labelOf(l10n),
     ];
     return labels.isEmpty ? null : labels.join(', ');
-  }
-
-  String _whenLine(L10n l10n, DateTime clock) {
-    return constellationTimingSnippet(l10n, request, now: clock) ??
-        l10n.constellationUnspecified;
   }
 
   String? _locationLine(L10n l10n) {

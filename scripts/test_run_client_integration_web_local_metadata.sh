@@ -86,7 +86,7 @@ while (($#)); do
     -w|--write-out) write_out="$2"; shift 2 ;;
     -m|--max-time) max_time="$2"; shift 2 ;;
     -D|--dump-header|--connect-timeout) shift 2 ;;
-    -sf|-fs|-f|--fail|--fail-with-body) fail_http=1; shift ;;
+    -sf|-fs|-fsS|-f|--fail|--fail-with-body) fail_http=1; shift ;;
     -s|-S|-sS|--silent|--show-error) shift ;;
     *) echo "unexpected curl argument: $1" >&2; exit 2 ;;
   esac
@@ -110,6 +110,7 @@ case "$url" in
     operation="$(jq -er '.type' <<<"$payload")"
     case "$operation" in
       reload_remote_schema) body='{"message":"success"}' ;;
+      get_inconsistent_metadata) body="$CONSISTENCY_BODY" ;;
       replace_metadata)
         # curl -d sends POST unless the caller explicitly selects a method.
         printf 'replace_metadata|%s|%s|%s|%s\n' "${method:-POST}" "$url" "$secret" \
@@ -171,8 +172,8 @@ fi'
   env -u HASURA_GRAPHQL_ADMIN_SECRET -u HASURA_URL -u METADATA_FILE -u METADATA_HELPER_RUNNING \
     PATH="$bin:$PATH" EVENTS="$EVENTS" STUB_STATE="$CASE_DIR" SERVER_LOG="$CASE_DIR/server.log" \
     START_WITHOUT_SERVER=0 TENTURA_WEB_E2E_WASM=0 CHROMEDRIVER_PORT=4444 \
-    SCHEMA_BODY='{"data":{"__type":{"name":"ConstellationAnchorOpInput"}}}' \
-    REPLACE_STATUS="$status" REPLACE_BODY="$body" STALL_METADATA=0 "$@" \
+    SCHEMA_BODY='{"data":{"__type":{"name":"ConstellationAnchorOpInput"},"post":{"name":"ConstellationPost","fields":[{"name":"coverThumb"}]}}}' \
+    REPLACE_STATUS="$status" REPLACE_BODY="$body" CONSISTENCY_BODY="$CONSISTENT" STALL_METADATA=0 "$@" \
     timeout --kill-after=2s 20s bash "$ROOT/scripts/run_client_integration_web_local.sh" "$TARGET" \
     >"$OUT" 2>"$ERR" || RC=$?
 
@@ -291,7 +292,8 @@ error_body() {
 }
 
 inconsistent_metadata() {
-  run_case inconsistent 200 "$INCONSISTENT"
+  # Replacement succeeds; only the separate consistency probe finds the issue.
+  run_case inconsistent 200 "$CONSISTENT" CONSISTENCY_BODY="$INCONSISTENT"
   assert_rejected
   grep -Fq 'lineage_parent_beacon_id' "$OUT" "$ERR" \
     || fail "output must include the reason supplied for the inconsistent Hasura object"

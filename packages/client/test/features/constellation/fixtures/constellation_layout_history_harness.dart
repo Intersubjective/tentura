@@ -27,7 +27,7 @@ import 'constellation_case_builders.dart';
 /// GraphQL boundary is faked; snapshots and favourite actions must be requested
 /// by the real client code.
 class LayoutHistoryServer {
-  LayoutHistoryServer()
+  LayoutHistoryServer({this.gateResponseOnly = false})
     : anchors = {
         arrangePersonOne: arrangePosition(1, 2),
         arrangePersonTwo: arrangePosition(-3, 4),
@@ -43,6 +43,9 @@ class LayoutHistoryServer {
   void Function()? onSave;
   void Function(String snapshotId)? onRestore;
   void Function()? onApply;
+  // Session races hold just the first acknowledgement. History tests can
+  // still pause the mutation itself to inspect the pre-commit layout.
+  final bool gateResponseOnly;
   Completer<void>? applyGate;
   Completer<void>? snapshotGate;
   bool rejectApply = false;
@@ -105,6 +108,13 @@ class LayoutHistoryServer {
     );
   }
 
+  // A delete advances the target watermark too, even without an anchor.
+  late final _targetRevisions = {for (final t in anchors.keys) t: revision};
+
+  List<Map<String, Object?>> get wireAnchors => [
+    for (final entry in anchors.entries) _anchor(entry.key, entry.value),
+  ];
+
   Map<String, Object?> _anchor(
     ConstellationAnchorTarget target,
     ConstellationAnchorPosition position,
@@ -117,7 +127,7 @@ class LayoutHistoryServer {
     'xUnits': position.xUnits,
     'yUnits': position.yUnits,
     'coordinateSpaceVersion': position.coordinateSpaceVersion,
-    'revision': '$revision',
+    'revision': '${_targetRevisions[target] ?? revision}',
     'placedAt': '2026-10-25T12:00:00.000Z',
   };
 
@@ -175,6 +185,9 @@ class LayoutHistoryServer {
           ..clear()
           ..addAll(source.anchors);
         revision++;
+        _targetRevisions
+          ..clear()
+          ..addEntries(anchors.keys.map((t) => MapEntry(t, revision)));
         if (snapshotGate case final gate?) await gate.future;
         return _data('constellationLayoutSnapshotRestore', source.wire);
       case 'ConstellationAnchorsReset':
@@ -182,6 +195,7 @@ class LayoutHistoryServer {
         final cleared = anchors.length;
         events.add('reset');
         anchors.clear();
+        _targetRevisions.clear();
         revision++;
         return _data('constellationAnchorsReset', {
           '__typename': 'v2_ConstellationAnchorsResetResult',
@@ -195,25 +209,34 @@ class LayoutHistoryServer {
         final ops = (vars['ops'] as List).cast<Map<String, dynamic>>();
         batches.add(ops);
         onApply?.call();
-        await applyGate?.future;
+        final gate = applyGate;
+        if (gateResponseOnly) {
+          applyGate = null;
+        } else {
+          await gate?.future;
+        }
         final results = <Map<String, Object?>>[];
         for (final op in ops) {
-          if (rejectApply) {
+          final target = op['targetKind'] == 'PERSON'
+              ? ConstellationAnchorTarget.person(op['targetId'] as String)
+              : ConstellationAnchorTarget.beacon(op['targetId'] as String);
+          final currentRevision = _targetRevisions[target] ?? 0;
+          final expected = op['ifRevision'];
+          final conflict = expected != null && expected != '$currentRevision';
+          if (rejectApply || conflict) {
             results.add({
               '__typename': 'v2_ConstellationAnchorOpResult',
               'clientOpId': op['clientOpId'],
               'status': 'REJECTED',
-              'reason': 'stale_revision',
+              'reason': conflict ? 'conflict' : 'stale_revision',
               'resultingTargetRevision': null,
               'anchor': null,
               'replayed': false,
             });
             continue;
           }
-          final target = op['targetKind'] == 'PERSON'
-              ? ConstellationAnchorTarget.person(op['targetId'] as String)
-              : ConstellationAnchorTarget.beacon(op['targetId'] as String);
           revision++;
+          _targetRevisions[target] = revision;
           final raw = op['position'] as Map<String, dynamic>?;
           if (op['kind'] == 'DELETE') {
             anchors.remove(target);
@@ -236,12 +259,14 @@ class LayoutHistoryServer {
             'replayed': false,
           });
         }
-        return _data('constellationAnchorsApply', {
+        final response = _data('constellationAnchorsApply', {
           '__typename': 'v2_ConstellationAnchorsApplyResult',
           'beforeRevision': '$before',
           'afterRevision': '$revision',
           'results': results,
         });
+        if (gateResponseOnly && gate != null) await gate.future;
+        return response;
       default:
         throw StateError('Unexpected operation: ${body['operationName']}');
     }
@@ -332,7 +357,9 @@ class _FieldRepository implements ConstellationRepositoryPort {
             ConstellationAnchor(
               target: e.key,
               position: e.value,
-              revision: arrangeRevision(server.revision),
+              revision: arrangeRevision(
+                server._targetRevisions[e.key] ?? server.revision,
+              ),
               placedAt: DateTime.utc(2026, 10, 25),
             ),
         ],
@@ -355,57 +382,59 @@ typedef LayoutHistoryHarness = ({
   FakeClockPort clock,
 });
 
-Future<LayoutHistoryHarness> layoutHistoryHarness(LayoutHistoryServer server) =>
-    http.runWithClient(() async {
-      final remote = RemoteApiService(
-        const Env(),
-        const WebSocketClientRealtimeSocketFactory(),
-      );
-      addTearDown(remote.close);
-      await remote.setSessionAuth();
-      // Session authentication is lazy. Fetch the token while the HTTP client
-      // factory is still scoped to this server, before widget actions run.
-      await remote.getAuthToken();
-      final clock = FakeClockPort(DateTime.utc(2026, 10, 25, 12));
-      final sync = buildTestRealtimeSync();
-      addTearDown(sync.port.dispose);
-      final fixture = ConstellationStoreFixture(
-        _FieldRepository(server),
-        accountId: 'ego',
-        clock: clock,
-        realtime: sync.case_,
-      );
-      final store = fixture.store;
-      final repository = ConstellationAnchorRepository(remote);
-      final placement = ConstellationPlacementCase(
-        repository,
-        store,
-        clock,
-        FakeWakeUpPort(),
-        realtime: sync.case_,
-        env: const Env.fromEnvironment(),
-        logger: Logger('LayoutHistoryTest'),
-      );
-      final cubit = ConstellationCubit(
-        case_: store,
-        viewer: const Profile(id: 'ego', displayName: 'Ego'),
-        anchorCase: buildTestAnchorCase(),
-        placementCase: placement,
-        loadOnCreate: false,
-      );
-      addTearDown(() async {
-        await cubit.close();
-        await placement.dispose();
-      });
-      await cubit.load();
-      return (
-        fixture: fixture,
-        cubit: cubit,
-        placement: placement,
-        repository: repository,
-        clock: clock,
-      );
-    }, () => server.client);
+Future<LayoutHistoryHarness> layoutHistoryHarness(
+  LayoutHistoryServer server, {
+  ConstellationRepositoryPort? fields,
+}) => http.runWithClient(() async {
+  final remote = RemoteApiService(
+    const Env(),
+    const WebSocketClientRealtimeSocketFactory(),
+  );
+  addTearDown(remote.close);
+  await remote.setSessionAuth();
+  // Session authentication is lazy. Fetch the token while the HTTP client
+  // factory is still scoped to this server, before widget actions run.
+  await remote.getAuthToken();
+  final clock = FakeClockPort(DateTime.utc(2026, 10, 25, 12));
+  final sync = buildTestRealtimeSync();
+  addTearDown(sync.port.dispose);
+  final fixture = ConstellationStoreFixture(
+    fields ?? _FieldRepository(server),
+    accountId: 'ego',
+    clock: clock,
+    realtime: sync.case_,
+  );
+  final store = fixture.store;
+  final repository = ConstellationAnchorRepository(remote);
+  final placement = ConstellationPlacementCase(
+    repository,
+    store,
+    clock,
+    FakeWakeUpPort(),
+    realtime: sync.case_,
+    env: const Env.fromEnvironment(),
+    logger: Logger('LayoutHistoryTest'),
+  );
+  final cubit = ConstellationCubit(
+    case_: store,
+    viewer: const Profile(id: 'ego', displayName: 'Ego'),
+    anchorCase: buildTestAnchorCase(),
+    placementCase: placement,
+    loadOnCreate: false,
+  );
+  addTearDown(() async {
+    await cubit.close();
+    await placement.dispose();
+  });
+  await cubit.load();
+  return (
+    fixture: fixture,
+    cubit: cubit,
+    placement: placement,
+    repository: repository,
+    clock: clock,
+  );
+}, () => server.client);
 
 /// A second route using the same account stream, store and placement singleton.
 Future<ConstellationCubit> openHistoryField(LayoutHistoryHarness h) async {

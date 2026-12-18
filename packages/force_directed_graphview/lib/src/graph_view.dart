@@ -55,6 +55,7 @@ class GraphView<N, E> extends StatefulWidget {
     this.nodeTapHitTester,
     this.nodePaintOrder,
     this.touchNodeDragLocked = false,
+    this.cancelNodeDragOnMultiTouch = false,
     super.key,
   });
 
@@ -163,6 +164,9 @@ class GraphView<N, E> extends StatefulWidget {
 
   /// When true, touch on nodes pans the camera; mouse drags nodes as today.
   final bool touchNodeDragLocked;
+
+  /// Cancel rather than commit a node move when another pointer joins.
+  final bool cancelNodeDragOnMultiTouch;
 
   /// Optional tap target resolver; defaults to the body hit-test result.
   final NodeTapHitTester? nodeTapHitTester;
@@ -285,6 +289,7 @@ class _GraphViewState<N, E> extends State<GraphView<N, E>>
         nodeTapHitTester: widget.nodeTapHitTester,
         nodePaintOrder: widget.nodePaintOrder,
         touchNodeDragLocked: widget.touchNodeDragLocked,
+        cancelNodeDragOnMultiTouch: widget.cancelNodeDragOnMultiTouch,
       ),
       child: _CameraGatedInteractiveViewer(
         controller: widget.controller,

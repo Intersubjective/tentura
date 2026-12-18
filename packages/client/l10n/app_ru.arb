@@ -1315,10 +1315,6 @@
   "@constellationNeedUnspecified": {
     "context": "ConstellationRequestLabel"
   },
-  "constellationUnspecified": "Не указано",
-  "@constellationUnspecified": {
-    "context": "ConstellationRequestPreviewSheet"
-  },
   "constellationCoverageBackupsWelcome": "Резервная помощь приветствуется",
   "@constellationCoverageBackupsWelcome": {
     "context": "ConstellationRequestLabel"
@@ -1388,6 +1384,9 @@
   "@constellationPersonHideRequests": {
     "context": "GraphPersonContextPanel"
   },
+  "constellationPersonSharedTitle": "Общие запросы",
+  "constellationPersonSharedCaption": "Запросы, в которых вы участвуете вместе. Предложения помощи, пересылки и общие посты здесь не показаны.",
+  "constellationPersonSharedMore": "Общих запросов может быть больше. Открыть профиль",
   "constellationPersonItemsActive": "Активные",
   "constellationPersonItemsClosed": "Закрытые",
   "constellationPersonItemsHidden": "Скрытые",
@@ -1408,6 +1407,10 @@
   "constellationForwardTreeReplay": "Повторить",
   "constellationForwardTreeArrangeAsTree": "Расположить как дерево",
   "constellationForwardTreeRestoreLayout": "Восстановить расположение",
+  "constellationLayersOff": "Все слои выключены",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
+  },
   "constellationEmptyFiltered": "Нет запросов по этим фильтрам",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"
@@ -7118,6 +7121,11 @@
   "peopleTagsColorPink": "Розовый",
   "constellationTagRowAdd": "+ Тег",
   "constellationTagHullDragHint": "Нажмите и удерживайте пустое место внутри, чтобы переместить весь тег",
+  "constellationTagHullSelectVisible": "Выбрать видимых участников",
+  "constellationTagHullFilter": "Фильтр",
+  "constellationTagHullMembership": "Участники",
+  "constellationTagHullMove": "Переместить область",
+  "constellationTagHullMagnet": "Магнит",
   "constellationTagHullMoveArea": "Переместить область «{tagName}»",
   "constellationTagAllTags": "Все теги",
   "constellationTagAllTagsSelected": "Все теги, выбрано: {count}",
@@ -7183,6 +7191,8 @@
   "constellationTidyUp": "Причесать",
   "constellationSaveFavourite": "Сохранить как любимую",
   "constellationRestoreFavourite": "Вернуть любимую",
+  "constellationZoomIn": "Приблизить",
+  "constellationZoomOut": "Отдалить",
   "constellationLayoutHistory": "История расстановок",
   "constellationFavouriteLayout": "Любимая раскладка",
   "constellationRestoreLayout": "Восстановить эту",

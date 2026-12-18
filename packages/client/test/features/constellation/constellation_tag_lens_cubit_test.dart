@@ -48,6 +48,58 @@ void main() {
       expect(cubit.state.selectedOwn, {'T1', 'T2'});
     });
 
+    group('intersection resets to union when only one tag remains', () {
+      void expectUnion({
+        required Set<String> own,
+        Set<ConstellationAutoTagKind> automatic = const {},
+      }) {
+        expect(cubit.state.selectedOwn, own);
+        expect(cubit.state.selectedAuto, automatic);
+        expect(cubit.state.mode, ConstellationTagFilterMode.or);
+      }
+
+      test('after deselecting an own tag', () {
+        expect(cubit.state.mode, ConstellationTagFilterMode.or);
+        cubit
+          ..toggleOwn('A')
+          ..toggleOwn('B')
+          ..setMode(ConstellationTagFilterMode.and);
+        expect(cubit.state.mode, ConstellationTagFilterMode.and);
+
+        cubit.toggleOwn('B');
+        expectUnion(own: {'A'});
+        cubit.toggleOwn('B');
+        expectUnion(own: {'A', 'B'});
+      });
+
+      test('after deselecting an automatic tag', () {
+        const auto = ConstellationAutoTagKind.iTrust;
+        cubit
+          ..toggleOwn('A')
+          ..toggleAuto(auto)
+          ..setMode(ConstellationTagFilterMode.and);
+        expect(cubit.state.mode, ConstellationTagFilterMode.and);
+
+        cubit.toggleAuto(auto);
+        expectUnion(own: {'A'});
+        cubit.toggleAuto(auto);
+        expectUnion(own: {'A'}, automatic: {auto});
+      });
+
+      test('after a selected own tag is deleted', () {
+        cubit
+          ..toggleOwn('A')
+          ..toggleOwn('B')
+          ..setMode(ConstellationTagFilterMode.and);
+        expect(cubit.state.mode, ConstellationTagFilterMode.and);
+
+        cubit.retainOwnTags({'A', 'C'});
+        expectUnion(own: {'A'});
+        cubit.toggleOwn('C');
+        expectUnion(own: {'A', 'C'});
+      });
+    });
+
     test('clear drops the selection and returns to "or"', () {
       cubit
         ..toggleOwn('T1')
@@ -70,6 +122,8 @@ void main() {
 
     test('selectAll selects every own and auto tag but keeps mode', () {
       cubit
+        ..toggleOwn('a')
+        ..toggleAuto(ConstellationAutoTagKind.mutualContact)
         ..setMode(ConstellationTagFilterMode.and)
         ..selectAll(
           ownTagIds: const ['a', 'b'],

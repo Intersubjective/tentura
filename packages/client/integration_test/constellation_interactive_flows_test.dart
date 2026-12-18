@@ -1,6 +1,8 @@
-import 'dart:ui' show PointerDeviceKind;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
+import 'package:auto_route/auto_route.dart' show TabsRouter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:gql/ast.dart' as gql;
@@ -12,8 +14,16 @@ import 'package:tentura/features/constellation/data/gql/_g/constellation_layout_
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart'
+    show
+        ConstellationDetailLevel,
+        kConstellationDistrictDetailScale,
+        settledConstellationDetailLevel;
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_layout_history_sheet.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_rearrange_preview_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/field_collapsing_app_bar.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart'
@@ -22,8 +32,13 @@ import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
 import 'package:tentura/features/phantoms/domain/port/person_note_repository_port.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
+import 'package:tentura/features/home/ui/widget/my_work_navbar_item.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart' show ScreenCubit;
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
@@ -31,8 +46,15 @@ import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
+import 'package:web/web.dart' as web;
+
+import '../test/features/constellation/fixtures/field_arrangement_keys.dart';
+import '../test/features/constellation/fixtures/field_choose_caller.dart';
+import '../test/features/constellation/fixtures/selection_categories.dart';
 import 'support/browser_graphql_transport_probe.dart';
+import 'support/browser_history.dart' show browserRoute;
 import 'support/e2e_test_helpers.dart';
+import 'support/field_history_probe.dart';
 import 'support/field_viewer_reload.dart';
 
 // Issue #235 U40 web e2e for the interactive Constellation flows that
@@ -110,9 +132,25 @@ List<Map<String, dynamic>> _appApplies(BrowserGraphqlTransportProbe network) =>
 ConstellationComposerCubit _composer(WidgetTester tester) =>
     tester.element(find.byType(ConstellationBody)).read();
 
+// These controls update the mounted map. In a live browser the generic
+// 24-frame tap delay costs at least 1.2 s per action across the matrix.
+// Wait for the actual hit target and its rebuild instead.
+const _frame = Duration(milliseconds: 16);
+
+Future<void> _tapFieldControl(WidgetTester tester, Finder control) async {
+  await pumpUntil(
+    tester,
+    () => finderHasMatch(control.hitTestable()),
+    step: _frame,
+    label: 'tappable ${control.describeMatch(Plurality.one)}',
+  );
+  await tester.tap(control.hitTestable().first);
+  await pumpSettleBounded(tester, step: _frame);
+}
+
 Future<void> _openArranging(WidgetTester tester) async {
-  await setConstellationViewMode(tester, ConstellationViewMode.map);
-  await tapConstellationControl(tester, _arrangeControl);
+  readConstellationCubit(tester).setViewMode(ConstellationViewMode.map);
+  await _tapFieldControl(tester, _arrangeControl);
   await pumpUntilVisible(
     tester,
     find.byKey(const Key('constellation.arranging.toolbar')),
@@ -232,9 +270,17 @@ Future<void> main() async {
       final requestId = await createPublishedBeacon(
         title: uniqueRequestTitle('Interactive flows'),
       );
-      await forwardBeaconTo(
-        beaconId: requestId,
+      final delivery = await deliverFieldRequest(
+        requestId: requestId,
         recipientId: fixture.helperUserId,
+        senderEmail: fixture.authorEmail,
+      );
+      expect(
+        delivery['data'],
+        containsPair(
+          'beaconForward',
+          containsPair('deliveredRecipientIds', contains(fixture.helperUserId)),
+        ),
       );
       final person = ConstellationAnchorTarget.person(fixture.helperUserId);
       final request = ConstellationAnchorTarget.beacon(requestId);
@@ -544,54 +590,7 @@ Future<void> main() async {
     },
   );
 
-  testWidgets(
-    'triple fit-all during spawn transition settles to stable framing (#1055 U3)',
-    (tester) async {
-      e2eDrainExceptions = false;
-      await launchApp(app.main);
-      final fixture = await bootstrapFixture(
-        runId: uniqueRunId('fit-all-triple'),
-      );
-      await loginAs(tester, fixture.authorEmail);
-      final requestId = await createPublishedBeacon(
-        title: uniqueRequestTitle('Fit-all triple'),
-      );
-      final helper = ConstellationAnchorTarget.person(fixture.helperUserId);
-      await upsertConstellationAnchor(
-        targetKind: 'PERSON',
-        targetId: helper.id,
-        xUnits: 2,
-        yUnits: 0,
-      );
-      await upsertConstellationAnchor(
-        targetKind: 'BEACON',
-        targetId: requestId,
-        xUnits: -2,
-        yUnits: 0,
-      );
-      await openConstellation(tester);
-      await reloadConstellation(tester);
-      await setConstellationViewMode(tester, ConstellationViewMode.map);
-      final fit = find.byKey(TestIds.key(TestIds.constellationFitAll));
-      await tester.tap(fit);
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(fit);
-      await tester.tap(fit);
-      await tester.pumpAndSettle(const Duration(seconds: 45));
-      final cubit = readConstellationCubit(tester);
-      final viewer = tester.widget<InteractiveViewer>(
-        find.byType(InteractiveViewer),
-      );
-      final matrix = viewer.transformationController!.value.storage;
-      await tester.tap(fit);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        viewer.transformationController!.value.storage,
-        matrix,
-      );
-      expect(cubit.graphController.cameraScale, greaterThanOrEqualTo(0.45));
-    },
-  );
+  registerFieldRapidFitAllWithDiagonalPins();
 
   testWidgets(
     'touch pan with inertia settle-back reveals a node in view (#1054 U5)',
@@ -610,7 +609,11 @@ Future<void> main() async {
         tester,
         find.byKey(TestIds.key(TestIds.constellationFitAll)),
       );
-      await tester.pumpAndSettle(const Duration(seconds: 30));
+      await tester.pumpAndSettle(
+        _frame,
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 30),
+      );
 
       final cubit = readConstellationCubit(tester);
       final context = tester.element(find.byType(ConstellationBody));
@@ -627,7 +630,11 @@ Future<void> main() async {
         find.byType(InteractiveViewer),
         const Offset(0, -600),
       );
-      await tester.pumpAndSettle(const Duration(seconds: 30));
+      await tester.pumpAndSettle(
+        _frame,
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 30),
+      );
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(
@@ -637,8 +644,945 @@ Future<void> main() async {
     },
   );
 
+  registerFieldForwardTreeReturn();
+  registerFieldNestedBack();
+  registerFieldSelectionDismissal();
+  registerMixedFieldSelection();
+  registerFieldInputRouting();
   registerFieldHistoryRemounts();
   registerFieldViewerSwitch();
+  registerFieldTrustCounts();
+}
+
+/// Keeps the interactive suite's diagonal layout in the focused entry point.
+void registerFieldRapidFitAllWithDiagonalPins() => _registerFieldRapidFitAll(
+  framing: 'keep district detail with diagonal pins',
+  keepsDistrictDetail: true,
+  personPin: const Offset(1.2, 1.6),
+  requestPin: const Offset(-1.2, -1.6),
+);
+
+/// Side-by-side pins need overview to fit beside the phone controls.
+void registerFieldRapidFitAllWithHorizontalPins() => _registerFieldRapidFitAll(
+  framing: 'frame horizontal pins at overview',
+  keepsDistrictDetail: false,
+  personPin: const Offset(2, 0),
+  requestPin: const Offset(-2, 0),
+);
+
+void _registerFieldRapidFitAll({
+  required String framing,
+  required bool keepsDistrictDetail,
+  required Offset personPin,
+  required Offset requestPin,
+}) {
+  testWidgets(
+    'three rapid Fit all taps on a 375×667 Field $framing '
+    'and a fourth tap leaves framing unchanged',
+    (tester) async {
+      e2eDrainExceptions = false;
+      // Chrome's outer window includes its toolbar. Use the actual phone
+      // viewport for the district-scale assertion, just as on Field reload.
+      const phone = Size(375, 667);
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.view.physicalSize = phone * tester.view.devicePixelRatio;
+      await launchApp(app.main);
+      final fixture = await bootstrapFixture(
+        runId: uniqueRunId('fit-all-triple'),
+      );
+      await loginAs(tester, fixture.authorEmail);
+      final requestId = await createPublishedBeacon(
+        title: uniqueRequestTitle('Fit-all triple'),
+      );
+      final helper = ConstellationAnchorTarget.person(fixture.helperUserId);
+      final request = ConstellationAnchorTarget.beacon(requestId);
+      await upsertConstellationAnchor(
+        targetKind: 'PERSON',
+        targetId: helper.id,
+        xUnits: personPin.dx,
+        yUnits: personPin.dy,
+      );
+      await upsertConstellationAnchor(
+        targetKind: 'BEACON',
+        targetId: request.id,
+        xUnits: requestPin.dx,
+        yUnits: requestPin.dy,
+      );
+      await openConstellation(tester);
+      await reloadConstellation(tester);
+      await setConstellationViewMode(tester, ConstellationViewMode.map);
+      expect(
+        MediaQuery.sizeOf(tester.element(find.byType(ConstellationBody))),
+        phone,
+      );
+      final fit = find
+          .byKey(TestIds.key(TestIds.constellationFitAll))
+          .hitTestable();
+      final cubit = readConstellationCubit(tester);
+      final graph = cubit.graphController;
+      if (!keepsDistrictDetail) {
+        final centre = find.byKey(TestIds.key(TestIds.constellationCenterOnMe));
+        await tapConstellationControl(tester, centre);
+        expect(
+          graph.cameraScale,
+          greaterThanOrEqualTo(kConstellationDistrictDetailScale),
+        );
+      }
+      await tester.tap(fit);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(fit);
+      await tester.tap(fit);
+      await tester.pumpAndSettle(
+        _frame,
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 45),
+      );
+      _expectPoint(
+        _position(tester, helper),
+        _anchorPoint(personPin.dx, personPin.dy),
+        reason: 'the person must retain its live pin',
+      );
+      _expectPoint(
+        _position(tester, request),
+        _anchorPoint(requestPin.dx, requestPin.dy),
+        reason: 'the Request must retain its live pin',
+      );
+      final viewer = find.byType(InteractiveViewer);
+      final camera = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      final settledMatrix = camera.value.storage.toList(growable: false);
+      final settledScale = graph.cameraScale;
+      if (keepsDistrictDetail) {
+        expect(
+          settledScale,
+          greaterThanOrEqualTo(kConstellationDistrictDetailScale),
+          reason: 'the diagonal layout fits at district detail without a retry',
+        );
+      } else {
+        final safe = cubit.fieldCameraViewportSnapshotForTest.deflateRect(
+          Offset.zero & tester.getSize(viewer),
+        );
+        final snapshot = graph.renderSnapshot;
+        final positions = _allPositions(tester);
+        expect(
+          positions.keys,
+          unorderedEquals(snapshot.topology.nodesById.keys),
+        );
+        var sceneBodies = Rect.fromPoints(
+          positions.values.first,
+          positions.values.first,
+        );
+        var largestRadius = 0.0;
+        for (final MapEntry(key: id, value: position) in positions.entries) {
+          final size = snapshot.topology.nodesById[id]!.size;
+          sceneBodies = sceneBodies.expandToInclude(
+            Rect.fromCenter(
+              center: position,
+              width: size.width,
+              height: size.height,
+            ),
+          );
+          if (size.width / 2 > largestRadius) largestRadius = size.width / 2;
+        }
+        // Fit all leaves a body-radius of clearance around the Field, in
+        // screen pixels. District detail cannot fit that span beside chrome.
+        expect(
+          sceneBodies.width * kConstellationDistrictDetailScale +
+              2 * largestRadius,
+          greaterThan(safe.width),
+        );
+        expect(settledScale, lessThan(kConstellationDistrictDetailScale));
+        final framed = Rect.fromPoints(
+          graph.sceneToViewportLocal(sceneBodies.topLeft),
+          graph.sceneToViewportLocal(sceneBodies.bottomRight),
+        ).inflate(largestRadius);
+        expect(
+          safe.inflate(0.01).contains(framed.topLeft),
+          isTrue,
+          reason: '$framed must fit inside $safe',
+        );
+        expect(
+          safe.inflate(0.01).contains(framed.bottomRight),
+          isTrue,
+          reason: '$framed must fit inside $safe',
+        );
+      }
+      await tester.tap(fit);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        camera.value.storage,
+        settledMatrix,
+        reason: 'another Fit all tap must not move the settled camera',
+      );
+      expect(graph.cameraScale, settledScale);
+    },
+  );
+}
+
+void registerFieldTrustCounts() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'the trusted people summary, header and rows match visible wire members after reload at $window $locale',
+      (tester) async {
+        final (_, bob, _) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+          twoContacts: true,
+        );
+        final l10n = lookupL10n(Locale(locale));
+        final chip = find.text(l10n.constellationAutoTagITrust);
+        await tester.ensureVisible(chip);
+        await _tapFieldControl(tester, chip);
+        expect(find.byType(ConstellationTagLensPanel), findsOneWidget);
+        final inspection = FieldViewerReload(
+          window,
+          locale,
+          inspectTrust: true,
+        );
+        addTearDown(inspection.close);
+        final data = await inspection.reload(
+          readConstellationCubit(tester).viewerId,
+        );
+        expect(data['error'], isNull);
+        final trusted = (data['trusted'] as List).cast<String>().toSet();
+        final tag = l10n.constellationAutoTagITrust;
+        // Match the localized summary with the wire count, without parsing
+        // digits, assuming punctuation, or counting matching Text widgets.
+        expect(
+          data['summary'],
+          contains(
+            l10n.constellationTagLensSummary(
+              tag,
+              trusted.length,
+              data['requests'] as int,
+            ),
+          ),
+        );
+        expect(
+          data['header'],
+          contains(l10n.constellationTagViewHeader(tag, trusted.length)),
+        );
+        expect(data['resultsOpen'], isTrue);
+        expect(data['memberIds'], unorderedEquals(trusted));
+        final names = data['names'] as Map;
+        expect(data['rows'], unorderedEquals(trusted.map((id) => names[id])));
+        expect(
+          trusted,
+          contains(bob.id),
+          reason:
+              'Alice vouches for Bob; an empty wire and zero on screen '
+              'must not pass together. Reloaded lens: ${data['summary']}, '
+              'header: ${data['header']}, rows: ${data['rows']}',
+        );
+      },
+    );
+  }
+}
+
+void registerFieldInputRouting() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'A blank drag pans and a Browse touch box adds another person after reload at $window $locale',
+      (tester) async {
+        final (first, second, network) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+          twoContacts: true,
+        );
+        final selection = tester
+            .element(find.byType(ConstellationBody))
+            .read<ConstellationSelectionCubit>();
+        final box = find.byKey(const Key('constellation.selection.box_rect'));
+        Offset center(ConstellationAnchorTarget target) =>
+            tester.getCenter(_node(target));
+        final before = {
+          for (final node in [first, second]) node: center(node),
+        };
+        final blank =
+            Offset.lerp(before[first], before[second], 0.5)! -
+            const Offset(0, 70);
+        expect(tester.getRect(box).contains(blank), isTrue);
+        final pan = await tester.startGesture(blank);
+        await pan.moveBy(const Offset(24, 0));
+        await tester.pump();
+        final afterSlop = {for (final node in before.keys) node: center(node)};
+        const step = Offset(-18, 19);
+        await pan.moveBy(step);
+        await tester.pump();
+        for (final node in before.keys) {
+          _expectPoint(center(node) - afterSlop[node]!, step);
+        }
+        expect(tester.widget<CustomPaint>(box).painter, isNull);
+        await pan.up();
+        await pumpBounded(tester);
+        expect(selection.state.isActive, isFalse);
+
+        await _tapFieldControl(
+          tester,
+          find.byKey(TestIds.key(TestIds.constellationFitAll)),
+        );
+        // The narrow app bar has no Browse selection toggle. Set up that
+        // mode directly there, then use real touch for both people.
+        if (window.width >= 1000) {
+          await _tapFieldControl(
+            tester,
+            find.byKey(const Key('constellation.app_bar.select')),
+          );
+        } else {
+          selection.setSelecting(true);
+          await pumpBounded(tester);
+        }
+        expect(selection.state.arranging, isFalse);
+        expect(selection.state.selecting, isTrue);
+        await _tapFieldControl(tester, _node(first));
+        expect(selection.state.targets, {first});
+        final start =
+            Offset.lerp(center(first), center(second), 0.75)! -
+            const Offset(0, 65);
+        final end = center(second) + const Offset(8, 24);
+        expect(Rect.fromPoints(start, end).contains(center(first)), isFalse);
+        expect(Rect.fromPoints(start, end).contains(center(second)), isTrue);
+        final finger = await tester.startGesture(start);
+        for (var i = 1; i <= 10; i++) {
+          await finger.moveTo(Offset.lerp(start, end, i / 10)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(tester.widget<CustomPaint>(box).painter, isNotNull);
+        await finger.up();
+        await pumpBounded(tester);
+        expect(tester.widget<CustomPaint>(box).painter, isNull);
+        expect(selection.state.targets, {first, second});
+        expect(selection.state.arranging, isFalse);
+        expect(_appApplies(network), isEmpty);
+      },
+    );
+
+    for (final kind in [
+      PointerDeviceKind.touch,
+      if (window.width >= 1000) PointerDeviceKind.mouse,
+    ]) {
+      for (final interruption in [
+        'second pointer',
+        'capture loss',
+        'hidden tab',
+      ]) {
+        testWidgets(
+          'A $interruption cancels a pinned ${kind.name} drag before release after reload at $window $locale',
+          (tester) async {
+            final (person, request, network) = await _reloadAnchoredField(
+              tester,
+              window,
+              locale,
+            );
+            if (kind == PointerDeviceKind.touch) await _openArranging(tester);
+            final cubit = readConstellationCubit(tester);
+            final committed = _position(tester, person);
+            final start = tester.getCenter(_node(person));
+            const pointer = 41;
+            final drag = await tester.startGesture(
+              start,
+              pointer: pointer,
+              kind: kind,
+            );
+            const delta = Offset(60, -36);
+            for (var i = 1; i <= 6; i++) {
+              await drag.moveTo(start + delta * (i / 6));
+              await tester.pump(const Duration(milliseconds: 16));
+            }
+            expect(
+              cubit.state.placementPhase,
+              ConstellationPlacementPhase.draggingExisting,
+            );
+            expect(
+              (_position(tester, person) - committed).distance,
+              greaterThan(1),
+            );
+            TestGesture? other;
+            switch (interruption) {
+              case 'second pointer':
+                other = await tester.startGesture(
+                  tester.getCenter(_node(request)),
+                  pointer: 42,
+                );
+              case 'capture loss':
+                // Keep the original gesture alive to send a stale pointer-up.
+                await tester.sendEventToBinding(
+                  PointerCancelEvent(
+                    pointer: pointer,
+                    kind: kind,
+                    position: start + delta,
+                  ),
+                );
+              case 'hidden tab':
+                // Deliver Flutter web's lifecycle notifications, not a direct
+                // call to the Field's cancellation callback.
+                tester.binding.handleAppLifecycleStateChanged(
+                  AppLifecycleState.hidden,
+                );
+                tester.binding.handleAppLifecycleStateChanged(
+                  AppLifecycleState.resumed,
+                );
+            }
+            await pumpBounded(tester, frames: 16);
+            final phase = cubit.state.placementPhase;
+            final beforeRelease = _position(tester, person);
+            await other?.up();
+            await drag.up();
+            await pumpBounded(tester, frames: 32);
+            expect(_appApplies(network), isEmpty);
+            expect(phase, ConstellationPlacementPhase.idle);
+            expect(
+              cubit.state.placementPhase,
+              ConstellationPlacementPhase.idle,
+            );
+            _expectPoint(beforeRelease, committed);
+            _expectPoint(_position(tester, person), committed);
+          },
+        );
+      }
+    }
+  }
+
+  // Only the wide app bar exposes Select several outside Arrange.
+  testWidgets(
+    'Tab reaches Select several and Space toggles a focused contact after reload',
+    (tester) async {
+      final (person, request, _) = await _reloadAnchoredField(
+        tester,
+        const Size(1280, 800),
+        kLocalePreferenceEn,
+      );
+      final selection = tester
+          .element(find.byType(ConstellationBody))
+          .read<ConstellationSelectionCubit>();
+      final toggle = find.byKey(const Key('constellation.app_bar.select'));
+      final ego = _node(
+        ConstellationAnchorTarget.person(
+          readConstellationCubit(tester).viewerId,
+        ),
+      );
+      final markers = [ego, _node(person), _node(request)];
+      bool focused(Finder target) {
+        final primary = FocusManager.instance.primaryFocus?.context;
+        if (primary == null) return false;
+        final element = tester.element(target);
+        bool contains(BuildContext child, BuildContext ancestor) {
+          var found = child == ancestor;
+          child.visitAncestorElements((e) {
+            if (e == ancestor) found = true;
+            return !found;
+          });
+          return found;
+        }
+
+        if (contains(primary, element)) return true;
+        if (target == toggle) return false;
+        // A map-wide focus node is not a focused marker.
+        return contains(element, primary) &&
+            markers.where((m) => contains(tester.element(m), primary)).length ==
+                1;
+      }
+
+      Future<void> tabUntil(bool Function() reached) async {
+        for (var i = 0; i < 60 && !reached(); i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(reached(), isTrue);
+      }
+
+      Future<void> enable() async {
+        await tabUntil(() => focused(toggle));
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await pumpBounded(tester);
+        expect(
+          tester
+              .getSemantics(toggle)
+              .getSemanticsData()
+              .flagsCollection
+              .isToggled,
+          Tristate.isTrue,
+        );
+      }
+
+      await enable();
+      await tabUntil(() => markers.any(focused));
+      // The pinned contact is left of both the viewer and the Request.
+      for (var i = 0; i < 4 && !focused(_node(person)); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pump();
+      }
+      for (final added in [true, false]) {
+        expect(focused(_node(person)), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await pumpBounded(tester);
+        expect(selection.state.targets, added ? {person} : isEmpty);
+        expect(readConstellationCubit(tester).state.hasContextPanel, isFalse);
+      }
+      if (!selection.state.selecting) await enable();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await pumpBounded(tester);
+      expect(selection.state.isActive, isFalse);
+    },
+  );
+}
+
+/// Each exit starts from its own QA account, so a failed exit cannot supply
+/// stale targets, a pending caller, or an already-selected tab to the next.
+void registerFieldSelectionDismissal() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    for (final exit in [
+      'Escape',
+      'browser Back',
+      'Work tab',
+      'Escape during Choose',
+      'browser Back during Choose',
+      'Work tab during Choose',
+      'Back during Choose in Arrange',
+      // Only the expanded bar offers Select outside Arrange.
+      if (window.width >= 840) ...['blank after mouse box', 'last target'],
+    ]) {
+      testWidgets(
+        'Field selection dismissal via $exit after reload at $window $locale',
+        (tester) => _dismissFieldSelection(tester, window, locale, exit),
+      );
+    }
+  }
+}
+
+void registerMixedFieldSelection() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Removing categories from a mixed box after reload at $window $locale',
+      (tester) async {
+        final (person, request, network) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+          withPost: true,
+        );
+        final field = readConstellationCubit(tester);
+        final post = ConstellationAnchorTarget.beacon(
+          field.state.field!.posts.single.id,
+        );
+        final selection = tester
+            .element(find.byType(ConstellationBody))
+            .read<ConstellationSelectionCubit>();
+        final desktop = window.width >= 840;
+        if (desktop) {
+          await _tapFieldControl(
+            tester,
+            find.byKey(const Key('constellation.app_bar.select')),
+          );
+        } else {
+          // As in the input-routing matrix, the compact app bar omits Select.
+          selection.setSelecting(true);
+          await pumpBounded(tester);
+        }
+        expect(selection.state.arranging, isFalse);
+        expect(selection.state.selecting, isTrue);
+        field.frameField(
+          insets: desktop
+              ? const EdgeInsets.all(180)
+              : const EdgeInsets.fromLTRB(48, 130, 70, 120),
+        );
+        await pumpBounded(tester, frames: 20);
+        final bounds = Rect.fromPoints(
+          tester.getCenter(_node(person)),
+          tester.getCenter(_node(request)),
+        ).expandToInclude(tester.getRect(_node(post)));
+        // All three QA pins are on or below the horizontal through Ego.
+        await drawSelectionBox(
+          tester,
+          Rect.fromPoints(
+            bounds.topLeft - const Offset(8, 60),
+            bounds.bottomRight + const Offset(8, 8),
+          ),
+          kind: desktop ? PointerDeviceKind.mouse : PointerDeviceKind.touch,
+        );
+        await pumpBounded(tester);
+        expect(selection.state.targets, {person, request, post});
+        expectSelectionCategories(tester, people: 1, requests: 1, posts: 1);
+        final copy = L10n.of(tester.element(selectionBar))!;
+        Future<void> remove(String noun) async {
+          final action = removeCategory(noun);
+          await tester.ensureVisible(action);
+          await _tapFieldControl(tester, action);
+        }
+
+        await remove(copy.constellationFieldSearchRequests);
+        expect(selection.state.targets, {person, post});
+        expectSelectionCategories(tester, people: 1, posts: 1);
+        await remove(copy.constellationFieldSearchPosts);
+        expect(selection.state.targets, {person});
+        expectSelectionCategories(tester, people: 1);
+        await remove(copy.constellationFieldSearchPeople);
+        expect(selection.state, ConstellationMultiSelection.empty);
+        expect(selectionBar, findsNothing);
+        expect(_appApplies(network), isEmpty);
+      },
+    );
+  }
+}
+
+// The matrices need a cold Field with known, live server placements.
+Future<
+  (
+    ConstellationAnchorTarget,
+    ConstellationAnchorTarget,
+    BrowserGraphqlTransportProbe,
+  )
+>
+_reloadAnchoredField(
+  WidgetTester tester,
+  Size window,
+  String locale, {
+  bool twoContacts = false,
+  bool withPost = false,
+  Offset secondAnchor = const Offset(2, 0),
+}) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final runId = uniqueRunId('field-selection');
+  final String viewerId;
+  final ConstellationAnchorTarget person;
+  final ConstellationAnchorTarget other;
+  if (twoContacts) {
+    final fixture = await bootstrapWitnessFixture(runId: runId);
+    await loginAs(tester, fixture.aliceEmail);
+    viewerId = fixture.aliceUserId;
+    person = ConstellationAnchorTarget.person(fixture.carolUserId);
+    other = ConstellationAnchorTarget.person(fixture.bobUserId);
+  } else {
+    final fixture = await bootstrapFixture(runId: runId);
+    await loginAs(tester, fixture.authorEmail);
+    viewerId = fixture.authorUserId;
+    person = ConstellationAnchorTarget.person(fixture.helperUserId);
+    other = ConstellationAnchorTarget.beacon(
+      await createPublishedBeacon(title: uniqueRequestTitle('Field selection')),
+    );
+  }
+  final post = withPost
+      ? ConstellationAnchorTarget.beacon(
+          await createPublishedPost(
+            body: 'Field update $runId',
+            recipientIds: [person.id],
+          ),
+        )
+      : null;
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  for (final (kind, target, position) in [
+    ('PERSON', person, const Offset(-2, 0)),
+    (twoContacts ? 'PERSON' : 'BEACON', other, secondAnchor),
+    if (post != null) ('BEACON', post, const Offset(0, 1.2)),
+  ]) {
+    await upsertConstellationAnchor(
+      targetKind: kind,
+      targetId: target.id,
+      xUnits: position.dx,
+      yUnits: position.dy,
+    );
+  }
+
+  // Cold boot after emulation, not an in-place resize of the loaded map.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpSettleBounded(tester, step: _frame);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  web.window.history.replaceState(null, '', field.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = field.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  final body = find.byType(ConstellationBody);
+  await pumpUntil(
+    tester,
+    () => finderHasMatch(body),
+    step: _frame,
+    label: 'Field mounted after reload',
+  );
+  final context = tester.element(body);
+  expect(MediaQuery.sizeOf(context), window);
+  expect(Localizations.localeOf(context).languageCode, locale);
+  final cubit = readConstellationCubit(tester);
+  // The probe was installed before cold boot. Wait for that real read,
+  // not a second load of the same freshly seeded Field.
+  await pumpUntil(
+    tester,
+    () =>
+        cubit.state.field != null &&
+        cubit.state.composition != null &&
+        network.fieldReads.any(
+          (r) => r['completed'] == true && r['failed'] == false,
+        ) &&
+        cubit.isAnchored(person) &&
+        cubit.isAnchored(other) &&
+        (post == null || cubit.isAnchored(post)),
+    step: _frame,
+    label: 'live Field response with both QA anchors',
+  );
+  expect(cubit.viewerId, viewerId);
+  cubit.setViewMode(ConstellationViewMode.map);
+  await _tapFieldControl(
+    tester,
+    find.byKey(TestIds.key(TestIds.constellationFitAll)),
+  );
+  await pumpUntil(
+    tester,
+    () =>
+        finderHasMatch(_node(person)) &&
+        finderHasMatch(_node(other)) &&
+        (post == null || finderHasMatch(_node(post))),
+    step: _frame,
+    label: 'both QA markers after Fit all',
+  );
+  return (person, other, network);
+}
+
+Future<void> _dismissFieldSelection(
+  WidgetTester tester,
+  Size window,
+  String locale,
+  String exit,
+) async {
+  final (person, request, _) = await _reloadAnchoredField(
+    tester,
+    window,
+    locale,
+  );
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  final body = find.byType(ConstellationBody);
+  final cubit = readConstellationCubit(tester);
+  final selection = tester.element(body).read<ConstellationSelectionCubit>();
+  final router = GetIt.I<RootRouter>();
+  final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name)!;
+  final url = browserRoute();
+  final route = router.currentUrl;
+  void expectField() {
+    expect(tabs.activeIndex, field.index);
+    expect(router.currentUrl, route);
+    expect(browserRoute(), url);
+    expect(body, findsOneWidget);
+    expect(
+      tester.element(body).read<ConstellationSelectionCubit>(),
+      same(selection),
+    );
+  }
+
+  expectField();
+  final history = FieldHistoryProbe();
+  addTearDown(history.dispose);
+
+  Future<void> switchToWork() async {
+    expect(history.sentinelPushCount, 1, reason: 'Field owns a history entry');
+    expect(history.replaceStateInvocationCount, 0);
+    await tester.tap(find.byType(MyWorkNavbarItem).hitTestable().first);
+    await pumpUntil(
+      tester,
+      () => tabs.activeIndex == work.index && browserRoute().path == work.path,
+      label: 'Work selected in the shell and browser',
+    );
+    // Do not accept a transient Work frame before a delayed history.back().
+    await pumpBounded(tester, frames: 20);
+    expect(tabs.activeIndex, work.index);
+    expect(browserRoute().path, work.path);
+    expect(router.currentUrl, contains(work.path));
+    expect(
+      history.backInvocationCount,
+      0,
+      reason: 'tab leave must not traverse',
+    );
+    expect(
+      history.replaceStateInvocationCount,
+      1,
+      reason: 'release the sentinel once',
+    );
+    expect(selection.state.arranging, isFalse);
+  }
+
+  Future<void> stepBack(String how) async {
+    if (how == 'Escape') {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    } else {
+      // Field consumes popstate before later JS listeners. Observe the actual
+      // result rather than waiting on a listener that must not receive it.
+      web.window.history.back();
+    }
+    await pumpBounded(tester, frames: 20);
+    expectField();
+  }
+
+  if (exit.endsWith(' during Choose')) {
+    final caller = {person};
+    final how = exit.split(' during Choose').first;
+    final result = beginFieldChoose(selection, caller);
+    await pumpBounded(tester);
+    await _tapFieldControl(tester, _node(request));
+    expect(pendingFieldPicks(selection), {person, request});
+    expect(selection.state.arranging, isFalse);
+    expect(caller, {person});
+    if (how == 'Work tab') {
+      await switchToWork();
+    } else {
+      await stepBack(how);
+    }
+    expect(
+      await result.timeout(const Duration(seconds: 3)),
+      isNull,
+      reason: how,
+    );
+    expect(caller, {person});
+    expect(pendingFieldPicks(selection), isNull);
+    expect(selection.state, ConstellationMultiSelection.empty);
+    return;
+  }
+
+  Finder control(String id) => find.byKey(Key('constellation.$id'));
+  if (exit == 'blank after mouse box' || exit == 'last target') {
+    final toggle = control('app_bar.select');
+    Tristate toggled() => tester
+        .getSemantics(toggle)
+        .getSemanticsData()
+        .flagsCollection
+        .isToggled;
+    await _tapFieldControl(tester, toggle);
+    expect(toggled(), Tristate.isTrue);
+    expect(selection.state.arranging, isFalse);
+    if (exit == 'last target') {
+      await _tapFieldControl(tester, _node(person));
+      expect(selection.state.targets, {person});
+      await _tapFieldControl(tester, _node(person));
+    } else {
+      // Leave room between the rubber band, camera column and selection bar.
+      cubit.frameField(insets: const EdgeInsets.all(180));
+      await pumpBounded(tester, frames: 20);
+      final box = Rect.fromPoints(
+        tester.getCenter(_node(person)),
+        tester.getCenter(_node(request)),
+      ).inflate(90);
+      final mouse = await tester.startGesture(
+        box.topLeft,
+        kind: PointerDeviceKind.mouse,
+      );
+      for (var i = 1; i <= 12; i++) {
+        await mouse.moveTo(Offset.lerp(box.topLeft, box.bottomRight, i / 12)!);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await mouse.up();
+      await pumpBounded(tester);
+      expect(selection.state.targets, {person, request});
+      expect(
+        tester.widget<Text>(control('selection.count')).data,
+        '2 selected',
+      );
+      await tester.tapAt(box.topLeft, kind: PointerDeviceKind.mouse);
+      await pumpBounded(tester);
+    }
+    expectField();
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(control('selection.bar'), findsNothing);
+    expect(toggled(), Tristate.isFalse);
+    expect(cubit.state.hasContextPanel, isFalse);
+    return;
+  }
+
+  await _openArranging(tester);
+  expect(history.sentinelPushCount, 1);
+  await _tapFieldControl(tester, control('arranging.select'));
+  await _tapFieldControl(tester, _node(person));
+  await _tapFieldControl(tester, _node(request));
+  final before = selection.state;
+  expect(before.targets, {person, request});
+  expect(before.arranging, isTrue);
+  expect(before.selecting, isTrue);
+  if (exit == 'Back during Choose in Arrange') {
+    final caller = {person};
+    final result = beginFieldChoose(selection, caller);
+    await pumpBounded(tester);
+    await _tapFieldControl(tester, _node(request));
+    expect(pendingFieldPicks(selection), {person, request});
+    expect(selection.state.targets, before.targets);
+    await stepBack('browser Back');
+    expect(await result.timeout(const Duration(seconds: 3)), isNull);
+    expect(caller, {person});
+    expect(pendingFieldPicks(selection), isNull);
+    expect(selection.state, before);
+    expect(history.sentinelPushCount, 2, reason: 'Back re-arms Arrange');
+    expect(control('arranging.toolbar'), findsOneWidget);
+    await stepBack('browser Back');
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(control('selection.bar'), findsNothing);
+    return;
+  }
+  if (window.width < 840) {
+    // Set up the open draft independently of the compact toolbar's scroll
+    // position. Use the same live scene and spacing as the sector button.
+    final items = constellationSectorItems(cubit, before);
+    selection.beginSector(
+      constellationSectorInitialDraft(
+        cubit: cubit,
+        items: items,
+        minSpacing: constellationSectorSpacing(
+          tester.element(body),
+          cubit,
+          items.targets.values,
+        ),
+      ),
+    );
+    await pumpBounded(tester);
+  } else {
+    await _tapFieldControl(tester, control('selection.arrange'));
+  }
+  expect(control('selection.sector_editor'), findsOneWidget);
+  expect(selection.state.sector, isNotNull);
+  if (exit == 'Work tab') {
+    await switchToWork();
+    return;
+  }
+
+  await stepBack(exit);
+  expect(selection.state, before);
+  if (exit == 'browser Back') {
+    expect(history.sentinelPushCount, 2, reason: 'sector Back re-arms Arrange');
+    expect(history.backInvocationCount, 1, reason: 'only the user traversed');
+  }
+  expect(control('selection.sector_editor'), findsNothing);
+  expect(control('arranging.toolbar'), findsOneWidget);
+  expect(
+    tester.widget<Text>(control('selection.count')).data,
+    L10n.of(tester.element(body))!.constellationSelectionCount(2),
+  );
+  await stepBack(exit);
+  expect(selection.state, ConstellationMultiSelection.empty);
+  expect(control('selection.bar'), findsNothing);
+  expect(control('arranging.done'), findsNothing);
+  expect(control('app_bar.view_mode'), findsOneWidget);
 }
 
 /// Shared with the focused browser entry point; no other flows are registered
@@ -955,4 +1899,592 @@ void registerFieldViewerSwitch({bool slowPhoneInspectionOnly = false}) {
       },
     );
   }
+}
+
+enum _BackFlow { preview, history, tabReturn, control, command }
+
+void registerFieldNestedBack() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    for (final flow in [
+      _BackFlow.preview,
+      _BackFlow.history,
+      _BackFlow.tabReturn,
+      if (window.width >= 840) ...[_BackFlow.control, _BackFlow.command],
+    ]) {
+      testWidgets(
+        'Browser Back closes one Field layer at a time after ${flow.name} '
+        'on a fresh launch at $window $locale',
+        (tester) => _nestedBack(tester, window, locale, flow),
+      );
+    }
+  }
+}
+
+Future<void> _nestedBack(
+  WidgetTester tester,
+  Size window,
+  String locale,
+  _BackFlow flow,
+) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-back'));
+  await loginAs(tester, fixture.authorEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+  final person = ConstellationAnchorTarget.person(fixture.helperUserId);
+  await upsertConstellationAnchor(
+    targetKind: 'PERSON',
+    targetId: person.id,
+    xUnits: -2,
+    yUnits: 0,
+  );
+
+  // Launch after emulation. Navigate from a real Work entry so that the
+  // third Back has a known destination, not the driver's previous page.
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpBounded(tester, frames: 8);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  web.window.history.replaceState(null, '', work.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = work.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  await pumpUntilVisible(tester, find.byType(MyWorkNavbarItem));
+  bool at(HomeTabSpec tab) {
+    final router = GetIt.I<RootRouter>();
+    final tabs = router.innerRouterOf<TabsRouter>(HomeRoute.name);
+    return tabs?.activeIndex == tab.index &&
+        browserRoute().path == tab.path &&
+        router.currentUrl.contains(tab.path);
+  }
+
+  await pumpUntil(tester, () => at(work), label: 'Work before Field');
+  await openConstellation(tester);
+  await reloadConstellation(tester);
+  final body = find.byType(ConstellationBody);
+  final context = tester.element(body);
+  expect(MediaQuery.sizeOf(context), window);
+  expect(Localizations.localeOf(context).languageCode, locale);
+  final l10n = L10n.of(context)!;
+  final cubit = readConstellationCubit(tester);
+  expect(cubit.viewerId, fixture.authorUserId);
+  await pumpUntil(
+    tester,
+    () =>
+        at(field) &&
+        cubit.isAnchored(person) &&
+        network.fieldReads.any(
+          (r) => r['completed'] == true && r['failed'] == false,
+        ),
+    label: 'QA anchor loaded on the Field',
+  );
+  final selection = context.read<ConstellationSelectionCubit>();
+  final done = find.byKey(const Key('constellation.arranging.done'));
+  final bar = find.byType(ConstellationRearrangePreviewBar);
+  final sheet = find.byType(ConstellationLayoutHistorySheet);
+  final history = FieldHistoryProbe();
+  addTearDown(history.dispose);
+  final stack = web.window.history;
+  var pushes = 0;
+  void checkHistory() {
+    expect(
+      history.backInvocationCount,
+      0,
+      reason: 'Only the app can call history.back() during a user pop',
+    );
+    expect(
+      history.sentinelPushCount,
+      pushes,
+      reason: 'one sentinel per arming',
+    );
+  }
+
+  Future<void> arrange() async {
+    final length = stack.length;
+    await _openArranging(tester);
+    pushes++;
+    checkHistory();
+    expect(stack.length, lessThanOrEqualTo(length + 1));
+    expect(selection.state.arranging, isTrue);
+  }
+
+  Future<void> openLayer() async {
+    final length = stack.length;
+    final more = find.byKey(const Key('constellation.arranging.more'));
+    await tester.ensureVisible(more);
+    await tester.tap(
+      more,
+      kind: window.width >= 840
+          ? PointerDeviceKind.mouse
+          : PointerDeviceKind.touch,
+    );
+    await pumpBounded(tester, frames: 24);
+    if (flow == _BackFlow.history) {
+      await tapConstellationControl(
+        tester,
+        find.text(l10n.constellationLayoutHistory),
+      );
+      await pumpUntilVisible(tester, sheet);
+      expect(ModalRoute.of(tester.element(sheet))?.isCurrent, isTrue);
+      expect(cubit.state.rearrangePreview, isNull);
+    } else {
+      await tapConstellationControl(
+        tester,
+        find.text(l10n.constellationRearrangeEveryone),
+      );
+      await pumpUntilVisible(tester, bar);
+      expect(cubit.state.rearrangePreview, isNotNull);
+    }
+    expect(stack.length, lessThanOrEqualTo(length));
+    checkHistory();
+  }
+
+  network.clear();
+  await arrange();
+  if (flow == _BackFlow.tabReturn) {
+    await openLayer();
+    await tester.tap(find.byType(MyWorkNavbarItem).hitTestable().first);
+    await pumpUntil(
+      tester,
+      () => currentAppUrl().contains(work.path) && body.evaluate().isEmpty,
+      label: 'Work after preview',
+    );
+    await pumpBounded(tester, frames: 20);
+    checkHistory();
+    expect(history.replaceStateInvocationCount, 1);
+    expect(selection.state, ConstellationMultiSelection.empty);
+    expect(cubit.state.rearrangePreview, isNull);
+    expect(at(work), isTrue);
+    // A deep link via navigatePath can replace the branch. Switch back
+    // through the shell so the same Field session handles the next Back.
+    await tester.tap(
+      find.byKey(TestIds.key(TestIds.constellationNavItem)).hitTestable().first,
+    );
+    await pumpUntil(tester, () => at(field), label: 'Field tab reselected');
+    await waitForConstellationLoaded(tester);
+    checkHistory();
+    expect(
+      tester.element(body).read<ConstellationSelectionCubit>(),
+      same(selection),
+    );
+    await arrange();
+  }
+
+  if (flow == _BackFlow.control || flow == _BackFlow.command) {
+    final modifier = flow == _BackFlow.control
+        ? LogicalKeyboardKey.controlLeft
+        : LogicalKeyboardKey.metaLeft;
+    final initial = _position(tester, person);
+    await dragConstellationAnchorViaGraph(
+      tester: tester,
+      target: person,
+      dragDelta: const Offset(45, 50),
+    );
+    await pumpUntil(
+      tester,
+      () => cubit.canUndoArrangement && !cubit.state.hasPendingPlacementWrite,
+      label: 'drag acknowledged before shortcut',
+    );
+    final moved = _position(tester, person);
+    expect((initial - moved).distance, greaterThan(1));
+    for (final redo in [false, true]) {
+      await pressFieldHistoryShortcut(tester, modifier, redo: redo);
+      await pumpUntil(
+        tester,
+        () =>
+            !cubit.state.hasPendingPlacementWrite &&
+            (redo ? cubit.canUndoArrangement : cubit.canRedoArrangement),
+        label: redo ? 'shortcut redo' : 'shortcut undo',
+      );
+      await pumpBounded(tester);
+      _expectPoint(_position(tester, person), redo ? moved : initial);
+      checkHistory();
+    }
+    // The setup drag and its undo/redo are intentional writes.
+    network.clear();
+  }
+
+  final original = _position(tester, person);
+  await openLayer();
+  final length = stack.length;
+  // Register after Field. Its stopImmediatePropagation must hide only
+  // Field-owned pops, never the active dialog's or the router's pop.
+  var propagated = 0;
+  final listener = web.window.onPopState.listen((_) => propagated++);
+  addTearDown(listener.cancel);
+  final modalPops = flow == _BackFlow.history ? 1 : 0;
+
+  // Drive native traversals via go so every history.back() observed by the
+  // probe belongs to the app (including the private Field sync adapter).
+  Future<void> localBack() async {
+    stack.go(-1);
+    await pumpBounded(tester, frames: 20);
+    expect(
+      propagated,
+      modalPops,
+      reason: 'Only the current modal should receive a pop above Arrange',
+    );
+    expect(at(field), isTrue);
+    expect(body, findsOneWidget);
+    checkHistory();
+  }
+
+  pushes++;
+  await localBack();
+  expect(stack.length, lessThanOrEqualTo(length + 1));
+  expect(sheet, findsNothing);
+  expect(bar, findsNothing);
+  expect(cubit.state.rearrangePreview, isNull);
+  _expectPoint(_position(tester, person), original);
+  expect(selection.state.arranging, isTrue);
+  expect(done, findsOneWidget);
+  final rearmedLength = stack.length;
+  await localBack();
+  expect(stack.length, lessThanOrEqualTo(rearmedLength));
+  expect(selection.state, ConstellationMultiSelection.empty);
+  expect(done, findsNothing);
+  stack.go(-1);
+  await pumpUntil(
+    tester,
+    () => at(work),
+    label: 'delegated Back returns to Work',
+  );
+  await pumpBounded(tester, frames: 12);
+  expect(at(work), isTrue);
+  expect(propagated, modalPops + 1, reason: 'the router receives Back once');
+  checkHistory();
+  expect(
+    history.replaceStateInvocationCount,
+    flow == _BackFlow.tabReturn ? 1 : 0,
+  );
+  expect(
+    network.entries.where((entry) {
+      final query = entry['query'] as String;
+      return query.contains('mutation') &&
+          RegExp('constellation(Anchors|Layout|Placement)').hasMatch(query);
+    }),
+    isEmpty,
+  );
+}
+
+/// Shared cold start for the Home group-action matrix. Both markers are
+/// contacts with real server placements, not synthetic graph nodes.
+Future<(ConstellationAnchorTarget, ConstellationAnchorTarget)>
+reloadFieldWithTwoContacts(
+  WidgetTester tester,
+  Size window,
+  String locale, {
+  Offset secondAnchor = const Offset(2, 0),
+}) async {
+  final (first, second, _) = await _reloadAnchoredField(
+    tester,
+    window,
+    locale,
+    twoContacts: true,
+    secondAnchor: secondAnchor,
+  );
+  return (first, second);
+}
+
+enum _PendingTreeAction { close, supersede }
+
+void registerFieldForwardTreeReturn() {
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    if (window.width < 600) {
+      testWidgets(
+        'A delivery response after closing the tree leaves the preview '
+        'readable at $window $locale',
+        (tester) => _forwardTreeReturn(
+          tester,
+          window,
+          locale,
+          external: false,
+          pendingAction: _PendingTreeAction.close,
+        ),
+      );
+      testWidgets(
+        'A newer forwarding tree stays readable when the earlier response '
+        'arrives last at $window $locale',
+        (tester) => _forwardTreeReturn(
+          tester,
+          window,
+          locale,
+          external: false,
+          pendingAction: _PendingTreeAction.supersede,
+        ),
+      );
+    }
+    for (final external in [false, true]) {
+      final origin = external ? 'another tab' : 'the Request preview';
+      testWidgets(
+        'Browser Back restores the Field after opening one forwarding tree '
+        'from $origin at $window $locale',
+        (tester) =>
+            _forwardTreeReturn(tester, window, locale, external: external),
+      );
+    }
+  }
+}
+
+Future<void> _forwardTreeReturn(
+  WidgetTester tester,
+  Size window,
+  String locale, {
+  required bool external,
+  _PendingTreeAction? pendingAction,
+}) async {
+  e2eDrainExceptions = false;
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('field-tree'));
+  await logout(tester);
+  await loginAs(tester, fixture.authorEmail);
+  Future<String> publishAndDeliver() async {
+    final id = await createPublishedBeacon(
+      title: uniqueRequestTitle('Field tree'),
+    );
+    final delivery = await deliverFieldRequest(
+      requestId: id,
+      recipientId: fixture.helperUserId,
+      senderEmail: fixture.authorEmail,
+    );
+    expect(
+      delivery['data'],
+      containsPair(
+        'beaconForward',
+        containsPair('deliveredRecipientIds', contains(fixture.helperUserId)),
+      ),
+    );
+    return id;
+  }
+
+  final id = await publishAndDeliver();
+  final newerId = pendingAction == _PendingTreeAction.supersede
+      ? await publishAndDeliver()
+      : null;
+  await logout(tester);
+  await loginAs(tester, fixture.helperEmail);
+  final settings = GetIt.I<SettingsCubit>();
+  final previous = settings.state.localePreference;
+  addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+  await settings.setLocalePreference(locale);
+
+  // Reload after emulation. Start at Work so a real route precedes the Field.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpBounded(tester, frames: 8);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  final work = HomeTabSpec.forTab(HomeTab.work);
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  web.window.history.replaceState(null, '', work.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = work.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  await pumpUntilVisible(tester, find.byType(MyWorkNavbarItem));
+  await openConstellation(tester);
+  await setConstellationViewMode(tester, ConstellationViewMode.map);
+  final body = find.byType(ConstellationBody);
+  final mounted = tester.element(body);
+  expect(MediaQuery.sizeOf(mounted), window);
+  expect(Localizations.localeOf(mounted).languageCode, locale);
+  final cubit = readConstellationCubit(tester);
+  expect(cubit.viewerId, fixture.helperUserId);
+  expect(cubit.requestById(id)?.viewerHasForwardEdge, isTrue);
+  final preview = find.byKey(const Key('constellation.request_preview'));
+  final graph = cubit.graphController;
+  final fromPreview = !external && newerId == null;
+  if (!fromPreview) {
+    cubit.selectPerson(fixture.authorUserId);
+  } else {
+    await _tapFieldControl(
+      tester,
+      find.byKey(TestIds.key(TestIds.constellationFitAll)),
+    );
+    // Fit-all can put the node under the compact controls. Centre it first.
+    cubit.frameFieldBeacon(id, insets: EdgeInsets.zero);
+    await pumpBounded(tester, frames: 12);
+    await _tapFieldControl(
+      tester,
+      find.byKey(TestIds.key(TestIds.graphNode(id))),
+    );
+    await pumpUntilVisible(tester, preview);
+  }
+  await pumpBounded(tester, frames: 12);
+  graph.zoomBy(1.25 / graph.cameraScale);
+  await pumpBounded(tester, frames: 12);
+  final before = cubit.state;
+  expect(before.selectedPersonId, fromPreview ? null : fixture.authorUserId);
+  expect(before.selectedRequestId, fromPreview ? id : null);
+  final scale = graph.cameraScale;
+  expect(scale, greaterThanOrEqualTo(kConstellationDistrictDetailScale));
+  Offset centre() =>
+      graph.viewportLocalToScene(graph.viewportSize!.center(Offset.zero));
+  final point = centre();
+  final close = find.byKey(const Key('constellation.forward_tree.close'));
+  network.clear();
+  final holdFirst = pendingAction != null;
+  if (holdFirst) network.holdForwardTree(id);
+  Future<void>? first;
+  if (newerId != null) {
+    // Exercise the two competing fetches independently of tab navigation.
+    first = cubit.enterForwardTreeMode(beaconId: id);
+  } else if (external) {
+    await _tapFieldControl(tester, find.byType(MyWorkNavbarItem).first);
+    await pumpUntil(
+      tester,
+      () => browserRoute().path == work.path,
+      label: 'Work before route intent',
+    );
+    GetIt.I<ScreenCubit>().showConstellationForwardTreeFor(beaconId: id);
+  } else {
+    final action = find.byKey(
+      const Key('constellation.request_preview.forward_tree'),
+    );
+    await Scrollable.ensureVisible(tester.element(action), alignment: 0.5);
+    await _tapFieldControl(tester, action);
+  }
+  Iterable<Map<String, dynamic>> reads() => network.entries.where(
+    (entry) => entry['operation'] == 'BeaconForwardGraph',
+  );
+  void expectReads([String? second]) {
+    expect(reads().map((entry) => entry['variables']), [
+      {'id': id},
+      if (second != null) {'id': second},
+    ]);
+  }
+
+  await pumpUntil(
+    tester,
+    () => reads().any(
+      (entry) => entry['response'] != null && entry['completed'] == !holdFirst,
+    ),
+    label: holdFirst ? 'first graph held' : 'forwarding graph delivered',
+  );
+  await pumpBounded(tester, frames: 12);
+  expectReads();
+  expect(browserRoute().path, field.path);
+  if (newerId == null) expect(close, findsOneWidget);
+  expect(cubit.state.forwardTreeOverlay?.beaconId, id);
+  expect(
+    settledConstellationDetailLevel(graph.cameraScale),
+    isNot(ConstellationDetailLevel.overview),
+  );
+  if (newerId != null) {
+    expect(cubit.state.forwardTreeOverlay?.loading, isTrue);
+    expect(cubit.requestById(newerId)?.viewerHasForwardEdge, isTrue);
+    await cubit.enterForwardTreeMode(beaconId: newerId);
+    expect(cubit.state.forwardTreeOverlay?.graph?.beaconId, newerId);
+    await pumpUntil(
+      tester,
+      () =>
+          cubit.state.forwardTreeOverlay?.graph?.beaconId == newerId &&
+          cubit.state.forwardTreeOverlay?.replaying == false &&
+          cubit.forwardTreeVisibleEdgesForTest.isNotEmpty,
+      label: 'newer tree replayed while the first response is held',
+    );
+    await pumpBounded(tester, frames: 12);
+    expectReads(newerId);
+    expect(reads().first['completed'], isFalse);
+    expect(reads().last['completed'], isTrue);
+
+    void expectNewerTree() {
+      expect(
+        settledConstellationDetailLevel(graph.cameraScale),
+        isNot(ConstellationDetailLevel.overview),
+      );
+      expect(cubit.state.forwardTreeOverlay?.beaconId, newerId);
+      expect(cubit.forwardTreeVisibleEdgesForTest.map((e) => e.beaconId), [
+        newerId,
+      ]);
+    }
+
+    expectNewerTree();
+    network.release();
+    await pumpUntil(
+      tester,
+      () => reads().first['completed'] == true,
+      label: 'superseded response delivered last',
+    );
+    await first;
+    await pumpBounded(tester, frames: 24);
+    expectNewerTree();
+    expect(close, findsOneWidget);
+    await _tapFieldControl(tester, close);
+  } else if (pendingAction == _PendingTreeAction.close) {
+    expect(cubit.state.forwardTreeOverlay?.loading, isTrue);
+    await _tapFieldControl(tester, close);
+    expect(cubit.state.forwardTreeOverlay, isNull);
+    network.release();
+    await pumpUntil(
+      tester,
+      () => reads().single['completed'] == true,
+      label: 'late graph delivered',
+    );
+    await pumpBounded(tester, frames: 24);
+    expect(cubit.forwardTreeVisibleEdgesForTest, isEmpty);
+  } else {
+    await pumpUntil(
+      tester,
+      () =>
+          cubit.state.forwardTreeOverlay?.graph != null &&
+          cubit.state.forwardTreeOverlay?.replaying == false &&
+          cubit.forwardTreeVisibleEdgesForTest.isNotEmpty,
+      label: 'visible forwarding tree after replay',
+    );
+    await pumpBounded(tester, frames: 12);
+    expectReads();
+    expect(close, findsOneWidget);
+    expect(
+      settledConstellationDetailLevel(graph.cameraScale),
+      isNot(ConstellationDetailLevel.overview),
+    );
+    web.window.history.back();
+  }
+  await pumpUntil(
+    tester,
+    () => cubit.state.forwardTreeOverlay == null && !finderHasMatch(close),
+    label: 'only the tree closes',
+  );
+  await pumpBounded(tester, frames: 12);
+  expect(browserRoute().path, field.path);
+  expect(tester.element(body), same(mounted));
+  expect(cubit.state.selectedPersonId, before.selectedPersonId);
+  expect(cubit.state.selectedRequestId, before.selectedRequestId);
+  expect(cubit.state.selectedPhantomId, before.selectedPhantomId);
+  expect(cubit.state.viewMode, before.viewMode);
+  if (fromPreview) expect(preview, findsOneWidget);
+  expect(graph.cameraScale, closeTo(scale, 0.01));
+  expect((centre() - point).distance, lessThanOrEqualTo(1));
+  expect(
+    settledConstellationDetailLevel(graph.cameraScale),
+    isNot(ConstellationDetailLevel.overview),
+  );
+  await reloadConstellation(tester);
+  expectReads(newerId);
+  expect(close, findsNothing);
+  expect(cubit.state.forwardTreeOverlay, isNull);
+  web.window.history.back();
+  await pumpUntil(
+    tester,
+    () => browserRoute().path == work.path && !finderHasMatch(body),
+    label: 'second browser Back leaves Field for Work',
+  );
 }

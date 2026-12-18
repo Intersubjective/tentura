@@ -639,6 +639,11 @@ void main() {
         () async {
           stubOpenActiveOffer();
           when(
+            roomRepo.findParticipant(beaconId: _beaconId, userId: _helperId),
+          ).thenAnswer(
+            (_) async => participant(roomAccess: RoomAccessBits.requested),
+          );
+          when(
             coordinationRepo.acceptHelpOffer(
               beaconId: _beaconId,
               offerUserId: _helperId,

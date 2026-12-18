@@ -8635,6 +8635,7 @@ type v2_ConstellationBondContext {
 }
 
 type v2_ConstellationPeer {
+  autoTagKinds: [Int!]
   mergedPhantomId: String
   removalRequested: Boolean
   hasPrivateAvatar: Boolean
@@ -8653,6 +8654,7 @@ type v2_ConstellationPeer {
 }
 
 type v2_ConstellationPost {
+  coverThumb: v2_image
   has_unread: Boolean!
   authorId: String!
   hasUnread: Boolean!

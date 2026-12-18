@@ -20,12 +20,12 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/date_format.dart';
 
-import '../../support/constellation_store_fixture.dart';
-import '../../support/field_sheet_checks.dart';
-import '../../support/people_tags_widget_harness.dart';
-import '../../support/phone_surface.dart';
-import '../../support/remote_wire_harness.dart';
-import 'fixtures/constellation_case_builders.dart';
+import '../../../support/constellation_store_fixture.dart';
+import '../../../support/field_sheet_checks.dart';
+import '../../../support/people_tags_widget_harness.dart';
+import '../../../support/phone_surface.dart';
+import '../../../support/remote_wire_harness.dart';
+import '../fixtures/constellation_case_builders.dart';
 
 final class _RecordingHidePort implements ConstellationFieldHidePort {
   final unhideCalls = <({int targetKind, String targetId})>[];

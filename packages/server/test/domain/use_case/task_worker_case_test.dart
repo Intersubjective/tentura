@@ -264,7 +264,7 @@ void main() {
       expect(images.updatedBlurHash, isNotEmpty);
       expect(images.updatedHeight, 8);
       expect(images.updatedWidth, 8);
-    });
+    }, tags: ['timing']);
 
     test('marks task failed when image bytes cannot be decoded', () async {
       final tasks = _FakeTaskRepo(
@@ -287,7 +287,7 @@ void main() {
       expect(tasks.failed, ['task-bad']);
       expect(tasks.completed, isEmpty);
       expect(images.updatedId, isNull);
-    });
+    }, tags: ['timing']);
 
     test('throttles digest and retention sweeps within their windows', () async {
       final outbox = _CountingOutbox();
@@ -302,7 +302,7 @@ void main() {
 
       expect(outbox.accountsWithPendingCalls, 1);
       expect(outbox.deleteSettledCalls, 1);
-    });
+    }, tags: ['timing']);
 
     test('throttles availability cleanup to once per worker burst', () async {
       final availabilityRepo = _CountingAvailabilityRepo();
@@ -317,7 +317,7 @@ void main() {
       await _runBriefly(worker);
 
       expect(availabilityRepo.cleanupCalls, 1);
-    });
+    }, tags: ['timing']);
 
     test('invokes hierarchy delivery sweep at attention-delivery cadence', () async {
       final hierarchyOutbox = RecordingBeaconHierarchyOutbox();
@@ -332,7 +332,7 @@ void main() {
       await _runBriefly(worker);
 
       expect(hierarchyOutbox.claimDueCalls, 1);
-    });
+    }, tags: ['timing']);
 
     test('dispose stops the worker loop', () async {
       final worker = _worker(
@@ -396,12 +396,12 @@ void main() {
         await claimsWithin(interval: const Duration(milliseconds: 10)),
         greaterThanOrEqualTo(3),
       );
-    });
+    }, tags: ['timing']);
 
     test('a long configured interval keeps the sweep to one run per burst',
         () async {
       expect(await claimsWithin(interval: const Duration(hours: 1)), 1);
-    });
+    }, tags: ['timing']);
   });
 
   group('TaskWorkerCase post expiry sweep cadence', () {
@@ -441,7 +441,7 @@ void main() {
       await waitUntil(35);
       await worker.dispose();
       expect(beacons.sweepRuns, 2, reason: 'the throttle elapsed at ~30 s');
-    }, timeout: const Timeout(Duration(seconds: 90)));
+    }, timeout: const Timeout(Duration(seconds: 90)), tags: ['timing']);
   });
 }
 

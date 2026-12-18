@@ -64,13 +64,13 @@ class _ConstellationFilterSheet extends StatelessWidget {
             children: [
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-                child: Row(
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        l10n.constellationFiltersTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                    Text(
+                      l10n.constellationFiltersTitle,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
                     TextButton(
                       key: const Key('constellation.filter.sheet_clear'),
@@ -146,17 +146,33 @@ class ConstellationEmptyFilterBanner extends StatelessWidget {
         }
         final l10n = L10n.of(context)!;
         final tt = context.tt;
+        // 99ugy.14 lets the action wrap under the copy when the row is too
+        // narrow; the notice's own trailing slot would squeeze the copy.
+        // The child slot adds a tight gap above, so the top padding is zero.
         return TenturaNotice.inset(
-          message: l10n.constellationEmptyFiltered,
-          messageKey: const Key('constellation.filter.empty'),
-          padding: EdgeInsetsDirectional.symmetric(
-            horizontal: tt.screenHPadding,
-            vertical: tt.tightGap,
+          padding: EdgeInsetsDirectional.only(
+            start: tt.screenHPadding,
+            end: tt.screenHPadding,
+            bottom: tt.tightGap,
           ),
-          trailing: FilledButton.tonal(
-            key: const Key('constellation.filter.clear'),
-            onPressed: cubit.canClearFilters ? cubit.clearFilters : null,
-            child: Text(l10n.constellationClearFilters),
+          child: SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  l10n.constellationEmptyFiltered,
+                  key: const Key('constellation.filter.empty'),
+                  style: TenturaText.bodySmall(tt.textMuted),
+                ),
+                FilledButton.tonal(
+                  key: const Key('constellation.filter.clear'),
+                  onPressed: cubit.canClearFilters ? cubit.clearFilters : null,
+                  child: Text(l10n.constellationClearFilters),
+                ),
+              ],
+            ),
           ),
         );
       },

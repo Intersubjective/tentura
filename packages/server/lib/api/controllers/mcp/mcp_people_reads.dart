@@ -62,7 +62,8 @@ final class McpPeopleReads {
     required this._coordination,
     required this._settings,
     required List<int> secret,
-  }) : _cursorMac = Hmac(sha256, secret);
+  }) : _cursorMac = Hmac(sha256, secret),
+       _tagEvidenceCursor = TagEvidenceCursorCodec(secret);
 
   final ConstellationFieldCase _field;
   final PeopleTagsCase _tags;
@@ -80,6 +81,7 @@ final class McpPeopleReads {
   final CoordinationCase _coordination;
   final Uri _settings;
   final Hmac _cursorMac;
+  final TagEvidenceCursorCodec _tagEvidenceCursor;
 
   static const _maxLimit = 100;
   static const _pageProperties = {
@@ -673,16 +675,15 @@ final class McpPeopleReads {
     if (person == null || person.isEmpty || tag == null) {
       throw const FormatException('Expected person_id and tag');
     }
-    final page = _pageRequest(
-      agent,
-      arguments,
-      'mcp-person-tag-evidence:${jsonEncode([person, tag])}',
-    );
+    final scope = jsonEncode(['mcp', agent.principal.grantId, person, tag]);
+    final cursor = _stringArgument(arguments, 'cursor');
     final evidence = await _capabilities.tagEvidence(
       actorId: agent.user.id,
       targetId: person,
       slug: tag,
-      cursor: parseTagEvidenceCursor(page.after),
+      cursor: cursor == null
+          ? null
+          : _tagEvidenceCursor.decode(cursor, scope: scope),
     );
     return {
       'events': [
@@ -695,11 +696,7 @@ final class McpPeopleReads {
           },
       ],
       'nextCursor': switch (evidence.nextCursor) {
-        final cursor? => _cursor(
-          page.cursorDomain,
-          page.grantId,
-          tagEvidenceCursorPayload(cursor),
-        ),
+        final next? => _tagEvidenceCursor.encode(next, scope: scope),
         null => null,
       },
     };

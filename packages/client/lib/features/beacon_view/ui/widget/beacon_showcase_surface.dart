@@ -367,7 +367,7 @@ class _ShowcaseBottomPanel extends StatelessWidget {
     final primary = actions.where((a) => a.filled).toList();
     final secondary = [
       ...actions.where((a) => !a.filled),
-      if (beacon.viewerCanForward)
+      if (!state.isBeaconMine && beacon.viewerCanForward)
         BeaconHudActionSpec(
           icon: Icons.send,
           label: l10n.labelForward,

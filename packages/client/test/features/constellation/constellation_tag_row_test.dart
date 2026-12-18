@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../support/phone_surface.dart';
 
@@ -62,7 +62,139 @@ Future<void> _pump(
   ),
 );
 
+Future<void> _pumpInteractiveRow(
+  WidgetTester tester,
+  ConstellationTagLensCubit lens,
+  ConstellationTagRowLayout layout,
+  Locale locale,
+) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: Scaffold(
+        body: BlocBuilder<ConstellationTagLensCubit, ConstellationTagFilter>(
+          bloc: lens,
+          builder: (_, filter) => ConstellationTagRow(
+            layout: layout,
+            ownTags: const [_neighbour, _helped],
+            autoTags: ConstellationAutoTagKind.values,
+            filter: filter,
+            onToggleOwn: lens.toggleOwn,
+            onToggleAuto: lens.toggleAuto,
+            onModeChanged: lens.setMode,
+            onAddTag: () {},
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  group('Field tag row rules and icons', () {
+    for (final layout in ConstellationTagRowLayout.values) {
+      for (final locale in [const Locale('en'), const Locale('ru')]) {
+        testWidgets('the ${layout.name} row announces the active rule and '
+            'returns to union after deselection in ${locale.languageCode}', (
+          tester,
+        ) async {
+          if (locale.languageCode == 'ru') await usePhoneSurface(tester);
+          final lens = ConstellationTagLensCubit();
+          addTearDown(lens.close);
+          await _pumpInteractiveRow(tester, lens, layout, locale);
+          final l10n = lookupL10n(locale);
+          final union = l10n.constellationTagModeOr;
+          final intersection = l10n.constellationTagModeAnd;
+          final advanced = find.byKey(ConstellationTagRow.modeToggleKey);
+
+          Future<void> tap(Finder control) async {
+            await tester.ensureVisible(control);
+            await tester.pumpAndSettle();
+            await tester.tap(control);
+            await tester.pumpAndSettle();
+          }
+
+          void expectNoRule() {
+            expect(advanced, findsNothing);
+            expect(find.text(union), findsNothing);
+            expect(find.text(intersection), findsNothing);
+          }
+
+          void expectRule(String active, String inactive) {
+            expect(advanced, findsOneWidget);
+            expect(find.text(active).hitTestable(), findsOneWidget);
+            expect(
+              find.bySemanticsLabel(RegExp(RegExp.escape(active))),
+              findsWidgets,
+            );
+            expect(find.text(inactive), findsNothing);
+          }
+
+          expectNoRule();
+          await tap(find.text(_neighbour.name));
+          expectNoRule();
+          // Count an own and an automatic tag together.
+          final second = find.text(l10n.constellationAutoTagITrust);
+          await tap(second);
+          expectRule(union, intersection);
+          await tap(advanced);
+          expectRule(intersection, union);
+          await tap(second);
+          expectNoRule();
+          await tap(second);
+          expectRule(union, intersection);
+        });
+      }
+
+      testWidgets('the ${layout.name} row shows tag glyphs and leading icons', (
+        tester,
+      ) async {
+        final lens = ConstellationTagLensCubit()
+          ..toggleOwn(_neighbour.id)
+          ..toggleOwn(_helped.id);
+        addTearDown(lens.close);
+        await _pumpInteractiveRow(tester, lens, layout, const Locale('en'));
+
+        for (final tag in [_neighbour, _helped]) {
+          final chip = find.ancestor(
+            of: find.text(tag.name),
+            matching: find.byType(PersonTagChip),
+          );
+          expect(
+            find.descendant(of: chip, matching: find.text(tag.glyph)),
+            findsOneWidget,
+          );
+        }
+        final missingIcons = <String>[];
+        final l10n = lookupL10n(const Locale('en'));
+        for (final kind in ConstellationAutoTagKind.values) {
+          final label = constellationAutoTagName(l10n, kind);
+          final chip = find.ancestor(
+            of: find.text(label),
+            matching: find.byType(AutoTagChip),
+          );
+          expect(chip, findsOneWidget);
+          // The chips are unselected, so a selection check mark cannot pass.
+          final icons = find.descendant(of: chip, matching: find.byType(Icon));
+          if (icons.evaluate().isEmpty) missingIcons.add(label);
+        }
+        final advanced = find.byKey(ConstellationTagRow.modeToggleKey);
+        expect(advanced, findsOneWidget);
+        if (find
+            .descendant(of: advanced, matching: find.byType(Icon))
+            .evaluate()
+            .isEmpty) {
+          missingIcons.add('Advanced');
+        }
+        expect(missingIcons, isEmpty, reason: 'Controls missing their icons');
+      });
+    }
+  });
+
   group('Field chrome', () {
     for (final (locale, title, selectedTitle) in [
       (const Locale('en'), 'All tags', 'All tags, 2 selected'),
@@ -103,14 +235,13 @@ void main() {
                 find.bySemanticsLabel(selected ? selectedTitle : title),
                 findsOneWidget,
               );
+              // A pointer-only tooltip: it adds no second accessible name.
               final tooltip = find.ancestor(
                 of: button,
-                matching: find.byType(SemanticsFreeTooltip),
+                matching: find.byType(Tooltip),
               );
-              expect(
-                tester.widget<SemanticsFreeTooltip>(tooltip).message,
-                title,
-              );
+              expect(tester.widget<Tooltip>(tooltip).message, title);
+              expect(tester.widget<Tooltip>(tooltip).excludeFromSemantics, isTrue);
               final data = tester.getSemantics(button).getSemanticsData();
               final names = <String>[];
               bool visit(SemanticsNode node) {
@@ -211,9 +342,10 @@ void main() {
           );
           final decoration =
               tester.widget<DecoratedBox>(shape).decoration as BoxDecoration;
-          final sparkle = find.descendant(
+          // Field R3 (04c) marks automatic tags with a per-kind icon.
+          final kindIcon = find.descendant(
             of: chip,
-            matching: find.text('✦', findRichText: true),
+            matching: find.byIcon(Icons.people_outline),
           );
           final customOutlines = find.descendant(
             of: chip,
@@ -223,7 +355,7 @@ void main() {
                   (widget.painter != null || widget.foregroundPainter != null),
             ),
           );
-          expect(sparkle, findsOneWidget);
+          expect(kindIcon, findsOneWidget);
           expect(
             (
               tester.getSize(shape).height,
@@ -240,7 +372,10 @@ void main() {
               BorderRadius.circular(TenturaRadii.tag),
               tt.inset,
               null,
-              tt.textMuted,
+              // A selected filter reads in primary (Field R3 04c).
+              selected
+                  ? Theme.of(tester.element(chip)).colorScheme.primary
+                  : tt.textMuted,
               0,
             ),
           );

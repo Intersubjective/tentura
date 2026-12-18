@@ -123,6 +123,36 @@ class TenturaNotice extends StatelessWidget {
     final leadingWidget = glyph == null
         ? leading
         : Icon(glyph, size: tt.iconSize, color: tenturaToneColor(tt, tone));
+    final copy = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title case final heading?)
+          Text(heading, style: TenturaText.titleSmall(tt.text)),
+        if (message case final body?) ...[
+          if (title != null) SizedBox(height: tt.tightGap),
+          Text(
+            body,
+            key: messageKey,
+            maxLines: messageMaxLines,
+            style:
+                messageStyle?.copyWith(color: tt.textMuted) ??
+                TenturaText.bodySmall(tt.textMuted),
+          ),
+        ],
+        if ((actionLabel, onAction) case (final label?, final callback?))
+          TenturaTextAction(
+            label: label,
+            onPressed: callback,
+            flushStart: true,
+            minInteractive: true,
+          ),
+        if (child case final extra?) ...[
+          SizedBox(height: tt.tightGap),
+          extra,
+        ],
+      ],
+    );
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: trailing == null
@@ -135,36 +165,11 @@ class TenturaNotice extends StatelessWidget {
         ],
         Flexible(
           fit: trailing == null ? FlexFit.loose : FlexFit.tight,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (title case final heading?)
-                Text(heading, style: TenturaText.titleSmall(tt.text)),
-              if (message case final body?) ...[
-                if (title != null) SizedBox(height: tt.tightGap),
-                Text(
-                  body,
-                  key: messageKey,
-                  maxLines: messageMaxLines,
-                  style:
-                      messageStyle?.copyWith(color: tt.textMuted) ??
-                      TenturaText.bodySmall(tt.textMuted),
-                ),
-              ],
-              if ((actionLabel, onAction) case (final label?, final callback?))
-                TenturaTextAction(
-                  label: label,
-                  onPressed: callback,
-                  flushStart: true,
-                  minInteractive: true,
-                ),
-              if (child case final extra?) ...[
-                SizedBox(height: tt.tightGap),
-                extra,
-              ],
-            ],
-          ),
+          // A height-capped inset notice (the Field hold hint) scrolls its
+          // copy and keeps the trailing control in place.
+          child: trailing == null
+              ? copy
+              : SingleChildScrollView(primary: false, child: copy),
         ),
         ?trailing,
       ],

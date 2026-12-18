@@ -2,7 +2,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -12,6 +11,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../support/disposable_pg_target.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../operation/agent_operation_pg_fixture.dart';
+import 'agent_cohort_metrics_pg_fixture.dart';
 
 const _header =
     'grant_id,day,people_added,invites_prepared,invite_merges,'
@@ -44,7 +44,7 @@ Future<void> main() async {
   }
 
   late _Cohort cohort;
-  late ProcessResult report;
+  late List<String> report;
   setUpAll(() async {
     final session = await setUpDisposablePgWriter(target: target);
     addTearDown(() => tearDownDisposablePgWriter(session: session));
@@ -58,34 +58,11 @@ Future<void> main() async {
       'ALTER DATABASE "${target.databaseName}" SET timezone TO '
       "'America/Los_Angeles'",
     );
-    final database = target.databaseEnv;
-    report = await Process.run(
-      'timeout',
-      [
-        '--kill-after=2s',
-        '40s',
-        Platform.resolvedExecutable,
-        'run',
-        'tool/agent_cohort_metrics.dart',
-      ],
-      environment: {
-        'ENVIRONMENT': 'test',
-        'POSTGRES_HOST': database.pgHost,
-        'POSTGRES_PORT': '${database.pgPort}',
-        'POSTGRES_DBNAME': database.pgDatabase,
-        'POSTGRES_USERNAME': database.pgUsername,
-        'POSTGRES_PASSWORD': database.pgPassword,
-      },
-    );
+    report = await runCohortReport(target.databaseEnv);
   });
 
-  List<String> lines() {
-    expect(report.exitCode, 0, reason: 'CLI stderr: ${report.stderr}');
-    return const LineSplitter().convert(report.stdout as String);
-  }
-
   String metric(String grant, String day, String column) {
-    final csv = lines();
+    final csv = report;
     expect(csv.first, _header);
     final row = csv
         .skip(1)
@@ -94,7 +71,7 @@ Future<void> main() async {
   }
 
   test('prints the complete cohort CSV to stdout and exits successfully', () {
-    expect(lines(), [
+    expect(report, [
       _header,
       '${cohort.first},$_day1,3,2,0,2,1,0',
       '${cohort.first},$_day2,0,0,1,0,0,1',
@@ -133,9 +110,12 @@ Future<void> main() async {
     },
   );
 
-  test('admissions count done accepts, not declines or failed accepts', () {
-    expect(metric(cohort.first, _day1, 'admissions'), '1');
-  });
+  test(
+    'admissions exclude declines, unmarked completions and unfinished accepts',
+    () {
+      expect(metric(cohort.first, _day1, 'admissions'), '1');
+    },
+  );
 
   test(
     'counts an undo on the UTC day it happens, retaining the original effects',
@@ -147,7 +127,7 @@ Future<void> main() async {
   );
 
   test('orders one row per grant and UTC day and omits all-zero days', () {
-    expect(lines().skip(1).map((line) => line.split(',').take(2).join(',')), [
+    expect(report.skip(1).map((line) => line.split(',').take(2).join(',')), [
       '${cohort.first},$_day1',
       '${cohort.first},$_day2',
       '${cohort.second},$_day1',
@@ -158,7 +138,7 @@ Future<void> main() async {
   test(
     'CSV exposes only grant ids, dates and counts, never personal data or payloads',
     () {
-      final csv = lines();
+      final csv = report;
       expect(csv.first, _header);
       expect(csv.skip(1), isNotEmpty);
       expect(
@@ -186,7 +166,7 @@ Future<void> main() async {
         ...cohort.entityIds,
       ]) {
         expect(
-          report.stdout,
+          csv.join('\n'),
           isNot(contains(secret)),
           reason: 'Unexpected private data or payload marker: $secret',
         );
@@ -390,9 +370,38 @@ VALUES (@grant::uuid, @tool, @key, 0, @index, @kind, @entity, @outcome)
     'publish-pending',
     state: 'awaiting_confirmation',
   );
-  await operation(first, _day1, _accept, 'accept-first');
-  await operation(first, _day1, _accept, 'accept-failed', state: 'failed');
-  await operation(first, _day1, 'tentura_offer_decline', 'decline-first');
+  final accepted = (id: joiner, kind: 'admission', outcome: 'accepted');
+  await operation(first, _day1, _accept, 'accept-first', effects: [accepted]);
+  await operation(
+    first,
+    _day1,
+    _accept,
+    'accept-unmarked',
+    result: {_requestResultKey: request},
+  );
+  await operation(
+    first,
+    _day1,
+    _accept,
+    'accept-failed',
+    state: 'failed',
+    effects: [accepted],
+  );
+  await operation(
+    first,
+    _day1,
+    _accept,
+    'accept-pending',
+    state: 'awaiting_confirmation',
+    effects: [accepted],
+  );
+  await operation(
+    first,
+    _day1,
+    'tentura_offer_decline',
+    'decline-first',
+    effects: [(id: joiner, kind: 'admission', outcome: 'declined')],
+  );
   await operation(
     first,
     _day3,

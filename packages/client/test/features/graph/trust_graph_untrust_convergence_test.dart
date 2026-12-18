@@ -164,6 +164,7 @@ Future<void> main() async {
           }
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -392,6 +393,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -415,6 +417,7 @@ Future<void> main() async {
           h.expectOneWay(_bob.id, _me.id);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -432,6 +435,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -448,6 +452,7 @@ Future<void> main() async {
           expect(h.loadedBob.isMutualFriend, isFalse);
         });
       },
+      tags: ['timing'],
     );
 
     test(
@@ -498,6 +503,7 @@ Future<void> main() async {
           }
         });
       },
+      tags: ['timing'],
     );
   });
 }

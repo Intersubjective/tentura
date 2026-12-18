@@ -22,6 +22,7 @@ import '../../domain/constellation_post_fade.dart';
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
+import '../util/field_search_edit_shortcuts.dart';
 import 'constellation_field_item_actions.dart';
 import 'constellation_anchor_controls.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
@@ -50,23 +51,59 @@ class ConstellationTextView extends StatefulWidget {
 class _ConstellationTextViewState extends State<ConstellationTextView> {
   final Set<String> _announcedOverflowAuthors = {};
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
   final PeopleTagsCase? _peopleTags = GetIt.I.isRegistered<PeopleTagsCase>()
       ? GetIt.I<PeopleTagsCase>()
       : null;
   String _query = '';
   bool _groupByTags = false;
 
+  // The List unmounts while Map is visible. Its controls are independent of
+  // the offset saved by the ListView's PageStorageKey.
+  late final _controlsKey = (
+    'constellation.text.controls',
+    context.read<ConstellationCubit>().viewerId,
+  );
+
   @override
   void initState() {
     super.initState();
+    final saved = PageStorage.maybeOf(context)?.readState(
+      context,
+      identifier: _controlsKey,
+    );
+    if (saved case (final String query, final bool grouped)) {
+      _query = _search.text = query;
+      _groupByTags = grouped;
+    }
     _search.addListener(() {
       final query = _search.value.committedSearchText;
-      if (query != null && query != _query) setState(() => _query = query);
+      if (query != null && query != _query) {
+        _updateControls(query: query);
+      }
     });
+    FocusManager.instance.addEarlyKeyEventHandler(_searchShortcut);
   }
+
+  void _updateControls({String? query, bool? grouped}) {
+    setState(() {
+      _query = query ?? _query;
+      _groupByTags = grouped ?? _groupByTags;
+    });
+    PageStorage.maybeOf(context)?.writeState(
+      context,
+      (_query, _groupByTags),
+      identifier: _controlsKey,
+    );
+  }
+
+  KeyEventResult _searchShortcut(KeyEvent event) =>
+      handleFieldSearchEditShortcut(event, _search);
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_searchShortcut);
+    _searchFocus.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -185,16 +222,26 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           return const ConstellationNoContactsEmptyState();
         }
         if (people.isEmpty && phantoms.isEmpty) {
+          final layers = state.visibility;
+          final layersOff =
+              !layers.requests &&
+              !layers.posts &&
+              !layers.firstDegree &&
+              !layers.secondDegree &&
+              !layers.furtherDegrees &&
+              (!layers.phantoms || field.mapPlaceholders.isEmpty);
+          final message = layersOff
+              ? l10n.constellationLayersOff
+              : cubit.hasActiveFilters || cubit.hasHiddenLayers
+              ? l10n.constellationEmptyFiltered
+              : l10n.constellationTextEmptyField;
           return Semantics(
             liveRegion: true,
-            label: l10n.constellationEmptyFiltered,
             child: Center(
               child: Padding(
                 padding: EdgeInsets.all(tt.screenHPadding),
                 child: Text(
-                  cubit.hasActiveFilters || cubit.hasHiddenLayers
-                      ? l10n.constellationEmptyFiltered
-                      : l10n.constellationTextEmptyField,
+                  message,
                   key: const Key('constellation.text.empty'),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -211,17 +258,19 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           ownTagIdsOf: ownTagIdsOf,
           viewerId: cubit.viewerId,
         );
+        final taggedPeople = people.where(
+          (person) => !lens.isAuthorDimmed(person.id),
+        );
+        final taggedPhantoms = phantoms.where(filter.matchesPhantom);
+        final tagNoMatch =
+            lens.isActive && taggedPeople.isEmpty && taggedPhantoms.isEmpty;
         final matching = [
-          for (final person in people)
-            if (constellationPersonMatches(person, _query) &&
-                !lens.isAuthorDimmed(person.id))
-              person,
+          for (final person in taggedPeople)
+            if (constellationPersonMatches(person, _query)) person,
         ];
         final matchingPhantoms = [
-          for (final phantom in phantoms)
-            if (constellationNameMatches(phantom.displayName, _query) &&
-                filter.matchesPhantom(phantom))
-              phantom,
+          for (final phantom in taggedPhantoms)
+            if (constellationNameMatches(phantom.displayName, _query)) phantom,
         ];
         final store = _peopleTags;
         final ownTags = {
@@ -282,7 +331,17 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                 ),
               ),
             ),
-          if (matching.isEmpty && matchingPhantoms.isEmpty)
+          if (tagNoMatch)
+            Semantics(
+              liveRegion: true,
+              child: TenturaNotice(
+                message: l10n.constellationEmptyFiltered,
+                messageKey: const Key('constellation.text.empty'),
+                actionLabel: l10n.constellationTagsClearAll,
+                onAction: maybeConstellationTagLens(context)?.clearAll,
+              ),
+            )
+          else if (matching.isEmpty && matchingPhantoms.isEmpty)
             Semantics(
               liveRegion: true,
               child: Text(
@@ -347,6 +406,8 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       builder: (context, value, _) => SearchBar(
                         key: const Key('constellation.text.search'),
                         controller: _search,
+                        focusNode: _searchFocus,
+                        onTapOutside: (_) => _searchFocus.unfocus(),
                         hintText: l10n.constellationFieldSearchHint,
                         leading: const Icon(Icons.search),
                         trailing: [
@@ -367,8 +428,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
                       key: const Key('constellation.text.group_by_tags'),
                       label: Text(l10n.constellationListGroupByTags),
                       selected: _groupByTags,
-                      onSelected: (value) =>
-                          setState(() => _groupByTags = value),
+                      onSelected: (value) => _updateControls(grouped: value),
                     ),
                   ],
                 ],

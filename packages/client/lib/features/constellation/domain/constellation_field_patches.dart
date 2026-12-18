@@ -498,8 +498,15 @@ final class ConstellationFieldHideSnapshot {
     this.request,
     this.post,
     this.anchor,
-  });
+  }) : personId = null;
 
+  const ConstellationFieldHideSnapshot.person(String id)
+    : personId = id,
+      request = null,
+      post = null,
+      anchor = null;
+
+  final String? personId;
   final ConstellationRequest? request;
   final ConstellationPost? post;
   final ConstellationAnchor? anchor;

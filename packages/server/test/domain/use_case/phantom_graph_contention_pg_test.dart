@@ -156,6 +156,7 @@ Future<void> main() async {
             greaterThan(beforeAccount),
           );
         },
+        tags: ['timing'],
       );
 
       test(
@@ -188,6 +189,7 @@ Future<void> main() async {
             [12.25, -6.5],
           ]);
         },
+        tags: ['timing'],
       );
     });
 

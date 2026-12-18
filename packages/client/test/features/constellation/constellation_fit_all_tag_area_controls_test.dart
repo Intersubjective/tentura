@@ -507,10 +507,19 @@ void main() {
       cubit.fitWholeField(insets: insets);
       await _settle(tester);
 
+      // While the anchor is still on the map its menu must not need Fit all.
+      // Moving it beyond the viewport below should still exercise recovery.
+      _place(cubit, _qaTag, Offset(8, safe.center.dy + 170));
+      await _settle(tester);
+      expect(_inside(_controlRect(tester, _qaTag), _viewport(tester)), isTrue);
+
       final dropPoints = {
-        _qaTag: Offset(safe.left + 40, safe.center.dy + 170),
-        tagLensWorkshop: Offset(safe.right - 40, safe.center.dy - 135),
-        tagLensGarden: Offset(safe.center.dx, safe.top - 40),
+        _qaTag: Offset(safe.left - 40, safe.center.dy + 170),
+        tagLensWorkshop: Offset(
+          _viewport(tester).right + 40,
+          safe.center.dy - 135,
+        ),
+        tagLensGarden: Offset(safe.center.dx, -40),
       };
       for (final MapEntry(key: tag, value: point) in dropPoints.entries) {
         _place(cubit, tag, point);
