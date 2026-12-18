@@ -15,6 +15,7 @@ import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/components/tentura_photo.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/room_pending_upload.dart';
 import 'package:tentura/domain/util/beacon_pinned_facts.dart';
@@ -127,17 +128,15 @@ Future<void> _quoteSendReopenAndTapPhoto(
     matching: find.byType(RoomMessageInlineImageAlbum),
   );
   await pumpUntilVisible(tester, album, label: 'album inside the quote');
-  expect(
-    find.descendant(of: album, matching: find.text('1/3')),
-    findsOneWidget,
+  final photos = find.descendant(
+    of: album,
+    matching: find.byType(TenturaPhoto),
   );
+  expect(photos, findsNWidgets(3));
 
   final semantics = tester.ensureSemantics();
   try {
-    await tester.tap(
-      find.descendant(of: album, matching: find.byType(PageView)),
-      warnIfMissed: false,
-    );
+    await tester.tapAt(tester.getCenter(photos.first));
     await pumpSettleBounded(tester);
     expect(find.text('1 / 3'), findsOneWidget);
 
@@ -214,7 +213,7 @@ void main() {
       expect(
         tester.view.physicalSize / tester.view.devicePixelRatio,
         const Size(375, 667),
-        reason: 'the app viewport must be 375x667 (a 375x806 window)',
+        reason: 'the app viewport must be 375x667',
       );
       final runId = uniqueRunId('fact-quote-album');
       final fixture = await bootstrapFixture(runId: runId);

@@ -900,9 +900,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
       widget.presentationFrameHolder ?? _internalFrameHolder;
 
   void _scheduleLabelBudgetSync(BuildContext context, Size viewport) {
-    final style = TenturaText.labelSmall(
-      Theme.of(context).colorScheme.onSurface,
-    );
+    final style = TenturaText.labelMedium(context.tt.text);
     final reference = style.fontSize!;
     final ratio = MediaQuery.textScalerOf(context).scale(reference) / reference;
     final cubit = context.read<ConstellationCubit>();
@@ -953,8 +951,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
   void _syncFootprintMetrics(BuildContext context, int requestLabelMaxLines) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final style = TenturaText.labelSmall(scheme.onSurface);
+    final style = TenturaText.labelMedium(tt.text);
     final padding = EdgeInsets.symmetric(
       horizontal: tt.iconTextGap,
       vertical: tt.tightGap,
@@ -3156,17 +3153,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   ),
                 );
                 final store = _peopleTags;
-                final personId = switch (node) {
-                  FieldPersonNode(:final person) => person.id,
-                  FieldPhantomNode(:final phantom) => phantom.id,
-                  _ => null,
-                };
-                if (store == null || personId == null) {
+                if (store == null ||
+                    (node is! FieldPersonNode && node is! FieldPhantomNode)) {
                   return build(const []);
                 }
                 return StreamBuilder<void>(
                   stream: store.changes,
-                  builder: (_, _) => build(_ownTagsOf(store, personId)),
+                  builder: (_, _) =>
+                      build(constellationNodeOwnTags(store, node)),
                 );
               },
             ),
@@ -3438,15 +3432,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
   final PeopleTagsCase? _peopleTags = GetIt.I.isRegistered<PeopleTagsCase>()
       ? GetIt.I<PeopleTagsCase>()
       : null;
-
-  /// Own tags on [personId], in tag order.
-  List<PersonTag> _ownTagsOf(PeopleTagsCase store, String personId) {
-    final ids = store.tagsOfPerson(personId);
-    return [
-      for (final tag in store.tags)
-        if (ids.contains(tag.id)) tag,
-    ];
-  }
 
   ConstellationTagLens? _tagLens;
 

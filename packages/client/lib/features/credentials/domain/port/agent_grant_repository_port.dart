@@ -8,7 +8,7 @@ abstract interface class AgentGrantRepositoryPort {
 
   Future<void> revoke(String id);
 
-  Future<List<AgentOperation>> fetchOperations(String grantId);
+  Future<AgentOperationPage> fetchOperations(String grantId, {String? cursor});
 
   Future<void> undoOperation(String id);
 }

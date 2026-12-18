@@ -53,6 +53,10 @@ final class PeopleTagsCase extends UseCaseBase {
   /// Fires after every change of the tags or the membership index.
   Stream<void> get changes => _changes.stream;
 
+  Stream<void> get reconnects => _realtimeSyncCase.catchUps
+      .where((event) => event.isReconnect)
+      .map((_) {});
+
   /// Whether the own-tag snapshot has been loaded for the current account.
   bool get hasLoaded => _loaded;
 

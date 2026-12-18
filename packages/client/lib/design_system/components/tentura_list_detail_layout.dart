@@ -21,6 +21,12 @@ class TenturaListDetailLayout extends StatelessWidget {
 
   static const listPaneKey = Key('tentura-list-detail-list-pane');
 
+  /// Use the same admission rule on a list root that must fall back to
+  /// the list (rather than the detail) on a narrow window.
+  static bool fits(BoxConstraints constraints) =>
+      constraints.maxWidth >=
+      TenturaSpacing.listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
+
   /// The source list, or null when the detail was not opened from one.
   final Widget? list;
 
@@ -32,11 +38,7 @@ class TenturaListDetailLayout extends StatelessWidget {
     if (list == null) return detail;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final fits =
-            constraints.maxWidth >=
-            TenturaSpacing.listPaneWidth +
-                TenturaSpacing.supportingPrimaryMinWidth;
-        if (!fits) return detail;
+        if (!fits(constraints)) return detail;
         // One Scaffold over both panes: two sibling Scaffolds would both be
         // roots of the app messenger and paint every SnackBar twice (#495).
         return Scaffold(

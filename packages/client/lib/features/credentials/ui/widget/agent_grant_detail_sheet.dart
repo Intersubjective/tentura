@@ -6,6 +6,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_dispatcher.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/date_format.dart';
 
 import '../../domain/entity/agent_grant.dart';
 import '../../domain/entity/agent_operation.dart';
@@ -41,65 +42,97 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
   late String _storedBudget = _budgetText(_currentGrant(widget.cubit.state));
   late final _budgetController = TextEditingController(text: _storedBudget);
 
-  late Future<List<AgentOperation>> _activity = widget.cubit
-      .fetchAgentOperations(widget.initialGrant.id);
-  bool _isUndoing = false;
+  late Future<AgentOperationPage> _activity = widget.cubit.fetchAgentOperations(
+    widget.initialGrant.id,
+  );
+  bool _updatingActivity = false;
 
-  Future<void> _confirmUndo(
-    AgentOperation operation,
-    List<AgentOperation> operations,
-    L10n l10n,
+  // Loading and undoing both replace the displayed page. Serialize them so
+  // neither can overwrite the other's rows with a stale snapshot.
+  Future<void> _updateActivity(
+    Future<AgentOperationPage?> Function() update,
   ) async {
-    if (_isUndoing) return;
-    setState(() => _isUndoing = true);
+    if (_updatingActivity) return;
+    setState(() => _updatingActivity = true);
     try {
-      final confirmed = await TenturaConfirmDialog.show(
-        context: context,
-        title: l10n.assistantActivityUndoTitle,
-        confirmLabel: l10n.assistantActivityUndo,
-        cancelLabel: l10n.buttonCancel,
-      );
-      if (!mounted || confirmed != true) return;
-      await widget.cubit.undoAgentOperation(operation.id);
-      if (mounted) {
-        _activity = SynchronousFuture([
-          for (final item in operations)
-            if (item.id == operation.id) item.markUndone() else item,
-        ]);
-      }
+      final page = await update();
+      if (mounted && page != null) _activity = SynchronousFuture(page);
     } on Object catch (error) {
       if (mounted) dispatchUiEffect(context, ShowError(error));
     } finally {
-      if (mounted) setState(() => _isUndoing = false);
+      if (mounted) setState(() => _updatingActivity = false);
     }
   }
 
-  Widget _buildActivity(L10n l10n) => FutureBuilder<List<AgentOperation>>(
+  Future<void> _showMore(AgentOperationPage page, String cursor) =>
+      _updateActivity(() async {
+        final next = await widget.cubit.fetchAgentOperations(
+          widget.initialGrant.id,
+          cursor: cursor,
+        );
+        return (
+          items: [...page.items, ...next.items],
+          nextCursor: next.nextCursor,
+        );
+      });
+
+  Future<void> _confirmUndo(
+    AgentOperation operation,
+    AgentOperationPage page,
+    L10n l10n,
+  ) => _updateActivity(() async {
+    final confirmed = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.assistantActivityUndoTitle,
+      content: _activityTimestamp(operation, l10n),
+      confirmLabel: l10n.assistantActivityUndo,
+      cancelLabel: l10n.buttonCancel,
+    );
+    if (!mounted || confirmed != true) return null;
+    await widget.cubit.undoAgentOperation(operation.id);
+    return (
+      items: [
+        for (final item in page.items)
+          if (item.id == operation.id) item.markUndone() else item,
+      ],
+      nextCursor: page.nextCursor,
+    );
+  });
+
+  Widget _buildActivity(L10n l10n) => FutureBuilder<AgentOperationPage>(
     future: _activity,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
         return TenturaNotice(message: l10n.errorGenericAction);
       }
-      final operations = snapshot.data;
-      if (operations == null) {
+      final page = snapshot.data;
+      if (page == null) {
         return const Center(child: TenturaCircularProgress());
       }
-      if (operations.isEmpty) {
+      if (page.items.isEmpty) {
         return TenturaNotice(message: l10n.assistantActivityEmpty);
       }
       return Column(
         children: [
-          for (final operation in operations)
+          for (final operation in page.items)
             TenturaListRow(
               inset: TenturaListRowInset.none,
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (operation.effectNames.isEmpty)
+                  if (operation.effects.isEmpty)
                     Text(l10n.assistantActivityUnnamedEffect),
-                  for (final name in operation.effectNames)
-                    Text(name ?? l10n.assistantActivityUnnamedEffect),
+                  for (final effect in operation.effects)
+                    Text(
+                      effect.removed
+                          ? l10n.assistantActivityRemovedPerson
+                          : effect.name ?? l10n.assistantActivityUnnamedEffect,
+                    ),
                 ],
+              ),
+              subtitle: TenturaMetaText(
+                _activityTimestamp(operation, l10n),
+                maxLines: 2,
               ),
               supporting: switch (operation.undoStatus) {
                 AgentOperationUndoStatus.available => null,
@@ -117,11 +150,19 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                   ? TenturaTextAction(
                       label: l10n.assistantActivityUndo,
                       minInteractive: true,
-                      onPressed: _isUndoing
+                      onPressed: _updatingActivity
                           ? null
-                          : () => _confirmUndo(operation, operations, l10n),
+                          : () => _confirmUndo(operation, page, l10n),
                     )
                   : null,
+            ),
+          if (page.nextCursor case final cursor?)
+            TenturaTextAction(
+              label: l10n.assistantActivityShowMore,
+              minInteractive: true,
+              onPressed: _updatingActivity
+                  ? null
+                  : () => _showMore(page, cursor),
             ),
         ],
       );
@@ -298,6 +339,9 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
     },
   );
 }
+
+String _activityTimestamp(AgentOperation operation, L10n l10n) =>
+    formatDateWithYearAndTime(operation.createdAt, locale: l10n.localeName);
 
 Future<void> _confirmRevoke(
   BuildContext context,

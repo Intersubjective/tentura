@@ -67,6 +67,7 @@ final class MutationClosure extends GqlNodeBase {
 
   final _slugs = InputFieldStringList(fieldName: 'slugs');
   final _attribution = InputFieldString(fieldName: 'attribution');
+  final _fitTagLimit = InputFieldBool(fieldName: 'fitTagLimit');
 
   final _split = GraphQLFieldInput<List<Map<String, dynamic>>, dynamic>(
     'split',
@@ -169,6 +170,7 @@ final class MutationClosure extends GqlNodeBase {
       _helperId,
       _slugs.field,
       _attribution.fieldNullable,
+      _fitTagLimit.fieldNullable,
     ],
     (args, userId) => _closureCase.saveAcknowledgements(
       evaluatorId: userId,
@@ -178,6 +180,7 @@ final class MutationClosure extends GqlNodeBase {
       slugs:
           _slugs.fromArgs(args) ??
           (throw GraphQLException.fromMessage('Missing acknowledgement slugs')),
+      fitTagLimit: _fitTagLimit.fromArgsNonNullable(args),
       attribution: switch (_attribution.fromArgs(args)) {
         null || 'named' => ConfirmationAttribution.named,
         'anonymous' => ConfirmationAttribution.anonymous,

@@ -13,6 +13,7 @@ import 'package:tentura/domain/entity/beacon_room_consts.dart'
     show BeaconRoomMessageAttachmentKind;
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_fact_card.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/tentura_fullscreen_image_viewer.dart';
 
 class _FakePlatformRepository implements PlatformRepositoryPort {
   Uri? launchedUserLink;
@@ -168,7 +169,7 @@ void main() {
     expect(find.text(l10n.beaconPinnedFactNewBadge), findsOneWidget);
   });
 
-  testWidgets('multi-image fact shows page indicator', (tester) async {
+  testWidgets('multi-image fact shows both previews at once', (tester) async {
     await tester.pumpWidget(
       _harness(
         fact: _fact(
@@ -179,10 +180,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1/2'), findsOneWidget);
+    expect(find.byType(TenturaPhoto), findsNWidgets(2));
+    expect(find.byType(PageView), findsNothing);
   });
 
-  testWidgets('multi-image fact nav advances inline gallery', (tester) async {
+  testWidgets('the second fact preview opens the second fullscreen photo', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _harness(
         fact: _fact(
@@ -193,12 +197,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('1/2'), findsOneWidget);
+    expect(find.byType(TenturaPhoto), findsNWidgets(2));
+    expect(find.byType(PageView), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.tapAt(tester.getCenter(find.byType(TenturaPhoto).last));
     await tester.pumpAndSettle();
 
-    expect(find.text('2/2'), findsOneWidget);
+    expect(find.byType(TenturaFullscreenImageViewer), findsOneWidget);
+    expect(find.text('2 / 2'), findsOneWidget);
   });
 
   testWidgets('macOS theme wraps fact text in SelectionArea', (tester) async {

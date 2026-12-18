@@ -42,11 +42,13 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.showPhotoHairline = false,
     this.imageBuilder,
+    this.initialsSwatch,
     this.onTap,
   });
 
@@ -55,11 +57,13 @@ class TenturaAvatar extends StatelessWidget {
     super.key,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.showPhotoHairline = false,
     this.imageBuilder,
+    this.initialsSwatch,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.big,
        size = null;
@@ -70,11 +74,13 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.showPhotoHairline = false,
     this.imageBuilder,
+    this.initialsSwatch,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.medium;
 
@@ -84,11 +90,13 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.showPhotoHairline = false,
     this.imageBuilder,
+    this.initialsSwatch,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.small;
 
@@ -98,11 +106,13 @@ class TenturaAvatar extends StatelessWidget {
     this.size,
     this.showAuthorStar = false,
     this.isSelf = false,
+    this.showSelfRing = true,
     this.meritDebugChrome = false,
     this.isOnline = false,
     this.boxFit = BoxFit.cover,
     this.showPhotoHairline = false,
     this.imageBuilder,
+    this.initialsSwatch,
     this.onTap,
   }) : sizeBucket = TenturaAvatarSize.tiny;
 
@@ -111,6 +121,7 @@ class TenturaAvatar extends StatelessWidget {
   final double? size;
   final bool showAuthorStar;
   final bool isSelf;
+  final bool showSelfRing;
 
   /// Shows MeritRank arcs and the eye or mutual-trust mark on Rating.
   final bool meritDebugChrome;
@@ -123,6 +134,9 @@ class TenturaAvatar extends StatelessWidget {
   /// Builds a replacement image inside the avatar, using the usual image or
   /// initials as a fallback.
   final Widget Function(double size, Widget fallback)? imageBuilder;
+
+  /// Overrides the usual colour of initials for avatars without a photo.
+  final TenturaSwatch? initialsSwatch;
 
   final VoidCallback? onTap;
 
@@ -160,6 +174,7 @@ class TenturaAvatar extends StatelessWidget {
             lettering: initials,
             size: s,
             hueKey: profile.id,
+            swatch: initialsSwatch,
           )
         : _Network(
             profile: profile,
@@ -206,7 +221,7 @@ class TenturaAvatar extends StatelessWidget {
     }
     inner = SizedBox.square(dimension: s, child: inner);
 
-    if (isSelf) {
+    if (isSelf && showSelfRing) {
       inner = TenturaAvatarRing(
         size: s,
         color: Theme.of(context).colorScheme.primary,
@@ -460,23 +475,27 @@ class ProfileAvatarInitials extends StatelessWidget {
     required this.lettering,
     required this.size,
     this.hueKey,
+    this.swatch,
     super.key,
   });
 
   final String lettering;
   final double size;
   final String? hueKey;
+  final TenturaSwatch? swatch;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final key = hueKey;
-    final swatch = key == null || key.isEmpty
-        ? TenturaSwatch(
-            container: scheme.secondaryContainer,
-            onContainer: scheme.onSecondaryContainer,
-          )
-        : context.palette.avatarHueFor(key);
+    final swatch =
+        this.swatch ??
+        (key == null || key.isEmpty
+            ? TenturaSwatch(
+                container: scheme.secondaryContainer,
+                onContainer: scheme.onSecondaryContainer,
+              )
+            : context.palette.avatarHueFor(key));
     // #808: a size that changes every frame means new FreeType work every
     // frame; see kForceSingleThreadedSkwasm (hook/build/versioned_web_assets.dart).
     final fontSize = switch (size) {

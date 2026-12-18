@@ -1,6 +1,6 @@
 // A quoted fact's photo album in a short-text quoting message is as wide and
 // as tall as the album of a direct album message with the same photos, with
-// the same arrow placement, on a phone and on a desktop surface, in EN and RU.
+// the same tile placement, on a phone and on a desktop surface, in EN and RU.
 
 import 'dart:convert';
 
@@ -20,6 +20,7 @@ import 'package:mockito/mockito.dart';
 
 import 'package:tentura/data/service/remote_api_client/remote_api_client_web.dart';
 import 'package:tentura/design_system/components/room_message_bubble_shape.dart';
+import 'package:tentura/design_system/components/tentura_photo.dart';
 import 'package:tentura/design_system/tentura_responsive_scope.dart';
 import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
@@ -273,11 +274,6 @@ Finder get _bubble => find.ancestor(
   ),
 );
 
-/// The previous / next arrow buttons of an album, by role: its IconButtons in
-/// document order (previous first, next last), whatever glyph they show.
-Finder _arrows(Finder album) =>
-    find.descendant(of: album, matching: find.byType(IconButton));
-
 void _expectNear(double actual, double expected, String what) =>
     expect(actual, closeTo(expected, 1), reason: what);
 
@@ -323,26 +319,29 @@ void main() {
         }
       }
 
-      testWidgets('quoted arrows sit where the direct arrows sit, $sizeName', (
+      testWidgets('quoted tiles sit where the direct tiles sit, $sizeName', (
         tester,
       ) async {
-        // Offsets of [previous.topLeft, next.topRight] from the album rect.
         List<Offset> offsets(Finder album) {
-          final arrows = _arrows(album);
-          expect(arrows, findsNWidgets(2));
-          final rect = tester.getRect(album);
-          final prev = tester.getRect(arrows.first);
-          final next = tester.getRect(arrows.last);
-          return [prev.topLeft - rect.topLeft, next.topRight - rect.topRight];
+          final tiles = find.descendant(
+            of: album,
+            matching: find.byType(TenturaPhoto),
+          );
+          expect(tiles, findsNWidgets(3));
+          final origin = tester.getTopLeft(album);
+          return [
+            for (var index = 0; index < 3; index++)
+              tester.getTopLeft(tiles.at(index)) - origin,
+          ];
         }
 
         await _pumpTile(tester, size, _direct(3));
         final direct = offsets(find.byType(RoomMessageInlineImageAlbum));
         await _pumpTile(tester, size, _quoting(3));
         final quoted = offsets(_quoteAlbum);
-        for (var i = 0; i < 2; i++) {
-          _expectNear(quoted[i].dx, direct[i].dx, 'arrow $i dx');
-          _expectNear(quoted[i].dy, direct[i].dy, 'arrow $i dy');
+        for (var i = 0; i < 3; i++) {
+          _expectNear(quoted[i].dx, direct[i].dx, 'tile $i dx');
+          _expectNear(quoted[i].dy, direct[i].dy, 'tile $i dy');
         }
       });
 

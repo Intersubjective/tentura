@@ -1,0 +1,15 @@
+query CapabilityTagEvidence($targetId: String!, $slug: String!, $cursor: String) {
+  capabilityTagEvidence(targetId: $targetId, slug: $slug, cursor: $cursor) {
+    events {
+      kind
+      actorUserId
+      actorVisible
+      occurredAt
+      beaconVisible
+      beacon {
+        title
+      }
+    }
+    nextCursor
+  }
+}

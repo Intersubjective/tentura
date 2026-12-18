@@ -91,6 +91,12 @@ class ConstellationTagRow extends StatelessWidget {
   final ConstellationTagRowLayout layout;
   final VoidCallback? onShowAll;
 
+  // The wrapped row lives in the All tags sheet, not on the Field chrome.
+  PersonTagChipAppearance get _appearance =>
+      layout == ConstellationTagRowLayout.scroll
+      ? PersonTagChipAppearance.field
+      : PersonTagChipAppearance.standard;
+
   Widget _ownChip(
     PersonTag tag, {
     required bool selected,
@@ -103,6 +109,7 @@ class ConstellationTagRow extends StatelessWidget {
         glyph: tag.glyph,
         name: tag.name,
         colorIndex: tag.color,
+        appearance: _appearance,
         maxWidth: maxChipWidth,
         selected: selected,
       ),
@@ -134,6 +141,7 @@ class ConstellationTagRow extends StatelessWidget {
         },
         selected: isSelected,
         enabled: isSelected,
+        appearance: _appearance,
       ),
     );
   }
@@ -239,6 +247,7 @@ class ConstellationTagRow extends StatelessWidget {
 
   Widget _allTagsButton(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final tt = context.tt;
     final selectedCount = filter.selectedCount;
     final semanticsLabel = selectedCount == 0
         ? l10n.constellationTagAllTags
@@ -249,10 +258,19 @@ class ConstellationTagRow extends StatelessWidget {
       child: IconButton(
         key: allTagsButtonKey,
         onPressed: onShowAll,
-        icon: Badge(
-          isLabelVisible: selectedCount > 0,
-          label: Text('$selectedCount'),
-          child: Icon(Icons.label_outline, semanticLabel: semanticsLabel),
+        // One name: the badge count is part of the label, not a second node.
+        icon: Semantics(
+          label: semanticsLabel,
+          excludeSemantics: true,
+          child: Badge(
+            isLabelVisible: selectedCount > 0,
+            label: Text('$selectedCount'),
+            child: Icon(
+              Icons.label_outline,
+              size: tt.controlIconSize,
+              color: tt.icon,
+            ),
+          ),
         ),
       ),
     );

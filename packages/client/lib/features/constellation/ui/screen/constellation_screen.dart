@@ -525,6 +525,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   @override
   Widget build(BuildContext context) {
     final composer = maybeConstellationComposer(context);
+    final selection = maybeConstellationSelection(context);
     return MultiBlocListener(
       listeners: [
         BlocListener<ConstellationCubit, ConstellationState>(
@@ -533,6 +534,21 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
               (previous.field == null) != (current.field == null),
           listener: (_, _) => _syncActions(),
         ),
+        // Only compact Home switches between map actions and bottom tabs.
+        // Check the width when it fires: a listener that comes and goes with
+        // the window class would change the tree depth and remount the Field
+        // on every compact <-> wide resize.
+        if (selection != null)
+          BlocListener<ConstellationCubit, ConstellationState>(
+            listenWhen: (previous, current) =>
+                previous.viewMode != current.viewMode &&
+                current.viewMode == ConstellationViewMode.text,
+            listener: (context, _) {
+              if (context.windowClass == WindowClass.compact) {
+                selection.clear();
+              }
+            },
+          ),
         if (composer != null)
           BlocListener<ConstellationComposerCubit, RadiusRecipientSelection>(
             bloc: composer,

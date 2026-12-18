@@ -61,6 +61,7 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
+import '../../support/typography_expectations.dart';
 import '../auth/auth_test_helpers.dart';
 import '../constellation/fixtures/constellation_reference_fixture.dart';
 import '../../support/fake_block_case.dart';
@@ -170,11 +171,11 @@ Future<void> _pumpFriendsAppBarActions(
   required VoidCallback onCreateInvitation,
   required VoidCallback onScanInvitationQr,
   required VoidCallback onBlockedPeople,
-  bool searchOpen = false,
   Size size = const Size(320, 640),
   Locale? locale,
   double textScale = 1,
 }) async {
+  await tester.runAsync(loadBundledBodyFont);
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -193,7 +194,6 @@ Future<void> _pumpFriendsAppBarActions(
         appBar: AppBar(
           actions: [
             FriendsAppBarActions(
-              searchOpen: searchOpen,
               onSearch: onSearch,
               onCreateInvitation: onCreateInvitation,
               onScanInvitationQr: onScanInvitationQr,
@@ -207,144 +207,192 @@ Future<void> _pumpFriendsAppBarActions(
   await tester.pumpAndSettle();
 }
 
+const _scanInvite = Key('friends.app_bar.scan_invite');
+final _more = find.byKey(TestIds.key(TestIds.friendsMore));
+final _trustInfo = find.byKey(TestIds.key(TestIds.friendsTrustInfo));
+
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(_more);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   group('FriendsAppBarActions', () {
-    testWidgets(
-      'shows Search, Add person, Scan and More at 320px without overflow',
-      (tester) async {
-        await _pumpFriendsAppBarActions(
+    for (final width in [320.0, 1440.0]) {
+      testWidgets(
+        'only Search, Add person and More occupy the bar at $width px',
+        (
           tester,
-          onSearch: () {},
-          onCreateInvitation: () {},
-          onScanInvitationQr: () {},
-          onBlockedPeople: () {},
-        );
-
-        expect(
-          find.byKey(TestIds.key(TestIds.friendsPeopleSearch)),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(TestIds.key(TestIds.friendsAddPerson)),
-          findsOneWidget,
-        );
-        expect(find.byKey(TestIds.key(TestIds.friendsMore)), findsOneWidget);
-        expect(find.byTooltip('Search trusted people'), findsOneWidget);
-        expect(find.byTooltip('Add person'), findsOneWidget);
-        expect(find.byTooltip('More'), findsOneWidget);
-        expect(find.byTooltip('Scan invite code'), findsOneWidget);
-        expect(find.text('Blocked people'), findsNothing);
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets('More menu lists Blocked people; scanning is in the bar', (
-      tester,
-    ) async {
-      await _pumpFriendsAppBarActions(
-        tester,
-        onSearch: () {},
-        onCreateInvitation: () {},
-        onScanInvitationQr: () {},
-        onBlockedPeople: () {},
+        ) async {
+          final l10n = lookupL10n(const Locale('en'));
+          await _pumpFriendsAppBarActions(
+            tester,
+            size: Size(width, 900),
+            onSearch: () {},
+            onCreateInvitation: () {},
+            onScanInvitationQr: () {},
+            onBlockedPeople: () {},
+          );
+          expect(tester.takeException(), isNull);
+          for (final (id, tooltip) in [
+            (TestIds.friendsPeopleSearch, 'Search trusted people'),
+            (TestIds.friendsAddPerson, 'Add person'),
+          ]) {
+            final button = find.byKey(TestIds.key(id));
+            expect(button, findsOneWidget);
+            expect(tester.widget<IconButton>(button).tooltip, tooltip);
+          }
+          expect(_more, findsOneWidget);
+          expect(tester.widget(_more), isA<PopupMenuButton<Object?>>());
+          expect(find.byTooltip('More'), findsOneWidget);
+          expect(find.byTooltip('Scan invite code'), findsNothing);
+          expect(find.byTooltip(l10n.trustInfoTitle), findsNothing);
+          expect(find.text('Blocked people'), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(FriendsAppBarActions),
+              matching: find.byType(IconButton),
+            ),
+            findsNWidgets(3), // Includes the IconButton rendered by More.
+          );
+        },
       );
 
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsMore)));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Scan invite code'), findsNothing);
-      expect(find.text('Blocked people'), findsOneWidget);
-    });
+      testWidgets(
+        'More offers scan, trust guidance and blocked people at $width px',
+        (
+          tester,
+        ) async {
+          await _pumpFriendsAppBarActions(
+            tester,
+            size: Size(width, 900),
+            onSearch: () {},
+            onCreateInvitation: () {},
+            onScanInvitationQr: () {},
+            onBlockedPeople: () {},
+          );
+          await _openMore(tester);
+          final items = find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem<Object?>,
+          );
+          expect(items, findsNWidgets(3));
+          expect(
+            find.descendant(of: items, matching: find.text('Scan invite code')),
+            findsOneWidget,
+          );
+          expect(
+            tester.widget(find.byKey(_scanInvite)),
+            isA<PopupMenuItem<Object?>>(),
+          );
+          expect(
+            find.descendant(of: items, matching: find.text('How trust works')),
+            findsOneWidget,
+          );
+          expect(tester.widget(_trustInfo), isA<PopupMenuItem<Object?>>());
+          expect(
+            find.descendant(of: items, matching: find.text('Blocked people')),
+            findsOneWidget,
+          );
+        },
+      );
+    }
 
     testWidgets(
-      'trust info explains Field trust and edges without avatar badges',
+      'More opens trust guidance with Field swatches and edge explanations',
       (
         tester,
       ) async {
         const locale = Locale('ru');
         final l10n = lookupL10n(locale);
 
-        await _pumpFriendsAppBarActions(
-          tester,
-          onSearch: () {},
-          onCreateInvitation: () {},
-          onScanInvitationQr: () {},
-          onBlockedPeople: () {},
-          locale: locale,
-          size: kPhoneSurface,
-          textScale: 1.3,
-        );
+        for (final size in [kPhoneSurface, const Size(1440, 900)]) {
+          await _pumpFriendsAppBarActions(
+            tester,
+            onSearch: () {},
+            onCreateInvitation: () {},
+            onScanInvitationQr: () {},
+            onBlockedPeople: () {},
+            locale: locale,
+            size: size,
+            textScale: 1.3,
+          );
 
-        expect(
-          find.byKey(TestIds.key(TestIds.friendsTrustInfo)),
-          findsOneWidget,
-        );
-        expect(find.byTooltip(l10n.trustInfoTitle), findsOneWidget);
+          await _openMore(tester);
+          expect(tester.widget(_trustInfo), isA<PopupMenuItem<Object?>>());
+          await tester.tap(_trustInfo);
+          await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(TestIds.key(TestIds.friendsTrustInfo)));
-        await tester.pumpAndSettle();
-
-        expect(find.text(l10n.trustInfoTitle), findsOneWidget);
-        expect(find.text(l10n.trustInfoBody), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        expect(find.byType(ContactBadgeLegend), findsNothing);
-        final trustSwatches = tester.widgetList<ConstellationTrustBadgeSwatch>(
-          find.byType(ConstellationTrustBadgeSwatch),
-        );
-        expect(
-          trustSwatches.map((swatch) => swatch.badge),
-          unorderedEquals(ConstellationTrustBadge.values),
-        );
-        expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
-        expect(
-          find.text(l10n.graphLegendConstellationDirectConnection),
-          findsOneWidget,
-        );
-        expect(
-          find.text(l10n.graphLegendConstellationIndirectConnection),
-          findsOneWidget,
-        );
-        expect(find.byType(GraphLegendConstellationEdgeSwatch), findsWidgets);
+          expect(find.text(l10n.trustInfoTitle), findsOneWidget);
+          expect(find.text(l10n.trustInfoBody), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          expect(find.byType(ContactBadgeLegend), findsNothing);
+          final trustSwatches = tester
+              .widgetList<ConstellationTrustBadgeSwatch>(
+                find.byType(ConstellationTrustBadgeSwatch),
+              );
+          expect(
+            trustSwatches.map((swatch) => swatch.badge),
+            unorderedEquals(ConstellationTrustBadge.values),
+          );
+          expect(find.text(l10n.graphLegendEdgesTitle), findsOneWidget);
+          expect(
+            find.text(l10n.graphLegendConstellationDirectConnection),
+            findsOneWidget,
+          );
+          expect(
+            find.text(l10n.graphLegendConstellationIndirectConnection),
+            findsOneWidget,
+          );
+          expect(find.byType(GraphLegendConstellationEdgeSwatch), findsWidgets);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
       },
     );
 
     testWidgets('each action invokes exactly its callback', (tester) async {
-      var searchTaps = 0;
-      var createTaps = 0;
-      var scanTaps = 0;
-      var blockedTaps = 0;
-
+      final calls = <String>[];
       await _pumpFriendsAppBarActions(
         tester,
-        onSearch: () => searchTaps += 1,
-        onCreateInvitation: () => createTaps += 1,
-        onScanInvitationQr: () => scanTaps += 1,
-        onBlockedPeople: () => blockedTaps += 1,
+        onSearch: () => calls.add('search'),
+        onCreateInvitation: () => calls.add('add'),
+        onScanInvitationQr: () => calls.add('scan'),
+        onBlockedPeople: () => calls.add('blocked'),
       );
 
       await tester.tap(find.byKey(TestIds.key(TestIds.friendsPeopleSearch)));
       await tester.pump();
-      expect(searchTaps, 1);
+      expect(calls, ['search']);
 
-      await tester.tap(
-        find.byKey(TestIds.key(TestIds.friendsAddPerson)),
-      );
+      await tester.tap(find.byKey(TestIds.key(TestIds.friendsAddPerson)));
       await tester.pump();
-      expect(createTaps, 1);
+      expect(calls, ['search', 'add']);
 
-      await tester.tap(find.byTooltip('Scan invite code'));
-      await tester.pump();
-      expect(scanTaps, 1);
-      expect(blockedTaps, 0);
-
-      await tester.tap(find.byKey(TestIds.key(TestIds.friendsMore)));
+      calls.clear();
+      await _openMore(tester);
+      final scan = find.text('Scan invite code');
+      expect(scan, findsOneWidget);
+      await tester.tap(scan);
       await tester.pumpAndSettle();
+      expect(calls, ['scan']);
+
+      calls.clear();
+      await _openMore(tester);
       await tester.tap(find.text('Blocked people'));
-      await tester.pump();
-      expect(blockedTaps, 1);
-      expect(searchTaps, 1);
-      expect(createTaps, 1);
-      expect(scanTaps, 1);
+      await tester.pumpAndSettle();
+      expect(calls, ['blocked']);
+
+      calls.clear();
+      final l10n = lookupL10n(const Locale('en'));
+      expect(find.text(l10n.trustInfoBody), findsNothing);
+      await _openMore(tester);
+      final trust = find.text('How trust works');
+      expect(trust, findsOneWidget);
+      await tester.tap(trust);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.trustInfoTitle), findsOneWidget);
+      expect(find.text(l10n.trustInfoBody), findsOneWidget);
+      expect(calls, isEmpty, reason: 'Trust guidance only opens its sheet');
     });
   });
 

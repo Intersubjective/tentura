@@ -3,16 +3,23 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_date_separator.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
+import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 
+import '../../support/phone_surface.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/chat_surface_finders.dart';
 import '../beacon_threads/support/room_hint_wire_harness.dart';
+import '../inbox/posts_tab_wire_test_support.dart' show myPostsWireRow;
 import 'post_chat_without_facts_strip_test.dart'
     show postChatHarnessId, postChatHarnessRootId, pumpPostChatScreen;
 import 'support/post_replies_header_finders.dart';
@@ -24,6 +31,37 @@ const _first = 'Mreplyfirst1';
 const _second = 'Mreplysecond';
 const _third = 'Mreplythird1';
 const _rootText = 'Ladder for Saturday';
+final _pastDeadline = DateTime.utc(2026, 11, 14, 11);
+const _system = Profile();
+const _expiryHintEn = 'This post has expired. Replies are read-only.';
+const _expiryHintRu =
+    'Срок действия поста истёк. Ответы доступны только для чтения.';
+const _archiveHintEn =
+    "The post is archived, so you can't write here. "
+    'You can continue the conversation in a request.';
+const _closeReasons = ['expired', 'closedByAuthor', 'budded'];
+
+Map<String, dynamic> _closeNotice(String reason) => {
+  ..._row('Mclosed00001', '', 0, author: _system),
+  'createdAt': _pastDeadline.toIso8601String(),
+  'systemMessageKind': BeaconRoomSystemMessageKind.postClosed,
+  'systemPayloadJson': jsonEncode({
+    'reason': reason,
+    if (reason == 'budded') ...{
+      'childBeaconId': 'Bchild000001',
+      'title': 'Find a ladder',
+    },
+  }),
+};
+
+Finder get _closedNotice => find.byKey(const Key('Room.PostClosedNotice'));
+Finder get _archivedHint => find.byKey(const Key('Room.PostArchivedHint'));
+
+void _expectReadOnlyHint(WidgetTester tester, String copy) {
+  expect(_archivedHint.hitTestable(), findsOneWidget);
+  expect(tester.widget<Text>(_archivedHint).data, copy);
+  expect(find.byType(TextField), findsNothing);
+}
 
 Map<String, dynamic> _row(
   String id,
@@ -52,12 +90,35 @@ _openPost(
   List<Map<String, dynamic>> replies, {
   Brightness brightness = Brightness.light,
   Locale locale = const Locale('en'),
+  BeaconStatus status = BeaconStatus.open,
+  DateTime? expiresAt,
+  int? serverReplyCount,
+  bool rootOnPage = true,
+  Size size = const Size(390, 844),
 }) async {
   final server = RoomHintWireServer()
     ..messageRows = [
-      _row(postChatHarnessRootId, _rootText, 0, author: _viewer),
+      if (rootOnPage)
+        _row(postChatHarnessRootId, _rootText, 0, author: _viewer),
       ...replies,
     ];
+  if (serverReplyCount != null) {
+    server.postSummaryRow = {
+      ...myPostsWireRow(
+        id: postChatHarnessId,
+        excerpt: _rootText,
+        lastActivityAt: DateTime.parse(
+          server.messageRows.last['createdAt'] as String,
+        ),
+        isAuthor: true,
+        status: status.smallintValue,
+        expiresAt: expiresAt,
+      ),
+      'authorName': _viewer.displayName,
+      'replyCount': serverReplyCount,
+      'lastMessageIsRoot': replies.isEmpty,
+    };
+  }
   final wire = (await tester.runAsync(() => RoomHintWire.start(server)))!;
   addTearDown(() => tester.runAsync(wire.close));
   final repository = RoomOverRealHintWireRepository(wire.repository);
@@ -67,7 +128,12 @@ _openPost(
     facts: FakeBeaconFactCardRepository(),
     roomRepository: repository,
     viewer: _viewer,
-    size: const Size(390, 844),
+    size: size,
+    postsRepository: serverReplyCount == null
+        ? null
+        : PostsRepository(wire.remote),
+    postStatus: status,
+    postExpiresAt: expiresAt,
     brightness: brightness,
     locale: locale,
   );
@@ -76,7 +142,15 @@ _openPost(
   expect(find.byType(PostViewScreen), findsOneWidget);
   expect(find.byType(PostRootPinCard), findsOneWidget);
   expect(messageTile(postChatHarnessRootId), findsNothing);
+  if (serverReplyCount != null) {
+    expect(server.queried, contains('PostSummary'));
+  }
   return (room: room, wire: wire, server: server);
+}
+
+Future<int> _feedReplyCount(WidgetTester tester, RoomHintWire wire) async {
+  final posts = await tester.runAsync(PostsRepository(wire.remote).myPosts);
+  return posts!.singleWhere((post) => post.id == postChatHarnessId).replyCount;
 }
 
 Future<void> _waitForRows(
@@ -128,7 +202,7 @@ void main() {
         'en',
         'Replies',
         'No replies yet',
-        RegExp(r'^Start the conversation below\.$'),
+        L10nEn().postRoomEmptyRepliesHint,
       ),
       // The plan specifies the intent, but not a literal RU translation.
       (
@@ -144,11 +218,20 @@ void main() {
       testWidgets(
         'an open Post invites the first reply below Replies ($locale)',
         (tester) async {
-          await _openPost(tester, [], locale: Locale(locale));
+          await _openPost(
+            tester,
+            [],
+            locale: Locale(locale),
+            size: locale == 'ru' ? kPhoneSurface : const Size(390, 844),
+          );
           expectPostRepliesHeader(tester, title: title, replyCount: 0);
           expect(find.byType(RoomMessageTile), findsNothing);
           final empty = find.text(emptyLabel);
-          final prompt = find.textContaining(hint);
+          final prompt = switch (hint) {
+            final String copy => find.text(copy),
+            final RegExp pattern => find.textContaining(pattern),
+            _ => throw StateError('Expected localized copy or a pattern'),
+          };
           expect(empty, findsOneWidget);
           expect(prompt, findsOneWidget);
           expect(
@@ -160,8 +243,154 @@ void main() {
             greaterThan(tester.getTopLeft(empty).dy),
           );
           expect(find.byType(TextField), findsOneWidget);
+          if (locale == 'en') {
+            expect(
+              find.textContaining(
+                RegExp('conversation', caseSensitive: false),
+                findRichText: true,
+              ),
+              findsNothing,
+            );
+          }
         },
       );
+    }
+  });
+
+  group('Post reply totals', () {
+    for (final reason in _closeReasons) {
+      testWidgets('a closing notice is not a reply ($reason)', (tester) async {
+        final (:wire, room: _, server: _) = await _openPost(
+          tester,
+          [_closeNotice(reason)],
+          status: BeaconStatus.closed,
+          expiresAt: _pastDeadline,
+          serverReplyCount: 0,
+        );
+
+        expect(_closedNotice, findsOneWidget);
+        final feedCount = await _feedReplyCount(tester, wire);
+        expect(feedCount, 0);
+        expectPostRepliesHeader(
+          tester,
+          title: 'Replies',
+          replyCount: feedCount,
+        );
+      });
+    }
+
+    for (final (label, marker) in [
+      ('public fact pin', BeaconRoomSemanticMarker.pinFactPublic),
+      ('room fact pin', BeaconRoomSemanticMarker.pinFactPrivate),
+      ('fact edit', BeaconRoomSemanticMarker.factEdited),
+      ('fact unpin', BeaconRoomSemanticMarker.factUnpinned),
+      ('fact copy', BeaconRoomSemanticMarker.factsBrought),
+    ]) {
+      testWidgets('a $label activity line is not a reply', (tester) async {
+        final (:wire, room: _, server: _) = await _openPost(
+          tester,
+          [
+            _row(_first, 'Ladder ready', 1),
+            _row(_second, 'Can bring it', 3),
+            {..._row(_third, 'Fact activity', 4), 'semanticMarker': marker},
+          ],
+          serverReplyCount: 2,
+        );
+
+        expect(messageTile(_first), findsOneWidget);
+        expect(messageTile(_second), findsOneWidget);
+        final feedCount = await _feedReplyCount(tester, wire);
+        expect(feedCount, 2);
+        expectPostRepliesHeader(
+          tester,
+          title: 'Replies',
+          replyCount: feedCount,
+        );
+      });
+    }
+
+    testWidgets('the header includes replies outside the first page', (
+      tester,
+    ) async {
+      // RoomMessageList sends the 50 newest rows. The opening message and
+      // five older replies are absent from this response, not from the Post.
+      const pageSize = 50;
+      const total = pageSize + 5;
+      final (:room, :wire, server: _) = await _openPost(
+        tester,
+        [
+          for (var i = 6; i <= total; i++)
+            _row('Mreply${i.toString().padLeft(6, '0')}', 'Reply $i', i),
+        ],
+        rootOnPage: false,
+        serverReplyCount: total,
+      );
+
+      // The room opens at the latest replies; reveal the heading using
+      // the pinned opening excerpt without loading any more messages.
+      final collapsedRoot = find.byKey(const Key('PostRootPinCard.collapsed'));
+      if (collapsedRoot.evaluate().isNotEmpty) {
+        await tester.tap(collapsedRoot);
+        await tester.pumpAndSettle();
+      }
+      expect(room.state.messages, hasLength(pageSize));
+      final feedCount = await _feedReplyCount(tester, wire);
+      expect(feedCount, total);
+      expectPostRepliesHeader(tester, title: 'Replies', replyCount: feedCount);
+    });
+  });
+
+  group('Post read-only composer notice', () {
+    for (final (language, copy) in [
+      ('en', _expiryHintEn),
+      ('ru', _expiryHintRu),
+    ]) {
+      testWidgets('explains natural expiry after reopening ($language)', (
+        tester,
+      ) async {
+        await _openPost(
+          tester,
+          [_closeNotice('expired')],
+          status: BeaconStatus.closed,
+          expiresAt: _pastDeadline,
+          locale: Locale(language),
+          size: kPhoneSurface,
+        );
+        expect(_closedNotice, findsOneWidget);
+        _expectReadOnlyHint(tester, copy);
+      });
+
+      testWidgets('explains natural expiry before the sweep ($language)', (
+        tester,
+      ) async {
+        final (:room, wire: _, server: _) = await _openPost(
+          tester,
+          [],
+          expiresAt: _pastDeadline,
+          locale: Locale(language),
+          size: kPhoneSurface,
+        );
+        expect(room.state.beaconStatus, BeaconStatus.open);
+        expect(room.state.beaconExpired, isTrue);
+        expect(_closedNotice, findsNothing);
+        _expectReadOnlyHint(tester, copy);
+      });
+    }
+
+    for (final reason in ['closedByAuthor', 'budded']) {
+      testWidgets('explains archiving rather than expiry ($reason)', (
+        tester,
+      ) async {
+        await _openPost(
+          tester,
+          [_closeNotice(reason)],
+          status: BeaconStatus.closed,
+          // Both explicit close paths shorten expiresAt to the close time.
+          expiresAt: _pastDeadline,
+        );
+        expect(_closedNotice, findsOneWidget);
+        _expectReadOnlyHint(tester, _archiveHintEn);
+      });
     }
   });
 

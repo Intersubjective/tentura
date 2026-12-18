@@ -122,7 +122,7 @@ void main() {
 
       final box = tester.renderObject<RenderParagraph>(finder);
       expect(box.size.width, lessThanOrEqualTo(kPhoneSurface.width));
-      expect(find.text(longName), findsNothing);
+      expect(find.text(longName), findsOneWidget);
     },
   );
 }

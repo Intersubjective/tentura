@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -69,27 +70,69 @@ void main() {
   setUp(resetBeaconSplitNowPaneWidth);
   tearDown(unregisterBeaconViewHarnessGetIt);
 
-  testWidgets('Discussion starts at 400 px and detail fills the rest', (
+  for (final (window, bodyWidth, roomWidth) in [
+    (1280, 1191, 476.4),
+    (1440, 1351, 540.4),
+    (1920, 1831, 732.4),
+  ]) {
+    testWidgets('Discussion and detail fill the $window px desktop split', (
+      tester,
+    ) async {
+      await _openAuthorRequest(tester, size: Size(window.toDouble(), 900));
+      expect(inside(_room, find.byType(ThreadDetail)), findsOneWidget);
+      final room = tester.getRect(_room);
+      final handle = tester.getRect(_handle);
+      final detail = tester.getRect(_detailPane);
+      final body = tester.getRect(_body(tester));
+      expect(tester.element(_body(tester)).windowClass, WindowClass.expanded);
+      expect(tester.element(_room).tt.discussionPaneWidth, 400);
+      expect(
+        [body.width, room.width],
+        [closeTo(bodyWidth, 0.01), closeTo(roomWidth, 0.5)],
+        reason:
+            'Request body after the 88 px rail and hairline, then Discussion',
+      );
+      expect(handle.width, closeTo(12, 0.01));
+      expect(detail.width, closeTo(bodyWidth - roomWidth - 12, 0.5));
+      expect(detail.width, greaterThanOrEqualTo(560));
+      expect(room.left, closeTo(body.left, 0.01));
+      expect(room.right, closeTo(handle.left, 0.01));
+      expect(detail.left, closeTo(handle.right, 0.01));
+      expect(detail.right, closeTo(body.right, 0.01));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('dragging the 1440 px desktop split trades space between panes', (
     tester,
   ) async {
     await _openAuthorRequest(tester);
-    expect(inside(_room, find.byType(ThreadDetail)), findsOneWidget);
-    final room = tester.getRect(_room);
-    final handle = tester.getRect(_handle);
-    final detail = tester.getRect(_detailPane);
-    final body = tester.getRect(_body(tester));
-    final width = tester.element(_room).tt.discussionPaneWidth;
-    expect(width, 400);
-    expect(room.width, closeTo(width, TenturaSpacing.row));
-    expect(handle.width, closeTo(TenturaSpacing.row, 0.01));
-    expect(
-      detail.width,
-      closeTo(body.width - width - handle.width, 0.01),
+    expect(Directionality.of(tester.element(_handle)), TextDirection.ltr);
+    final roomBefore = tester.getSize(_room).width;
+    final detailBefore = tester.getSize(_detailPane).width;
+
+    await tester.drag(
+      _handle,
+      const Offset(100, 0),
+      kind: PointerDeviceKind.mouse,
     );
-    expect(room.left, closeTo(body.left, 0.01));
-    expect(room.right, closeTo(handle.left, 0.01));
-    expect(detail.left, closeTo(handle.right, 0.01));
-    expect(detail.right, closeTo(body.right, 0.01));
+    await tester.pumpAndSettle();
+    final roomAfter = tester.getSize(_room).width;
+    final detailAfter = tester.getSize(_detailPane).width;
+    await tester.drag(
+      _handle,
+      const Offset(-1000, 0),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_room).width, closeTo(360, 0.01));
+    expect(detailAfter, closeTo(detailBefore - 100, 1));
+    expect(
+      [roomBefore, roomAfter],
+      [closeTo(540.4, 0.5), closeTo(640.4, 1)],
+      reason: 'Discussion widths before and after the +100 px drag',
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Discussion introduces an author-only room in English', (
@@ -180,18 +223,23 @@ void main() {
     expect(tester.getSize(_detailPane).width, closeTo(560, 0.01));
   });
 
-  testWidgets('a 931 px body uses a tab to reach Discussion', (tester) async {
-    await _openAtBodyWidth(tester, _minimumSplitWidth - 1);
-    expect(_handle, findsNothing);
-    expect(find.byType(ThreadDetail), findsNothing);
-    final tabs = find.byType(BeaconSurfaceTabs);
-    final discussion = find.byKey(TestIds.key(TestIds.beaconTabRoom));
-    expect(inside(tabs, discussion.hitTestable()), findsOneWidget);
-    await tapBeaconChatTabAndWaitForRoom(tester);
-    expect(inside(_room, find.byType(ThreadDetail)), findsOneWidget);
-    expect(_handle, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+  for (final body in [920.0, _minimumSplitWidth - 1]) {
+    testWidgets('a $body px body uses a tab to reach Discussion', (
+      tester,
+    ) async {
+      await _openAtBodyWidth(tester, body);
+      expect(_handle, findsNothing);
+      expect(find.byType(ThreadDetail), findsNothing);
+      expect(requestDetailHeader.hitTestable(), findsOneWidget);
+      final tabs = find.byType(BeaconSurfaceTabs);
+      final discussion = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+      expect(inside(tabs, discussion.hitTestable()), findsOneWidget);
+      await tapBeaconChatTabAndWaitForRoom(tester);
+      expect(inside(_room, find.byType(ThreadDetail)), findsOneWidget);
+      expect(_handle, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final brightness in Brightness.values) {
     testWidgets(
@@ -272,6 +320,7 @@ void main() {
         inside(_room, find.byType(BeaconInvolvedPeopleFacePile)),
         findsNothing,
       );
+      expect(tester.getSize(_room).width, closeTo(540.4, 0.5));
     },
   );
 

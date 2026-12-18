@@ -5,6 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../support/phone_surface.dart';
@@ -28,18 +31,43 @@ final _sparkle = find.byWidgetPredicate(
       (widget is Icon && widget.icon == Icons.auto_awesome),
 );
 
-/// A circular shape: circle box decoration, circle border or oval clip.
-final _circleShape = find.byWidgetPredicate((widget) {
-  if (widget is ClipOval || widget is CircleAvatar) return true;
-  if (widget is DecoratedBox) {
-    final decoration = widget.decoration;
-    if (decoration is BoxDecoration) {
-      return decoration.shape == BoxShape.circle;
-    }
-    if (decoration is ShapeDecoration) return decoration.shape is CircleBorder;
-  }
-  return false;
-});
+Finder _personChipShape(BoxShape shape) => find.descendant(
+  of: find.byType(PersonTagChip),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).shape == shape,
+  ),
+);
+
+/// Field appearance: the glyph in the accent colour with no disc or dot,
+/// on the swatch container, the name in the swatch's onContainer colour.
+void _expectFieldOwnChip(
+  WidgetTester tester,
+  Finder chip,
+  PersonTag tag,
+  TenturaTagSwatch swatch,
+) {
+  final glyph = find.descendant(of: chip, matching: find.text(tag.glyph));
+  expect(glyph, findsOneWidget);
+  expect(tester.widget<Text>(glyph).style?.color, swatch.accent);
+  expect(_personChipShape(BoxShape.circle), findsNothing);
+  final fills = find.descendant(
+    of: chip,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == swatch.container,
+    ),
+  );
+  expect(fills, findsOneWidget);
+  final name = tester.renderObject<RenderParagraph>(
+    find.descendant(of: chip, matching: find.text(tag.name)),
+  );
+  expect(name.text.style?.color, swatch.onContainer);
+}
 
 final _chipBoundaryKey = GlobalKey();
 
@@ -142,6 +170,128 @@ Future<_Outline> _classifyOutline(WidgetTester tester) async {
 }
 
 void main() {
+  group('Field chrome', () {
+    // Field R3 (99ugy 04c) keeps each tag's glyph in the Field tag row; the
+    // B2 Field appearance re-tones the container and label around it.
+    testWidgets('own tag keeps its accent glyph on the re-toned container', (
+      tester,
+    ) async {
+      const tag = PersonTag(
+        id: 'N1',
+        name: 'Neighbour',
+        glyph: 'N',
+        color: 2,
+        ord: 0,
+      );
+      final toggled = <String>[];
+      // Exercise the Field caller: default People/profile chips keep their
+      // own appearance, and adding a variant without wiring it here is not enough.
+      await _pump(
+        tester,
+        ConstellationTagRow(
+          ownTags: const [tag],
+          autoTags: const [],
+          filter: const ConstellationTagFilter(),
+          onToggleOwn: toggled.add,
+          onToggleAuto: (_) {},
+          onModeChanged: (_) {},
+          onAddTag: () {},
+        ),
+      );
+      final chip = find.byType(PersonTagChip);
+      final swatch = tester.element(chip).tagColors.swatchFor(tag.color);
+      await tester.tap(find.text(tag.name));
+      expect(toggled, [tag.id]);
+      _expectFieldOwnChip(tester, chip, tag, swatch);
+    });
+
+    for (final automatic in [false, true]) {
+      testWidgets(
+        automatic
+            ? 'standalone automatic tag with Field appearance is a solid inset pill'
+            : 'standalone own tag with Field appearance keeps its accent glyph',
+        (tester) async {
+          const tag = PersonTag(
+            id: 'workshop',
+            name: 'Workshop',
+            glyph: 'W',
+            color: 2,
+            ord: 0,
+          );
+          await _pump(
+            tester,
+            automatic
+                ? const AutoTagChip(
+                    name: 'Mutual contact',
+                    enabled: false,
+                    appearance: PersonTagChipAppearance.field,
+                  )
+                : PersonTagChip(
+                    name: tag.name,
+                    glyph: tag.glyph,
+                    colorIndex: tag.color,
+                    appearance: PersonTagChipAppearance.field,
+                  ),
+          );
+          final chip = find.byType(automatic ? AutoTagChip : PersonTagChip);
+          final context = tester.element(chip);
+          if (automatic) {
+            final tt = context.tt;
+            final shape = find.descendant(
+              of: chip,
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is DecoratedBox &&
+                    widget.decoration is BoxDecoration,
+              ),
+            );
+            final box =
+                tester.widget<DecoratedBox>(shape).decoration as BoxDecoration;
+            final label = tester.renderObject<RenderParagraph>(
+              find.text('Mutual contact'),
+            );
+            expect(_sparkle, findsOneWidget);
+            expect(
+              (
+                tester.getSize(shape).height,
+                box.borderRadius?.resolve(Directionality.of(context)),
+                box.color,
+                box.border,
+                label.text.style?.color,
+              ),
+              (
+                24,
+                BorderRadius.circular(TenturaRadii.tag),
+                tt.inset,
+                null,
+                tt.textMuted,
+              ),
+            );
+            expect(
+              find.descendant(
+                of: chip,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is CustomPaint &&
+                      (widget.painter != null ||
+                          widget.foregroundPainter != null),
+                ),
+              ),
+              findsNothing,
+            );
+          } else {
+            _expectFieldOwnChip(
+              tester,
+              chip,
+              tag,
+              context.tagColors.swatchFor(tag.color),
+            );
+          }
+        },
+      );
+    }
+  });
+
   group('Component styling', () {
     for (final (label, action) in [('Оставить', 'keep'), ('×', 'remove')]) {
       testWidgets('a person tag’s $action action has a 48 px target', (
@@ -179,47 +329,6 @@ void main() {
   });
 
   group('PersonTagChip', () {
-    testWidgets('shows the glyph circle and the tag name', (tester) async {
-      await _pump(
-        tester,
-        const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 2),
-      );
-
-      expect(find.text('Neighbour'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(PersonTagChip),
-          matching: find.byType(TagGlyph),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(TagGlyph),
-          matching: find.text('N'),
-        ),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('draws the glyph inside a square circular shape', (
-      tester,
-    ) async {
-      await _pump(
-        tester,
-        const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 2),
-      );
-
-      final circle = find.descendant(
-        of: find.byType(TagGlyph),
-        matching: _circleShape,
-      );
-      expect(circle, findsWidgets);
-      final size = tester.getSize(circle.first);
-      expect(size.width, size.height);
-      expect(size.width, greaterThan(0));
-    });
-
     testWidgets('has no × without onRemove', (tester) async {
       await _pump(
         tester,
@@ -277,38 +386,83 @@ void main() {
     }
 
     for (final brightness in [Brightness.light, Brightness.dark]) {
-      testWidgets('$brightness: fill and name use the swatch of its colour', (
-        tester,
-      ) async {
-        await _pump(
-          tester,
-          const PersonTagChip(glyph: 'N', name: 'Neighbour', colorIndex: 5),
-          theme: brightness == Brightness.light
-              ? TenturaTheme.light()
-              : TenturaTheme.dark(),
-        );
-
-        final swatch =
-            (brightness == Brightness.light
-                    ? TenturaTagColors.light
-                    : TenturaTagColors.dark)
-                .swatchFor(5);
-        final fills = tester
-            .widgetList<DecoratedBox>(
-              find.descendant(
-                of: find.byType(PersonTagChip),
-                matching: find.byType(DecoratedBox),
+      for (final (glyph, selected) in [
+        ('N', false),
+        ('', false),
+        ('N', true),
+      ]) {
+        testWidgets(
+          '$brightness: neutral 24 px tag ($glyph, selected=$selected)',
+          (
+            tester,
+          ) async {
+            final dark = brightness == Brightness.dark;
+            await _pump(
+              tester,
+              PersonTagChip(
+                glyph: glyph,
+                name: 'Neighbour',
+                colorIndex: 5,
+                selected: selected,
               ),
-            )
-            .map((box) => box.decoration)
-            .whereType<BoxDecoration>()
-            .map((decoration) => decoration.color);
-        expect(fills, contains(swatch.container));
-        expect(
-          tester.widget<Text>(find.text('Neighbour')).style!.color,
-          swatch.onContainer,
+              theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
+            );
+
+            final chip = find.byType(PersonTagChip);
+            final context = tester.element(chip);
+            final swatch = context.tagColors.swatchFor(5);
+            final onSurface = Theme.of(context).colorScheme.onSurface;
+            final shape = _personChipShape(BoxShape.rectangle);
+            final decoration =
+                tester.widget<DecoratedBox>(shape).decoration as BoxDecoration;
+            expect(
+              decoration.color,
+              dark ? context.tt.chipInCard : context.tt.inset,
+            );
+            expect(
+              decoration.borderRadius,
+              BorderRadius.circular(TenturaRadii.tag),
+            );
+            expect(
+              decoration.border?.top.color,
+              selected
+                  ? Theme.of(context).colorScheme.primary
+                  : dark
+                  ? const Color(0xFF3E4C59)
+                  : null,
+            );
+            expect(tester.getSize(shape).height, 24);
+            expect(
+              tester.widget<Text>(find.text('Neighbour')).style,
+              TenturaText.labelMedium(onSurface),
+            );
+            if (!selected) {
+              expect(
+                tester.getSize(chip).width,
+                closeTo(
+                  PersonTagChip.readOnlyWidth(context, 'Neighbour'),
+                  0.01,
+                ),
+              );
+            }
+
+            final circle = _personChipShape(BoxShape.circle);
+            if (glyph.isEmpty) {
+              final dot =
+                  tester.widget<DecoratedBox>(circle).decoration
+                      as BoxDecoration;
+              expect(dot.color, swatch.accent);
+              expect(tester.getSize(circle), const Size.square(8));
+            } else {
+              expect(circle, findsNothing);
+              expect(
+                tester.widget<Text>(find.text(glyph)).style?.color,
+                swatch.accent,
+              );
+            }
+          },
         );
-      });
+      }
     }
 
     testWidgets('en: speaks "<name>, tag" once', (tester) async {

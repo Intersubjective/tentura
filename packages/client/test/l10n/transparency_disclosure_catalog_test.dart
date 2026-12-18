@@ -16,6 +16,58 @@ Map<String, dynamic> _messages(String locale) {
 
 void main() {
   test(
+    'confirmation attribution has distinct English and Russian option labels',
+    () {
+      final en = _messages('en');
+      final ru = _messages('ru');
+      final translations = <String>{};
+      for (final copy in confirmationAttributionOptions) {
+        final keys = en.keys.where(
+          (key) =>
+              (key.startsWith('closure') || key.startsWith('helpTag')) &&
+              en[key] == copy,
+        );
+        expect(keys, isNotEmpty, reason: 'English ARB: $copy');
+        for (final key in keys) {
+          expect(en[key], allOf(equals(copy), isNotEmpty), reason: 'EN: $key');
+          expect(ru[key], isA<String>(), reason: 'RU: $key');
+          final translation = (ru[key] as String).trim();
+          expect(translation, isNotEmpty, reason: 'RU: $key');
+          expect(translation, isNot(en[key]), reason: 'RU: $key');
+          expect(translation, contains(RegExp('[А-Яа-яЁё]')), reason: key);
+          translations.add(translation);
+        }
+      }
+      expect(translations, hasLength(2));
+    },
+  );
+
+  test(
+    'anonymous confirmation disclosure has matching English and Russian copy',
+    () {
+      final en = _messages('en');
+      final ru = _messages('ru');
+      final keys = en.keys.where(
+        (key) => en[key] == anonymousConfirmationVisibilityCopy,
+      );
+      expect(
+        keys,
+        isNotEmpty,
+        reason:
+            'Missing English disclosure copy: '
+            '$anonymousConfirmationVisibilityCopy',
+      );
+      for (final key in keys) {
+        expect(
+          ru[key],
+          anonymousConfirmationVisibilityCopyRu,
+          reason: 'RU: $key',
+        );
+      }
+    },
+  );
+
+  test(
     'the forward and confirmation disclosure catalogs have complete EN and RU copy',
     () {
       final en = _messages('en');

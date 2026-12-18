@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
@@ -28,7 +29,6 @@ import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_view_body.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_info_sheet.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
-import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/other_profile_availability_line.dart';
 
@@ -47,17 +47,14 @@ import '../../support/people_tags_widget_harness.dart';
 void main() {
   group('ProfileViewBody action policy hierarchy', () {
     late _ProfileViewBodyHarness harness;
-    late FakeUiEffectPort effects;
-    late ScreenCubit screenCubit;
+    late _MockScreenCubit screenCubit;
 
     setUp(() {
       harness = _ProfileViewBodyHarness();
-      effects = FakeUiEffectPort();
-      screenCubit = ScreenCubit(effects);
+      screenCubit = _MockScreenCubit();
     });
 
     tearDown(() async {
-      await screenCubit.close();
       await harness.dispose();
     });
 
@@ -396,10 +393,7 @@ void main() {
             await tester.ensureVisible(send);
             await tester.tap(send);
             await tester.pump();
-            expect(
-              effects.emitted.whereType<NavigatePush>().map((e) => e.path),
-              ['$kPathForwardPerson/U-peer'],
-            );
+            verify(screenCubit.showForwardToPerson('U-peer')).called(1);
           },
         );
       }
@@ -447,7 +441,7 @@ void main() {
       );
     }
 
-    testWidgets('mutual trust shows your vote and a compact labels line', (
+    testWidgets('mutual trust shows your vote and the capability editor', (
       tester,
     ) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
@@ -467,7 +461,7 @@ void main() {
       expect(reachIcon(Icons.link), findsOneWidget);
       expect(countFilledButtons(tester), 1);
       expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
-      expect(find.text(l10n.profileYourTagsFor('Peer')), findsOneWidget);
+      expect(find.text('Can help with'), findsOneWidget);
       expect(find.text(l10n.profileEditLabels), findsOneWidget);
       expect(find.text(l10n.capabilityTagsDisclosure('Peer')), findsNothing);
 
@@ -479,7 +473,7 @@ void main() {
 
     for (final locale in const [Locale('en'), Locale('ru')]) {
       testWidgets(
-        'tags: section title, chips, and Edit (${locale.languageCode})',
+        'capability title, chips, and Edit appear in ${locale.languageCode}',
         (tester) async {
           const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
           const subject = Profile(
@@ -501,7 +495,12 @@ void main() {
             ),
           );
           final l10n = lookupL10n(locale);
-          expect(find.text(l10n.profileYourTagsFor('Peer')), findsOneWidget);
+          expect(
+            find.text(
+              locale.languageCode == 'ru' ? 'Может помочь с' : 'Can help with',
+            ),
+            findsOneWidget,
+          );
           expect(find.text(l10n.profileEditLabels), findsOneWidget);
           expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
           expect(find.text(l10n.capabilityTagStorage), findsOneWidget);
@@ -525,39 +524,42 @@ void main() {
       );
     });
 
-    testWidgets('375×667 RU: one Your tags section with chips and Edit', (
-      tester,
-    ) async {
-      await usePhoneSurface(tester);
-      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-      const subject = Profile(
-        id: 'U-peer',
-        displayName: 'Алиса Длинное Имя Для Проверки Переноса',
-        myVote: 1,
-        isMutualFriend: true,
-      );
-      await pumpBody(
+    testWidgets(
+      'capabilities remain editable on a Russian phone with private tags disabled',
+      (
         tester,
-        subject: subject,
-        viewer: viewer,
-        locale: const Locale('ru'),
-        peopleTagsEnabled: false,
-        cues: const PersonCapabilityCues(
-          viewerVisible: [
-            CapabilityWithSource(slug: 'transport', hasManualLabel: true),
-          ],
-        ),
-      );
-      final l10n = lookupL10n(const Locale('ru'));
-      expect(
-        find.text(l10n.profileYourTagsFor(subject.shownName)),
-        findsOneWidget,
-      );
-      expect(find.text(l10n.profileEditLabels), findsOneWidget);
-      expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
-      expect(find.textContaining('только вы'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+      ) async {
+        await usePhoneSurface(tester);
+        const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+        const subject = Profile(
+          id: 'U-peer',
+          displayName: 'Алиса Длинное Имя Для Проверки Переноса',
+          myVote: 1,
+          isMutualFriend: true,
+        );
+        await pumpBody(
+          tester,
+          subject: subject,
+          viewer: viewer,
+          locale: const Locale('ru'),
+          peopleTagsEnabled: false,
+          cues: const PersonCapabilityCues(
+            viewerVisible: [
+              CapabilityWithSource(slug: 'transport', hasManualLabel: true),
+            ],
+          ),
+        );
+        final l10n = lookupL10n(const Locale('ru'));
+        expect(
+          find.text('Может помочь с'),
+          findsOneWidget,
+        );
+        expect(find.text(l10n.profileEditLabels), findsOneWidget);
+        expect(find.text(l10n.capabilityTagTransport), findsOneWidget);
+        expect(find.textContaining('только вы'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('self profile hides policy actions', (tester) async {
       const viewer = Profile(id: 'U-self', displayName: 'Self');
@@ -633,7 +635,7 @@ void main() {
         await pumpBody(tester, subject: subject, viewer: viewer);
 
         final l10n = lookupL10n(const Locale('en'));
-        expect(countFilledButtons(tester), 0);
+        expect(find.bySubtype<FilledButton>(), findsOneWidget);
         expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
         expect(find.text(l10n.profileRequestOptions), findsOneWidget);
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
@@ -680,6 +682,7 @@ void main() {
         expect(find.byTooltip(l10n.trustThisUser), findsNothing);
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
         expect(find.text(l10n.profileRequestUnavailable), findsOneWidget);
+        expect(find.text(l10n.labelForward), findsNothing);
         // #679: the forward screen is fully disabled while they cannot see you.
         expect(find.text(l10n.profileRequestOptions), findsNothing);
         expect(reachIcon(Icons.link_off), findsOneWidget);
@@ -691,7 +694,7 @@ void main() {
       },
     );
 
-    testWidgets('Send primary navigates to person-forward route', (
+    testWidgets('Send primary opens person-forward once', (
       tester,
     ) async {
       const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
@@ -707,28 +710,53 @@ void main() {
       await tester.tap(find.text(l10n.profileSendRequestTo));
       await tester.pump();
 
-      expect(
-        effects.emitted.whereType<NavigatePush>().map((e) => e.path).toList(),
-        ['$kPathForwardPerson/U-peer'],
-      );
+      verify(screenCubit.showForwardToPerson(subject.id)).called(1);
     });
 
-    testWidgets('Request options navigates to person-forward route', (
-      tester,
-    ) async {
-      const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
-      const subject = Profile(id: 'U-peer', displayName: 'Peer', rScore: 1);
-      await pumpBody(tester, subject: subject, viewer: viewer);
+    testWidgets(
+      'tonal Request options opens person-forward once on RU phone',
+      (tester) async {
+        await usePhoneSurface(tester);
+        const locale = Locale('ru');
+        const viewer = Profile(id: 'U-viewer', displayName: 'Viewer');
+        const subject = Profile(id: 'U-peer', displayName: 'Алиса', rScore: 1);
+        await pumpBody(
+          tester,
+          subject: subject,
+          viewer: viewer,
+          locale: locale,
+          textScaler: const TextScaler.linear(1.3),
+        );
 
-      final l10n = lookupL10n(const Locale('en'));
-      await tester.tap(find.text(l10n.profileRequestOptions));
-      await tester.pump();
+        final l10n = lookupL10n(locale);
+        final button = find.bySubtype<FilledButton>();
+        expect(button, findsOneWidget);
+        expect(
+          find.descendant(
+            of: button,
+            matching: find.text(l10n.profileRequestOptions),
+          ),
+          findsOneWidget,
+        );
+        final surface = find.descendant(
+          of: button,
+          matching: find.byType(Material),
+        );
+        final scheme = Theme.of(tester.element(button)).colorScheme;
+        expect(
+          tester.widget<Material>(surface).color,
+          scheme.secondaryContainer,
+        );
+        expect(find.text(l10n.profileSendRequestTo), findsNothing);
+        expect(find.text(l10n.labelForward), findsNothing);
+        expect(tester.takeException(), isNull);
 
-      expect(
-        effects.emitted.whereType<NavigatePush>().map((e) => e.path).toList(),
-        ['$kPathForwardPerson/U-peer'],
-      );
-    });
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pump();
+        verify(screenCubit.showForwardToPerson(subject.id)).called(1);
+      },
+    );
 
     for (final isLimited in [true, false]) {
       testWidgets(
@@ -787,8 +815,10 @@ void main() {
             expect(status, findsNothing);
             expect(tester.getSize(line).height, 0);
           }
+          expect(countFilledButtons(tester), 1);
           expect(find.text(l10n.profileSendRequestTo), findsOneWidget);
           expect(find.text(l10n.profileRequestOptions), findsNothing);
+          expect(find.text(l10n.labelForward), findsNothing);
           expect(tester.takeException(), isNull);
         },
       );
@@ -818,6 +848,8 @@ void main() {
         expect(find.text(l10n.profileSendRequestTo), findsNothing);
         expect(find.text(l10n.profileRequestOptions), findsNothing);
         expect(find.text(l10n.profileRequestUnavailable), findsNothing);
+        expect(find.text(l10n.labelForward), findsNothing);
+        expect(find.bySubtype<FilledButton>(), findsNothing);
         expect(find.byTooltip(l10n.trustThisUser), findsOneWidget);
       },
     );
@@ -875,6 +907,15 @@ void main() {
       },
     );
   });
+}
+
+class _MockScreenCubit extends Mock implements ScreenCubit {
+  @override
+  Stream<ScreenState> get stream => const Stream.empty();
+
+  @override
+  void showForwardToPerson(String id) =>
+      super.noSuchMethod(Invocation.method(#showForwardToPerson, [id]));
 }
 
 class _FakeProfileCubit implements ProfileCubit {

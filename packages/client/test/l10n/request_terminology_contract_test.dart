@@ -126,6 +126,15 @@ void main() {
     expect(L10nRu().postsTabNewPost, 'Новый пост');
   });
 
+  test('the empty Post reply prompt avoids conversation terminology', () {
+    final en = enArb['postRoomEmptyRepliesHint'] as String;
+    final ru = ruArb['postRoomEmptyRepliesHint'] as String;
+    expect(ru.toLowerCase(), isNot(contains('разговор')));
+    expect(ru.toLowerCase(), isNot(contains('беседа')));
+    expect(en, isNot('Start the conversation below.'));
+    expect(en.toLowerCase(), isNot(contains('conversation')));
+  });
+
   // #501, #720: a Post's copy names the post, never "conversation" or
   // "chat".
   test('Post copy says post', () {

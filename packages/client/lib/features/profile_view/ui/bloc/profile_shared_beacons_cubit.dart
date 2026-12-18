@@ -47,6 +47,9 @@ class ProfileSharedBeaconsCubit extends Cubit<ProfileSharedBeaconsState> {
 
   final String _meId;
   final String _targetId;
+
+  String get targetId => _targetId;
+
   final ProfileSharedBeaconsCase _case;
   late final StreamSubscription<void> _projectionSub;
   Timer? _refreshTimer;

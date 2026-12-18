@@ -1,0 +1,17 @@
+mutation ClosureSaveAcknowledgements(
+  $beaconId: String!
+  $expectedEpoch: Int!
+  $helperId: String!
+  $slugs: [String!]!
+  $attribution: String!
+  $fitTagLimit: Boolean
+) {
+  closureSaveAcknowledgements(
+    beaconId: $beaconId
+    expectedEpoch: $expectedEpoch
+    helperId: $helperId
+    slugs: $slugs
+    attribution: $attribution
+    fitTagLimit: $fitTagLimit
+  )
+}

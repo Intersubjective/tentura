@@ -14,6 +14,8 @@
 #   server-affected-db            server-affected without the server-fast files;
 #                                 the landing gate runs server-fast first and
 #                                 this after it (own green stamp)
+#                                 Both affected profiles run their server files
+#                                 longest measured first (gate_test_durations.py)
 #   server-unit                   dart test --exclude-tags pg, without toolchain
 #   server-fast                   non-pg architecture and release configuration checks (143 s wall time)
 #                                 Dropped for speed (nested builds and timed reads):
@@ -110,11 +112,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) dry_run=1; shift ;;
     -j) force_j="$2"; shift 2 ;;
-    -h|--help) sed -n '2,51p' "$0" | sed 's/^# \?//'; exit 0 ;;
+    -h|--help) sed -n '2,53p' "$0" | sed 's/^# \?//'; exit 0 ;;
     *) break ;;
   esac
 done
-[[ $# -ge 1 ]] || { sed -n '2,64p' "$0" | sed 's/^# \?//'; exit 2; }
+[[ $# -ge 1 ]] || { sed -n '2,66p' "$0" | sed 's/^# \?//'; exit 2; }
 log() { printf '[run-tests] %s\n' "$*" >&2; }
 
 mem_available_mib() {
@@ -316,6 +318,28 @@ lines_into() {
   for lines_line in "${lines_read[@]}"; do
     [[ -z "$lines_line" ]] || lines_out+=("$lines_line")
   done
+}
+
+# Reorders array $1 (server test paths) longest measured first
+# (scripts/gate_test_durations.py, table scripts/gate_test_durations.json), so
+# run_chunked fills its chunks with the long suites first instead of leaving
+# them to start late and run on alone. Only the order changes: the result
+# must hold exactly the same paths, or the given order is kept.
+order_longest_first() {
+  local -n order_files="$1"
+  (( ${#order_files[@]} > 1 )) || return 0
+  local -a order_read=()
+  # Each sort runs in its own status-checked assignment: inside [[ ]] a failing
+  # sort would be ignored and two empty results would compare equal.
+  local sorted_read sorted_given
+  if lines_into order_read python3 "$ROOT/scripts/gate_test_durations.py" order -- "${order_files[@]}" &&
+    sorted_read="$(printf '%s\n' "${order_read[@]}" | LC_ALL=C sort)" &&
+    sorted_given="$(printf '%s\n' "${order_files[@]}" | LC_ALL=C sort)" &&
+    [[ -n "$sorted_read" && "$sorted_read" == "$sorted_given" ]]; then
+    order_files=("${order_read[@]}")
+  else
+    log "kept the selection order: scripts/gate_test_durations.py gave no usable order"
+  fi
 }
 
 # Test files under packages/server/test that carry none of the given tags.
@@ -590,6 +614,11 @@ server_files() {
       else unit+=("$f"); fi
     else rest+=("$f"); fi
   done
+  if [[ "$profile" == server-affected* ]]; then
+    order_longest_first unit
+    order_longest_first rest
+    order_longest_first multi_connection
+  fi
   if (( ${#unit[@]} > 0 )); then
     server_file_chunks "$(concurrency server-unit)" "${unit[@]}" || merge_test_failure rc "$?"
   fi

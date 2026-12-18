@@ -43,6 +43,14 @@ final class RoomHintWireServer {
   /// `RoomMessageList` rows, as the server's `v2_RoomMessageRow` type.
   List<Map<String, dynamic>> messageRows = [];
 
+  /// The viewer's Post row, shared by the feed and the single-Post read.
+  Map<String, dynamic>? postSummaryRow;
+
+  /// The optional Post beacon row, including its canonical root message ID.
+  Map<String, dynamic>? postBeaconRow;
+
+  Future<http.Response> Function(Uri)? imageDownload;
+
   /// A raw RoomMessageList response for a failed read. Clear it to recover.
   Map<String, dynamic>? messageListFailure;
 
@@ -60,6 +68,9 @@ final class RoomHintWireServer {
   final queried = <String>[];
 
   Future<http.Response> serve(http.Request request) async {
+    if (imageDownload case final download? when request.method == 'GET') {
+      return download(request.url);
+    }
     if (request.url.path.endsWith('/session/access-token')) {
       return _json({
         'subject': roomHintWireViewerId,
@@ -69,6 +80,29 @@ final class RoomHintWireServer {
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final query = body['query'] as String? ?? '';
+    if (postBeaconRow case final row?
+        when body['operationName'] == 'BeaconFetchById') {
+      queried.add('BeaconFetchById');
+      return _json({
+        'data': {'beacon_by_pk': row, 'blocked_request_author': <Object>[]},
+      });
+    }
+    if (postSummaryRow case final row?) {
+      switch (body['operationName']) {
+        case 'MyPosts':
+          queried.add('MyPosts');
+          return _json({
+            'data': {
+              'myPosts': [row],
+            },
+          });
+        case 'PostSummary':
+          queried.add('PostSummary');
+          return _json({
+            'data': {'postSummary': row},
+          });
+      }
+    }
     if (query.contains('RoomMessageList(')) {
       queried.add('RoomMessageList');
       if (messageListFailure case final response?) return _json(response);

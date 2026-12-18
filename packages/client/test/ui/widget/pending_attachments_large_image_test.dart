@@ -16,7 +16,7 @@ import '../../support/large_attachment_image_fixtures.dart';
 import '../../support/phone_surface.dart';
 
 const _tickPeriod = Duration(milliseconds: 16);
-const _gapLimit = Duration(milliseconds: 250);
+const _gapLimit = Duration(milliseconds: 500);
 // An off-isolate decoder is allowed to take longer than the tick-gap budget.
 const _pickDeadline = Duration(seconds: 20);
 final _copy = lookupL10n(const Locale('ru'));

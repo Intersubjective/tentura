@@ -150,6 +150,54 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a placeholder inside a tag hull keeps both own tags on its map caption and announcement',
+    (tester) async {
+      final harness = await _mountTrioField(tester);
+      harness.lens.toggleOwn(_trioTag.id);
+      await settleTagLensBody(tester);
+      final graph = harness.field.graphController;
+      graph.zoomBy(1 / graph.cameraScale);
+      await settleTagLensBody(tester);
+      expect(_node('fh:$_phantomId'), findsOneWidget);
+      final plate = find.byKey(
+        const ValueKey('constellation.label.fh:$_phantomId'),
+      );
+      final caption = tester.widget<Text>(
+        find.descendant(of: plate, matching: find.byType(Text)),
+      );
+      final announcements = tester.semantics
+          .simulatedAccessibilityTraversal()
+          .where(
+            (node) =>
+                node.getSemanticsData().identifier ==
+                'constellation.mapNode:fh:$_phantomId',
+          )
+          .map((node) => node.label)
+          .toList();
+      expect(announcements, hasLength(1));
+      expect(
+        {
+          'caption': caption.data ?? caption.textSpan?.toPlainText(),
+          'announcement': announcements.single,
+        },
+        {
+          'caption': allOf(
+            contains('Pat'),
+            contains('Not on Tentura yet'),
+            contains('Trio'),
+            contains('Pair'),
+          ),
+          'announcement': allOf(
+            contains('Pat'),
+            contains('Not on Tentura yet'),
+            contains('tags: Trio, Pair'),
+          ),
+        },
+      );
+    },
+  );
+
   testWidgets('RU 375x667 tag strip counts the phantom in Trio', (
     tester,
   ) async {

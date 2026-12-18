@@ -50,10 +50,24 @@ String compactRelativeTimeAgo({
   required DateTime when,
   required DateTime now,
   required L10n l10n,
-}) => _formatRelativeAge(
+}) => _relativeTimeAgo(when, now, l10n, RelativeTimeStyle.ago);
+
+/// The same calendar buckets as [compactRelativeTimeAgo], without abbreviations.
+String spokenRelativeTimeAgo({
+  required DateTime when,
+  required DateTime now,
+  required L10n l10n,
+}) => _relativeTimeAgo(when, now, l10n, RelativeTimeStyle.spoken);
+
+String _relativeTimeAgo(
+  DateTime when,
+  DateTime now,
+  L10n l10n,
+  RelativeTimeStyle style,
+) => _formatRelativeAge(
   now.difference(when),
   l10n,
-  RelativeTimeStyle.ago,
+  style,
   days: () => _calendarDaysBetween(when.toLocal(), now),
 );
 

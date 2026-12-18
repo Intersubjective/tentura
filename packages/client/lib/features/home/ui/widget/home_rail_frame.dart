@@ -26,6 +26,7 @@ class HomeRailFrame extends StatelessWidget {
   const HomeRailFrame({
     required this.selectedTab,
     required this.child,
+    this.allowExtendedRail = true,
     super.key,
   });
 
@@ -33,6 +34,9 @@ class HomeRailFrame extends StatelessWidget {
   final HomeTab selectedTab;
 
   final Widget child;
+
+  /// Whether this route can trade content width for a labeled rail.
+  final bool allowExtendedRail;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +57,7 @@ class HomeRailFrame extends StatelessWidget {
         selectedTabIndex: HomeTabSpec.forTab(selectedTab).index,
         onTabSelected: openTab,
         badged: badged,
+        allowExtendedRail: allowExtendedRail,
         child: child,
       ),
     );

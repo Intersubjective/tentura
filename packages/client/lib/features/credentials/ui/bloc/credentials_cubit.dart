@@ -163,8 +163,12 @@ class CredentialsCubit extends Cubit<CredentialsState> {
     );
   }
 
-  Future<List<AgentOperation>> fetchAgentOperations(String grantId) =>
-      _grantLock.synchronized(() => _case.fetchAgentOperations(grantId));
+  Future<AgentOperationPage> fetchAgentOperations(
+    String grantId, {
+    String? cursor,
+  }) => _grantLock.synchronized(
+    () => _case.fetchAgentOperations(grantId, cursor: cursor),
+  );
 
   Future<void> undoAgentOperation(String id) =>
       _grantLock.synchronized(() => _case.undoAgentOperation(id));

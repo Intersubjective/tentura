@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
@@ -86,7 +87,13 @@ double beaconViewDiscussionSplitPaneWidth(
     bodyWidth >= _splitMinWidth,
     'Both pane minimums and the handle must fit before sizing a split.',
   );
-  return (preferredWidth ?? tt.discussionPaneWidth).clamp(
+  final targetWidth =
+      preferredWidth ??
+      math.max(
+        tt.discussionPaneWidth,
+        bodyWidth * tt.discussionPaneTargetShare,
+      );
+  return targetWidth.clamp(
     _discussionMinWidth,
     bodyWidth - TenturaSpacing.row - _detailMinWidth,
   );
@@ -1498,7 +1505,12 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                       );
                     },
                   );
-                  return HomeRailFrame(selectedTab: _railTab, child: layout);
+                  return HomeRailFrame(
+                    selectedTab: _railTab,
+                    // Reserve the desktop width for Discussion and details.
+                    allowExtendedRail: false,
+                    child: layout,
+                  );
                 },
               );
             },

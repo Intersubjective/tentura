@@ -118,6 +118,20 @@ void main() {
       expect(chips.map((c) => c.onRemove != null), [true, true]);
     });
 
+    testWidgets('private tag pills are 24 px high alongside Add tag', (
+      tester,
+    ) async {
+      await setUpRig(_repository());
+      await pumpBlock(tester);
+
+      for (final tag in [_neighbours, _climbers]) {
+        final chip = ownChip(tag.name);
+        expect(chip, findsOneWidget);
+        expect(tester.getSize(chip).height, 24, reason: tag.name);
+      }
+      expect(find.text('+ Add tag'), findsOneWidget);
+    });
+
     testWidgets('lists the automatic tags without a remove button', (
       tester,
     ) async {
@@ -145,13 +159,15 @@ void main() {
       );
     });
 
-    testWidgets('1280×800 EN: no only-you-see footer (#897)', (tester) async {
+    testWidgets('the standalone Add tag action has no privacy footer', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(1280, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await setUpRig(_repository());
       await pumpBlock(tester);
 
-      expect(find.text('+ Tag'), findsOneWidget);
+      expect(find.text('+ Add tag'), findsOneWidget);
       expect(find.textContaining('Only you see'), findsNothing);
       expect(find.textContaining('видите только вы'), findsNothing);
     });
@@ -203,13 +219,15 @@ void main() {
       );
     });
 
-    testWidgets('"+ Tag" opens the add-to-tag sheet for this person', (
+    testWidgets('"+ Add tag" opens the add-to-tag sheet for this person', (
       tester,
     ) async {
       await setUpRig(_repository());
       await pumpBlock(tester);
 
-      await tester.tap(find.text('+ Tag'));
+      final addTag = find.text('+ Add tag');
+      expect(addTag, findsOneWidget);
+      await tester.tap(addTag);
       await tester.pumpAndSettle();
 
       expect(find.text('Add to tag…'), findsOneWidget);
@@ -218,13 +236,15 @@ void main() {
       expect(boxes.map((b) => b.value), [true, true, false]);
     });
 
-    testWidgets('a person in no own tag still offers "+ Tag"', (tester) async {
+    testWidgets('a person in no own tag still offers "+ Add tag"', (
+      tester,
+    ) async {
       final repository = _repository()..memberList = const [];
       await setUpRig(repository);
       await pumpBlock(tester);
 
       expect(find.byType(PersonTagChip), findsNothing);
-      expect(find.text('+ Tag'), findsOneWidget);
+      expect(find.text('+ Add tag'), findsOneWidget);
     });
 
     testWidgets('a tag added to the person elsewhere appears in the block', (

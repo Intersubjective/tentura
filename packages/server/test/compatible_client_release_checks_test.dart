@@ -25,7 +25,9 @@ library;
 // affected-tests-input: packages/client/web/
 // affected-tests-input: .env.example
 // affected-tests-input: deploy.sh
-// affected-tests-input: scripts/
+// affected-tests-input: scripts/affected_tests.py
+// affected-tests-input: scripts/bump_client_version.sh
+// affected-tests-input: scripts/lib/
 
 import 'dart:convert';
 import 'dart:io';

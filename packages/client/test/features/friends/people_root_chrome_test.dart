@@ -1,0 +1,675 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
+import 'package:mockito/mockito.dart';
+import 'package:tentura/data/repository/presence_repository.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/contacts/contact_name_store.dart';
+import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/env.dart';
+import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
+import 'package:tentura/features/capability/ui/widget/network_person_card.dart';
+import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
+import 'package:tentura/features/friends/data/repository/friends_remote_repository.dart';
+import 'package:tentura/features/friends/domain/entity/person_list_meta.dart';
+import 'package:tentura/features/friends/domain/use_case/friends_case.dart';
+import 'package:tentura/features/friends/ui/bloc/friends_cubit.dart';
+import 'package:tentura/features/friends/ui/screen/friends_screen.dart';
+import 'package:tentura/features/friends/ui/widget/people_detail_hint.dart';
+import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
+import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
+import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
+import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
+import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura_root/domain/enums.dart';
+
+import '../../support/count_badge_expectations.dart';
+import '../../support/fake_block_case.dart';
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/root_title_expectations.dart';
+import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
+import '../../ui/effect/fake_ui_effect_port.dart';
+import '../auth/auth_test_helpers.dart';
+import '../contacts/contacts_case_test.dart' show FakeContactsRepository;
+
+const _en = Locale('en');
+const _ru = Locale('ru');
+final _topBar = find.byType(TenturaTopBar);
+final _title = find.byType(TenturaPageTitle);
+final _tabs = find.byType(TenturaPrimaryTabBar);
+final _screen = find.byType(FriendsScreen);
+final _more = find.byKey(TestIds.key(TestIds.friendsMore));
+
+Finder _in(Finder parent, Finder child) =>
+    find.descendant(of: parent, matching: child);
+
+Finder _tabLabel(String label) => _in(_tabs, find.text(label));
+
+// Allow the tab transition and async rebuilds to complete without waiting
+// for unrelated ongoing progress animations to stop scheduling frames.
+Future<void> _advanceFrames(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+void main() {
+  group('People adapts from phone to desktop', () {
+    for (final (size, locale, scale, dark) in [
+      (const Size(390, 844), _en, 1.0, false),
+      (const Size(390, 844), _en, 1.0, true),
+      (kPhoneSurface, _ru, 1.3, false),
+    ]) {
+      testWidgets(
+        'single-column toggle becomes inline search at desktop width '
+        '(${locale.languageCode}, ${size.width.toInt()} px, $scale×, '
+        '${dark ? 'dark' : 'light'})',
+        (tester) async {
+          final hint = find.byWidget(peopleDetailHint);
+          final layout = find.byType(TenturaListDetailLayout);
+          final field = find.byType(TenturaSearchField);
+          final toggle = find.byKey(TestIds.key(TestIds.friendsPeopleSearch));
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            scale: scale,
+            dark: dark,
+            pending: 2,
+            (sent) async {
+              expect(tester.takeException(), isNull);
+              expect(
+                _in(
+                  _title,
+                  find.text(lookupL10n(locale).network),
+                ).hitTestable(),
+                findsOneWidget,
+              );
+              expect(
+                find.byType(NetworkPersonCard).hitTestable(),
+                findsWidgets,
+              );
+              expect(layout, findsNothing);
+              expect(hint, findsNothing);
+              expect(field, findsNothing);
+              await tester.tap(toggle);
+              await _advanceFrames(tester);
+              expect(field, findsOneWidget);
+              expect(_title, findsNothing);
+              expect(_tabs, findsOneWidget);
+              expect(tester.takeException(), isNull);
+              await tester.tap(toggle);
+              await _advanceFrames(tester);
+              expect(field, findsNothing);
+              expect(_title, findsOneWidget);
+              expect(tester.takeException(), isNull);
+
+              tester.view.physicalSize = const Size(1440, 900);
+              await _advanceFrames(tester);
+              expect(tester.takeException(), isNull);
+              expect(layout, findsOneWidget);
+              expect(hint, findsOneWidget);
+              final pane = _in(
+                _screen,
+                find.byKey(TenturaListDetailLayout.listPaneKey),
+              );
+              expect(pane, findsOneWidget);
+              expect(
+                tester.getSize(pane).width,
+                closeTo(360, tester.element(pane).tt.tightGap),
+              );
+              final (title, body) = locale == _ru
+                  ? ('Выберите человека', 'Здесь появятся профиль и действия')
+                  : (
+                      'Select a person',
+                      'Their profile and actions will appear here',
+                    );
+              expect(_in(hint, find.byType(Text)), findsNWidgets(2));
+              for (final line in [title, body]) {
+                final text = _in(hint, find.text(line));
+                expect(text.hitTestable(), findsOneWidget);
+                expect(
+                  tester.getTopLeft(text).dx,
+                  greaterThan(tester.getTopRight(pane).dx),
+                );
+              }
+              expect(_in(pane, field), findsOneWidget);
+              expect(_in(pane, toggle), findsNothing);
+            },
+          );
+        },
+      );
+    }
+  });
+
+  for (final (size, locale, scale, dark) in [
+    (kPhoneSurface, _ru, 2.0, false),
+    (const Size(390, 844), _en, 1.0, false),
+    (const Size(390, 844), _en, 1.0, true),
+    (const Size(1440, 900), _en, 1.0, false),
+    (const Size(1440, 900), _en, 1.0, true),
+  ]) {
+    testWidgets(
+      'People heads the content above the tabs at '
+      '${size.width.toInt()} px (${locale.languageCode}, ${dark ? 'dark' : 'light'})',
+      (tester) async {
+        final l10n = lookupL10n(locale);
+        await _withPeople(
+          tester,
+          size: size,
+          locale: locale,
+          scale: scale,
+          dark: dark,
+          pending: 2,
+          (sent) async {
+            expect(tester.takeException(), isNull);
+            expect(_title, findsOneWidget);
+            expect(
+              _in(_title, find.text(l10n.network)).hitTestable(),
+              findsOneWidget,
+            );
+            if (size.width == 1440) {
+              final pane = _in(_screen, find.byType(PeopleListPane));
+              expect(_in(pane, _title), findsOneWidget);
+              expect(_topBar, findsNothing);
+              expect(
+                _in(pane, find.byType(TenturaSearchField)),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(TestIds.key(TestIds.friendsPeopleSearch)),
+                findsNothing,
+              );
+              for (final id in [
+                TestIds.friendsAddPerson,
+                TestIds.friendsMore,
+              ]) {
+                expect(
+                  _in(pane, find.byKey(TestIds.key(id))).hitTestable(),
+                  findsOneWidget,
+                );
+              }
+            } else {
+              expect(_in(verticalRootScroll(_screen), _title), findsOneWidget);
+              _expectRootActions();
+            }
+            expect(_in(_topBar, find.text(l10n.network)), findsNothing);
+            expect(_tabs, findsOneWidget);
+            expect(_in(_topBar, _tabs), findsNothing);
+            expect(
+              tester.getTopLeft(_tabs).dy,
+              greaterThanOrEqualTo(tester.getBottomLeft(_title).dy),
+            );
+            expect(_tabLabel(l10n.friendsTitle), findsOneWidget);
+            expect(_tabLabel(l10n.invitationScreenTitle), findsOneWidget);
+          },
+        );
+      },
+    );
+  }
+
+  for (final (locale, friends, newFriends, subtitle) in [
+    (_en, 3, 1, '3 trusted · 1 new'),
+    (_en, 5, 0, '5 trusted · 0 new'),
+    (_ru, 3, 1, lookupL10n(_ru).peopleRootSubtitle(3, 1)),
+  ]) {
+    testWidgets(
+      'the ${locale.languageCode} People subtitle reports $friends trusted and $newFriends new',
+      (
+        tester,
+      ) async {
+        await _withPeople(
+          tester,
+          locale: locale,
+          friends: friends,
+          newFriends: newFriends,
+          (sent) async {
+            expect(tester.takeException(), isNull);
+            final heading = _in(_title, find.text(lookupL10n(locale).network));
+            final summary = _in(_title, find.text(subtitle));
+            expect(heading, findsOneWidget);
+            expect(summary.hitTestable(), findsOneWidget);
+            expect(
+              tester.getTopLeft(summary).dy,
+              greaterThanOrEqualTo(tester.getBottomLeft(heading).dy),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'the en People subtitle counts each current new friend once across server and optimistic data',
+    (tester) async {
+      final since = DateTime.utc(2026, 12, 16);
+      PersonListMeta newMeta(String id) =>
+          PersonListMeta(id: id, newSince: since);
+      final state = _friendsState(5, 0).copyWith(
+        listMeta: {
+          'person-0': newMeta('person-0'),
+          'person-1': newMeta('person-1'),
+          'former-friend': newMeta('former-friend'),
+        },
+        optimisticListMeta: {
+          // Refresh already recognized person-1, but not person-2 or person-3.
+          'person-1': newMeta('person-1'),
+          'person-2': newMeta('person-2'),
+          'person-3': newMeta('person-3'),
+        },
+      );
+      await _withPeople(tester, friendsState: state, (sent) async {
+        expect(tester.takeException(), isNull);
+        expect(
+          _in(_title, find.text('5 trusted · 4 new')).hitTestable(),
+          findsOneWidget,
+        );
+      });
+    },
+  );
+
+  for (final locale in [_en, _ru]) {
+    testWidgets(
+      'the ${locale.languageCode} Invitations tab badges pending links without changing its label',
+      (
+        tester,
+      ) async {
+        final label = lookupL10n(locale).invitationScreenTitle;
+        for (final pending in [0, 2]) {
+          await _withPeople(tester, locale: locale, pending: pending, (
+            sent,
+          ) async {
+            expect(tester.takeException(), isNull);
+            expect(
+              sent.map((call) => call.operationName),
+              contains('InvitationsFetchByUserId'),
+            );
+            // Check a real mapped row (or the empty result) before asserting the
+            // badge. A transport/mapper error must not masquerade as zero links.
+            final target = _in(_tabs, find.textContaining(label));
+            expect(target, findsOneWidget);
+            await tester.tap(target);
+            await _advanceFrames(tester);
+            expect(
+              find.text(lookupL10n(locale).invitationsSectionSubtitle),
+              findsOneWidget,
+            );
+            expect(
+              find
+                  .text(
+                    pending == 2
+                        ? 'Clara'
+                        : lookupL10n(locale).friendsInvitesPendingEmptyTitle,
+                  )
+                  .hitTestable(),
+              findsWidgets,
+            );
+            expect(tester.takeException(), isNull);
+
+            final exactLabel = _tabLabel(label);
+            expect(
+              exactLabel,
+              findsOneWidget,
+              reason: 'The label is not a formatted count',
+            );
+            final tab = find.ancestor(
+              of: exactLabel,
+              matching: find.byType(Tab),
+            );
+            expect(tab, findsOneWidget);
+            final badges = _in(_tabs, find.byType(TenturaCountBadge));
+            expect(_in(_tabs, find.textContaining('(')), findsNothing);
+            if (pending == 0) {
+              expect(badges, findsNothing);
+            } else {
+              expect(badges, findsOneWidget);
+              final tt = tester.element(tab).tt;
+              expectCountBadge(
+                tester,
+                badge: _in(tab, find.byType(TenturaCountBadge)),
+                count: '2',
+                background: tt.neutralCounter,
+                foreground: tt.onNeutralCounter,
+              );
+            }
+          });
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'the tabs below the action bar remain usable after scrolling Trusted',
+    (tester) async {
+      final l10n = lookupL10n(_en);
+      await _withPeople(tester, friends: 20, (sent) async {
+        final scroll = verticalRootScroll(find.byType(FriendsListBody));
+        final position = tester.state<ScrollableState>(scroll).position;
+        final headerPosition = tester
+            .state<NestedScrollViewState>(find.byType(NestedScrollView))
+            .outerController
+            .position;
+        final row = find.byType(NetworkPersonCard);
+        expect(row.hitTestable(), findsWidgets);
+        expect(position.pixels, 0);
+        await tester.drag(scroll, const Offset(0, -300));
+        await _advanceFrames(tester);
+        expect(position.pixels + headerPosition.pixels, greaterThan(250));
+        expect(
+          _tabLabel(l10n.invitationScreenTitle).hitTestable(),
+          findsOneWidget,
+        );
+
+        await tester.tap(_tabLabel(l10n.invitationScreenTitle));
+        await _advanceFrames(tester);
+        expect(
+          find.text('Your invites — links you created').hitTestable(),
+          findsOneWidget,
+        );
+        expect(_tabLabel(l10n.friendsTitle).hitTestable(), findsOneWidget);
+        await tester.tap(_tabLabel(l10n.friendsTitle));
+        await _advanceFrames(tester);
+        expect(row.hitTestable(), findsWidgets);
+        expect(
+          _tabLabel(l10n.invitationScreenTitle).hitTestable(),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          _in(_topBar, _tabs),
+          findsNothing,
+          reason: 'The accessible tabs stay outside the fixed action row',
+        );
+      });
+    },
+  );
+
+  for (final (size, scale) in [
+    (kPhoneSurface, 1.3),
+    (const Size(360, 800), 2.0),
+  ]) {
+    testWidgets(
+      'Russian People chrome fits both tabs at ${size.width.toInt()} px and $scale× text',
+      (tester) async {
+        final l10n = lookupL10n(_ru);
+        await _withPeople(
+          tester,
+          size: size,
+          locale: _ru,
+          scale: scale,
+          pending: 2,
+          (sent) async {
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Trusted lays out without overflow',
+            );
+            expect(
+              _in(_title, find.text(l10n.network)).hitTestable(),
+              findsOneWidget,
+            );
+            expect(find.byType(NetworkPersonCard).hitTestable(), findsWidgets);
+            final summaryVisible = _in(
+              _title,
+              find.text(lookupL10n(_ru).peopleRootSubtitle(3, 1)),
+            ).hitTestable().evaluate().isNotEmpty;
+            final badgeVisible = _in(
+              _tabs,
+              countBadgeWithLabel('2'),
+            ).hitTestable().evaluate().isNotEmpty;
+            // Accept either label for navigation so the old frame also exercises
+            // the Invitations body and menu before the chrome assertions run.
+            await tester.tap(
+              _in(_tabs, find.textContaining(l10n.invitationScreenTitle)),
+            );
+            await _advanceFrames(tester);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Invitations lays out without overflow',
+            );
+            expect(
+              find.text(l10n.invitationsSectionSubtitle).hitTestable(),
+              findsOneWidget,
+            );
+            await tester.tap(_more);
+            await _advanceFrames(tester);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'The overflow menu fits the viewport',
+            );
+            expect(
+              find.text(l10n.friendsScanInviteCode).hitTestable(),
+              findsOneWidget,
+            );
+            expect(
+              find.text(l10n.friendsBlockedPeople).hitTestable(),
+              findsOneWidget,
+            );
+            expect(
+              summaryVisible,
+              isTrue,
+              reason: 'The summary fits on Trusted',
+            );
+            expect(
+              badgeVisible,
+              isTrue,
+              reason: 'The pending count fits in the tab strip',
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+void _expectRootActions() {
+  for (final id in [
+    TestIds.friendsPeopleSearch,
+    TestIds.friendsAddPerson,
+    TestIds.friendsMore,
+  ]) {
+    expect(
+      _in(_topBar, find.byKey(TestIds.key(id))).hitTestable(),
+      findsOneWidget,
+    );
+  }
+  expect(
+    _in(_topBar, find.byKey(HomeAccountAvatarButton.buttonKey)).hitTestable(),
+    findsOneWidget,
+  );
+  expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(4));
+}
+
+Future<void> _withPeople(
+  WidgetTester tester,
+  Future<void> Function(List<WireSent>) scenario, {
+  Size size = kPhoneSurface,
+  Locale locale = _en,
+  double scale = 1,
+  bool dark = false,
+  int friends = 3,
+  int newFriends = 1,
+  FriendsState? friendsState,
+  int pending = 0,
+}) async {
+  if (scale > 1) await tester.runAsync(loadBundledBodyFont);
+  useTitleTestViewport(tester, size, scale);
+  final sent = <WireSent>[];
+  await withRemoteWire(
+    const {},
+    sent,
+    (remote) async {
+      final auth = buildTestAuthCase(_SignedInAuthLocal(), EmptyAuthRemote());
+      final realtime = buildTestRealtimeSync();
+      final effects = FakeUiEffectPort();
+      final screen = ScreenCubit.local(effects);
+      final invitations = InvitationRepository(remote);
+      final presence = _PresenceRepository();
+      final names = ContactNameStore();
+      final contacts = ContactsCase(
+        FakeContactsRepository(),
+        auth,
+        names,
+        realtime.case_,
+        env: const Env(),
+        logger: Logger.detached('PeopleChromeTest'),
+      );
+      final friendsCase = FriendsCase(
+        _Capabilities(),
+        invitations,
+        _Likes(),
+        _FriendsRepository(),
+        presence,
+        contacts,
+        auth,
+        realtime.case_,
+        FakeBlockCase(),
+      );
+      GetIt.I.pushNewScope(
+        init: (scope) => scope
+          ..registerSingleton<AuthCase>(auth)
+          ..registerSingleton<UiEffectPort>(effects)
+          ..registerSingleton<InvitationRepository>(invitations)
+          ..registerSingleton<FriendsCase>(friendsCase)
+          ..registerSingleton<FriendsCubit>(
+            _Friends(friendsState ?? _friendsState(friends, newFriends)),
+          ),
+      );
+      addTearDown(() async {
+        await GetIt.I.popScope();
+        await screen.close();
+        await contacts.dispose();
+        await names.dispose();
+        await realtime.port.dispose();
+      });
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
+            locale: locale,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: TenturaResponsiveScope(
+              child: MultiBlocProvider(
+                providers: [
+                  BlocProvider<ScreenCubit>.value(value: screen),
+                  BlocProvider<ProfileCubit>.value(value: _Viewer()),
+                  BlocProvider(create: (_) => PresenceCubit(presence)),
+                ],
+                child: const FriendsScreen(),
+              ),
+            ),
+          ),
+        );
+        await _advanceFrames(tester);
+        await scenario(sent);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      }
+    },
+    responseFor: (request) async => switch (request.operationName) {
+      'InvitationTtl' => {'__typename': 'query_root', 'invitationTtlHours': 48},
+      'InvitationsFetchByUserId' => _invitationWire(
+        pending,
+        offset: request.variables['pending_offset'] as int,
+        limit: request.variables['pending_limit'] as int,
+      ),
+      _ => throw StateError('Unexpected operation ${request.operationName}'),
+    },
+  );
+}
+
+FriendsState _friendsState(int count, int newCount) => FriendsState(
+  firstLoadDone: true,
+  friends: {
+    for (var i = 0; i < count; i++)
+      'person-$i': Profile(id: 'person-$i', displayName: 'Ada $i', myVote: 1),
+  },
+  listMeta: {
+    for (var i = 0; i < newCount; i++)
+      'person-$i': PersonListMeta(
+        id: 'person-$i',
+        newSince: DateTime.utc(2026, 12, 16),
+      ),
+  },
+);
+
+Map<String, dynamic> _invitationWire(
+  int pending, {
+  required int offset,
+  required int limit,
+}) => {
+  '__typename': 'query_root',
+  'pending': [
+    for (final i in Iterable<int>.generate(pending).skip(offset).take(limit))
+      {
+        '__typename': 'invitation',
+        'id': 'Iabc123def45$i',
+        'beacon_id': null,
+        'invited_id': null,
+        'addressee_name': ['Clara', 'Daria'][i],
+        'invite_origin': null,
+        'accepted_at': null,
+        'created_at': '2026-12-16T00:00:00+00:00',
+        'updated_at': '2026-12-16T00:00:00+00:00',
+        'invited': null,
+        'beacon': null,
+      },
+  ],
+  'accepted': <Object?>[],
+  'pending_count': {
+    '__typename': 'invitation_aggregate',
+    'aggregate': {
+      '__typename': 'invitation_aggregate_fields',
+      'count': pending,
+    },
+  },
+};
+
+class _SignedInAuthLocal extends EmptyAuthLocal {
+  @override
+  Stream<String> currentAccountChanges() => Stream.value('Uviewer000001');
+}
+
+class _Friends extends Mock implements FriendsCubit {
+  _Friends(this.state);
+
+  @override
+  final FriendsState state;
+
+  @override
+  Stream<FriendsState> get stream => const Stream.empty();
+}
+
+class _Viewer extends Mock implements ProfileCubit {
+  @override
+  ProfileState get state => const ProfileState(
+    profile: Profile(id: 'Uviewer000001', displayName: 'Viewer'),
+  );
+
+  @override
+  Stream<ProfileState> get stream => const Stream.empty();
+}
+
+class _PresenceRepository extends Fake implements PresenceRepository {
+  @override
+  Stream<Map<String, UserPresenceStatus>> get presenceChanges =>
+      const Stream.empty();
+}
+
+class _Capabilities extends Fake implements CapabilityRepositoryPort {}
+
+class _Likes extends Fake implements LikeRemoteRepository {}
+
+class _FriendsRepository extends Fake implements FriendsRemoteRepository {}

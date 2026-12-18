@@ -28,6 +28,7 @@ import '../util/constellation_tap_resolver.dart';
 import 'constellation_field_new_ring_layer.dart';
 import 'constellation_field_unread_glow_layer.dart';
 import 'constellation_node_ring_layer.dart';
+import 'constellation_node_semantics.dart';
 import 'constellation_overflow_group.dart';
 import 'constellation_presence_halo_layer.dart';
 import 'constellation_request_status_marker.dart';
@@ -134,7 +135,7 @@ class _ConstellationViewportOverlayState
   final _plateCache =
       <
         GraphNodeId,
-        ((String, int, double, TextStyle, EdgeInsets, bool), Widget)
+        ((String, int, double, TextStyle, EdgeInsets, TenturaTone?), Widget)
       >{};
   final _draggedPlates = <GraphNodeId, Widget>{};
   final _chipAuthorGraphId = <String, GraphNodeId>{};
@@ -150,6 +151,9 @@ class _ConstellationViewportOverlayState
     controller.addListener(_onController);
     _lens = maybeConstellationTagLens(context);
     _lensSubscription = _lens?.stream.listen((_) => _structure.value++);
+    _tagsSubscription = widget.peopleTags?.changes.listen(
+      (_) => _structure.value++,
+    );
     RelativeTimeClock.instance.addListener(_onRelativeClock);
   }
 
@@ -157,6 +161,7 @@ class _ConstellationViewportOverlayState
     if (mounted) setState(() {});
   }
 
+  StreamSubscription<void>? _tagsSubscription;
   ConstellationTagLensCubit? _lens;
   StreamSubscription<ConstellationTagFilter>? _lensSubscription;
 
@@ -176,6 +181,7 @@ class _ConstellationViewportOverlayState
     controller.cameraRevision.removeListener(_onCamera);
     controller.removeListener(_onController);
     unawaited(_lensSubscription?.cancel());
+    unawaited(_tagsSubscription?.cancel());
     _cameraShape.dispose();
     _structure.dispose();
     _frameTick.dispose();
@@ -262,8 +268,8 @@ class _ConstellationViewportOverlayState
     return moved;
   }
 
-  // Text, line budget, plate width, and lifetime warn for a node's label plate.
-  (String, int, double, bool) _labelSpec(
+  // Text, line budget, plate width, and optional lifetime tone for a node's label plate.
+  (String, int, double, TenturaTone?) _labelSpec(
     NodeDetails node,
     L10n l10n,
     TenturaTokens tt,
@@ -278,13 +284,16 @@ class _ConstellationViewportOverlayState
                 person.shownName,
       1,
       tt.graphLabelMaxWidthPerson,
-      false,
+      null,
     ),
     FieldPhantomNode(:final label) => (
-      label,
+      constellationPlaceholderCaption(l10n, label, [
+        for (final tag in constellationNodeOwnTags(widget.peopleTags, node))
+          tag.name,
+      ], onPlate: true),
       1,
       tt.graphLabelMaxWidthPerson,
-      false,
+      null,
     ),
     FieldBeaconNode(request: final request?) => _requestLabelSpec(
       request,
@@ -299,10 +308,10 @@ class _ConstellationViewportOverlayState
       labelStyle: labelStyle,
       labelPadding: labelPadding,
     ),
-    _ => ('', 1, tt.graphLabelMaxWidthPerson, false),
+    _ => ('', 1, tt.graphLabelMaxWidthPerson, null),
   };
 
-  (String, int, double, bool) _postLabelSpec(
+  (String, int, double, TenturaTone?) _postLabelSpec(
     ConstellationPost post,
     L10n l10n,
     TenturaTokens tt,
@@ -334,12 +343,12 @@ class _ConstellationViewportOverlayState
             direction: Directionality.of(context),
           );
     if (lifetime.isEmpty) {
-      return (excerpt, 2, plateWidth, false);
+      return (excerpt, 2, plateWidth, null);
     }
-    return ('$excerpt\n$lifetime', 2, plateWidth, lifetimeMetadata.warn);
+    return ('$excerpt\n$lifetime', 2, plateWidth, lifetimeMetadata.tone);
   }
 
-  (String, int, double, bool) _requestLabelSpec(
+  (String, int, double, TenturaTone?) _requestLabelSpec(
     ConstellationRequest request,
     L10n l10n,
     TenturaTokens tt,
@@ -349,7 +358,7 @@ class _ConstellationViewportOverlayState
         constellationPinStateLabel(l10n, request.pinState),
         2,
         tt.graphLabelMaxWidthRequest,
-        false,
+        null,
       );
     }
     final title = request.title.isEmpty ? l10n.beaconViewTitle : request.title;
@@ -360,7 +369,7 @@ class _ConstellationViewportOverlayState
       annotation == null ? title : '$title\n$annotation',
       annotation == null ? 2 : kConstellationRequestMapLabelMaxLines,
       tt.graphLabelMaxWidthRequest,
-      false,
+      null,
     );
   }
 
@@ -489,9 +498,8 @@ class _ConstellationViewportOverlayState
             _maybeClearLabelCache(context, order.length);
 
             final tt = context.tt;
-            final scheme = Theme.of(context).colorScheme;
             final l10n = L10n.of(context)!;
-            final labelStyle = TenturaText.labelSmall(scheme.onSurface);
+            final labelStyle = TenturaText.labelMedium(tt.text);
             final labelPadding = EdgeInsets.symmetric(
               horizontal: tt.iconTextGap,
               vertical: tt.tightGap,
@@ -545,7 +553,8 @@ class _ConstellationViewportOverlayState
             };
 
             final inputs = <ConstellationFrameNodeInput>[];
-            final labelTexts = <String>[];
+            final labelSpecs =
+                <GraphNodeId, (String, int, double, TenturaTone?)>{};
             for (final graphId in order) {
               final node = nodeByGraphId[graphId];
               if (node == null) {
@@ -613,7 +622,7 @@ class _ConstellationViewportOverlayState
                     ring: ring,
                   );
 
-              final (labelText, maxLines, plateWidth, _) = _labelSpec(
+              final spec = _labelSpec(
                 node,
                 l10n,
                 tt,
@@ -622,6 +631,8 @@ class _ConstellationViewportOverlayState
                 labelPadding: labelPadding,
               );
 
+              labelSpecs[graphId] = spec;
+              final (labelText, maxLines, plateWidth, _) = spec;
               final labelSize = labelText.isEmpty
                   ? Size.zero
                   : _measureLabel(
@@ -649,7 +660,6 @@ class _ConstellationViewportOverlayState
                 tt: tt,
               );
 
-              labelTexts.add(labelText);
               inputs.add(
                 ConstellationFrameNodeInput(
                   id: graphId,
@@ -749,7 +759,7 @@ class _ConstellationViewportOverlayState
                 ),
               for (final chip in chipInputs)
                 (chip.authorId, chip.authorGraphId, chip.size),
-              ...labelTexts,
+              ...labelSpecs.values,
               ...chipContents,
             ];
             final origin = controller.sceneToViewportLocal(Offset.zero);
@@ -816,30 +826,17 @@ class _ConstellationViewportOverlayState
                 if (labelRect == null) {
                   continue;
                 }
+                final spec = labelSpecs[graphId];
                 final node = nodeByGraphId[graphId];
-                if (node == null) {
-                  continue;
-                }
-                final (
-                  text,
-                  maxLines,
-                  plateWidth,
-                  lifetimeLineWarn,
-                ) = _labelSpec(
-                  node,
-                  l10n,
-                  tt,
-                  context,
-                  labelStyle: labelStyle,
-                  labelPadding: labelPadding,
-                );
+                if (spec == null || node == null) continue;
+                final (text, maxLines, plateWidth, lifetimeTone) = spec;
                 final plateKey = (
                   text,
                   maxLines,
                   plateWidth,
                   labelStyle,
                   labelPadding,
-                  lifetimeLineWarn,
+                  lifetimeTone,
                 );
                 final cached = _plateCache[graphId];
                 final plate = cached != null && cached.$1 == plateKey
@@ -853,7 +850,7 @@ class _ConstellationViewportOverlayState
                             plateWidth: plateWidth,
                             style: labelStyle,
                             padding: labelPadding,
-                            lifetimeLineWarn: lifetimeLineWarn,
+                            lifetimeTone: lifetimeTone,
                           ),
                         ),
                       );
@@ -1156,7 +1153,7 @@ class _LabelPlate extends StatelessWidget {
     required this.plateWidth,
     required this.style,
     required this.padding,
-    this.lifetimeLineWarn = false,
+    required this.lifetimeTone,
     super.key,
   });
 
@@ -1165,18 +1162,18 @@ class _LabelPlate extends StatelessWidget {
   final double plateWidth;
   final TextStyle style;
   final EdgeInsets padding;
-  final bool lifetimeLineWarn;
+  final TenturaTone? lifetimeTone;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
-    final label = _labelText(context, tt);
+    final field = context.fieldColors;
+    final label = _labelText(tt);
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(tt.buttonRadius),
-        border: Border.all(color: context.fieldColors.labelPlateHairline),
+        color: field.labelPlate,
+        borderRadius: BorderRadius.circular(TenturaRadii.tag),
+        border: Border.all(color: field.labelPlateHairline),
       ),
       child: Padding(
         padding: padding,
@@ -1188,10 +1185,11 @@ class _LabelPlate extends StatelessWidget {
     );
   }
 
-  Widget _labelText(BuildContext context, TenturaTokens tt) {
+  Widget _labelText(TenturaTokens tt) {
     const align = TextAlign.center;
     final breakAt = text.indexOf('\n');
-    if (lifetimeLineWarn && breakAt >= 0) {
+    final tone = lifetimeTone;
+    if (breakAt >= 0 && tone != null) {
       final line1 = text.substring(0, breakAt);
       final line2 = text.substring(breakAt + 1);
       return Text.rich(
@@ -1202,7 +1200,8 @@ class _LabelPlate extends StatelessWidget {
             TextSpan(
               text: line2,
               style: style.copyWith(
-                color: tenturaToneColor(tt, TenturaTone.warn),
+                color: tenturaToneColor(tt, tone),
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],

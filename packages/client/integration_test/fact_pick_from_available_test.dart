@@ -197,12 +197,10 @@ void main() {
       expect(_l10n.factPickerFactAdded, 'Fact added');
       await launchApp(app.main);
       await pumpSettleBounded(tester);
-      // The app's whole viewport is a phone: the runner must give this target
-      // a 375x806 browser window (headless toolbar takes 139 px).
       expect(
         tester.view.physicalSize / tester.view.devicePixelRatio,
         const Size(375, 667),
-        reason: 'the app viewport must be 375x667 (a 375x806 window)',
+        reason: 'the app viewport must be 375x667',
       );
 
       final runId = uniqueRunId('fact-avail');
@@ -263,6 +261,10 @@ void main() {
       await acceptHelpOffer(tester, fixture: bc, requestTitle: titleB);
       _expectSignedInAs(bobId, 'Bob');
       final beaconB = _viewCubit(tester).state.beacon.id;
+      // Overview links to the Facts sheet only when there is a pinned fact.
+      // Seed an unrelated one so the picker journey uses that real entry row.
+      await _pinFact(beaconId: beaconB, text: 'Spare batteries $tag');
+      await _viewCubit(tester).refreshFactCards();
 
       late String copyB;
       await runE2eStep(

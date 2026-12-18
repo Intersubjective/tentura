@@ -22,6 +22,7 @@ import 'package:tentura_server/data/repository/trust_publish_repository.dart';
 import 'package:tentura_server/domain/closure/closure_outcome.dart';
 import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_case.dart';
@@ -440,6 +441,89 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
       expect(
         (await events(activeOnly: false)).map((row) => row.last),
         isNot(contains(startsWith('['))),
+      );
+    });
+
+    group('Fitting automatic acknowledgements to the shared cap', () {
+      Future<void> saveOfferTags(List<String> slugs) =>
+          closure.saveAcknowledgements(
+            evaluatorId: _author,
+            subjectId: _u1,
+            beaconId: beacon,
+            expectedEpoch: 1,
+            slugs: slugs,
+            fitTagLimit: true,
+          );
+
+      Future<List<List<Object?>>> savedTags() async {
+        final rows = await session.writer.execute('''
+SELECT evaluator_id, tag_slug
+FROM public.beacon_closure_acknowledgement
+WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
+''');
+        return rows.map((row) => row.toList()).toList();
+      }
+
+      test(
+        'a full tag budget still allows corroborating an offered tag',
+        () async {
+          const offer = ['tools', 'manual_work', 'repair'];
+          await openReview(needs: 'pets,equipment', offerTypes: offer);
+          await select(_u2, _u1, ['repair', 'pets', 'equipment']);
+
+          await saveOfferTags(offer);
+
+          expect(
+            await savedTags(),
+            unorderedEquals([
+              [_u2, 'repair'],
+              [_u2, 'pets'],
+              [_u2, 'equipment'],
+              [_author, 'repair'],
+            ]),
+          );
+        },
+      );
+
+      test('one free slot takes the first new tag in offer order', () async {
+        const offer = ['tools', 'repair', 'manual_work'];
+        await openReview(needs: 'pets', offerTypes: offer);
+        await select(_u2, _u1, ['repair', 'pets']);
+
+        await saveOfferTags(offer);
+
+        expect(
+          await savedTags(),
+          unorderedEquals([
+            [_u2, 'repair'],
+            [_u2, 'pets'],
+            [_author, 'repair'],
+            [_author, 'tools'],
+          ]),
+        );
+      });
+
+      test(
+        'a full budget without overlap rejects the save without writing',
+        () async {
+          const offer = ['tools', 'manual_work', 'physical_help'];
+          await openReview(needs: 'repair,pets,equipment', offerTypes: offer);
+          await select(_u2, _u1, ['repair', 'pets', 'equipment']);
+
+          await expectLater(
+            saveOfferTags(offer),
+            throwsA(isA<PayloadTooLargeException>()),
+          );
+
+          expect(
+            await savedTags(),
+            unorderedEquals([
+              [_u2, 'repair'],
+              [_u2, 'pets'],
+              [_u2, 'equipment'],
+            ]),
+          );
+        },
       );
     });
 

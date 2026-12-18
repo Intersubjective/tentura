@@ -1,4 +1,7 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -21,6 +24,16 @@ void main() {
       home: Scaffold(body: child),
     ),
   );
+
+  bool exposesTap(SemanticsNode node) {
+    if (node.getSemanticsData().hasAction(SemanticsAction.tap)) return true;
+    var found = false;
+    node.visitChildren((child) {
+      found = exposesTap(child);
+      return !found;
+    });
+    return found;
+  }
 
   final acceptedAt = DateTime.now().subtract(const Duration(hours: 2));
 
@@ -112,9 +125,8 @@ void main() {
       AcceptedInviteListTile(invitation: invitation, l10n: lookupL10n(const Locale('en'))),
     );
 
-    final tile = tester.widget<ListTile>(find.byType(ListTile));
-    expect(tile.enabled, isFalse);
-    expect(tile.onTap, isNull);
+    final row = find.byType(AcceptedInviteListTile);
+    expect(exposesTap(tester.getSemantics(row)), isFalse);
   });
 
   testWidgets('is enabled and forwards tap when onTap is provided', (
@@ -140,10 +152,10 @@ void main() {
       ),
     );
 
-    final tile = tester.widget<ListTile>(find.byType(ListTile));
-    expect(tile.enabled, isTrue);
+    final row = find.byType(AcceptedInviteListTile);
+    expect(exposesTap(tester.getSemantics(row)), isTrue);
 
-    await tester.tap(find.byType(ListTile));
+    await tester.tap(row);
     expect(tapped, isTrue);
   });
 }

@@ -129,6 +129,21 @@ WHERE beacon_id = '$_post'
 ''');
 
   group('PostCloseOperation.expire', () {
+    test('an elapsed Post closes with an expiry notice in its room', () async {
+      await writer.execute('''
+UPDATE public.beacon SET expires_at = now() - interval '1 minute'
+WHERE id = '$_post'
+''');
+      expect(await status(_post), 0);
+      expect(await endedAtOrBeforeNow(), isTrue);
+      expect(await noticeCount(_post), 0);
+
+      await expire();
+
+      expect(await status(_post), 6);
+      expect(await onlyNoticePayload(), containsPair('reason', 'expired'));
+    });
+
     test('moves an open Post to closed', () async {
       await expire();
 
