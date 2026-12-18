@@ -392,11 +392,7 @@ class PeopleListPaneState extends State<PeopleListPane>
               ),
             ),
       body: SafeArea(
-        minimum: EdgeInsets.symmetric(
-          horizontal: split
-              ? TenturaSpacing.screenH
-              : context.tt.screenHPadding,
-        ),
+        minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
         child: TenturaContentColumn(
           child: PhantomFieldBuilder(
             builder: (context, field) {

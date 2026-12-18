@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/app/router/root_router.dart' show PostViewRouteArgs;
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -12,11 +13,14 @@ import 'package:tentura/features/inbox/ui/widget/post_conversation_participants_
 import 'package:tentura/features/post_view/ui/widget/post_participants_list.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/alignment_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 
 import 'post_feed_card_test_support.dart';
+import 'posts_tab_wire_test_support.dart';
 
 const _postId = 'Bpostparticipants01';
 
@@ -227,6 +231,72 @@ Future<PostSummary> _loadFooterPost({
 }
 
 void main() {
+  testWidgets(
+    'Post cards keep feed order, Open destination and inline footer baselines',
+    (tester) async {
+      await tester.runAsync(loadBundledBodyFont);
+      final now = DateTime.now();
+      final rows = [
+        for (final (index, excerpt) in ['Garden tools', 'Spare ladder'].indexed)
+          myPostsWireRow(
+              id: 'Bpost0000000$index',
+              excerpt: excerpt,
+              lastActivityAt: now.subtract(Duration(hours: index + 1)),
+            )
+            ..['unreadCount'] = 2
+            ..['participantCount'] = 1
+            ..['replyCount'] = 3,
+      ];
+      await withPostsTab(
+        tester,
+        size: const Size(1440, 900),
+        locale: const Locale('en'),
+        textScale: 1.3,
+        wire: PostsTabWire(rows),
+        body: (h) async {
+          final cards = [
+            for (final row in rows) find.byKey(ValueKey(row['id'] as String)),
+          ];
+          for (final (i, card) in cards.indexed) {
+            expect(
+              find.descendant(
+                of: card,
+                matching: find.text(rows[i]['rootExcerpt'] as String),
+              ),
+              findsOneWidget,
+            );
+          }
+          final first = tester.getRect(cards.first);
+          final second = tester.getRect(cards.last);
+          expect(second.top - first.bottom, closeTo(12, .01));
+          final l10n = L10n.of(tester.element(cards.last))!;
+          final unread = find.descendant(
+            of: cards.last,
+            matching: find.text(l10n.postCardNewReplies(2)),
+          );
+          final counts = find.descendant(
+            of: cards.last,
+            matching: find.text('2 people · 3 replies'),
+          );
+          final open = find.descendant(
+            of: cards.last,
+            matching: find.text(l10n.postCardOpen),
+          );
+          await tester.tap(open);
+          await tester.pump();
+          expect(
+            (h.router.pushed.single.args! as PostViewRouteArgs).id,
+            rows.last['id'],
+          );
+          expect(
+            firstBaseline(tester, unread),
+            closeTo(firstBaseline(tester, counts), .5),
+          );
+        },
+      );
+    },
+  );
+
   group('Post feed card footer', () {
     testWidgets(
       'shows reply and people totals, neutral new count and mute without conflating them',

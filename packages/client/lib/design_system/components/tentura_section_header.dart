@@ -46,6 +46,8 @@ class TenturaSectionHeader extends StatelessWidget {
     final tt = context.tt;
 
     final heading = Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(

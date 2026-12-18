@@ -4,9 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../test/features/my_work/requests_preview_identity_wire_test.dart'
+    show withOfferedRequest;
 import '../test/support/beacon_card_shell_fixture.dart';
+import '../test/support/fake_app_navigator.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -125,3 +131,68 @@ Rect? _focusRingTarget(WidgetTester tester, Finder ring) =>
           .deflate(
             TenturaFocusRing.gap + TenturaSpacing.focusRing,
           );
+
+Future<List<String>> checkRequestActionEdges(WidgetTester tester) async {
+  final navigator = registerFakeAppNavigator();
+  final misses = <String>[];
+  await withOfferedRequest(tester, (card, id) async {
+    await tester.tapAt(
+      tester.getRect(card).topLeft + const Offset(1, 24),
+    );
+    await tester.pumpAndSettle();
+    final opened = navigator.named('openBeacon');
+    if (opened.length != 1 ||
+        opened.single.args['id'] != id ||
+        opened.single.args['viewTab'] != null ||
+        navigator.intents.length != 1) {
+      misses.add(
+        'Request body edge must open only $id: ${opened.map((i) => i.args)}',
+      );
+    }
+    navigator.intents.clear();
+    final l10n = L10n.of(tester.element(card))!;
+    final menu = find.descendant(
+      of: card,
+      matching: find.byType(BeaconOverflowMenu),
+    );
+    await tester.tapAt(
+      tester.getCenter(menu) - const Offset(23, 0),
+    );
+    await tester.pumpAndSettle();
+    final entry = find.text(l10n.forwardsGraphMenuTitle);
+    if (entry.evaluate().isEmpty) {
+      misses.add('Request overflow edge did not open the menu');
+    } else {
+      Navigator.of(tester.element(entry)).pop();
+      await tester.pumpAndSettle();
+    }
+    if (navigator.intents.isNotEmpty) {
+      misses.add('Request menu also opened the body');
+    }
+    // The menu and footer must each be correct independently.
+    navigator.intents.clear();
+    final offer = find.descendant(
+      of: card,
+      matching: find.text(l10n.myWorkViewOffer),
+    );
+    final button = find.ancestor(
+      of: offer,
+      matching: find.byType(TenturaTextAction),
+    );
+    await tester.tapAt(
+      tester.getCenter(button) - const Offset(0, 23),
+    );
+    await tester.pumpAndSettle();
+    final opens = navigator.named('openBeacon');
+    if (navigator.intents.length != 1 ||
+        opens.length != 1 ||
+        opens.single.args['id'] != id ||
+        opens.single.args['viewTab'] != kBeaconViewTabPeople ||
+        opens.single.args['entry'] != kBeaconEntryMyWork) {
+      misses.add(
+        'Offer edge must open only the people tab of $id: ${opens.map((i) => i.args)}',
+      );
+    }
+  });
+  return misses;
+}

@@ -5,7 +5,7 @@ import '../tentura_tokens.dart';
 import '../tentura_tone.dart';
 import 'tentura_status_text.dart';
 
-/// Inline text action with optional leading icon; expanded tap target.
+/// Inline text action with optional leading icon; 48 dp minimum tap target.
 class TenturaTextAction extends StatelessWidget {
   const TenturaTextAction({
     required this.label,
@@ -32,7 +32,7 @@ class TenturaTextAction extends StatelessWidget {
   final bool flushStart;
 
   /// When true, uses [kMinInteractiveDimension] (48) instead of the dense 44
-  /// minimum — for obligation / nested-card actions that must meet a11y floors.
+  /// visual minimum. The padded touch target is at least 48 either way.
   final bool minInteractive;
 
   @override
@@ -49,7 +49,7 @@ class TenturaTextAction extends StatelessWidget {
             ? const EdgeInsetsDirectional.only(end: 12, top: 10, bottom: 10)
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         minimumSize: Size(minSide, minSide),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        tapTargetSize: MaterialTapTargetSize.padded,
         foregroundColor: color,
         disabledForegroundColor: color,
         alignment: flushStart

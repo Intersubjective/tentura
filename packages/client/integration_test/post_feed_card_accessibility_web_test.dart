@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:web/web.dart' as web;
 
 import '../test/features/inbox/posts_tab_wire_test_support.dart';
+import '../test/support/alignment_expectations.dart';
 import '../test/support/phone_surface.dart';
 
 void main() {
@@ -96,4 +99,75 @@ void main() {
       },
     );
   }
+}
+
+Future<void> checkPostActionEdges(WidgetTester tester) async {
+  const post = 'Bpostwire0001';
+  const draft = 'Bdraft000001';
+  final now = DateTime.now().toUtc();
+  await withPostsTab(
+    tester,
+    size: kPhoneSurface,
+    locale: const Locale('en'),
+    wire: PostsTabWire([
+      myPostsWireRow(id: post, excerpt: 'Bring water', lastActivityAt: now),
+      myPostsWireRow(
+        id: draft,
+        excerpt: 'Garden tools',
+        lastActivityAt: now,
+        isAuthor: true,
+        status: 3,
+      ),
+    ]),
+    body: (h) async {
+      final l10n = L10n.of(tester.element(find.text('Bring water')))!;
+      Future<void> edge(Finder action) async {
+        // Open and Continue share their destination with the body. A tap
+        // falling through to that body must not satisfy the route assertion.
+        expect(missedTargetEdges(tester, action), isEmpty, reason: '$action');
+        await tester.tapAt(
+          tester.getCenter(action) - const Offset(0, 23),
+        );
+        await settlePostsTab(tester);
+      }
+
+      Future<void> bodyEdge(String id) async {
+        final rect = tester.getRect(find.byKey(ValueKey(id)));
+        await tester.tapAt(
+          rect.centerLeft + const Offset(1, 0),
+        );
+        await settlePostsTab(tester);
+      }
+
+      await bodyEdge(post);
+      expect(h.openedChats, [post]);
+      expect(h.composerDraftIds, isEmpty);
+      await edge(find.widgetWithText(TextButton, l10n.postCardOpen));
+      expect(h.openedChats, [post, post]);
+      expect(h.composerDraftIds, isEmpty);
+      await pickPostsFilter(
+        tester,
+        current: l10n.postsFilterActive,
+        next: l10n.postsFilterDrafts,
+      );
+      await bodyEdge(draft);
+      Navigator.of(tester.element(find.byType(PostCreateScreen))).pop();
+      await settlePostsTab(tester);
+      expect(h.composerDraftIds, [draft]);
+      final card = find.byKey(const ValueKey(draft));
+      await edge(
+        find.descendant(of: card, matching: find.byIcon(Icons.more_vert)),
+      );
+      final entry = find.text(l10n.buttonDelete);
+      expect(entry, findsOneWidget);
+      expect(h.composerDraftIds, [draft]);
+      Navigator.of(tester.element(entry)).pop();
+      await settlePostsTab(tester);
+      await edge(
+        find.descendant(of: card, matching: find.bySubtype<FilledButton>()),
+      );
+      expect(h.composerDraftIds, [draft, draft]);
+      expect(h.openedChats, [post, post]);
+    },
+  );
 }

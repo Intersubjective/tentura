@@ -120,6 +120,10 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
               onRetry: context.read<ProfileViewCubit>().fetch,
             );
           }
+          final sectionPadding = EdgeInsets.symmetric(
+            horizontal: context.tt.screenHPadding,
+            vertical: context.tt.sectionGap / 2,
+          );
           // Material 3 supporting pane: who they are and what you can do
           // with them beside your shared network with them.
           return TenturaSupportingPaneLayout(
@@ -138,7 +142,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
               child: scroll,
             ),
             header: SliverPadding(
-              padding: context.tt.cardPadding,
+              padding: sectionPadding,
               sliver: ProfileViewBody(
                 part: ProfileViewBodyPart.hero,
                 identityKey: _identityKey,
@@ -146,7 +150,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             ),
             primarySlivers: [
               SliverPadding(
-                padding: context.tt.cardPadding,
+                padding: sectionPadding,
                 sliver: const ProfileViewBody(
                   part: ProfileViewBodyPart.relationship,
                 ),
@@ -155,7 +159,7 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
             ],
             supportingSlivers: [
               SliverPadding(
-                padding: context.tt.cardPadding,
+                padding: sectionPadding,
                 sliver: const ProfileViewBody(
                   part: ProfileViewBodyPart.supporting,
                 ),

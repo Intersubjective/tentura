@@ -52,7 +52,10 @@ class _ProfileSharedBeaconsSliverState
           final forwarded = data.forwarded;
           return SliverToBoxAdapter(
             child: Padding(
-              padding: tt.cardPadding,
+              padding: EdgeInsets.symmetric(
+                horizontal: tt.screenHPadding,
+                vertical: tt.sectionGap / 2,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -124,7 +127,11 @@ class _ProfileSharedBeaconsSliverState
                   )
                 : null,
           ),
-          ...(isExpanded ? cards : cards.take(_previewCount)),
+          for (final (index, card)
+              in (isExpanded ? cards : cards.take(_previewCount)).indexed) ...[
+            if (index > 0) SizedBox(height: context.tt.cardGap),
+            card,
+          ],
         ],
       ),
     );
@@ -148,40 +155,37 @@ class _ForwardedBeaconCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final quote = note.trim();
-    return Padding(
-      padding: EdgeInsets.only(top: tt.cardGap),
-      child: BeaconCardShell(
-        muted: !beacon.status.isActiveSection,
-        onTap: () => context.read<ScreenCubit>().showBeacon(beacon.id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            BeaconCardHeaderRow(
-              beacon: beacon,
-              titleStyle: TenturaText.cardTitle(tt.text),
-              identitySize: beacon.hasPicture
-                  ? tt.thumbnailSize
-                  : tt.categoryTileSize,
-              leading: beacon.hasPicture
-                  ? SizedBox.square(
-                      dimension: tt.thumbnailSize,
-                      child: BeaconImage(beacon: beacon),
-                    )
-                  : null,
-              menu: const SizedBox.shrink(),
-            ),
-            SizedBox(height: tt.tightGap),
-            _ReactionRow(
-              beacon: beacon,
-              reaction: reaction,
-              rejectionMessage: rejectionMessage,
-            ),
-            if (quote.isNotEmpty) ...[
-              SizedBox(height: tt.cardGap),
-              _ForwardNote(note: quote),
-            ],
+    return BeaconCardShell(
+      muted: !beacon.status.isActiveSection,
+      onTap: () => context.read<ScreenCubit>().showBeacon(beacon.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BeaconCardHeaderRow(
+            beacon: beacon,
+            titleStyle: TenturaText.cardTitle(tt.text),
+            identitySize: beacon.hasPicture
+                ? tt.thumbnailSize
+                : tt.categoryTileSize,
+            leading: beacon.hasPicture
+                ? SizedBox.square(
+                    dimension: tt.thumbnailSize,
+                    child: BeaconImage(beacon: beacon),
+                  )
+                : null,
+            menu: const SizedBox.shrink(),
+          ),
+          SizedBox(height: tt.tightGap),
+          _ReactionRow(
+            beacon: beacon,
+            reaction: reaction,
+            rejectionMessage: rejectionMessage,
+          ),
+          if (quote.isNotEmpty) ...[
+            SizedBox(height: tt.cardGap),
+            _ForwardNote(note: quote),
           ],
-        ),
+        ],
       ),
     );
   }
