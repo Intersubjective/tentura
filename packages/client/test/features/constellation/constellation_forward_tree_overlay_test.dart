@@ -9,6 +9,7 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/scene/constellation_forward_tree_scene_layout.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_forward_tree_overlay_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_request_preview_sheet.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/domain/entity/forward_graph.dart';
@@ -20,9 +21,11 @@ import '../../support/field_colour_theme.dart';
 import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_forward_case.dart';
+import '../../support/typography_expectations.dart';
 import '../graph/scene_layout_test_support.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/field_edge_paint.dart';
+import 'fixtures/floating_field_test_harness.dart';
 
 const _viewer = Profile(id: 'ego', displayName: 'Ego');
 
@@ -202,6 +205,61 @@ Future<void> _pumpPreview(
 }
 
 void main() {
+  group(floatingFieldTestGroup, () {
+    for (final brightness in Brightness.values) {
+      for (final size in floatingFieldSurfaces) {
+        testWidgets(
+          'forward tree floats on a card and keeps Arrange, Replay and Close (${brightness.name}, ${size.width})',
+          (tester) async {
+            final cubit = (await tester.runAsync(() async {
+              await loadBundledBodyFont();
+              final cubit = await _cubit(
+                forwardRepo: _GraphForwardRepo(_sixEdgeGraph()),
+                reduceMotionOverride: false,
+              );
+              addTearDown(cubit.close);
+              await cubit.enterForwardTreeMode(beaconId: _beaconId);
+              return cubit;
+            }))!;
+            await pumpFloatingFieldControl(
+              tester,
+              ConstellationForwardTreeOverlayBar(cubit: cubit),
+              size: size,
+              brightness: brightness,
+            );
+            final bar = find.byType(ConstellationForwardTreeOverlayBar);
+            final surfaces = floatingSurfaces(floatingControlSurfaces(bar));
+            final card = tester.element(bar).tt.card;
+            Future<void> tapAction(String name) async {
+              await tester.tap(
+                find.byKey(Key('constellation.forward_tree.$name')),
+              );
+              await tester.pump();
+            }
+
+            expect(cubit.state.forwardTreeOverlay?.arrangeAsTree, isFalse);
+            await tapAction('arrange');
+            expect(cubit.state.forwardTreeOverlay?.arrangeAsTree, isTrue);
+            final generation = cubit.state.forwardTreeOverlay!.replayGeneration;
+            await tapAction('replay');
+            expect(
+              cubit.state.forwardTreeOverlay!.replayGeneration,
+              generation + 1,
+            );
+            expect(cubit.state.forwardTreeOverlay!.replaying, isTrue);
+            await tapAction('close');
+            expect(cubit.state.forwardTreeOverlay, isNull);
+            expect(
+              find.byKey(const Key('constellation.forward_tree.close')),
+              findsNothing,
+            );
+            expectFloatingCard(surfaces, card, brightness);
+          },
+        );
+      }
+    }
+  });
+
   for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
     testWidgets('semantic Field edge roles colour the help path '
         '(${theme.brightness.name})', (tester) async {

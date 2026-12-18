@@ -8,6 +8,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../../domain/constellation_minimap.dart';
+import 'constellation_camera_controls.dart';
 import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 
 const _personDotRadius = 2.0;
@@ -246,7 +247,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final tt = context.tt;
+    const corners = BorderRadius.all(Radius.circular(TenturaRadii.inset));
     return ListenableBuilder(
       listenable: _changes,
       builder: (context, _) {
@@ -258,7 +261,9 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            IconButton.filledTonal(
+            constellationCameraButton(
+              context,
+              isSelected: expanded,
               key: const Key('constellation.minimap.toggle'),
               tooltip: expanded
                   ? l10n.constellationMinimapHide
@@ -289,12 +294,15 @@ class _ConstellationMinimapState extends State<ConstellationMinimap> {
                     // keeps their whole dot.
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHigh,
+                        color: tt.card,
+                        borderRadius: corners,
+                        boxShadow: TenturaShadows.floating(theme.brightness),
                         border: Border.all(
                           color: context.fieldColors.labelPlateHairline,
                         ),
                       ),
-                      child: ClipRect(
+                      child: ClipRRect(
+                        borderRadius: corners,
                         child: _MinimapContent(
                           projection: projection,
                           people: _people,
@@ -342,7 +350,7 @@ class _MinimapContent extends StatelessWidget {
               people: [...people, ...beacons],
               viewer: viewer,
               personColor: field.minimapDot,
-              viewerColor: field.viewer,
+              viewerColor: field.minimapViewer,
             ),
           ),
         ),

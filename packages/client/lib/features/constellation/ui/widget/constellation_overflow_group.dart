@@ -116,6 +116,18 @@ Size _measureChip(
   );
 }
 
+Widget _overflowSurface(BuildContext context, Widget child) => DecoratedBox(
+  decoration: ShapeDecoration(
+    shape: const StadiumBorder(),
+    shadows: TenturaShadows.floating(Theme.of(context).brightness),
+  ),
+  child: Material(
+    color: context.tt.card,
+    shape: StadiumBorder(side: BorderSide(color: context.tt.photoHairline)),
+    child: child,
+  ),
+);
+
 /// Labelled expansion control for a person's request satellites hidden by the
 /// label budget. A secondary tap on the author node may toggle the same state.
 class ConstellationOverflowGroup extends StatefulWidget {
@@ -201,13 +213,12 @@ class _ConstellationOverflowGroupState
         key: Key('constellation.overflow.$authorId'),
         width: chipSize.width,
         height: chipSize.height,
-        child: Material(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: InkWell(
+        child: _overflowSurface(
+          context,
+          InkWell(
             onTap: () => _toggle(context, cubit),
             onSecondaryTap: () => _toggle(context, cubit),
-            borderRadius: BorderRadius.circular(tt.cardRadius),
+            customBorder: const StadiumBorder(),
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: tt.screenHPadding,
@@ -258,7 +269,6 @@ class ConstellationPostOverflowChip extends StatelessWidget {
     if (hiddenCount <= 0) {
       return const SizedBox.shrink();
     }
-    final tt = context.tt;
     final theme = Theme.of(context);
     final label = '+$hiddenCount';
     final size = constellationOverflowChipSize(context, label);
@@ -269,10 +279,9 @@ class ConstellationPostOverflowChip extends StatelessWidget {
         key: Key('constellation.postOverflow.$postId'),
         width: size.width,
         height: size.height,
-        child: Material(
-          color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(tt.cardRadius),
-          child: Center(
+        child: _overflowSurface(
+          context,
+          Center(
             child: Text(
               label,
               style: theme.textTheme.labelLarge?.copyWith(

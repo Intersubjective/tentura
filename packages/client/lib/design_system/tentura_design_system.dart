@@ -59,6 +59,7 @@ export 'tentura_capability_colors.dart';
 export 'tentura_colors.dart';
 export 'tentura_field_colors.dart';
 export 'tentura_radii.dart';
+export 'tentura_shadows.dart';
 export 'tentura_spacing.dart';
 export 'tentura_tab_indicator.dart';
 export 'tentura_tag_colors.dart';

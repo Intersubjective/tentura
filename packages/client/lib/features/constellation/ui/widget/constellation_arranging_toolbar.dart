@@ -57,15 +57,9 @@ class ConstellationArrangingToolbar extends StatelessWidget {
           decoration: topEmbedded
               ? const BoxDecoration()
               : BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
+                  color: tt.card,
                   borderRadius: BorderRadius.circular(tt.cardRadius),
-                  boxShadow: [
-                    BoxShadow(
-                      color: theme.shadowColor.withValues(alpha: 0.18),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  boxShadow: TenturaShadows.floating(theme.brightness),
                 ),
           child: Padding(
             padding: EdgeInsets.symmetric(

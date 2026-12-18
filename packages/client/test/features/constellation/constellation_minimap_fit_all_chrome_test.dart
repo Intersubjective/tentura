@@ -132,9 +132,9 @@ void main() {
         const viewerOverride = Color(0xFFFF9500);
         final viewerColor = overrideRole
             ? viewerOverride
-            : theme.extension<TenturaTokens>()!.good;
+            : scheme.primary;
         final activeTheme = overrideRole
-            ? withFieldColourOverrides(theme, const {#viewer: viewerOverride})
+            ? withFieldColourOverrides(theme, const {#minimapViewer: viewerOverride})
             : theme.copyWith(
                 colorScheme: scheme.copyWith(
                   tertiary: sentinel,
