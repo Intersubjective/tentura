@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/constellation_tag_hull_drag_harness.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
@@ -24,6 +26,8 @@ import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_tag_hull.dart';
+import 'fixtures/tag_move_wire.dart';
 
 typedef _Target = ConstellationAnchorTarget;
 typedef _Position = ConstellationAnchorPosition;
@@ -460,6 +464,48 @@ Future<_Drag> _drop(WidgetTester tester, {int count = 401}) async {
 }
 
 void main() {
+  testWidgets(
+    'Arrange group movement: a tag drag and a keyboard nudge each undo as one three-person batch',
+    (tester) => withReplayedTagMove(tester, (
+      h,
+      move,
+      batch,
+      checkDropped,
+    ) async {
+      final history = h.placement.history;
+      expect(history.length, 1);
+      checkDropped();
+      final marker =
+          tester
+                .widget<FocusableActionDetector>(
+                  find
+                      .ancestor(
+                        of: hullNode('ann'),
+                        matching: find.byType(FocusableActionDetector),
+                      )
+                      .first,
+                )
+                .focusNode!
+            ..requestFocus();
+      await tester.pumpAndSettle();
+      expect(marker.hasPrimaryFocus, isTrue);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await flushHullDragWrites(tester);
+      expect(
+        history.length,
+        2,
+        reason: 'the nudge after redo is one independent undo entry',
+      );
+      const group = ['ann', 'bob', 'cid'];
+      expect(batch(4).map((op) => op['targetId']), unorderedEquals(group));
+      expect(await h.cubit.undoArrangement(), isTrue);
+      await flushHullDragWrites(tester);
+      expect(batch(5).map((op) => op['targetId']), unorderedEquals(group));
+      checkDropped();
+    }),
+  );
   setUpAll(loadBundledBodyFont);
 
   group('Group placement undo', () {

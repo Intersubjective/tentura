@@ -9,6 +9,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_anchor_repository.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -65,6 +66,7 @@ final class HullDragHarness {
     required this.server,
     required this.scene,
     required this.sent,
+    required this.placement,
   });
 
   final ConstellationCubit cubit;
@@ -73,6 +75,7 @@ final class HullDragHarness {
   final ConstellationTagLensCubit lens;
   final ArrangeAnchorRepository server;
   final List<WireSent> sent;
+  final ConstellationPlacementCase placement;
 
   Iterable<Object?> get membershipBatches => sent
       .where((r) => r.operationName == 'PersonTagMembersApply')
@@ -142,6 +145,10 @@ final class _Layout implements SceneLayoutAlgorithm {
                 x: _personPosition(id.substring(3)).dx,
                 y: _personPosition(id.substring(3)).dy,
               ),
+            'fr:request' => ScenePoint(
+              x: kConstellationCanvasCentre - 270,
+              y: kConstellationCanvasCentre,
+            ),
             // Posts keep free people on the Field but do not obscure the
             // empty hull interior used by these tests.
             final String id when id.startsWith('fr:') => ScenePoint(
@@ -278,7 +285,8 @@ Future<void> flushHullDragWrites(WidgetTester tester) async {
 
 /// Real Field and people-tag HTTP responses pass through Ferry, their real
 /// repositories and cases to the production cubits and ConstellationBody.
-/// The existing arrangement harness models only the anchor server.
+/// Supply [anchorResponse] to route anchor writes through Ferry too;
+/// otherwise the arrangement harness models the anchor server.
 Future<void> withHullDragField(
   WidgetTester tester,
   Future<void> Function(HullDragHarness harness) body, {
@@ -295,6 +303,8 @@ Future<void> withHullDragField(
   // Optional edits for journeys that write tags, then read them back.
   bool acceptDrops = false,
   Map<String, dynamic> Function(WireSent)? tagResponse,
+  Map<String, dynamic> Function(WireSent, ArrangeAnchorRepository)?
+  anchorResponse,
   Map<String, dynamic> extraFieldData = const {},
   Locale locale = const Locale('ru'),
   // The test surface; the phone by default, a desktop window on request.
@@ -347,7 +357,9 @@ Future<void> withHullDragField(
           GetIt.I.registerSingleton<ConstellationFieldStoreCase>(store);
         }
         final placement = ConstellationPlacementCase(
-          server,
+          anchorResponse == null
+              ? server
+              : ConstellationAnchorRepository(remote),
           store,
           FakeClockPort(DateTime.utc(2026, 11, 7)),
           FakeWakeUpPort(),
@@ -374,6 +386,7 @@ Future<void> withHullDragField(
           server: server,
           scene: scene,
           sent: sent,
+          placement: placement,
         );
         dispose = () async {
           await lens.close();
@@ -389,7 +402,10 @@ Future<void> withHullDragField(
           await wireGate.future;
         }
       },
+      sessionSubject: anchorResponse == null ? 'Uviewer000001' : 'ego',
       responseFor: (request) async => switch (request.operationName) {
+        'ConstellationAnchorsApply' when anchorResponse != null =>
+          anchorResponse(request, server),
         'PersonTagMembersApply' when tagResponse == null && acceptDrops => {
           '__typename': 'mutation_root',
           'personTagMembersApply': true,

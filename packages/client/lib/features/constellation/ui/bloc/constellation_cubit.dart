@@ -2826,15 +2826,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (spans.isEmpty) _dropReflowSpans = null;
   }
 
-  Future<void> onExistingNodeDrop({
+  /// Commits the cluster and returns the number of unplaceable group members.
+  Future<int> onExistingNodeDrop({
     required ConstellationAnchorTarget target,
     required Offset sceneCentre,
   }) async {
-    if (isClosed || _interaction.suppressLateGestureEnd) return;
+    if (isClosed || _interaction.suppressLateGestureEnd) return 0;
     if (_isRevokedWhileHeld(target)) {
       // The viewer can no longer see the node, so the drop is not written.
       _cancelUnsentPlacement(write: false, suppressLateGestureEnd: false);
-      return;
+      return 0;
     }
     final draggable = ConstellationPerf.startSpan(
       'constellation.drop→draggable',
@@ -2896,6 +2897,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
             ConstellationAnchorPosition position,
           })
         >[];
+    var skipped = 0;
     final droppedCompanionGraphIds = <GraphNodeId>[];
     for (final entry in _interaction.placementClusterTargets.entries) {
       if (entry.key == parentGraphId) {
@@ -2926,6 +2928,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       // returns to where it was.
       if (isGroupMember &&
           !constellationPointWithinEnvelope((x: centre.dx, y: centre.dy))) {
+        skipped++;
         droppedCompanionGraphIds.add(entry.key);
         continue;
       }
@@ -2974,18 +2977,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (_releaseFreeze() && _placementCase != null) {
       _placementAwaitingStore = true;
     }
+    return skipped;
   }
 
-  /// Whether a store publication held during the drag no longer has [target]
-  /// on the viewer's field.
+  /// Check the current Field, not the frozen scene: a local hide or explicit
+  /// reload can remove a member without a deferred store publication.
   bool _isRevokedWhileHeld(ConstellationAnchorTarget target) {
     final field = _case.current.field;
-    if (!_storeInputHeld || field == null) return false;
+    if (field == null) return false;
     final projection = field.resolvedAnchorProjection;
     return switch (target.kind) {
       ConstellationAnchorTargetKind.person =>
-        !field.peers.any((p) => p.id == target.id) &&
-            !projection.pinnedPeers.any((p) => p.id == target.id),
+        state.hiddenPersonIds.contains(target.id) ||
+            (!field.peers.any((p) => p.id == target.id) &&
+                !projection.pinnedPeers.any((p) => p.id == target.id)),
       ConstellationAnchorTargetKind.beacon =>
         !field.requests.any((r) => r.id == target.id) &&
             !field.posts.any((p) => p.id == target.id) &&

@@ -60,6 +60,29 @@ Future<void> launchFieldInspection() async {
     if (!context.mounted || field.isClosed || field.shownField == null) {
       continue;
     }
+    if (Uri.base.queryParameters[_inspection] == 'people') {
+      field.setViewMode(ConstellationViewMode.map);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted || field.graphController.isLayoutSettling) continue;
+      final viewport = MediaQuery.sizeOf(context);
+      final scene = field.graphController.renderSnapshot;
+      final snapshot = jsonEncode({
+        'width': viewport.width,
+        'height': viewport.height,
+        'viewer': field.viewerId,
+        'locale': Localizations.localeOf(context).languageCode,
+        'positions': {
+          for (final person in field.shownField!.peers)
+            if (scene.resolvePosition('fp:${person.id}') case final point?)
+              person.id: [point.x, point.y],
+        },
+      });
+      runApp(const SizedBox.shrink());
+      await WidgetsBinding.instance.endOfFrame;
+      await GetIt.I.reset();
+      web.window.setProperty(_snapshot.toJS, snapshot.toJS);
+      return;
+    }
     if (magnets) {
       // A settled, empty response is also meaningful: report missing drops
       // rather than waiting for a pair of chips that will never arrive.
@@ -275,6 +298,7 @@ class FieldViewerReload {
   FieldViewerReload(
     this.size,
     this.locale, {
+    bool inspectPeople = false,
     bool inspectTrust = false,
     bool inspectMagnets = false,
   }) {
@@ -284,7 +308,9 @@ class FieldViewerReload {
       ..src = Uri.base
           .replace(
             queryParameters: {
-              _inspection: inspectMagnets
+              _inspection: inspectPeople
+                  ? 'people'
+                  : inspectMagnets
                   ? 'magnets'
                   : inspectTrust
                   ? 'trust'

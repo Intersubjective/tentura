@@ -38,6 +38,7 @@ Future<void> withRemoteWire(
   Map<String, Map<String, dynamic>> errors = const {},
   Future<Map<String, dynamic>> Function(WireSent request)? responseFor,
   FutureOr<Map<String, dynamic>?> Function(WireSent request)? errorFor,
+  String sessionSubject = 'Uviewer000001',
   List<String>? requestPaths,
   Map<String, dynamic> Function(String query, Map<String, dynamic> data)?
   selectResponse,
@@ -58,7 +59,7 @@ Future<void> withRemoteWire(
     if (request.url.path.endsWith('/session/access-token')) {
       return http.Response(
         jsonEncode({
-          'subject': 'Uviewer000001',
+          'subject': sessionSubject,
           'access_token': 'test-token',
           'expires_in': 3600,
         }),
