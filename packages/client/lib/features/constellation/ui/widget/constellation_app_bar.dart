@@ -146,7 +146,11 @@ class ConstellationAppBarRow extends StatelessWidget {
                   key: const Key('constellation.arranging.close'),
                   tooltip: close,
                   onPressed: selectionCubit.exitArranging,
-                  icon: Icon(Icons.close, semanticLabel: close),
+                  icon: Icon(
+                    Icons.close,
+                    color: tt.icon,
+                    semanticLabel: close,
+                  ),
                 )
               : TextButton(
                   key: const Key('constellation.arranging.close'),
@@ -312,7 +316,8 @@ class ConstellationAppBarRow extends StatelessWidget {
           maintainState: true,
           child: const ConstellationSelectionToggle(),
         ),
-        if (arranging || cubit.phantomsEnabled) more(),
+        // People tags lives in More, so the wide bar has one overflow menu.
+        if (arranging || cubit.phantomsEnabled || peopleTagsEnabled) more(),
         ?createButton,
         SemanticsFreeTooltip(
           message: l10n.constellationFiltersOpen,
@@ -337,16 +342,7 @@ class ConstellationAppBarRow extends StatelessWidget {
             ),
           ),
         ),
-        if (peopleTagsEnabled)
-          TextButton(
-            key: const Key('constellation.app_bar.people_tags'),
-            onPressed: _openPeopleTags,
-            child: Text(l10n.peopleTagsScreenTitle),
-          ),
         Flexible(
-          // The title can ellipsize; reserve more of the remaining width for
-          // the segments when the labelled People tags action is present.
-          flex: peopleTagsEnabled ? 3 : 1,
           child: _ConstellationViewModeToggle(
             viewMode: state.viewMode,
             onChanged: cubit.setViewMode,
@@ -371,7 +367,6 @@ class _ConstellationViewModeToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     final mapLabel = l10n.constellationViewModeMap;
     final textLabel = l10n.constellationViewModeList;
 
@@ -384,6 +379,7 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           key: const Key('constellation.app_bar.view_mode'),
           icon: Icon(
             toList ? Icons.view_list_outlined : TenturaIcons.graph,
+            color: context.tt.icon,
             semanticLabel: label,
           ),
           onPressed: () => onChanged(
@@ -561,7 +557,11 @@ class _ConstellationOverflowMenuState
       icon: Badge(
         isLabelVisible: cubit.hasActiveFilters,
         smallSize: context.tt.tightGap,
-        child: Icon(Icons.more_vert, color: context.tt.icon, semanticLabel: label),
+        child: Icon(
+          Icons.more_vert,
+          color: context.tt.icon,
+          semanticLabel: label,
+        ),
       ),
       onPressed: () => unawaited(_open(context, search, focus)),
     );
@@ -693,16 +693,15 @@ class _ConstellationOverflowMenuState
                 label: l10n.constellationArrangeEntry,
               ),
           ],
-          // The wide bar shows People tags inline; the phone reaches it here
-          // in both Map and List.
-          if (widget.peopleTagsEnabled)
-            item(
-              context,
-              action: _ConstellationOverflowAction.peopleTags,
-              icon: Icons.label_outline,
-              label: l10n.peopleTagsScreenTitle,
-            ),
         ],
+        // Both bars, in Map and List.
+        if (widget.peopleTagsEnabled)
+          item(
+            context,
+            action: _ConstellationOverflowAction.peopleTags,
+            icon: Icons.label_outline,
+            label: l10n.peopleTagsScreenTitle,
+          ),
       ],
     );
     if (!context.mounted) return;

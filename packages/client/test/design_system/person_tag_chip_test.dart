@@ -41,6 +41,34 @@ Finder _personChipShape(BoxShape shape) => find.descendant(
   ),
 );
 
+/// Field appearance: the glyph in the accent colour with no disc or dot,
+/// on the swatch container, the name in the swatch's onContainer colour.
+void _expectFieldOwnChip(
+  WidgetTester tester,
+  Finder chip,
+  PersonTag tag,
+  TenturaTagSwatch swatch,
+) {
+  final glyph = find.descendant(of: chip, matching: find.text(tag.glyph));
+  expect(glyph, findsOneWidget);
+  expect(tester.widget<Text>(glyph).style?.color, swatch.accent);
+  expect(_personChipShape(BoxShape.circle), findsNothing);
+  final fills = find.descendant(
+    of: chip,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == swatch.container,
+    ),
+  );
+  expect(fills, findsOneWidget);
+  final name = tester.renderObject<RenderParagraph>(
+    find.descendant(of: chip, matching: find.text(tag.name)),
+  );
+  expect(name.text.style?.color, swatch.onContainer);
+}
+
 final _chipBoundaryKey = GlobalKey();
 
 Future<void> _pump(
@@ -143,7 +171,9 @@ Future<_Outline> _classifyOutline(WidgetTester tester) async {
 
 void main() {
   group('Field chrome', () {
-    testWidgets('own tag shows an accent dot instead of its initial', (
+    // Field R3 (99ugy 04c) keeps each tag's glyph in the Field tag row; the
+    // B2 Field appearance re-tones the container and label around it.
+    testWidgets('own tag keeps its accent glyph on the re-toned container', (
       tester,
     ) async {
       const tag = PersonTag(
@@ -169,33 +199,17 @@ void main() {
         ),
       );
       final chip = find.byType(PersonTagChip);
-      final circle = _personChipShape(BoxShape.circle);
-      final accent = tester.element(chip).tagColors.swatchFor(tag.color).accent;
+      final swatch = tester.element(chip).tagColors.swatchFor(tag.color);
       await tester.tap(find.text(tag.name));
       expect(toggled, [tag.id]);
-      expect(circle, findsOneWidget);
-      final decoration =
-          tester.widget<DecoratedBox>(circle).decoration as BoxDecoration;
-      expect(decoration.color, accent);
-      expect(tester.getSize(circle), const Size.square(10));
-      expect(
-        find.descendant(of: chip, matching: find.byType(TagGlyph)),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: chip,
-          matching: find.text(tag.glyph, findRichText: true),
-        ),
-        findsNothing,
-      );
+      _expectFieldOwnChip(tester, chip, tag, swatch);
     });
 
     for (final automatic in [false, true]) {
       testWidgets(
         automatic
             ? 'standalone automatic tag with Field appearance is a solid inset pill'
-            : 'standalone own tag with Field appearance replaces the initial with a dot',
+            : 'standalone own tag with Field appearance keeps its accent glyph',
         (tester) async {
           const tag = PersonTag(
             id: 'workshop',
@@ -266,14 +280,12 @@ void main() {
               findsNothing,
             );
           } else {
-            final dot = _personChipShape(BoxShape.circle);
-            expect(dot, findsOneWidget);
-            expect(tester.getSize(dot), const Size.square(10));
-            final box =
-                tester.widget<DecoratedBox>(dot).decoration as BoxDecoration;
-            expect(box.color, context.tagColors.swatchFor(tag.color).accent);
-            expect(find.byType(TagGlyph), findsNothing);
-            expect(find.text(tag.glyph, findRichText: true), findsNothing);
+            _expectFieldOwnChip(
+              tester,
+              chip,
+              tag,
+              context.tagColors.swatchFor(tag.color),
+            );
           }
         },
       );

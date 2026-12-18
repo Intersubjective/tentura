@@ -10,7 +10,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
-import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -259,14 +258,18 @@ class ConstellationTagRow extends StatelessWidget {
       child: IconButton(
         key: allTagsButtonKey,
         onPressed: onShowAll,
-        icon: Badge(
-          isLabelVisible: selectedCount > 0,
-          label: Text('$selectedCount'),
-          child: Icon(
-            Icons.label_outline,
-            size: tt.controlIconSize,
-            color: tt.icon,
-            semanticLabel: semanticsLabel,
+        // One name: the badge count is part of the label, not a second node.
+        icon: Semantics(
+          label: semanticsLabel,
+          excludeSemantics: true,
+          child: Badge(
+            isLabelVisible: selectedCount > 0,
+            label: Text('$selectedCount'),
+            child: Icon(
+              Icons.label_outline,
+              size: tt.controlIconSize,
+              color: tt.icon,
+            ),
           ),
         ),
       ),
