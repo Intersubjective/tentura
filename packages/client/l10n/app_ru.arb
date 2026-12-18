@@ -559,7 +559,7 @@
   "@beaconsFilterClosed": {
     "context": "BeaconScreen"
   },
-  "noBeaconsMessage": "Мяков пока нет",
+  "noBeaconsMessage": "Запросов пока нет",
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
@@ -1776,11 +1776,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "Все",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Повторить",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Показать взаимное доверие",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "Нет взаимного доверия",
+  "noMutualFriends": "Пока нет взаимного доверия",
   "@noMutualFriends": {
     "context": "Profile"
   },

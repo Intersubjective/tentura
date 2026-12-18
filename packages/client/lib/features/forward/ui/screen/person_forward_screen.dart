@@ -128,7 +128,7 @@ class _PersonForwardBody extends StatelessWidget {
         if (!state.isPersonReachable) ...[
           TenturaNotice.inset(
             message: l10n.beaconForwardPersonUnreachable(person.shownName),
-            child: MutualFriendsButton(userId: person.id),
+            child: MutualFriendsButton.onDemand(userId: person.id),
           ),
           SizedBox(height: tt.sectionGap),
         ],

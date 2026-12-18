@@ -110,7 +110,7 @@ class InvitationAcceptDialog extends StatelessWidget {
           ],
           if (!signup) ...[
             const SizedBox(height: kSpacingSmall),
-            MutualFriendsButton(userId: profile.id),
+            MutualFriendsButton.onDemand(userId: profile.id),
           ],
         ],
       ),

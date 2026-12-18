@@ -137,12 +137,9 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
                       identityKey: _identityKey,
                     ),
                   ),
+                  const ProfileSharedBeaconsSliver(),
                 ],
-                supportingSlivers: const [
-                  ProfileViewNetworkSliver(),
-                  // Shared beacons (forwarded + co-help-offered)
-                  ProfileSharedBeaconsSliver(),
-                ],
+                supportingSlivers: const [ProfileViewNetworkSliver()],
               );
             },
           ),

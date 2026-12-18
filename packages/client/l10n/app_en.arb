@@ -2009,11 +2009,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "See all",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Retry",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Show mutual trust",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "No mutual trust",
+  "noMutualFriends": "No mutual trust yet",
   "@noMutualFriends": {
     "context": "Profile"
   },

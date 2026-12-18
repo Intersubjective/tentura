@@ -567,16 +567,13 @@ class ProfileViewNetworkGroup extends StatelessWidget {
             title: l10n.showBeaconsInvolvedIn,
             onTap: () => screenCubit.showInvolvedBeaconsOf(profile.id),
           ),
-          MutualFriendsButton(userId: profile.id),
         ],
       ),
     );
   }
 }
 
-/// [ProfileViewNetworkGroup] for the current [ProfileViewCubit] profile, as a
-/// sliver — the supporting pane's first section. Hidden for the viewer's own
-/// profile and a blocked fallback, like the body it came from.
+/// Mutual trust and Network for the current [ProfileViewCubit] profile.
 class ProfileViewNetworkSliver extends StatelessWidget {
   const ProfileViewNetworkSliver({super.key});
 
@@ -589,7 +586,13 @@ class ProfileViewNetworkSliver extends StatelessWidget {
           sliver: SliverToBoxAdapter(
             child: profile.id.isEmpty
                 ? const SizedBox.shrink()
-                : ProfileViewNetworkGroup(profile: profile),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MutualFriendsButton(userId: profile.id),
+                      ProfileViewNetworkGroup(profile: profile),
+                    ],
+                  ),
           ),
         ),
       );

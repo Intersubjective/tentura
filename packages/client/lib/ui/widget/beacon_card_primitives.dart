@@ -651,68 +651,6 @@ class BeaconCardHeaderRow extends StatelessWidget {
   }
 }
 
-/// Uppercase rounded status chip (My Work pills + inbox lifecycle/coordination).
-class BeaconCardPill extends StatelessWidget {
-  const BeaconCardPill({
-    required this.label,
-    this.emphasized = false,
-    this.backgroundColor,
-    this.foregroundColor,
-    this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final bool emphasized;
-  final Color? backgroundColor;
-  final Color? foregroundColor;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final bg =
-        backgroundColor ??
-        (emphasized ? scheme.primaryContainer : scheme.surfaceContainerHigh);
-    final fg =
-        foregroundColor ??
-        (emphasized ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
-    final radius = BorderRadius.circular(999);
-    final textStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-      letterSpacing: 0.2,
-      color: fg,
-    );
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      child: Text(
-        label.toUpperCase(),
-        style: textStyle,
-      ),
-    );
-
-    if (onTap == null) {
-      return Container(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: radius,
-        ),
-        child: content,
-      );
-    }
-
-    return Material(
-      color: bg,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radius,
-        child: content,
-      ),
-    );
-  }
-}
-
 /// Icon + child row for metadata strips (topic, help offers, insights).
 ///
 /// Use [mainAxisSize] [MainAxisSize.max] with an [Expanded] child for a

@@ -134,6 +134,9 @@ class EmptySharedRequests extends Cubit<ProfileSharedBeaconsState>
   EmptySharedRequests() : super(const ProfileSharedBeaconsState());
 
   @override
+  String get targetId => '';
+
+  @override
   Future<void> fetch({bool showLoading = true}) async {}
 }
 
