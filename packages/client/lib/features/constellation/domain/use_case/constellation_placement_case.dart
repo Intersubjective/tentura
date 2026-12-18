@@ -1002,6 +1002,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
       final op = slot.op;
       _outcomes.remove(op.clientOpId)?.complete(!rejected);
       if (!rejected && !slot.discardOnSettle) {
+        if (op is PlacementDelete) _history.acknowledgeDeletion(outcome);
         _drafts[op.clusterId]?.changes[op.target] = (
           before: slot.preOpConfirmed?.position,
           after:

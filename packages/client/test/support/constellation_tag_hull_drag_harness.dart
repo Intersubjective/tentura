@@ -303,8 +303,9 @@ Future<void> withHullDragField(
   // Optional edits for journeys that write tags, then read them back.
   bool acceptDrops = false,
   Map<String, dynamic> Function(WireSent)? tagResponse,
-  Map<String, dynamic> Function(WireSent, ArrangeAnchorRepository)?
+  FutureOr<Map<String, dynamic>> Function(WireSent, ArrangeAnchorRepository)?
   anchorResponse,
+  Set<String> initiallyUnpinned = const {'cid'},
   Map<String, dynamic> extraFieldData = const {},
   Locale locale = const Locale('ru'),
   // The test surface; the phone by default, a desktop window on request.
@@ -314,7 +315,7 @@ Future<void> withHullDragField(
   addTearDown(() => tester.binding.setSurfaceSize(null));
   final server = ArrangeAnchorRepository({
     for (final id in hullDragPeople)
-      if (id != 'cid')
+      if (!initiallyUnpinned.contains(id))
         ConstellationAnchorTarget.person(id): arrangePosition(
           _positions[id]!.dx,
           _positions[id]!.dy,
@@ -405,7 +406,7 @@ Future<void> withHullDragField(
       sessionSubject: anchorResponse == null ? 'Uviewer000001' : 'ego',
       responseFor: (request) async => switch (request.operationName) {
         'ConstellationAnchorsApply' when anchorResponse != null =>
-          anchorResponse(request, server),
+          await anchorResponse(request, server),
         'PersonTagMembersApply' when tagResponse == null && acceptDrops => {
           '__typename': 'mutation_root',
           'personTagMembersApply': true,

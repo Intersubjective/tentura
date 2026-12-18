@@ -99,8 +99,7 @@ Future<String> _captureFieldSnapshot({
       runApp(const SizedBox.shrink());
       await WidgetsBinding.instance.endOfFrame;
       await GetIt.I.reset();
-      web.window.setProperty(_snapshot.toJS, snapshot.toJS);
-      return;
+      return snapshot;
     }
     if (magnets) {
       // A settled, empty response is also meaningful: report missing drops

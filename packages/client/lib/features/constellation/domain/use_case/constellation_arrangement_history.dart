@@ -47,13 +47,19 @@ final class AnchorBatchEntry extends ArrangementEntry {
   final Map<String, LPoint>? tagMagnetsBefore;
   final Map<String, LPoint>? tagMagnetsAfter;
 
+  // An absent anchor has no row in the projection. Keep the revision of the
+  // deletion this entry performed, not the latest Field-wide revision.
+  final _deletionRevisions =
+      <ConstellationAnchorTarget, ConstellationAnchorRevision>{};
+
   List<ConstellationAnchorApplyOp> _ops({required bool undo}) {
     final current = readConfirmed?.call();
     final ops = <ConstellationAnchorApplyOp>[];
     for (final entry in changes.entries) {
       final (:before, :after) = entry.value;
       final anchor = current?[entry.key];
-      if (current != null && anchor?.position != (undo ? after : before)) {
+      final expected = undo ? after : before;
+      if (current != null && anchor?.position != expected) {
         continue;
       }
       final position = undo ? before : after;
@@ -65,7 +71,9 @@ final class AnchorBatchEntry extends ArrangementEntry {
               : ConstellationAnchorOpKind.upsert,
           target: entry.key,
           position: position,
-          ifRevision: anchor?.revision,
+          ifRevision:
+              anchor?.revision ??
+              (expected == null ? _deletionRevisions[entry.key] : null),
         ),
       );
     }
@@ -139,6 +147,17 @@ final class ConstellationArrangementHistory {
   final _undo = <ArrangementEntry>[];
   final _redo = <ArrangementEntry>[];
   int _generation = 0;
+  final _pendingDeletes =
+      <String, ({AnchorBatchEntry entry, ConstellationAnchorTarget target})>{};
+
+  /// Retain the tombstone revision for the inverse of this specific write.
+  void acknowledgeDeletion(ConstellationAnchorOpResult outcome) {
+    final pending = _pendingDeletes.remove(outcome.clientOpId);
+    final revision = outcome.resultingTargetRevision;
+    if (pending != null && revision != null) {
+      pending.entry._deletionRevisions[pending.target] = revision;
+    }
+  }
 
   // Outbox settlement can precede the inverse reaching the other stack.
   final _changes = StreamController<void>.broadcast();
@@ -154,6 +173,7 @@ final class ConstellationArrangementHistory {
     _generation++;
     _undo.clear();
     _redo.clear();
+    _pendingDeletes.clear();
     _changes.add(null);
   }
 
@@ -221,9 +241,22 @@ final class ConstellationArrangementHistory {
         if (ops.isEmpty && e.changes.isNotEmpty) return null;
         for (var i = 0; i < ops.length; i += _batchCap) {
           final end = i + _batchCap < ops.length ? i + _batchCap : ops.length;
-          if (!await applyOps(ops.sublist(i, end)) ||
-              generation != _generation) {
-            return null;
+          final batch = ops.sublist(i, end);
+          final deletes = [
+            for (final op in batch)
+              if (op.kind == ConstellationAnchorOpKind.delete) op,
+          ];
+          for (final op in deletes) {
+            _pendingDeletes[op.clientOpId] = (entry: e, target: op.target);
+          }
+          try {
+            if (!await applyOps(batch) || generation != _generation) {
+              return null;
+            }
+          } finally {
+            for (final op in deletes) {
+              _pendingDeletes.remove(op.clientOpId);
+            }
           }
         }
         final before = e.tagMagnetsBefore;
