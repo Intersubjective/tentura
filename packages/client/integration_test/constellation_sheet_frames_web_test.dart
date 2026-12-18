@@ -29,7 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:web/web.dart' as web;
 
-import '../test/features/constellation/constellation_field_hidden_by_you_test.dart'
+import '../test/features/constellation/ui/constellation_field_hidden_by_you_test.dart'
     show exerciseHiddenFieldRows, hiddenFieldRow, withHiddenField;
 import '../test/features/constellation/constellation_preview_test.dart'
     show exercisePreviewControls, exercisePreviewFooter;

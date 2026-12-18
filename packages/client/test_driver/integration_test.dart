@@ -14,6 +14,7 @@ Future<void> main() => integrationDriver(
     }
     if (!const {
       'type-field-query',
+      'activate-field-rule',
       'undo-field-edit',
       'redo-field-edit',
     }.contains(step)) {
@@ -24,7 +25,21 @@ Future<void> main() => integrationDriver(
       WebDriverSpec.W3c,
       uri: Uri.parse(Platform.environment['DRIVER_SESSION_URI']!),
     );
-    if (step == 'type-field-query') {
+    if (step == 'activate-field-rule') {
+      // CDP routes trusted keys into the currently focused document,
+      // including a reloaded child frame.
+      for (final type in ['keyDown', 'keyUp']) {
+        await browser.postRequest('goog/cdp/execute', {
+          'cmd': 'Input.dispatchKeyEvent',
+          'params': {
+            'type': type,
+            'key': 'Enter',
+            'code': 'Enter',
+            'windowsVirtualKeyCode': 13,
+          },
+        });
+      }
+    } else if (step == 'type-field-query') {
       if (args?['replacement'] case final String query) {
         await browser.keyboard.sendChord([Keyboard.control, 'a']);
         await browser.keyboard.sendKeys(query);

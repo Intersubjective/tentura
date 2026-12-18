@@ -13,6 +13,7 @@ import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'support/constellation_search_test_helpers.dart';
+import 'support/constellation_tag_filter_recovery.dart';
 import 'support/e2e_test_helpers.dart';
 
 Future<Finder> _search(
@@ -42,8 +43,10 @@ Future<Finder> _search(
   return row;
 }
 
-void main() {
+Future<void> main() async {
+  if (isTagFilterInspection) return inspectTagFilterAfterReload();
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerTagFilterRecoveryTests();
 
   testWidgets(
     'Field search frames hidden items and handles taps over a magnet menu button',

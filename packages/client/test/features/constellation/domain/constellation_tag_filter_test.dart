@@ -2,15 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart'
+    show ConstellationTagLensCubit;
 
 const _neighbour = 'T-neighbour';
 const _helpedMe = 'T-helped-me';
+const _onlyBob = 'T-only-bob';
+const _onlyCid = 'T-only-cid';
 
 /// Own tags per person: the store index, not the field snapshot.
 const _ownTags = <String, Set<String>>{
   'ann': {_neighbour, _helpedMe},
-  'bob': {_neighbour},
-  'cid': {_helpedMe},
+  'bob': {_neighbour, _onlyBob},
+  'cid': {_helpedMe, _onlyCid},
   'dee': {},
 };
 
@@ -47,9 +51,6 @@ ConstellationTagLens _lens(ConstellationTagFilter filter) =>
       ownTagIdsOf: _ownTagIdsOf,
       viewerId: 'ego',
     );
-
-
-
 
 void main() {
   group('ConstellationTagFilter', () {
@@ -171,6 +172,63 @@ void main() {
       expect(lens.isAuthorDimmed('dee'), isTrue);
       expect(lens.isAuthorDimmed('cid'), isFalse);
     });
+
+    test(
+      'overlapping tags brighten only their shared member in intersection',
+      () {
+        const a = 'A';
+        const b = 'B';
+        const ownTags = {
+          'ann': {a},
+          'bob': {a, b},
+          'cid': {b},
+          'dee': <String>{},
+        };
+        final cubit = ConstellationTagLensCubit();
+        addTearDown(cubit.close);
+        ConstellationTagLens lens() => ConstellationTagLens(
+          filter: cubit.state,
+          people: _people,
+          ownTagIdsOf: (id) => ownTags[id] ?? const {},
+          viewerId: 'ego',
+        );
+        expect(cubit.state.mode, ConstellationTagFilterMode.or);
+        cubit
+          ..toggleOwn(a)
+          ..toggleOwn(b);
+        expect(lens().brightPersonIds, {'ann', 'bob', 'cid'});
+        cubit.setMode(ConstellationTagFilterMode.and);
+        expect(lens().brightPersonIds, {'bob'});
+        expect(lens().brightPeopleCount, 1);
+        expect(lens().isAuthorDimmed('bob'), isFalse);
+        for (final id in ['ann', 'cid', 'dee']) {
+          expect(lens().isAuthorDimmed(id), isTrue, reason: id);
+        }
+        cubit.toggleOwn(b);
+        expect(lens().brightPersonIds, {'ann', 'bob'});
+        cubit.toggleOwn(b);
+        expect(lens().brightPersonIds, {'ann', 'bob', 'cid'});
+      },
+    );
+
+    test(
+      'disjoint tags have no intersection and can return to their union',
+      () {
+        final cubit = ConstellationTagLensCubit();
+        addTearDown(cubit.close);
+        cubit
+          ..toggleOwn(_onlyBob)
+          ..toggleOwn(_onlyCid);
+        expect(_lens(cubit.state).brightPersonIds, {'bob', 'cid'});
+        cubit.setMode(ConstellationTagFilterMode.and);
+        expect(_lens(cubit.state).brightPeopleCount, 0);
+        expect(_lens(cubit.state).brightPersonIds, isEmpty);
+        cubit.toggleOwn(_onlyCid);
+        expect(_lens(cubit.state).brightPersonIds, {'bob'});
+        cubit.toggleOwn(_onlyCid);
+        expect(_lens(cubit.state).brightPersonIds, {'bob', 'cid'});
+      },
+    );
 
     test('a Request follows its author', () {
       final lens = _lens(intersection);

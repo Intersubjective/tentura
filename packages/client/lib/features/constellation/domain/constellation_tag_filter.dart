@@ -14,14 +14,21 @@ class ConstellationTagFilter {
   const ConstellationTagFilter({
     this.selectedOwn = const {},
     this.selectedAuto = const {},
-    this.mode = ConstellationTagFilterMode.or,
+    this._mode = ConstellationTagFilterMode.or,
   });
 
   final Set<String> selectedOwn;
   final Set<ConstellationAutoTagKind> selectedAuto;
-  final ConstellationTagFilterMode mode;
+  final ConstellationTagFilterMode _mode;
 
-  bool get isEmpty => selectedOwn.isEmpty && selectedAuto.isEmpty;
+  int get selectedCount => selectedOwn.length + selectedAuto.length;
+  bool get canIntersect => selectedCount >= 2;
+  bool get isEmpty => selectedCount == 0;
+
+  /// A selection of fewer than two tags always uses union. Selection changes
+  /// carry forward this effective mode, not the previous requested mode.
+  ConstellationTagFilterMode get mode =>
+      canIntersect ? _mode : ConstellationTagFilterMode.or;
 
   /// [ownTagIds] comes from the tag store index, not the snapshot seed.
   bool matches(

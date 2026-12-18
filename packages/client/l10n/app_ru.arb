@@ -1394,6 +1394,10 @@
   "constellationForwardTreeReplay": "Повторить",
   "constellationForwardTreeArrangeAsTree": "Расположить как дерево",
   "constellationForwardTreeRestoreLayout": "Восстановить расположение",
+  "constellationLayersOff": "Все слои выключены",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
+  },
   "constellationEmptyFiltered": "Нет запросов по этим фильтрам",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"

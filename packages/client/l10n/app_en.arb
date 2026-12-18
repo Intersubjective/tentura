@@ -1622,6 +1622,10 @@
     "description": "Restores pre-overlay positions after tree layout (#774).",
     "context": "ConstellationField"
   },
+  "constellationLayersOff": "All layers are off",
+  "@constellationLayersOff": {
+    "context": "ConstellationTextView"
+  },
   "constellationEmptyFiltered": "No requests match these filters",
   "@constellationEmptyFiltered": {
     "context": "ConstellationFilterBar"

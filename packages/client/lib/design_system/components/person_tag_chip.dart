@@ -224,12 +224,14 @@ class PersonTagChip extends StatelessWidget {
 class AutoTagChip extends StatelessWidget {
   const AutoTagChip({
     required this.name,
+    this.leadingIcon,
     this.enabled = true,
     this.selected = false,
     super.key,
   });
 
   final String name;
+  final IconData? leadingIcon;
   final bool enabled;
   final bool selected;
 
@@ -237,7 +239,11 @@ class AutoTagChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final scheme = Theme.of(context).colorScheme;
-    final foreground = enabled ? tt.text : tt.textMuted;
+    final foreground = selected
+        ? scheme.primary
+        : enabled
+        ? tt.text
+        : tt.textMuted;
     final chipSemantics =
         L10n.of(context)?.peopleTagsAutoChipSemantics(name) ??
         '$name, automatic tag';
@@ -275,25 +281,23 @@ class AutoTagChip extends StatelessWidget {
                   Icon(Icons.check, size: 16, color: scheme.primary),
                   SizedBox(width: tt.tightGap),
                 ],
-                // RichText, not Text: one widget carries the mark.
-                RichText(
-                  textScaler: MediaQuery.textScalerOf(context),
-                  text: TextSpan(
-                    text: '✦',
-                    style: TenturaText.labelSmall(
-                      selected ? scheme.primary : foreground,
+                if (leadingIcon case final icon?)
+                  Icon(icon, size: tt.iconSize, color: foreground)
+                else
+                  RichText(
+                    textScaler: MediaQuery.textScalerOf(context),
+                    text: TextSpan(
+                      text: '✦',
+                      style: TenturaText.labelSmall(foreground),
                     ),
                   ),
-                ),
                 SizedBox(width: tt.iconTextGap),
                 Flexible(
                   child: Text(
                     name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TenturaText.labelSmall(
-                      selected ? scheme.primary : foreground,
-                    ),
+                    style: TenturaText.labelSmall(foreground),
                   ),
                 ),
               ],
