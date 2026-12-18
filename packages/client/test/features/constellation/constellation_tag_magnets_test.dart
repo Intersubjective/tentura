@@ -7,6 +7,7 @@ import 'package:tentura/features/constellation/domain/constellation_tag_filter.d
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
@@ -22,20 +23,10 @@ Finder _chip(String name) => find.descendant(
   ),
 );
 
-// The chip stays in the row. A magnet is a second, independently positioned
-// label on the Field, not a selected chip or the tag lens's result caption.
-Finder _magnet(String name) => find.byElementPredicate(
-  (element) {
-    final widget = element.widget;
-    if (widget is! Text || widget.data != name) return false;
-    var inRow = false;
-    element.visitAncestorElements((ancestor) {
-      if (ancestor.widget is ConstellationTagRow) inRow = true;
-      return !inRow;
-    });
-    return !inRow;
-  },
-  description: 'the $name magnet label outside the tag row',
+// The row chip, hull menu button and movable magnet share the tag name.
+Finder _magnet(String name) => find.descendant(
+  of: find.byType(ConstellationTagMagnetLayer),
+  matching: find.text(name),
 );
 
 Finder _map() => find.byType(GraphView<NodeDetails, EdgeDetails>);
@@ -115,6 +106,11 @@ void _expectMagnet(WidgetTester tester, String name) {
     reason: 'placing $name creates its own label on the Field',
   );
   expect(_chip(name), findsOneWidget, reason: 'the original tag is retained');
+  expect(
+    find.text(name),
+    findsNWidgets(3),
+    reason: 'one row chip, one hull label and one magnet label',
+  );
   expect(
     tester.getRect(_map()).contains(tester.getCenter(_magnet(name))),
     isTrue,

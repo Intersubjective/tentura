@@ -11747,6 +11747,26 @@
   "@constellationTagHullDragHint": {
     "description": "Screen-reader hint on a tag's hull on the Field: a press and hold on its empty space lifts and drags all its people (#1021)"
   },
+  "constellationTagHullSelectVisible": "Select visible members",
+  "@constellationTagHullSelectVisible": {
+    "description": "Field tag menu action: Select visible members"
+  },
+  "constellationTagHullFilter": "Filter",
+  "@constellationTagHullFilter": {
+    "description": "Field tag menu action: Filter"
+  },
+  "constellationTagHullMembership": "Membership",
+  "@constellationTagHullMembership": {
+    "description": "Field tag menu action: Membership"
+  },
+  "constellationTagHullMove": "Move area",
+  "@constellationTagHullMove": {
+    "description": "Field tag menu action: Move area"
+  },
+  "constellationTagHullMagnet": "Magnet",
+  "@constellationTagHullMagnet": {
+    "description": "Field tag menu action: Magnet"
+  },
   "constellationTagHullMoveArea": "Move area «{tagName}»",
   "@constellationTagHullMoveArea": {
     "description": "Field map context menu on a tag hull: lifts the tag so it follows the pointer until dropped (#1021)",

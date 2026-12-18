@@ -5,6 +5,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
+import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/code_unit_length_formatter.dart';
@@ -135,6 +136,14 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
   Future<void> _pickEmoji() async {
     final emoji = await showSingleEmojiPicker(context);
     if (mounted && emoji != null) setState(() => _emoji = emoji);
+  }
+
+  Future<void> _newTag() async {
+    final tag = await showTagEditorDialog(
+      context,
+      onSave: widget.create.createTag,
+    );
+    if (tag != null && mounted) setState(() => _tagIds.add(tag.id));
   }
 
   Future<void> _importContacts() async {
@@ -370,6 +379,13 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
           return Wrap(
             spacing: tt.rowGap,
             children: [
+              ActionChip(
+                label: Text(l10n.peopleTagsNewTag),
+                onPressed:
+                    canEdit && snapshot.connectionState == ConnectionState.done
+                    ? _newTag
+                    : null,
+              ),
               for (final tag in widget.create.tags)
                 FilterChip(
                   label: Text(tag.name),

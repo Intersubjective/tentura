@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
@@ -21,6 +22,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import 'support/browser_graphql_transport_probe.dart';
 import 'support/e2e_test_helpers.dart';
+import 'support/field_tag_menu.dart';
 
 // #1021 «Move area» on the real stack in a browser: a right click on empty
 // space in a tag's hull offers «Move area «<tag>»»; after choosing it the
@@ -456,6 +458,10 @@ void main() {
       network.dispose();
     });
 
+    Iterable<Map<String, dynamic>> membershipWrites() => network.entries.where(
+      (entry) => entry['operation'] == 'PersonTagMembersApply',
+    );
+
     /// After a drop: exactly one new app batch reached the server, it pins
     /// exactly the tag's members, the server stores moved anchors, Undo is
     /// enabled, and no person panel opened. Returns the stored units.
@@ -470,6 +476,11 @@ void main() {
         readConstellationCubit(tester).state.placementPhase,
         ConstellationPlacementPhase.idle,
         reason: '$when: the drop ends the move',
+      );
+      expect(
+        membershipWrites(),
+        isEmpty,
+        reason: '$when: moving an area never edits membership of any tag',
       );
       final applies = _appApplies(network);
       expect(
@@ -785,6 +796,70 @@ void main() {
           undoDepthBefore: depth,
         );
         await expectPersistsAfterDoneAndReload('375×667 RU', stored);
+      },
+    );
+
+    await runE2eStep(
+      'desktop: dropping Carol on the tag chip adds her once without moving '
+      'her pin and the label menu shows both members',
+      () async {
+        _setWindow(tester, _desktopWindow);
+        await settings.setLocalePreference(kLocalePreferenceEn);
+        final tags = GetIt.I<PeopleTagsCase>();
+        await tags.removeFromTag(personId: carol, tagId: tagId);
+        await resetPins();
+        expect(tags.peopleInTag(tagId), {bob});
+        final before = _scene(tester, carol)!;
+        final from = globalForConstellationScene(tester, before);
+        final chip = fieldTagChip(tagName);
+        expect(chip.hitTestable(), findsOneWidget);
+        final to = tester.getCenter(chip);
+        network.clear();
+        final drag = await tester.startGesture(
+          from,
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var i = 1; i <= 16; i++) {
+          await drag.moveTo(Offset.lerp(from, to, i / 16)!);
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await drag.up();
+        await drag.removePointer();
+        await pumpUntil(
+          tester,
+          () => membershipWrites().any((entry) => entry['completed'] == true),
+          label: 'Carol’s membership drop reaches the server',
+          timeout: const Duration(seconds: 10),
+        );
+        await _letWritesLand(tester, network, atLeast: 0);
+        await _settle(tester);
+        final writes = membershipWrites();
+        expect(writes, hasLength(1));
+        expect((writes.single['variables'] as Map)['ops'], [
+          {'tagId': tagId, 'personId': carol, 'op': 'add', 'source': 0},
+        ]);
+        expect(
+          writes.single['response'],
+          containsPair('data', containsPair('personTagMembersApply', isTrue)),
+        );
+        expect(_appApplies(network), isEmpty);
+        expect((_scene(tester, carol)! - before).distance, lessThan(1));
+        _expectUnits(await _savedUnits(members), original, reason: 'chip drop');
+        expect(tags.peopleInTag(tagId), {bob, carol});
+        final label = fieldHullLabel(tagName);
+        expect(label.hitTestable(), findsOneWidget);
+        await tester.tap(label);
+        await pumpBounded(tester, frames: 24);
+        expect(tagMenuTitle(tagName), findsOneWidget);
+        expect(
+          find.descendant(
+            of: tagMenuFaces,
+            matching: find.byType(TenturaAvatar),
+          ),
+          findsNWidgets(2),
+        );
+        Navigator.of(tester.element(tagMenuFaces)).pop();
+        await pumpBounded(tester, frames: 24);
       },
     );
 
