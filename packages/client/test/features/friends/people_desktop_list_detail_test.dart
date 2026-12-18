@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -24,6 +27,7 @@ import 'package:tentura/features/friends/ui/widget/people_list_pane.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
 import 'package:tentura/features/like/data/repository/like_remote_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+import 'package:tentura/features/profile/ui/widget/profile_identity_header.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_view_cubit.dart';
 import 'package:tentura/features/profile_view/ui/screen/profile_view_screen.dart';
@@ -33,6 +37,7 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/auto_leading_with_fallback.dart';
 import 'package:tentura_root/domain/enums.dart';
 
 import '../../support/fake_block_case.dart';
@@ -243,6 +248,120 @@ void main() {
             .position
             .pixels;
         expect(restored, closeTo(offset, 1));
+      });
+    },
+  );
+
+  testWidgets(
+    'the People route scrolls independently and hides Back only beside the list',
+    (tester) async {
+      await _withDesktop(tester, extraFriends: 24, (effects) async {
+        const profilePath = '$kPathProfileView/$_anna';
+        const peopleEntry =
+            '$profilePath?$kQueryProfileEntry=$kProfileEntryPeople';
+        const requestPath = '$kPathBeaconView/Brequest00001';
+        final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+        final router = RootStackRouter.build(
+          routes: [
+            // Only the source route's history matters here; its Request
+            // content is not a dependency of the profile's navigation.
+            NamedRouteDef(
+              name: 'RequestSourceRoute',
+              path: '$kPathBeaconView/:id',
+              builder: (context, _) => Scaffold(
+                body: TextButton(
+                  onPressed: () =>
+                      unawaited(context.router.pushPath<void>(profilePath)),
+                  child: Text(_people[_anna]!),
+                ),
+              ),
+            ),
+            NamedRouteDef(
+              name: 'PersonProfileRoute',
+              path: '$kPathProfileView/:id',
+              builder: (_, data) {
+                final id = data.params.getString('id');
+                return MultiBlocProvider(
+                  providers: [
+                    BlocProvider<ProfileViewCubit>(
+                      create: (_) => GetIt.I<ProfileViewCubit>(param1: id),
+                    ),
+                    BlocProvider<ProfileSharedBeaconsCubit>.value(
+                      value: _Shared(),
+                    ),
+                  ],
+                  child: ProfileViewScreen(
+                    id: id,
+                    entry: data.queryParams.optString(kQueryProfileEntry),
+                  ),
+                );
+              },
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: app.theme,
+            locale: app.locale,
+            localizationsDelegates: app.localizationsDelegates,
+            supportedLocales: app.supportedLocales,
+            builder: app.builder,
+            routerConfig: router.config(
+              deepLinkBuilder: (_) => const DeepLink.path(peopleEntry),
+            ),
+          ),
+        );
+        await _settle(tester);
+        expect(tester.takeException(), isNull);
+        final screen = find.byType(ProfileViewScreen);
+        final list = _in(screen, find.byType(PeopleListPane));
+        final bar = _in(screen, find.byType(TenturaTopBar));
+        final leading = _in(bar, find.byType(AutoLeadingWithFallback));
+        expect(list, findsOneWidget);
+        expect(bar, findsOneWidget);
+        final materialBack = _in(bar, find.byType(BackButtonIcon));
+        final fallbackBack = _in(bar, find.byIcon(Icons.arrow_back));
+        expect(materialBack, findsNothing, reason: 'People is already visible');
+        expect(fallbackBack, findsNothing, reason: 'People is already visible');
+        expect(leading, findsNothing, reason: 'People is already visible');
+        final listScroll = verticalRootScroll(
+          _in(list, find.byType(FriendsListBody)),
+        );
+        final detailViewport = find.ancestor(
+          of: _in(screen, find.byType(ProfileIdentityHeader)),
+          matching: find.byType(CustomScrollView),
+        );
+        final detailScroll = verticalRootScroll(detailViewport);
+        ScrollPosition position(Finder scroll) =>
+            tester.state<ScrollableState>(scroll).position;
+        expect(position(detailScroll).pixels, 0);
+        expect(position(listScroll).pixels, 0);
+        await tester.drag(listScroll, const Offset(0, -300));
+        await _settle(tester);
+        expect(position(listScroll).pixels, greaterThan(250));
+        expect(position(detailScroll).pixels, 0);
+
+        tester.view.physicalSize = const Size(390, 844);
+        await _settle(tester);
+        expect(list, findsNothing);
+        expect(fallbackBack.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        tester.view.physicalSize = const Size(1440, 900);
+        unawaited(router.replacePath<void>(requestPath));
+        await _settle(tester);
+        final authorLink = find.widgetWithText(TextButton, _people[_anna]!);
+        await tester.tap(authorLink);
+        await _settle(tester);
+        expect(screen, findsOneWidget);
+        expect(list, findsNothing);
+        expect(bar, findsOneWidget);
+        expect(materialBack.hitTestable(), findsOneWidget);
+        await tester.tap(materialBack);
+        await _settle(tester);
+        expect(authorLink.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
       });
     },
   );

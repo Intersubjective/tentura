@@ -62,88 +62,107 @@ class _ProfileViewScreenState extends State<ProfileViewScreen> {
     selectedTab: HomeTab.network,
     // Material 3 list-detail: opened from My people, a wide window keeps
     // the people list beside the profile; the profile keeps its own URL.
-    child: TenturaListDetailLayout(
-      list: widget.entry == kProfileEntryPeople
-          ? TenturaListDetailSelection(
-              selectedId: widget.id,
-              child: const PeopleListPane(),
-            )
-          : null,
-      detail: TenturaSupportingPaneScope(
-        builder: (context) => Scaffold(
-          appBar: buildProfileViewAppBar(
-            context,
-            showTitle: _identityScrolledOff,
-          ),
-          body: BlocBuilder<ProfileViewCubit, ProfileViewState>(
-            buildWhen: (previous, current) =>
-                previous.blockedProfile != current.blockedProfile ||
-                previous.hasLoadedIdentity != current.hasLoadedIdentity ||
-                previous.loadError != current.loadError,
-            builder: (context, state) {
-              if (state.isBlockedFallback) {
-                return TenturaContentColumn(
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(
-                          // Screen gutter, like every other page (#210).
-                          horizontal: context.tt.screenHPadding,
-                          vertical: context.tt.cardGap,
-                        ),
-                        sliver: BlockedProfileViewBody(
-                          profile: state.blockedProfile!,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              if (!state.hasLoadedIdentity) {
-                final error = state.loadError;
-                if (error == null) return const SizedBox.shrink();
-                return buildProfileUnavailable(
-                  context,
-                  error: error,
-                  onRetry: context.read<ProfileViewCubit>().fetch,
-                );
-              }
-              // Material 3 supporting pane: who they are and what you can do
-              // with them beside your shared network with them.
-              return TenturaSupportingPaneLayout(
-                onRefresh: () => Future.wait([
-                  context.read<ProfileViewCubit>().fetch(),
-                  context.read<ProfileSharedBeaconsCubit>().fetch(),
-                ]),
-                wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
-                  context,
-                  titleKey: _identityKey,
-                  onScrolledOff: (scrolled) {
-                    if (scrolled != _identityScrolledOff) {
-                      setState(() => _identityScrolledOff = scrolled);
-                    }
-                  },
-                  child: scroll,
-                ),
-                primarySlivers: [
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final showPeople =
+            widget.entry == kProfileEntryPeople &&
+            TenturaListDetailLayout.fits(constraints);
+        return TenturaListDetailLayout(
+          list: showPeople
+              ? TenturaListDetailSelection(
+                  selectedId: widget.id,
+                  child: const PeopleListPane(),
+                )
+              : null,
+          detail: _detail(showBack: !showPeople),
+        );
+      },
+    ),
+  );
+
+  Widget _detail({required bool showBack}) => TenturaSupportingPaneScope(
+    builder: (context) => Scaffold(
+      appBar: buildProfileViewAppBar(
+        context,
+        showTitle: _identityScrolledOff,
+        showBack: showBack,
+      ),
+      body: BlocBuilder<ProfileViewCubit, ProfileViewState>(
+        buildWhen: (previous, current) =>
+            previous.blockedProfile != current.blockedProfile ||
+            previous.hasLoadedIdentity != current.hasLoadedIdentity ||
+            previous.loadError != current.loadError,
+        builder: (context, state) {
+          if (state.isBlockedFallback) {
+            return TenturaContentColumn(
+              child: CustomScrollView(
+                slivers: [
                   SliverPadding(
                     padding: EdgeInsets.symmetric(
                       // Screen gutter, like every other page (#210).
                       horizontal: context.tt.screenHPadding,
                       vertical: context.tt.cardGap,
                     ),
-                    sliver: ProfileViewBody(
-                      showNetwork: false,
-                      identityKey: _identityKey,
+                    sliver: BlockedProfileViewBody(
+                      profile: state.blockedProfile!,
                     ),
                   ),
-                  const ProfileSharedBeaconsSliver(),
                 ],
-                supportingSlivers: const [ProfileViewNetworkSliver()],
-              );
-            },
-          ),
-        ),
+              ),
+            );
+          }
+          if (!state.hasLoadedIdentity) {
+            final error = state.loadError;
+            if (error == null) return const SizedBox.shrink();
+            return buildProfileUnavailable(
+              context,
+              error: error,
+              onRetry: context.read<ProfileViewCubit>().fetch,
+            );
+          }
+          // Material 3 supporting pane: who they are and what you can do
+          // with them beside your shared network with them.
+          return TenturaSupportingPaneLayout(
+            onRefresh: () => Future.wait([
+              context.read<ProfileViewCubit>().fetch(),
+              context.read<ProfileSharedBeaconsCubit>().fetch(),
+            ]),
+            wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
+              context,
+              titleKey: _identityKey,
+              onScrolledOff: (scrolled) {
+                if (scrolled != _identityScrolledOff) {
+                  setState(() => _identityScrolledOff = scrolled);
+                }
+              },
+              child: scroll,
+            ),
+            header: SliverPadding(
+              padding: context.tt.cardPadding,
+              sliver: ProfileViewBody(
+                part: ProfileViewBodyPart.hero,
+                identityKey: _identityKey,
+              ),
+            ),
+            primarySlivers: [
+              SliverPadding(
+                padding: context.tt.cardPadding,
+                sliver: const ProfileViewBody(
+                  part: ProfileViewBodyPart.relationship,
+                ),
+              ),
+              const ProfileSharedBeaconsSliver(),
+            ],
+            supportingSlivers: [
+              SliverPadding(
+                padding: context.tt.cardPadding,
+                sliver: const ProfileViewBody(
+                  part: ProfileViewBodyPart.supporting,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     ),
   );

@@ -97,6 +97,7 @@ PreferredSizeWidget buildProfileViewAppBar(
   BuildContext context, {
   bool peopleTagsEnabled = kPeopleTagsEnabled,
   bool showTitle = false,
+  bool showBack = true,
 }) {
   final l10n = L10n.of(context)!;
   final screenCubit = context.read<ScreenCubit>();
@@ -104,7 +105,9 @@ PreferredSizeWidget buildProfileViewAppBar(
 
   return TenturaTopBar.of(
     context,
-    leading: const AutoLeadingWithFallback(fallbackPath: kPathHome),
+    leading: showBack
+        ? const AutoLeadingWithFallback(fallbackPath: kPathHome)
+        : null,
     title: BlocSelector<ProfileViewCubit, ProfileViewState, Profile?>(
       bloc: profileViewCubit,
       selector: (state) =>

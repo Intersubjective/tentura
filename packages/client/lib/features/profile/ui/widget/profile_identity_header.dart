@@ -20,6 +20,7 @@ class ProfileIdentityHeader extends StatelessWidget {
     required this.showSelfRing,
     this.identityKey,
     this.availability,
+    this.actions,
     this.now,
     super.key,
   });
@@ -29,6 +30,7 @@ class ProfileIdentityHeader extends StatelessWidget {
   final bool showSelfRing;
   final Key? identityKey;
   final Widget? availability;
+  final Widget? actions;
   final DateTime? now;
 
   @override
@@ -75,6 +77,10 @@ class ProfileIdentityHeader extends StatelessWidget {
                     presence: presence,
                   ),
                   ?availability,
+                  if (actions case final actions?) ...[
+                    SizedBox(height: tt.rowGap),
+                    actions,
+                  ],
                 ],
               ),
             ),

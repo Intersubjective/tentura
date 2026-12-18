@@ -146,7 +146,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
               constraints.maxWidth,
             );
             if (split && _detailsVisible) {
-              return TenturaSupportingPaneScope(
+              return TenturaSupportingPaneScope.independent(
                 builder: (context) => _scaffold(context, state, split: split),
               );
             }
@@ -233,7 +233,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
         ],
       ),
       body: split && _detailsVisible
-          ? TenturaSupportingPaneLayout(
+          ? TenturaSupportingPaneLayout.independent(
               primarySlivers: [SliverFillRemaining(child: room)],
               supportingSlivers: [
                 SliverToBoxAdapter(

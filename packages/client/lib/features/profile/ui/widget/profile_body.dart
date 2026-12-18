@@ -101,10 +101,8 @@ class OwnProfileAvailabilityControl extends StatelessWidget {
   }
 }
 
-/// Which part of the own profile a [ProfileBody] renders: the identity
-/// (avatar, bio, availability) or the navigation groups — so a wide window can
-/// put them in a primary and a supporting pane.
-enum ProfileBodyPart { all, identity, menus }
+/// The own-profile sections, which can share a column or be laid out separately.
+enum ProfileBodyPart { all, identity, hero, availability, menus }
 
 class ProfileBody extends StatelessWidget {
   const ProfileBody({
@@ -128,17 +126,25 @@ class ProfileBody extends StatelessWidget {
     final tt = context.tt;
     final screenCubit = context.read<ScreenCubit>();
     final sectionTop = EdgeInsets.only(top: tt.sectionGap);
+    final edit = FilledButton.tonal(
+      onPressed: screenCubit.showProfileEditor,
+      child: Text(l10n.profileOverflowEdit),
+    );
+    final inlineEdit = context.windowClass != WindowClass.compact;
     return SliverToBoxAdapter(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (part != ProfileBodyPart.menus) ...[
+          if (part == ProfileBodyPart.all ||
+              part == ProfileBodyPart.identity ||
+              part == ProfileBodyPart.hero) ...[
             ProfileIdentityHeader(
               profile: profile,
               isSelf: true,
               showSelfRing: false,
               now: clock?.call(),
               identityKey: identityKey,
+              actions: inlineEdit ? edit : null,
             ),
             if (profile.description.isEmpty) ...[
               SizedBox(height: tt.rowGap),
@@ -147,14 +153,14 @@ class ProfileBody extends StatelessWidget {
                 style: TenturaText.bodySmall(tt.textMuted),
               ),
             ],
-            SizedBox(height: tt.rowGap),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: FilledButton.tonal(
-                onPressed: screenCubit.showProfileEditor,
-                child: Text(l10n.profileOverflowEdit),
-              ),
-            ),
+            if (!inlineEdit) ...[
+              SizedBox(height: tt.rowGap),
+              Align(alignment: AlignmentDirectional.centerStart, child: edit),
+            ],
+          ],
+          if (part == ProfileBodyPart.all ||
+              part == ProfileBodyPart.identity ||
+              part == ProfileBodyPart.availability) ...[
             if (JoinerReviewEntryScope.openReviewOf(context)
                 case final openReview?)
               Padding(
@@ -188,7 +194,7 @@ class ProfileBody extends StatelessWidget {
               ),
             ),
           ],
-          if (part != ProfileBodyPart.identity) ...[
+          if (part == ProfileBodyPart.all || part == ProfileBodyPart.menus) ...[
             Padding(
               padding: sectionTop,
               child: TenturaMenuGroup(

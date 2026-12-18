@@ -35,15 +35,20 @@ import 'profile_info_sheet.dart';
 import 'profile_view_app_bar.dart' show confirmAndRemoveProfileFriend;
 import 'seen_helping_with_strip.dart';
 
+enum ProfileViewBodyPart { all, hero, relationship, supporting }
+
 class ProfileViewBody extends StatelessWidget {
   const ProfileViewBody({
     this.showNetwork = true,
+    this.part = ProfileViewBodyPart.all,
     this.identityKey,
     this.peopleTagsEnabled = kPeopleTagsEnabled,
     super.key,
   });
 
-  /// False when [ProfileViewNetworkGroup] is placed in a supporting pane.
+  final ProfileViewBodyPart part;
+
+  /// Whether to include the Network menu when rendering supporting content.
   final bool showNetwork;
   final Key? identityKey;
 
@@ -73,42 +78,88 @@ class ProfileViewBody extends StatelessWidget {
               todayUtc: todayUtc,
             );
 
+            final other = !isSelf && profile.id.isNotEmpty;
+            final inlineAction = context.windowClass != WindowClass.compact;
+            final showHero =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.hero;
+            final showRelationship =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.relationship;
+            final showSupporting =
+                part == ProfileViewBodyPart.all ||
+                part == ProfileViewBodyPart.supporting;
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ProfileIdentityHeader(
-                  profile: profile,
-                  isSelf: isSelf,
-                  showSelfRing: false,
-                  identityKey: identityKey,
-                  availability: !isSelf && profile.id.isNotEmpty
-                      ? OtherProfileAvailabilityLine(
-                          profile: profile,
-                          todayUtc: todayUtc,
-                          padding: EdgeInsets.only(top: context.tt.tightGap),
-                        )
-                      : null,
-                ),
-                if (!isSelf && profile.id.isNotEmpty) ...[
-                  _ProfileTrustRelationLine(
+                if (showHero) ...[
+                  ProfileIdentityHeader(
                     profile: profile,
-                    showConnectionDetails: peopleTagsEnabled,
-                    reach: _ProfileVisibilitySection(
-                      l10n: l10n,
-                      profile: profile,
-                      policy: policy,
-                      sharedContexts: sharedContexts,
+                    isSelf: isSelf,
+                    showSelfRing: false,
+                    identityKey: identityKey,
+                    availability: other
+                        ? OtherProfileAvailabilityLine(
+                            profile: profile,
+                            todayUtc: todayUtc,
+                            padding: EdgeInsets.only(top: context.tt.tightGap),
+                          )
+                        : null,
+                    actions:
+                        other && policy.canDirectSendRequest && inlineAction
+                        ? _buildProfileRequestAction(
+                            context,
+                            l10n,
+                            profile.id,
+                            policy,
+                          )
+                        : null,
+                  ),
+                  if (other && policy.canDirectSendRequest && !inlineAction)
+                    _buildProfileRequestAction(
+                      context,
+                      l10n,
+                      profile.id,
+                      policy,
                     ),
-                  ),
-                  _buildProfileRequestAction(context, l10n, profile.id, policy),
                 ],
-                const _SeenHelpingWithSection(),
-                if (!isSelf && profile.id.isNotEmpty)
-                  _ProfileCapabilitySection(
-                    profile: profile,
-                    peopleTagsEnabled: peopleTagsEnabled,
-                  ),
-                if (showNetwork) ProfileViewNetworkGroup(profile: profile),
+                if (showRelationship) ...[
+                  if (other) ...[
+                    _ProfileTrustRelationLine(
+                      // Request actions can move around this stateful card.
+                      key: ValueKey(profile.id),
+                      profile: profile,
+                      showConnectionDetails: peopleTagsEnabled,
+                      reach: _ProfileVisibilitySection(
+                        l10n: l10n,
+                        profile: profile,
+                        policy: policy,
+                        sharedContexts: sharedContexts,
+                      ),
+                    ),
+                    if (!policy.canDirectSendRequest)
+                      _buildProfileRequestAction(
+                        context,
+                        l10n,
+                        profile.id,
+                        policy,
+                      ),
+                  ],
+                  const _SeenHelpingWithSection(),
+                ],
+                if (showSupporting) ...[
+                  if (other)
+                    _ProfileCapabilitySection(
+                      profile: profile,
+                      peopleTagsEnabled: peopleTagsEnabled,
+                    ),
+                  if (part == ProfileViewBodyPart.supporting &&
+                      profile.id.isNotEmpty)
+                    MutualFriendsButton(userId: profile.id),
+                  if (showNetwork && profile.id.isNotEmpty)
+                    ProfileViewNetworkGroup(profile: profile),
+                ],
               ],
             );
           },
@@ -162,6 +213,7 @@ class _ProfileTrustRelationLine extends StatefulWidget {
     required this.profile,
     required this.showConnectionDetails,
     required this.reach,
+    super.key,
   });
 
   final Profile profile;
@@ -574,29 +626,4 @@ class ProfileViewNetworkGroup extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Mutual trust and Network for the current [ProfileViewCubit] profile.
-class ProfileViewNetworkSliver extends StatelessWidget {
-  const ProfileViewNetworkSliver({super.key});
-
-  @override
-  Widget build(BuildContext context) =>
-      BlocSelector<ProfileViewCubit, ProfileViewState, Profile>(
-        selector: (state) => state.profile,
-        builder: (context, profile) => SliverPadding(
-          padding: context.tt.cardPadding,
-          sliver: SliverToBoxAdapter(
-            child: profile.id.isEmpty
-                ? const SizedBox.shrink()
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      MutualFriendsButton(userId: profile.id),
-                      ProfileViewNetworkGroup(profile: profile),
-                    ],
-                  ),
-          ),
-        ),
-      );
 }

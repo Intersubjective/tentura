@@ -27,6 +27,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bloc: GetIt.I<ProfileCubit>(),
         selector: (state) => state.profile,
         builder: (context, profile) => TenturaSupportingPaneScope(
+          splitContentMaxWidth: TenturaSpacing.ownProfileContentMaxWidth,
           builder: (context) => Scaffold(
             appBar: buildProfileAppBar(
               context,
@@ -34,11 +35,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               showTitle: _identityScrolledOff,
             ),
             body: SafeArea(
-              minimum: EdgeInsets.symmetric(
-                horizontal: context.tt.screenHPadding,
-              ),
-              // Material 3 supporting pane: identity beside its navigation on
-              // a wide window, one column otherwise.
               child: TenturaSupportingPaneLayout(
                 onRefresh: GetIt.I<ProfileCubit>().fetch,
                 wrapPrimaryScroll: (scroll) => TenturaPageTitle.watchScroll(
@@ -51,21 +47,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   },
                   child: scroll,
                 ),
+                header: SliverMainAxisGroup(
+                  slivers: [
+                    SliverPadding(
+                      padding: context.tt.cardPadding,
+                      sliver: SliverToBoxAdapter(
+                        child: ProfileNameNudge(profile: profile),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: context.tt.cardPadding,
+                      sliver: ProfileBody(
+                        key: Key('ProfileBody:${profile.id}'),
+                        profile: profile,
+                        profileCubit: GetIt.I<ProfileCubit>(),
+                        part: ProfileBodyPart.hero,
+                        identityKey: _identityKey,
+                      ),
+                    ),
+                  ],
+                ),
                 primarySlivers: [
                   SliverPadding(
                     padding: context.tt.cardPadding,
-                    sliver: SliverToBoxAdapter(
-                      child: ProfileNameNudge(profile: profile),
-                    ),
-                  ),
-                  SliverPadding(
-                    padding: context.tt.cardPadding,
                     sliver: ProfileBody(
-                      key: Key('ProfileBody:${profile.id}'),
+                      key: Key('ProfileBody.availability:${profile.id}'),
                       profile: profile,
                       profileCubit: GetIt.I<ProfileCubit>(),
-                      part: ProfileBodyPart.identity,
-                      identityKey: _identityKey,
+                      part: ProfileBodyPart.availability,
                     ),
                   ),
                 ],
