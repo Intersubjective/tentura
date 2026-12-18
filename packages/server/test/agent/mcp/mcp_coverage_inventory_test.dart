@@ -291,10 +291,17 @@ void main() {
   );
 
   test(
-    'the audit leaves feature code, CI and the registry and parity baselines untouched',
+    'the inventory change itself left feature code, CI and the registry and parity baselines untouched',
     () {
       expect(
-        changedSinceBaseline([
+        _inventoryChange(['docs/plans']),
+        containsAll([
+          'docs/plans/mcp-coverage.json',
+          'docs/plans/mcp-coverage.md',
+        ]),
+      );
+      expect(
+        _inventoryChange([
           'packages/server/lib',
           'packages/client/lib',
           '.github',
@@ -370,6 +377,37 @@ void main() {
       expectRejected(result, 'POST /audit/example');
     });
   });
+}
+
+/// Files under [paths] that the inventory change touched: the diff of its own
+/// landing commit, so later deliveries (A02 wires CI) do not count. Before it
+/// lands there is no such commit, and the change is everything since the
+/// baseline commit recorded in the report.
+List<String> _inventoryChange(List<String> paths) {
+  final landing = Process.runSync('git', [
+    'log',
+    '--grep',
+    r'^tentura-6jzj3\.1:',
+    '-1',
+    '--format=%H',
+  ], workingDirectory: repoRoot);
+  expect(landing.exitCode, 0, reason: '${landing.stderr}');
+  final commit = '${landing.stdout}'.trim();
+  if (commit.isEmpty) return changedSinceBaseline(paths);
+  final diff = Process.runSync('git', [
+    'diff-tree',
+    '--no-commit-id',
+    '--name-only',
+    '-r',
+    commit,
+    '--',
+    ...paths,
+  ], workingDirectory: repoRoot);
+  expect(diff.exitCode, 0, reason: '${diff.stderr}');
+  return '${diff.stdout}'
+      .split('\n')
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
 }
 
 Iterable<InventoryJson> _surface(String surface) =>

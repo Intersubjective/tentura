@@ -1,21 +1,32 @@
 /// Audits docs/plans/mcp-coverage.json against the checkout and the live
 /// production `/mcp` tools/list.
 ///
-/// Fails, naming each item, when a manifest row lacks a required field, a
-/// client GraphQL operation, a root_router route or a developer tool has no
-/// row, or tools/list under the full grant or any single scope differs from
-/// the manifest. Prints one `label: N` summary line per count.
+/// Fails, naming each item, when a manifest row lacks a required field or
+/// evidence (an existing testPath or a reviewedReason), an exclusion has no
+/// exclusionReason, a client GraphQL operation, a root_router route, a routed
+/// screen, a device call site or a developer tool has no row, a machine-only
+/// tool has no provenance and access-rules entry in the coverage report,
+/// tools/list under the full grant or any single scope differs from the
+/// manifest, an excluded row hides an advertised tool, or the legacy
+/// tools/list differs from the frozen schema snapshot (a frozen tool may only
+/// disappear through a reviewed `removals` entry). Prints one `label: N`
+/// summary line per count.
 ///
 /// Usage (see docs/plans/mcp-coverage.md):
 ///   dart tool/check_mcp_coverage.dart [--static-only] [--manifest=<json>]
 ///       [--client-lib=<dir>] [--router=<dart file>]
+///       [--schema-snapshot=<json>] [--coverage-doc=<md>]
+///       [--write-schema-snapshot]
 ///
 /// `--static-only` skips the live tools/list probe, which needs Postgres.
+/// `--write-schema-snapshot` rewrites the schema snapshot from the live
+/// legacy tools/list, keeping each tool's recorded legacyCalls.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:graphql_parser2/graphql_parser2.dart' as gql;
 
 import 'package:tentura_server/api/controllers/agent_client_registration_controller.dart';
@@ -57,26 +68,62 @@ Future<void> main(List<String> args) async {
   );
   final clientLib = option('client-lib', '${repo.path}/packages/client/lib');
   final router = option('router', '${server.path}/lib/api/root_router.dart');
+  final snapshotPath = option(
+    'schema-snapshot',
+    '${repo.path}/docs/plans/mcp-legacy-schemas.json',
+  );
+  final coverageDoc = option(
+    'coverage-doc',
+    '${repo.path}/docs/plans/mcp-coverage.md',
+  );
+  final refresh = args.contains('--write-schema-snapshot');
+  final staticOnly = args.contains('--static-only');
+  if (refresh && staticOnly) {
+    stderr.writeln('--write-schema-snapshot needs the live probe');
+    exitCode = 2;
+    return;
+  }
 
-  final live = args.contains('--static-only')
-      ? null
-      : await _liveToolsList(server);
-  _Audit(
-      jsonDecode(File(manifestPath).readAsStringSync()) as Map<String, Object?>,
-      File(
-        '${repo.path}/docs/plans/mcp-community-parity.md',
-      ).readAsStringSync(),
-    )
-    ..checkRows()
-    ..checkOperations(Directory(clientLib))
-    ..checkRoutes(File(router).readAsStringSync())
-    ..checkDeveloperTools(Directory('${server.path}/lib/api/controllers/mcp'))
-    ..checkLiveTools(live)
+  final live = staticOnly ? null : await _liveToolsList(server);
+  final snapshotFile = File(snapshotPath);
+  final audit =
+      _Audit(
+          jsonDecode(File(manifestPath).readAsStringSync())
+              as Map<String, Object?>,
+          File(
+            '${repo.path}/docs/plans/mcp-community-parity.md',
+          ).readAsStringSync(),
+          repo,
+        )
+        ..checkRows()
+        ..checkOperations(Directory(clientLib))
+        ..checkRoutes(File(router).readAsStringSync())
+        ..checkDeveloperTools(
+          Directory('${server.path}/lib/api/controllers/mcp'),
+        )
+        ..checkMachineOnlyDocs(File(coverageDoc).readAsStringSync())
+        ..checkLiveTools(live?.listed);
+  final client = Directory(clientLib);
+  final sources = _clientSources(client, repo).toList();
+  audit
+    ..checkScreens(sources)
+    ..checkDeviceCalls(sources);
+  var snapshot = snapshotFile.existsSync()
+      ? jsonDecode(snapshotFile.readAsStringSync()) as Map<String, Object?>
+      : null;
+  if (refresh) {
+    snapshot = audit.refreshedSnapshot(snapshot, live!.legacySchemas);
+    snapshotFile.writeAsStringSync(
+      '${const JsonEncoder.withIndent('  ').convert(snapshot)}\n',
+    );
+  }
+  audit
+    ..checkLegacySchemas(snapshot, snapshotPath, live?.legacySchemas)
     ..report();
 }
 
 final class _Audit {
-  _Audit(this.manifest, String plan)
+  _Audit(this.manifest, String plan, this.repo)
     : rows = (manifest['rows']! as List).cast<Map<String, Object?>>(),
       owners = RegExp(r'^\|\s*([A-Z]\d\d)\s*\|', multiLine: true)
           .allMatches(
@@ -88,8 +135,15 @@ final class _Audit {
   final Map<String, Object?> manifest;
   final List<Map<String, Object?>> rows;
   final Set<String> owners;
+  final Directory repo;
   final problems = <String>[];
-  final unlisted = {'operations': 0, 'routes': 0, 'tools': 0};
+  final unlisted = {
+    'operations': 0,
+    'routes': 0,
+    'tools': 0,
+    'screens': 0,
+    'device calls': 0,
+  };
 
   void _unlisted(String kind, String item, String where) {
     unlisted[kind] = unlisted[kind]! + 1;
@@ -159,6 +213,73 @@ final class _Audit {
           !_exclusions.contains(row['exclusion'])) {
         problems.add('row $label: exclusion ${row['exclusion']} not allowed');
       }
+      if (status == 'excluded' && !_hasText(row['exclusionReason'])) {
+        problems.add('row $label: exclusion without an exclusionReason');
+      }
+      final testPath = row['testPath'];
+      if (!(testPath is String &&
+              testPath.trim().isNotEmpty &&
+              File('${repo.path}/$testPath').existsSync()) &&
+          !_hasText(row['reviewedReason'])) {
+        problems.add('row $label: no evidence or reviewed reason');
+      }
+    }
+  }
+
+  /// Every machine-only tool (an MCP-only row that is not excluded) needs a
+  /// paragraph in the coverage report that names it with its provenance and
+  /// access rules.
+  void checkMachineOnlyDocs(String report) {
+    final paragraphs = report.split(RegExp(r'\n\s*\n'));
+    for (final row in rows) {
+      if (row['surface'] != 'MCP-only' || row['status'] == 'excluded') continue;
+      for (final tool in _tools(row)) {
+        final entry = paragraphs.where((p) => p.contains(tool)).join('\n');
+        if (!RegExp('provenance', caseSensitive: false).hasMatch(entry) ||
+            !RegExp('access', caseSensitive: false).hasMatch(entry)) {
+          problems.add(
+            'machine-only tool $tool (row ${_label(row)}) has no provenance '
+            'and access-rules entry in the coverage report',
+          );
+        }
+      }
+    }
+  }
+
+  /// Each `@RoutePage` class needs its own non-GQL row.
+  void checkScreens(List<(String, String)> sources) {
+    final listed = _field('non-GQL', 'screen');
+    for (final (path, source) in sources) {
+      for (final m in _routePage.allMatches(source)) {
+        if (!listed.contains(m[1])) _unlisted('screens', m[1]!, path);
+      }
+    }
+  }
+
+  /// Each device or local-storage call site needs its own non-GQL row.
+  void checkDeviceCalls(List<(String, String)> sources) {
+    final recorded = <String, int>{};
+    for (final row in rows) {
+      if (row['surface'] != 'non-GQL' ||
+          row['deviceCall'] is! String ||
+          row['uiEntry'] is! String) {
+        continue;
+      }
+      final key =
+          '${(row['uiEntry']! as String).split('#').first} ${row['deviceCall']}';
+      recorded[key] = (recorded[key] ?? 0) + 1;
+    }
+    final sites = _deviceCallSites(sources);
+    for (final MapEntry(:key, value: count) in sites.entries) {
+      for (var i = recorded[key] ?? 0; i < count; i++) {
+        unlisted['device calls'] = unlisted['device calls']! + 1;
+        problems.add('unlisted device call $key');
+      }
+    }
+    for (final MapEntry(:key, value: count) in recorded.entries) {
+      if (count > (sites[key] ?? 0)) {
+        problems.add('device call rows $key outnumber its call sites');
+      }
     }
   }
 
@@ -215,6 +336,17 @@ final class _Audit {
   /// the probe was skipped.
   void checkLiveTools(Map<String, Map<String, List<String>>>? live) {
     if (live == null) return;
+    final advertisedAnywhere = {
+      for (final revisions in live.values) ...revisions[currentRevision]!,
+    };
+    for (final row in rows) {
+      if (row['status'] != 'excluded') continue;
+      for (final tool in _tools(row).where(advertisedAnywhere.contains)) {
+        problems.add(
+          'row ${_label(row)}: excluded but lists advertised tool $tool',
+        );
+      }
+    }
     for (final MapEntry(key: grant, value: revisions) in live.entries) {
       final advertised = revisions[currentRevision]!.toSet();
       final recorded = {
@@ -247,6 +379,105 @@ final class _Audit {
     }
   }
 
+  /// Tools with a reviewed removal entry: `removals: [{tool, reviewedReason}]`.
+  Set<String> _reviewedRemovals() {
+    final removals = manifest['removals'];
+    if (removals == null) return {};
+    if (removals is! List) {
+      problems.add('manifest removals is not a list');
+      return {};
+    }
+    final reviewed = <String>{};
+    for (final entry in removals) {
+      final tool = entry is Map ? entry['tool'] : null;
+      if (tool is! String || tool.trim().isEmpty) {
+        problems.add('removal entry names no tool: $entry');
+      } else if (!_hasText((entry as Map)['reviewedReason'])) {
+        problems.add('removal of $tool: no reviewed reason');
+      } else {
+        reviewed.add(tool);
+      }
+    }
+    return reviewed;
+  }
+
+  /// [frozen] with the live legacy schemas of every advertised tool, each
+  /// keeping its recorded legacyCalls. A frozen tool that is no longer
+  /// advertised stays (and fails the audit) unless a reviewed removal
+  /// records it.
+  Map<String, Object?> refreshedSnapshot(
+    Map<String, Object?>? frozen,
+    Map<String, Map<String, Object?>> live,
+  ) {
+    final tools = (frozen?['tools'] as Map?)?.cast<String, Object?>() ?? {};
+    final removed = _reviewedRemovals();
+    return {
+      'revision': legacyRevision,
+      'tools': {
+        for (final name in {...tools.keys, ...live.keys}.sorted())
+          if (live[name] case final schemas?)
+            name: {
+              'inputSchema': schemas['inputSchema'],
+              'outputSchema': schemas['outputSchema'],
+              'legacyCalls':
+                  (tools[name] as Map?)?['legacyCalls'] ?? <Object?>[],
+            }
+          else if (!removed.contains(name))
+            name: tools[name],
+      },
+    };
+  }
+
+  /// The frozen legacy schemas: each tool records its schemas and at least
+  /// one legacy call, and (with [live]) equals the live legacy tools/list.
+  void checkLegacySchemas(
+    Map<String, Object?>? snapshot,
+    String path,
+    Map<String, Map<String, Object?>>? live,
+  ) {
+    final removed = _reviewedRemovals();
+    final tools = snapshot?['tools'];
+    if (snapshot?['revision'] != legacyRevision || tools is! Map) {
+      problems.add('no frozen $legacyRevision schema snapshot at $path');
+      return;
+    }
+    for (final MapEntry(key: name, value: entry) in tools.entries) {
+      final frozen = entry is Map ? entry : const <String, Object?>{};
+      for (final key in ['inputSchema', 'outputSchema']) {
+        if (frozen[key] is! Map) {
+          problems.add('frozen tool $name has no $key at $legacyRevision');
+        }
+      }
+      final calls = frozen['legacyCalls'];
+      if (calls is! List || calls.isEmpty || calls.any((c) => c is! Map)) {
+        problems.add('frozen tool $name records no legacy call');
+      }
+      if (live == null) continue;
+      final current = live[name];
+      if (current == null) {
+        if (!removed.contains(name)) {
+          problems.add(
+            'frozen tool $name is no longer advertised at $legacyRevision '
+            'and has no reviewed removal',
+          );
+        }
+        continue;
+      }
+      for (final key in ['inputSchema', 'outputSchema']) {
+        if (!const DeepCollectionEquality().equals(frozen[key], current[key])) {
+          problems.add(
+            'tool $name: live $key differs from the frozen $legacyRevision '
+            'schema',
+          );
+        }
+      }
+    }
+    if (live == null) return;
+    for (final name in live.keys.where((n) => !tools.containsKey(n))) {
+      problems.add('tool $name at $legacyRevision has no frozen schema');
+    }
+  }
+
   void report() {
     stderr.writeAll(problems.map((p) => '$p\n'));
     stdout.writeln('rows: ${rows.length}');
@@ -262,10 +493,15 @@ final class _Audit {
   }
 }
 
+/// What the production tools/list advertises: grant -> protocol revision ->
+/// tool names, and the full grant's legacy-revision schemas per tool.
+typedef _LiveTools = ({
+  Map<String, Map<String, List<String>>> listed,
+  Map<String, Map<String, Object?>> legacySchemas,
+});
+
 /// Runs the production tools/list probe against a disposable database.
-Future<Map<String, Map<String, List<String>>>> _liveToolsList(
-  Directory server,
-) async {
+Future<_LiveTools> _liveToolsList(Directory server) async {
   final scratch = Directory.systemTemp.createTempSync('mcp-coverage-');
   try {
     final out = '${scratch.path}/tools.json';
@@ -279,15 +515,22 @@ Future<Map<String, Map<String, List<String>>>> _liveToolsList(
       stderr.writeln('${run.stdout}\n${run.stderr}');
       throw StateError('live tools/list probe failed (exit ${run.exitCode})');
     }
-    return {
-      for (final MapEntry(:key, :value)
-          in (jsonDecode(File(out).readAsStringSync()) as Map).entries)
-        key as String: {
-          for (final MapEntry(key: revision, value: names)
-              in (value as Map).entries)
-            revision as String: (names as List).cast<String>(),
-        },
-    };
+    final probed = jsonDecode(File(out).readAsStringSync()) as Map;
+    return (
+      listed: {
+        for (final MapEntry(:key, :value) in (probed['listed'] as Map).entries)
+          key as String: {
+            for (final MapEntry(key: revision, value: names)
+                in (value as Map).entries)
+              revision as String: (names as List).cast<String>(),
+          },
+      },
+      legacySchemas: {
+        for (final MapEntry(:key, :value)
+            in (probed['legacySchemas'] as Map).entries)
+          key as String: (value as Map).cast<String, Object?>(),
+      },
+    );
   } finally {
     scratch.deleteSync(recursive: true);
   }
@@ -344,4 +587,81 @@ Set<String> _registeredRoutes(String source) {
     routes.add('${match[1]!.toUpperCase()} $path');
   }
   return routes;
+}
+
+bool _hasText(Object? value) => value is String && value.trim().isNotEmpty;
+
+/// `(repo-relative path, source without comments)` of each hand-written
+/// client Dart file under [clientLib].
+Iterable<(String, String)> _clientSources(
+  Directory clientLib,
+  Directory repo,
+) sync* {
+  final files = clientLib.listSync(recursive: true).whereType<File>().toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  for (final file in files) {
+    final path = file.path.startsWith('${repo.path}/')
+        ? file.path.substring(repo.path.length + 1)
+        : file.path;
+    if (!path.endsWith('.dart') ||
+        RegExp(r'\.(g|freezed|gr|config)\.dart$').hasMatch(path)) {
+      continue;
+    }
+    yield (
+      path,
+      file
+          .readAsStringSync()
+          .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+          .replaceAll(RegExp(r'(?<![:\x27"])//[^\n]*'), ''),
+    );
+  }
+}
+
+/// A routed screen: a class annotated with `@RoutePage`.
+final _routePage = RegExp(
+  r'@RoutePage\b(?:\([^)]*\))?\s*(?:@\w+(?:\([^)]*\))?\s*)*'
+  r'(?:final\s+|base\s+|sealed\s+|abstract\s+)*class\s+(\w+)',
+);
+
+const _helpers =
+    'copyTextToClipboard|copyShareLink|shareLink|copyShareLinkWithOutcome|'
+    'shareLinkWithOutcome|getStringFromClipboard|launchUri|launchUserLink';
+
+// A file that declares one of the wrappers is the wrapper, not an action.
+final _helperDeclaration = RegExp(
+  '^\\s*(static\\s+)?(Future<[^>]*>|void|bool|String)\\s+($_helpers)\\(',
+  multiLine: true,
+);
+
+// Each invocation is one device action: clipboard, share, URL launch and
+// file/image pickers, through the platform API or the in-repo wrappers.
+final _deviceInvocation = RegExp(
+  '(?<![\\w\$])($_helpers)\\(|(Clipboard)\\.(?:set|get)Data\\('
+  r'|(SharePlus)\.instance\.share\(|(FilePicker)\.(?:platform\.)?pick\w*\('
+  r'|\.(pick(?:Image|MultiImage|Video|Media|MultipleMedia))\(',
+);
+
+// A local-storage store is one action per file that opens it.
+final _storage = RegExp(
+  r'\b(SharedPreferences(?:Async)?|FlutterSecureStorage)\b',
+);
+
+/// "path call" -> number of device call sites in that file.
+Map<String, int> _deviceCallSites(List<(String, String)> sources) {
+  final sites = <String, int>{};
+  for (final (path, source) in sources) {
+    if (_helperDeclaration.hasMatch(source)) continue;
+    for (final m in _deviceInvocation.allMatches(source)) {
+      final call = [
+        for (var i = 1; i <= m.groupCount; i++) m[i],
+      ].nonNulls.first;
+      final key = '$path $call';
+      sites[key] = (sites[key] ?? 0) + 1;
+    }
+    final store = _storage.firstMatch(source);
+    if (store != null) {
+      sites['$path ${store[1]!.replaceAll('Async', '')}'] = 1;
+    }
+  }
+  return sites;
 }

@@ -3,7 +3,7 @@
 Audit baseline commit b5378bddaf8e6e3985b3ee8540e79ded1d3b6031. Plan: [mcp-community-parity.md](mcp-community-parity.md).
 Machine-readable rows: [mcp-coverage.json](mcp-coverage.json).
 
-This is an inventory only. It changes no feature, registry or CI code. A02 wires the same check into CI.
+A01 took this inventory. A02 made the same audit a continuing CI requirement (see [Parity in CI](#parity-in-ci)).
 
 ## Reproduce
 
@@ -11,7 +11,25 @@ From the repository root (needs the local test Postgres for the live tools/list 
 
 `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart'`
 
-The audit parses every client `.graphql` operation, every root_router route and the developer registry, then runs the production `/mcp` tools/list (no developer puppet registry) through the real OAuth and HTTP fixtures under the full grant and under each single scope, for both protocol revisions. It fails and names the item when an operation, route or advertised tool has no row, when a row lacks a required field, or when a recorded tool set differs from tools/list. It prints `status <name>: N` and `unlisted <kind>: N` summary lines. Pass `--static-only` to skip the Postgres probe; `--manifest`, `--client-lib` and `--router` point the audit at copies.
+The audit parses every client `.graphql` operation, every root_router route and the developer registry, then runs the production `/mcp` tools/list (no developer puppet registry) through the real OAuth and HTTP fixtures under the full grant and under each single scope, for both protocol revisions. It fails and names the item when an operation, route or advertised tool has no row, when a row lacks a required field, or when a recorded tool set differs from tools/list. It also fails when a routed screen or a device call site has no row, when a row has no evidence or reviewed reason, when an exclusion has no `exclusionReason` or hides an advertised tool, when a machine-only tool has no provenance and access-rules entry here, or when the legacy tools/list differs from the frozen schema snapshot. It prints `status <name>: N` and `unlisted <kind>: N` summary lines (kinds: operations, routes, tools, screens, device calls). Pass `--static-only` to skip the Postgres probe; `--manifest`, `--client-lib`, `--router`, `--schema-snapshot` and `--coverage-doc` point the audit at copies.
+
+## Parity in CI
+
+The `mcp-parity` job in `.github/workflows/pipeline.yml` runs on every push and pull request, whatever paths changed. It starts Postgres, runs the migrations, then runs `dart tool/check_mcp_coverage.dart` from `packages/server` with the live tools/list probe. A non-zero exit fails the job, and `PR checks` waits for it.
+
+Additions need evidence: a row's `testPath` must name a file that exists in the checkout, or the row must carry a non-empty `reviewedReason` saying why its test lands later. Otherwise the audit fails with `row <id>: no evidence or reviewed reason`.
+
+No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
+
+Legacy schemas are frozen in [mcp-legacy-schemas.json](mcp-legacy-schemas.json): the tools/list `inputSchema` and `outputSchema` of every production tool at protocol revision 2025-11-25, with one or more recorded legacy-shaped `legacyCalls` per tool. A live schema that differs fails the audit, naming the tool and the revision. After a reviewed schema change, refresh the snapshot with `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`. It rewrites the schemas from the live tools/list and keeps each tool's `legacyCalls`. A new tool starts with no recorded call and fails the audit until you add one by hand. `mcp_parity_ci_pg_test.dart` replays every recorded call through production `/mcp` at 2025-11-25 with a real OAuth token. The calls name the seeded Request `B0a1b2c3d4e5f`, person `U0a1b2c3d4e5f` and phantom `PH0a1b2c3d4e5f`.
+
+Removed tools are caught: a tool in the frozen snapshot that tools/list no longer advertises fails the audit, even when its manifest row was removed too. To remove a tool on purpose, record a reviewed removal in the manifest's `removals` list as `{"tool": "<name>", "reviewedReason": "<why>"}`, then refresh the snapshot. The refresh drops only tools with a reviewed removal.
+
+Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:
+
+- `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
+
+Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`negative_manifest.json`) is a manifest copy that omits the advertised tool `tentura_contacts_check`, adds `gql.NegativeFixtureUnevidenced` without evidence, and blanks the `exclusionReason` of `gql.AgentGrantRevoke`. CI runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`, so the job fails if the audit ever accepts it.
 
 ## Status totals
 
@@ -33,7 +51,7 @@ By surface:
 
 ## Row contract
 
-Each row records `action`, `surface` (GraphQL, non-GQL, REST/media, MCP-only), `uiEntry`, `transport`, `liveHandler` (`path#Symbol` declarations; Hasura-backed fields name the Drift table or the migration that defines the relation), `authorization`, `inputSchema`, `outputSchema`, `tools`, `visibleUnder` (grants whose tools/list advertises the row's tools), `status`, `testPath`, and `owner` (missing/partial) or `exclusion` (excluded). GraphQL rows carry `operation`, REST/media rows `route` (`METHOD /path`), screen rows `screen`, device rows `deviceCall`. Rows whose tools depend on a switch carry `flags` with the value in the checked environment.
+Each row records `action`, `surface` (GraphQL, non-GQL, REST/media, MCP-only), `uiEntry`, `transport`, `liveHandler` (`path#Symbol` declarations; Hasura-backed fields name the Drift table or the migration that defines the relation), `authorization`, `inputSchema`, `outputSchema`, `tools`, `visibleUnder` (grants whose tools/list advertises the row's tools), `status`, `testPath`, and `owner` (missing/partial) or `exclusion` with its `exclusionReason` (excluded). A row may add `reviewedReason` when its test lands later. GraphQL rows carry `operation`, REST/media rows `route` (`METHOD /path`), screen rows `screen`, device rows `deviceCall`. Rows whose tools depend on a switch carry `flags` with the value in the checked environment.
 
 Grants checked: `full` (every scope the authorization server issues) and each single scope: `tentura.read`, `profile.write`, `discussions.read`, `discussions.write`, `people.write`, `field.write`, `requests.write`, `admission.write`, `trust.write`.
 
@@ -527,4 +545,6 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 - `packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart`: row contract, every client operation, route, screen and device call site listed, owners and exclusions valid, totals reconcile, omissions detected.
 - `packages/server/test/agent/mcp/mcp_coverage_inventory_pg_test.dart`: tools/list equality under the full and each single-scope grant, aliases, switches, baselines unchanged, omitted tool detected, documented command.
+- `packages/server/test/agent/mcp/mcp_parity_ci_test.dart`: non-GQL checklist, evidence or reviewed reason for added rows, blind exclusions, machine-only documentation, CI wiring and this guidance.
+- `packages/server/test/agent/mcp/mcp_parity_ci_pg_test.dart`: live audit of the checkout, removed tools, frozen legacy schemas and their refresh, legacy calls replayed through production `/mcp`, machine-only grants, exclusions hiding advertised tools, and the negative fixture.
 - Baselines run unchanged: `mcp_tool_registry_test.dart`, `mcp_tools_list_pg_test.dart`, `agent_parity_scaffold_pg_test.dart`.

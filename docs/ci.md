@@ -11,6 +11,30 @@ checks even though the ordinary PostgreSQL shards exclude the `mr` tag:
 
 Paths are relative to `packages/server`.
 
+## MCP parity audit
+
+The `mcp-parity` job in the required Pipeline runs on every push and pull request,
+whatever paths changed, and `PR checks` waits for it. It starts Postgres, runs the
+migrations, then runs `dart tool/check_mcp_coverage.dart` from `packages/server`
+with the live production tools/list probe. A non-zero exit fails the job. It then
+runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`,
+so the job also fails if the audit ever accepts the committed negative fixture.
+Locally: `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart'`.
+
+A new row in `docs/plans/mcp-coverage.json` needs evidence: a `testPath` that exists
+in the checkout, or a non-empty `reviewedReason`. An `excluded` row needs a specific
+`exclusionReason`.
+
+A tool that disappears from tools/list fails the audit even if its row is gone too.
+To remove one on purpose, add a reviewed removal to the manifest's `removals` list,
+`{"tool": "<name>", "reviewedReason": "<why>"}`, then refresh the snapshot.
+
+The legacy schemas (protocol 2025-11-25) are frozen in
+`docs/plans/mcp-legacy-schemas.json`. After a reviewed schema change, refresh it with
+`scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`,
+and record a `legacyCalls` entry for any new tool. Details:
+[`docs/plans/mcp-coverage.md`](plans/mcp-coverage.md), "Parity in CI".
+
 ## Daily audit
 
 [`.github/workflows/ci-audit.yml`](../.github/workflows/ci-audit.yml) runs daily at

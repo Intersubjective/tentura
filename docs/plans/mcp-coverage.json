@@ -149,6 +149,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Agent Grant Revoke (AgentGrantRevoke) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/activity/agent_operations_list_pg_test.dart"
     },
     {
@@ -166,6 +167,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Agent Grant Update (AgentGrantUpdate) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/grants/agent_grant_concurrent_edit_pg_test.dart"
     },
     {
@@ -183,6 +185,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Agent Operation Undo (AgentOperationUndo) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/activity/agent_operation_undo_draft_files_pg_test.dart"
     },
     {
@@ -200,6 +203,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Agent Operations (AgentOperations) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/activity/agent_operations_list_pg_test.dart"
     },
     {
@@ -2783,6 +2787,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "complaints",
+      "exclusionReason": "Create Complaint (CreateComplaint) reports another person to moderators. A complaint must come from the person themselves, not be filed on their behalf.",
       "testPath": "packages/server/test/api/controllers/graphql/constellation_field_shared_ties_pg_test.dart"
     },
     {
@@ -2892,6 +2897,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Email Send Test (EmailSendTest) is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -2909,6 +2915,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Fcm Register Token (FcmRegisterToken) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/client/test/features/notification_settings/notification_settings_push_choice_test.dart"
     },
     {
@@ -2926,6 +2933,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Fcm Send Test Notification (FcmSendTestNotification) is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -2943,6 +2951,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Fcm Token Delete (FcmTokenDelete) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/client/test/features/notification_settings/notification_settings_push_choice_test.dart"
     },
     {
@@ -3840,6 +3849,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "My Agent Grants (MyAgentGrants) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/activity/agent_operation_undo_pg_test.dart"
     },
     {
@@ -5270,6 +5280,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "account deletion",
+      "exclusionReason": "Profile Delete (ProfileDelete) deletes the account irreversibly. It stays a human-only action in Settings.",
       "testPath": "packages/server/test/api/controllers/graphql/private_person_notes_pg_test.dart"
     },
     {
@@ -5783,6 +5794,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Sign In (SignIn) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/websocket/websocket_auth_revocation_pg_test.dart"
     },
     {
@@ -5800,6 +5812,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Sign Out (SignOut) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/client/test/features/auth/auth_remote_repository_realtime_test.dart"
     },
     {
@@ -5817,6 +5830,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Sign Up (SignUp) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/activity/agent_operation_undo_pg_test.dart"
     },
     {
@@ -5985,6 +5999,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "User Recalculate Bookkeeping (UserRecalculateBookkeeping) is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6086,6 +6101,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Liveness probe (GET /health) is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/api/agent_discovery_routes_test.dart"
     },
     {
@@ -6103,6 +6119,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "GraphiQL developer console (GET /graphiql) is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6120,6 +6137,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Serve the web push service worker (GET /firebase-messaging-sw.js) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6137,6 +6155,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Realtime WebSocket session for subscriptions (GET /api/v2/ws) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6256,6 +6275,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Exchange the session cookie for an access token (POST /api/v2/session/access-token) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/server/test/agent/dev/dev_login_redeem_pg_test.dart"
     },
     {
@@ -6273,6 +6293,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Sign out of the session (POST /api/v2/session/logout) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6290,6 +6311,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "sessions",
+      "exclusionReason": "Create a session cookie from a bearer token (POST /api/v2/session/from-bearer) belongs to the app's own browser or device session. An assistant uses its OAuth token on /mcp and has no session, push token or socket of its own.",
       "testPath": "packages/server/test/agent/dev/dev_login_redeem_pg_test.dart"
     },
     {
@@ -6307,6 +6329,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Start Google sign-in (GET /api/auth/google/start) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/authorize/oauth_pages_pg_test.dart"
     },
     {
@@ -6324,6 +6347,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Declare intent to link Google (POST /api/auth/google/link/intent) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6341,6 +6365,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Start linking Google (GET /api/auth/google/link/start) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/auth_google_controller_link_test.dart"
     },
     {
@@ -6358,6 +6383,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Google sign-in callback (GET /api/auth/google/callback) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/auth/oauth_google_invite_pg_test.dart"
     },
     {
@@ -6375,6 +6401,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Start email sign-in (POST /api/v2/auth/email/start) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/auth_email_controller_test.dart"
     },
     {
@@ -6392,6 +6419,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA email test login (POST /api/v2/auth/email/test-login) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/controllers/auth_email_controller_test.dart"
     },
     {
@@ -6409,6 +6437,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Start linking an email (POST /api/v2/auth/email/link/start) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/auth_email_controller_test.dart"
     },
     {
@@ -6426,6 +6455,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Open the email verification page (GET /auth/email/verify) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/auth_email_controller_test.dart"
     },
     {
@@ -6443,6 +6473,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Confirm the email verification (POST /auth/email/verify) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/api/controllers/auth_email_controller_test.dart"
     },
     {
@@ -6545,6 +6576,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "List my sign-in methods (GET /api/v2/accounts/me/credentials) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6562,6 +6594,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Link a sign-in method (POST /api/v2/accounts/me/credentials) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6579,6 +6612,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Link Google as a sign-in method (POST /api/v2/accounts/me/credentials/google) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6596,6 +6630,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Remove a sign-in method (DELETE /api/v2/accounts/me/credentials/<credentialId>) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -6663,6 +6698,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: read the latest captured email (GET /_qa/latest-email) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6680,6 +6716,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: bootstrap integration fixtures (POST /_qa/integration/bootstrap) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6697,6 +6734,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: witness fixture (POST /_qa/integration/witness-fixture) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6714,6 +6752,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: send a push notification (POST /_qa/send-fcm) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6731,6 +6770,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: realtime socket fixture (POST /_qa/integration/realtime-socket) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6748,6 +6788,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: closure fixture (POST /_qa/integration/closure-fixture) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/api/qa_route_registration_test.dart"
     },
     {
@@ -6765,6 +6806,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "QA: expire a closure (POST /_qa/integration/expire-closure) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/agent/dev/dev_closure_expire_pg_test.dart"
     },
     {
@@ -6782,6 +6824,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer MCP route (puppet registry) (POST /_qa/mcp) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
       "flags": {
         "DEV_MCP_ENABLED": false,
@@ -6803,6 +6846,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Redeem a developer login link (GET /_qa/login/<token>) is a QA fixture behind the QA switches, not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
       "flags": {
         "DEV_MCP_ENABLED": false,
@@ -6888,6 +6932,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "OAuth authorization server metadata (GET /.well-known/oauth-authorization-server) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/api/agent_cors_policy_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -6908,6 +6953,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "OAuth consent page (GET /oauth/authorize) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/auth/oauth_google_new_account_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -6928,6 +6974,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Approve or deny an assistant grant (POST /oauth/authorize/decision) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/auth/oauth_google_new_account_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -6948,6 +6995,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Issue or refresh an assistant token (POST /oauth/token) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/rate_limit/oauth_rate_limit_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -6968,6 +7016,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Revoke an assistant token (POST /oauth/revoke) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/api/agent_cors_policy_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -6988,6 +7037,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Email sign-in inside the consent flow (POST /oauth/authorize/email/start) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7008,6 +7058,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Confirm the email code inside the consent flow (POST /oauth/authorize/email/code) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7028,6 +7079,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Create a profile inside the consent flow (POST /oauth/authorize/profile) handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7048,6 +7100,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "OAuth protected resource metadata for /mcp (GET /.well-known/oauth-protected-resource) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/mcp/mcp_bearer_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7068,6 +7121,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "OAuth protected resource metadata for a path (GET /.well-known/oauth-protected-resource/<resourcePath|.+>) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/mcp/mcp_bearer_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7088,6 +7142,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "grant management",
+      "exclusionReason": "Dynamic assistant client registration (POST /oauth/register) issues, inspects or changes assistant access itself. An assistant must not widen, extend, undo or revoke its own grant; the person manages grants in Settings.",
       "testPath": "packages/server/test/agent/client/dcr_register_endpoint_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
@@ -7125,6 +7180,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Open Auth Login Screen handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7142,6 +7198,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Open Auth Register Screen handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7293,6 +7350,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "complaints",
+      "exclusionReason": "Open Complaint Screen reports another person to moderators. A complaint must come from the person themselves, not be filed on their behalf.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7360,6 +7418,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Open Credentials Screen handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7377,6 +7436,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Open Debug Settings Screen is developer or operator plumbing (diagnostics, test sends, consoles), not a product action.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7873,6 +7933,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "credentials",
+      "exclusionReason": "Open Recover Screen handles the person's own sign-in credentials. Credentials stay with the person: an assistant grant never signs in, links or removes a sign-in method.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7949,6 +8010,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "pickImage in phantom_actions.dart opens this device's image picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7966,6 +8028,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in debug_error_overlay.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -7983,6 +8046,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUri in credentials_cubit.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8000,6 +8064,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in credentials_cubit.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8017,6 +8082,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUserLink in credentials_cubit.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8034,6 +8100,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "SharedPreferences in email_discoverability_repository.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8051,6 +8118,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in debug_settings_screen.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8068,6 +8136,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUserLink in settings_screen.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8085,6 +8154,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUserLink in settings_screen.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8102,6 +8172,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in beacon_room_body.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8119,6 +8190,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "SharePlus in room_file_save_native.dart hands a file to this device's system share sheet. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8136,6 +8208,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in fact_actions_sheet.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8153,6 +8226,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "Clipboard in accept_invite_messages.dart reads or writes this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8170,6 +8244,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUri in account_case.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8187,6 +8262,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "getStringFromClipboard in account_case.dart reads this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8204,6 +8280,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "getStringFromClipboard in account_case.dart reads this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8221,6 +8298,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "Clipboard in recover_screen.dart reads or writes this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8238,6 +8316,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "FilePicker in contact_import_file.dart opens this device's file picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8255,6 +8334,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "SharedPreferences in contact_import_operation_store.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8272,6 +8352,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "SharedPreferences in joiner_review_dismissals.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8289,6 +8370,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "shareLinkWithOutcome in phantom_create_sheet.dart opens this device's system share sheet. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8306,6 +8388,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyShareLinkWithOutcome in phantom_create_sheet.dart copies a share link to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8323,6 +8406,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyShareLink in phantom_invite_presentation.dart copies a share link to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8340,6 +8424,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyShareLink in friends_screen.dart copies a share link to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8357,6 +8442,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "FlutterSecureStorage in local_secure_storage.dart keeps secrets in this device's secure storage. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8374,6 +8460,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "SharedPreferences in beacon_child_command_store.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8391,6 +8478,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "pickImage in image_repository.dart opens this device's image picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8408,6 +8496,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "pickImage in image_repository.dart opens this device's image picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8425,6 +8514,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "pickMultiImage in image_repository.dart opens this device's image picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8442,6 +8532,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in ui_utils.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8459,6 +8550,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUri in beacon_location_actions.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8476,6 +8568,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in beacon_location_actions.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8493,6 +8586,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in beacon_location_actions.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8510,6 +8604,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "FilePicker in pending_attachments.dart opens this device's file picker. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8527,6 +8622,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "launchUserLink in url_link_annotations.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8544,6 +8640,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in basic_chat_body.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/client/test/ui/widget/basic_chat_body_test.dart"
     },
     {
@@ -8561,6 +8658,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in screen_load_error_panel.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/client/test/ui/widget/screen_load_error_panel_test.dart"
     },
     {
@@ -8578,6 +8676,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "shareLink in share_code_dialog.dart opens this device's system share sheet. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/client/test/ui/dialog/share_code_dialog_test.dart"
     },
     {
@@ -8595,6 +8694,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyShareLink in share_code_dialog.dart copies a share link to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/client/test/ui/dialog/share_code_dialog_test.dart"
     },
     {
@@ -8612,6 +8712,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in show_seed_dialog.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/client/test/ui/dialog/show_seed_dialog_test.dart"
     },
     {
@@ -8629,6 +8730,7 @@
       "visibleUnder": [],
       "status": "excluded",
       "exclusion": "device-only",
+      "exclusionReason": "Clipboard in qr_scan_dialog.dart reads or writes this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8674,6 +8776,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_user_create exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8696,6 +8799,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_users_list exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8718,6 +8822,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_login_link exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/dev/dev_login_link_pg_test.dart"
     },
     {
@@ -8740,6 +8845,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_user_erase exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/dev/dev_mcp_tools_list_pg_test.dart"
     },
     {
@@ -8762,6 +8868,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_closure_expire exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8784,6 +8891,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_post_expire exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/dev/dev_mcp_tools_list_pg_test.dart"
     },
     {
@@ -8806,6 +8914,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_participant_blocked exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/dev/dev_mcp_instructions_pg_test.dart"
     },
     {
@@ -8828,6 +8937,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_request_deadline_advance exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/dev/dev_mcp_tools_list_pg_test.dart"
     },
     {
@@ -8850,6 +8960,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_email_latest exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -8872,6 +8983,7 @@
       },
       "status": "excluded",
       "exclusion": "internal/dev",
+      "exclusionReason": "Developer tool dev_notifications_rendered exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     }
   ]

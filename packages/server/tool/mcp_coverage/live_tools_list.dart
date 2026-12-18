@@ -3,7 +3,10 @@
 ///
 /// Run by `tool/check_mcp_coverage.dart` through `dart test`, because the
 /// disposable Postgres and OAuth fixtures need a test zone. Writes
-/// `{grant: {revision: [tool names]}}` as JSON to `$MCP_COVERAGE_TOOLS_OUT`.
+/// `{"listed": {grant: {revision: [tool names]}}, "legacySchemas": {name:
+/// {"inputSchema": .., "outputSchema": ..}}}` as JSON to
+/// `$MCP_COVERAGE_TOOLS_OUT`; the schemas are the full grant's tools/list at
+/// the legacy protocol revision.
 @Tags(['pg'])
 library;
 
@@ -25,19 +28,31 @@ Future<void> main() {
       expect(out, isNotNull, reason: 'Set MCP_COVERAGE_TOOLS_OUT');
       final harness = fixture();
       final listed = <String, Map<String, List<String>>>{};
+      final legacySchemas = <String, Map<String, Object?>>{};
       for (final grant in ['full', ...authorizeScopes]) {
         final scopes = grant == 'full' ? authorizeScopes : [grant];
         final token = (await harness.issue(scopes: scopes)).access;
-        listed[grant] = {
-          for (final revision in [legacyRevision, currentRevision])
-            revision: [
-              ...listedMcpToolNames(
-                await listMcpTools(harness.probe, token, revision: revision),
-              ).cast<String>(),
-            ]..sort(),
-        };
+        listed[grant] = {};
+        for (final revision in [legacyRevision, currentRevision]) {
+          final tools = listedMcpTools(
+            await listMcpTools(harness.probe, token, revision: revision),
+          );
+          listed[grant]![revision] = [
+            for (final tool in tools) tool['name']! as String,
+          ]..sort();
+          if (grant == 'full' && revision == legacyRevision) {
+            for (final tool in tools) {
+              legacySchemas[tool['name']! as String] = {
+                'inputSchema': tool['inputSchema'],
+                'outputSchema': tool['outputSchema'],
+              };
+            }
+          }
+        }
       }
-      File(out!).writeAsStringSync(jsonEncode(listed));
+      File(out!).writeAsStringSync(
+        jsonEncode({'listed': listed, 'legacySchemas': legacySchemas}),
+      );
     });
   });
 }
