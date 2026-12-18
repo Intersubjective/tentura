@@ -1263,6 +1263,8 @@ All run after the theme epic (U1–U10) and after 1brc (which edits the same pro
 
 Order: PF1 → PF2; PF1 → PF3 → PF4; PF1 + RQ3 + RQ4 → PF5; PF1 → PF6; PF3–PF6 → PF7 → PF8.
 
+Closeout: [Profile widget audit, localization cleanup, and structural coverage](redesign-b2-profile-close.md).
+
 ### Risks / open owner questions
 
 - **Q1. Drop the Forward button** (B2 mockup shows Send a request + Forward). Today both open the same person-forward picker, which already offers «Create a new request for …». *Recommendation:* one button. If the owner wants two genuinely different actions, the alternative is Send a request → `showBeaconCreateFor(id)` (new Request addressed to them) and Forward → the picker. That is a product change to the forward flow, filed separately.

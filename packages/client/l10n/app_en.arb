@@ -5691,14 +5691,6 @@
       }
     }
   },
-  "profileYourTagsFor": "Your tags for {name}",
-  "@profileYourTagsFor": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "capabilityTagsDisclosure": "Tags you give help others find {name} for requests. Others never see who gave which tag.",
   "@capabilityTagsDisclosure": {
     "placeholders": {

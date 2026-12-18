@@ -127,7 +127,7 @@ void main() {
   });
 
   test(
-    'English and Russian ship matching messages with only scheduled retirements unused',
+    'English and Russian ship matching messages with no unused entries',
     () async {
       final generated = RegExp(
         r'/_g/|\.(?:g|gr|config|freezed|schema)\.dart$'
@@ -199,12 +199,7 @@ void main() {
         Map.fromEntries(
           problems.entries.where((entry) => entry.value.isNotEmpty),
         ),
-        // Profile tag cards retire the Dart references first. Both catalog
-        // entries remain until the final Profile localization cleanup.
-        const {
-          'unused messages in en': ['profileYourTagsFor'],
-          'unused messages in ru': ['profileYourTagsFor'],
-        },
+        isEmpty,
       );
     },
     timeout: const Timeout(Duration(minutes: 2)),

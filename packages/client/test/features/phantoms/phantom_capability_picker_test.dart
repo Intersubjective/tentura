@@ -51,7 +51,7 @@ void main() {
     (tester) async {
       await _withPanel(tester, (l10n, sent) async {
         expect(
-          _inDialog(find.text(l10n.profileYourTagsFor(_name))),
+          _inDialog(find.text(l10n.capabilityEditorTitle(_name))),
           findsOneWidget,
         );
         expect(sent, hasLength(1));
@@ -185,7 +185,7 @@ void main() {
       await _withPanel(tester, (l10n, sent) async {
         expect(MediaQuery.sizeOf(tester.element(_dialog)), kPhoneSurface);
         expect(
-          _inDialog(find.text(l10n.profileYourTagsFor(_name))),
+          _inDialog(find.text(l10n.capabilityEditorTitle(_name))),
           findsOneWidget,
         );
         expect(_inDialog(find.byType(TenturaSearchField)), findsOneWidget);

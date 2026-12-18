@@ -4934,14 +4934,6 @@
       }
     }
   },
-  "profileYourTagsFor": "Ваши теги для {name}",
-  "@profileYourTagsFor": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "capabilityTagsDisclosure": "Теги, которые вы ставите, помогают другим находить {name} для запросов. Никто не видит, кто какой тег поставил.",
   "@capabilityTagsDisclosure": {
     "placeholders": {
