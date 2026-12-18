@@ -1995,6 +1995,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                           .graphSceneLayoutAlgorithm,
                                                       panelVisible,
                                                       compactSheetExpanded,
+                                                      viewportWidth:
+                                                          mapConstraints
+                                                              .maxWidth,
                                                     ),
                                                   ),
                                                 ),
@@ -2704,8 +2707,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationState state,
     SceneLayoutAlgorithm layoutAlgorithm,
     bool panelVisible,
-    bool compactSheetExpanded,
-  ) {
+    bool compactSheetExpanded, {
+    required double viewportWidth,
+  }) {
     _mountedLayoutAlgorithm = layoutAlgorithm;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -2717,6 +2721,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final cameraInsets = _cameraViewportInsets(context, panelVisible);
     final tt = context.tt;
     final compactPanel = _compactContextPanelOpen(context, panelVisible);
+    final showTagLabels =
+        windowClassForWidth(viewportWidth) != WindowClass.compact ||
+        _detail != ConstellationDetailLevel.overview;
     final hintHeight = kMinInteractiveDimension + tt.tightGap * 2;
     final sheetInset = compactPanel ? cameraInsets.bottom : 0.0;
     final cameraRightInset =
@@ -3187,7 +3194,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
         ),
         if (_peopleTags case final store?
-            when widget.peopleTagsEnabled &&
+            when showTagLabels &&
+                widget.peopleTagsEnabled &&
                 maybeConstellationTagLens(context) != null)
           Positioned.fill(
             child: IgnorePointer(
@@ -3362,11 +3370,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
             state.tagView == null &&
             !state.isComposing)
           Positioned.fill(
-            child: ConstellationTagMagnetLayer(
-              cubit: cubit,
-              onMagnetDrop: _placeTagMagnet,
-              tags: _peopleTags?.tags ?? const [],
-              frameHolder: _frameHolder,
+            // Keep measuring placed controls for fit-all, even when hidden.
+            child: Visibility(
+              visible: showTagLabels,
+              maintainState: true,
+              child: ConstellationTagMagnetLayer(
+                cubit: cubit,
+                onMagnetDrop: _placeTagMagnet,
+                tags: _peopleTags?.tags ?? const [],
+                frameHolder: _frameHolder,
+              ),
             ),
           ),
         if (mapSelectionCubit != null)

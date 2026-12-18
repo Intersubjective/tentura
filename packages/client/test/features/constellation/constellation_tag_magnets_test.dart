@@ -15,6 +15,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/field_magnet_gestures.dart';
 import '../../support/phone_surface.dart';
+import 'fixtures/constellation_field_test_harness.dart';
 
 Finder _chip(String name) => fieldRowChip(name);
 Finder _magnet(String name) => fieldMagnet(name);
@@ -160,6 +161,12 @@ void main() {
           locale: Locale(phone ? 'ru' : 'en'),
           surfaceSize: phone ? kPhoneSurface : const Size(1440, 900),
         );
+        if (phone) {
+          await frameConstellationFieldAtDistrictDetailForTests(
+            tester,
+            body.field,
+          );
+        }
         const name = 'Neighbour';
         final map = tester.getRect(_map());
         Future<void> drag(Finder from, Offset to) async {
@@ -220,6 +227,10 @@ void main() {
             locale: const Locale('ru'),
             surfaceSize: size,
           );
+          await frameConstellationFieldAtDistrictDetailForTests(
+            tester,
+            body.field,
+          );
           final map = tester.getRect(_map());
           final original = await _dropTag(
             tester,
@@ -254,6 +265,10 @@ void main() {
               tester,
               locale: const Locale('ru'),
               surfaceSize: size,
+            );
+            await frameConstellationFieldAtDistrictDetailForTests(
+              tester,
+              body.field,
             );
             final map = tester.getRect(_map());
             final inside = map.deflate(8);
@@ -317,6 +332,12 @@ void main() {
             locale: Locale(phone ? 'ru' : 'en'),
             surfaceSize: phone ? kPhoneSurface : const Size(1440, 900),
           );
+          if (phone) {
+            await frameConstellationFieldAtDistrictDetailForTests(
+              tester,
+              body.field,
+            );
+          }
           final place = find.text(
             phone ? 'Разместить как магнит' : 'Place as magnet',
           );
