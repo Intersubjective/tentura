@@ -306,6 +306,8 @@ Future<void> withHullDragField(
   FutureOr<Map<String, dynamic>> Function(WireSent, ArrangeAnchorRepository)?
   anchorResponse,
   Set<String> initiallyUnpinned = const {'cid'},
+  // Replaces the triangle's saved anchors in both the server and Field read.
+  Map<ConstellationAnchorTarget, ConstellationAnchorPosition>? initialAnchors,
   Map<String, dynamic> extraFieldData = const {},
   Locale locale = const Locale('ru'),
   // The test surface; the phone by default, a desktop window on request.
@@ -313,14 +315,17 @@ Future<void> withHullDragField(
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  final server = ArrangeAnchorRepository({
-    for (final id in hullDragPeople)
-      if (!initiallyUnpinned.contains(id))
-        ConstellationAnchorTarget.person(id): arrangePosition(
-          _positions[id]!.dx,
-          _positions[id]!.dy,
-        ),
-  });
+  final server = ArrangeAnchorRepository(
+    initialAnchors ??
+        {
+          for (final id in hullDragPeople)
+            if (!initiallyUnpinned.contains(id))
+              ConstellationAnchorTarget.person(id): arrangePosition(
+                _positions[id]!.dx,
+                _positions[id]!.dy,
+              ),
+        },
+  );
   final sent = <WireSent>[];
   late HullDragHarness harness;
   late Future<void> Function() dispose;

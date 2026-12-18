@@ -188,19 +188,15 @@ final class ConstellationPlacementCase extends UseCaseBase {
   Future<bool> undo() => history.undo();
   Future<bool> redo() => history.redo();
 
-  /// Outcome (true = accepted) of each in-flight write, by client op id.
-  final _outcomes = <String, Completer<bool>>{};
+  /// Settlement of each watched write, or null if abandoned.
+  final _outcomes = <String, Completer<ConstellationAnchorOpStatus?>>{};
 
-  Future<bool> _watch(Iterable<PlacementOp> ops) async {
-    final watchers = [
-      for (final op in ops)
-        (_outcomes[op.clientOpId] = Completer<bool>()).future,
-    ];
-    return (await Future.wait(watchers)).every((ok) => ok);
-  }
+  Future<ConstellationAnchorOpStatus?> _watch(PlacementOp op) =>
+      (_outcomes[op.clientOpId] = Completer<ConstellationAnchorOpStatus?>())
+          .future;
 
   /// Undo / redo writes go through the same outbox as the original drag.
-  Future<bool> _applyHistoryOps(List<ConstellationAnchorApplyOp> ops) {
+  Future<bool> _applyHistoryOps(List<ConstellationAnchorApplyOp> ops) async {
     final clusterId = _uuid.v4();
     final placementOps = [
       for (final op in ops)
@@ -222,9 +218,9 @@ final class ConstellationPlacementCase extends UseCaseBase {
           ),
         },
     ];
-    final outcome = _watch(placementOps);
+    final outcomes = Future.wait(placementOps.map(_watch));
     _enqueue(placementOps, recordHistory: false);
-    return outcome;
+    return (await outcomes).every((status) => status != null);
   }
 
   /// The layout about to be replaced, saved as a history snapshot of [reason].
@@ -472,7 +468,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     final pending = _outcomes.values.toList();
     _outcomes.clear();
     for (final outcome in pending) {
-      outcome.complete(false);
+      outcome.complete(null);
     }
   }
 
@@ -627,8 +623,11 @@ final class ConstellationPlacementCase extends UseCaseBase {
         _history.record(entry);
         final generation = _state.generation;
         unawaited(
-          _watch(ops).then((ok) {
-            if (!ok && _isCurrent(generation)) _history.markFailed(entry);
+          _watch(op).then((status) {
+            if (status != ConstellationAnchorOpStatus.ok &&
+                _isCurrent(generation)) {
+              _history.markFailed(entry);
+            }
           }),
         );
       } else {
@@ -1002,9 +1001,11 @@ final class ConstellationPlacementCase extends UseCaseBase {
       if (slot == null || outcome == null) continue;
       final rejected = outcome.status == ConstellationAnchorOpStatus.rejected;
       final op = slot.op;
-      _outcomes.remove(op.clientOpId)?.complete(!rejected);
+      _outcomes.remove(op.clientOpId)?.complete(outcome.status);
+      if (rejected || !slot.discardOnSettle) {
+        _history.acknowledgeOperation(outcome);
+      }
       if (!rejected && !slot.discardOnSettle) {
-        if (op is PlacementDelete) _history.acknowledgeDeletion(outcome);
         _drafts[op.clusterId]?.changes[op.target] = (
           before: slot.preOpConfirmed?.position,
           after:

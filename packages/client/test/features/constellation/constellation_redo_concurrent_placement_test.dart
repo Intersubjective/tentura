@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
@@ -123,6 +123,141 @@ void main() {
       );
     },
   );
+
+  group('large group history with a concurrent move', () {
+    for (final redo in [false, true]) {
+      final action = redo ? 'Redo' : 'Undo';
+      final inverse = redo ? 'Undo' : 'Redo';
+      testWidgets(
+        '$action finishes the unaffected moves and keeps $inverse available',
+        (tester) async {
+          final concurrent = ConstellationAnchorTarget.person('ann');
+          final initial = {
+            concurrent: arrangePosition(-0.6, 0.4),
+            for (var i = 1; i <= 400; i++)
+              ConstellationAnchorTarget.person('peer-$i'): arrangePosition(
+                (i % 20 - 10) / 2,
+                (i ~/ 20 - 10) / 2,
+              ),
+          };
+          final moved = {
+            for (final MapEntry(key: target, value: position)
+                in initial.entries)
+              target: arrangePosition(
+                position.xUnits + 0.5,
+                position.yUnits + 0.25,
+              ),
+          };
+          final wire = _PlacementWire();
+          await withHullDragField(
+            tester,
+            (h) async {
+              IconButton command(String name) => tester.widget<IconButton>(
+                find.byKey(
+                  Key('constellation.arranging.${name.toLowerCase()}'),
+                ),
+              );
+              Future<bool> replay(String name) => name == 'Redo'
+                  ? h.cubit.redoArrangement()
+                  : h.cubit.undoArrangement();
+              final undoButton = command('Undo');
+              final redoButton = command('Redo');
+              expect(undoButton.tooltip, 'Отменить');
+              expect(redoButton.tooltip, 'Повторить');
+              expect(undoButton.onPressed, isNull);
+              expect(redoButton.onPressed, isNull);
+              expect(h.cubit.isAnchored(concurrent), isTrue);
+
+              // Submit one group drop through the same placement API the
+              // gesture uses, without depending on which 401 nodes fit onscreen.
+              h.placement.place(
+                parent: concurrent,
+                position: moved[concurrent]!,
+                companions: [
+                  for (final target in initial.keys.skip(1))
+                    (target: target, position: moved[target]!),
+                ],
+                saveManualHistory: false,
+              );
+              await h.placement.flushPendingPlacements();
+              await flushHullDragWrites(tester);
+              expect(h.server.anchors, moved);
+              final moveBatches = h.sent
+                  .where((r) => r.operationName == 'ConstellationAnchorsApply')
+                  .map((r) => r.variables['ops']! as List);
+              expect(moveBatches.map((ops) => ops.length), [400, 1]);
+              expect(command('Undo').onPressed, isNotNull);
+              if (redo) {
+                expect(await h.cubit.undoArrangement(), isTrue);
+                await flushHullDragWrites(tester);
+                expect(h.server.anchors, initial);
+              }
+              expect(command(action).onPressed, isNotNull);
+
+              // No refresh or realtime hint: the history read still sees the
+              // original revision, so the first replay batch hits a conflict.
+              final newer = arrangePosition(-2, -3);
+              await wire.commit(h.server, [
+                ConstellationAnchorApplyOp(
+                  clientOpId: 'other-device-move',
+                  kind: ConstellationAnchorOpKind.upsert,
+                  target: concurrent,
+                  position: newer,
+                ),
+              ]);
+              final beforeReplay = wire.exchanges.length;
+              await replay(action);
+              await flushHullDragWrites(tester);
+
+              final firstBatch = wire.exchanges.skip(beforeReplay).take(400);
+              final conflict = firstBatch.singleWhere(
+                (e) => e.op.target == concurrent,
+              );
+              expect(
+                conflict.result.status,
+                ConstellationAnchorOpStatus.rejected,
+              );
+              expect(conflict.result.reason, 'conflict');
+              expect(h.server.anchors[concurrent], newer);
+              expect(tester.takeException(), isNull);
+
+              final expected = redo ? moved : initial;
+              final unaffectedAtDestination = initial.keys.where(
+                (target) =>
+                    target != concurrent &&
+                    h.server.anchors[target] == expected[target],
+              );
+              expect(
+                (
+                  unaffectedAtDestination: unaffectedAtDestination.length,
+                  inverseAvailable: command(inverse).onPressed != null,
+                ),
+                (unaffectedAtDestination: 400, inverseAvailable: true),
+                reason:
+                    '$action must finish beyond the conflicting batch '
+                    'and keep a way to reverse the moves that succeeded',
+              );
+
+              await replay(inverse);
+              await flushHullDragWrites(tester);
+              expect(
+                h.server.anchors,
+                {...(redo ? initial : moved), concurrent: newer},
+                reason:
+                    '$inverse reverses the successful moves without '
+                    'overwriting the other device’s placement',
+              );
+              expect(tester.takeException(), isNull);
+            },
+            arranging: true,
+            keepWireOpen: true,
+            initialAnchors: initial,
+            anchorResponse: wire.respond,
+          );
+        },
+      );
+    }
+  });
 }
 
 /// The Field's apply contract: a conditional write compares against the last

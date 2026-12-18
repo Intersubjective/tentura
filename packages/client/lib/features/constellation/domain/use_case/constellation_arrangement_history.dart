@@ -125,7 +125,8 @@ final class ConstellationArrangementHistory {
     this.applyTagMagnets,
   });
 
-  /// Sends one batch; false when the server rejected it.
+  /// Sends one batch; false if it was abandoned before settling.
+  /// Individual outcomes are delivered through [acknowledgeOperation].
   final Future<bool> Function(List<ConstellationAnchorApplyOp> ops) applyOps;
 
   /// Restores a snapshot; returns the id of the snapshot written before it.
@@ -147,17 +148,11 @@ final class ConstellationArrangementHistory {
   final _undo = <ArrangementEntry>[];
   final _redo = <ArrangementEntry>[];
   int _generation = 0;
-  final _pendingDeletes =
-      <String, ({AnchorBatchEntry entry, ConstellationAnchorTarget target})>{};
+  final _pendingOps = <String, void Function(ConstellationAnchorOpResult)>{};
 
-  /// Retain the tombstone revision for the inverse of this specific write.
-  void acknowledgeDeletion(ConstellationAnchorOpResult outcome) {
-    final pending = _pendingDeletes.remove(outcome.clientOpId);
-    final revision = outcome.resultingTargetRevision;
-    if (pending != null && revision != null) {
-      pending.entry._deletionRevisions[pending.target] = revision;
-    }
-  }
+  /// Apply the outbox result to the replay that issued this operation.
+  void acknowledgeOperation(ConstellationAnchorOpResult outcome) =>
+      _pendingOps.remove(outcome.clientOpId)?.call(outcome);
 
   // Outbox settlement can precede the inverse reaching the other stack.
   final _changes = StreamController<void>.broadcast();
@@ -173,7 +168,7 @@ final class ConstellationArrangementHistory {
     _generation++;
     _undo.clear();
     _redo.clear();
-    _pendingDeletes.clear();
+    _pendingOps.clear();
     _changes.add(null);
   }
 
@@ -238,34 +233,51 @@ final class ConstellationArrangementHistory {
     switch (entry) {
       case final AnchorBatchEntry e:
         final ops = e._ops(undo: undo);
-        if (ops.isEmpty && e.changes.isNotEmpty) return null;
+        // Start with eligible targets, then subtract individual rejections.
+        final applied = {for (final op in ops) op.target};
         for (var i = 0; i < ops.length; i += _batchCap) {
           final end = i + _batchCap < ops.length ? i + _batchCap : ops.length;
           final batch = ops.sublist(i, end);
-          final deletes = [
-            for (final op in batch)
-              if (op.kind == ConstellationAnchorOpKind.delete) op,
-          ];
-          for (final op in deletes) {
-            _pendingDeletes[op.clientOpId] = (entry: e, target: op.target);
+          for (final op in batch) {
+            _pendingOps[op.clientOpId] = (outcome) {
+              if (outcome.status == ConstellationAnchorOpStatus.rejected) {
+                applied.remove(op.target);
+              } else if (op.kind == ConstellationAnchorOpKind.delete) {
+                final revision = outcome.resultingTargetRevision;
+                if (revision != null) {
+                  e._deletionRevisions[op.target] = revision;
+                }
+              }
+            };
           }
           try {
             if (!await applyOps(batch) || generation != _generation) {
               return null;
             }
           } finally {
-            for (final op in deletes) {
-              _pendingDeletes.remove(op.clientOpId);
+            for (final op in batch) {
+              _pendingOps.remove(op.clientOpId);
             }
           }
         }
+        if (applied.isEmpty && e.changes.isNotEmpty) return null;
         final before = e.tagMagnetsBefore;
         final after = e.tagMagnetsAfter;
         final apply = applyTagMagnets;
         if (before != null && after != null && apply != null) {
           await apply(undo ? before : after);
         }
-        return e;
+        if (applied.length == e.changes.length) return e;
+        return AnchorBatchEntry.placement(
+          changes: {
+            for (final change in e.changes.entries)
+              if (applied.contains(change.key)) change.key: change.value,
+          },
+          newOpId: e.newOpId,
+          readConfirmed: e.readConfirmed,
+          tagMagnetsBefore: before,
+          tagMagnetsAfter: after,
+        ).._deletionRevisions.addAll(e._deletionRevisions);
       case final LocalLayoutEntry e:
         await applyLocalLayout(undo ? e.before : e.after);
         return e;
