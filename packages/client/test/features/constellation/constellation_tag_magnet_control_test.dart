@@ -3,9 +3,43 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_control.dart';
 
+import '../../support/field_magnet_gestures.dart';
 import '../../support/popup_menu_geometry.dart';
 
 void main() {
+  testWidgets(
+    'a cancelled hold neither drops nor opens a menu and Tab still reaches the action',
+    (tester) async {
+      final drops = <Offset>[];
+      var actions = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: ConstellationTagMagnetControl(
+                actionLabel: 'Place as magnet',
+                onAction: () => actions++,
+                onDrop: drops.add,
+                child: const Text('Workshop'),
+              ),
+            ),
+          ),
+        ),
+      );
+      final chip = find.text('Workshop');
+      final pointer = await tester.startGesture(tester.getCenter(chip));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await pointer.cancel();
+      await tester.pumpAndSettle();
+      expect(find.bySubtype<PopupMenuItem<dynamic>>(), findsNothing);
+      expect(drops, isEmpty);
+      expect(actions, 0);
+      await chooseMagnetAction(tester, chip, 'Place as magnet');
+      expect(actions, 1);
+      expect(drops, isEmpty);
+    },
+  );
+
   for (final (trigger, longPress, draggable) in [
     ('a magnet right-click', false, false),
     ('a magnet long-press', true, false),

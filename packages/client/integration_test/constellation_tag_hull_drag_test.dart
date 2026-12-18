@@ -178,11 +178,25 @@ void main() {
     // Frame the tagged pair as a user zooming in on it would: at the
     // whole-Field zoom a touch target around a node covers the space
     // between them.
-    readConstellationCubit(tester).graphController.fitToNodeIds([
-      for (final id in [bob, carol])
-        constellationGraphNodeIdForTarget(ConstellationAnchorTarget.person(id)),
-    ], padding: 96);
-    await _settle(tester);
+    Future<void> framePair() async {
+      readConstellationCubit(tester).graphController.fitToNodeIds([
+        for (final id in [bob, carol])
+          constellationGraphNodeIdForTarget(
+            ConstellationAnchorTarget.person(id),
+          ),
+      ], padding: 96);
+      await _settle(tester);
+    }
+
+    // Reload fits the whole Field again. Restore the pair zoom before the
+    // next hold so the empty hull point is outside the person's tap target.
+    Future<void> reloadPair() async {
+      await reloadConstellation(tester);
+      await _settle(tester);
+      await framePair();
+    }
+
+    await framePair();
     debugPrint(
       '[e2e] hull drag camera scale='
       '${readConstellationCubit(tester).graphController.cameraScale}',
@@ -298,8 +312,7 @@ void main() {
         );
         expect(_scene(tester, other), otherBefore, reason: 'nobody moved');
         expect(cubit.writeCount, writes, reason: 'nothing was saved');
-        await reloadConstellation(tester);
-        await _settle(tester);
+        await reloadPair();
         expect(_scene(tester, handle), isNotNull, reason: 'handle is back');
       }
       // Dragging one drawn person afterwards moves only that person.
@@ -486,8 +499,7 @@ void main() {
               xUnits: original[bob]!.dx,
               yUnits: original[bob]!.dy,
             );
-            await reloadConstellation(tester);
-            await _settle(tester);
+            await reloadPair();
             _expectUnits(await _savedUnits([bob, carol]), original);
           },
         );

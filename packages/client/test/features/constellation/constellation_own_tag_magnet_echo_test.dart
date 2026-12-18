@@ -22,7 +22,12 @@ import 'package:tentura/features/constellation/domain/port/constellation_tag_mag
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
+
 import '../../support/constellation_store_fixture.dart';
+import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/field_magnet_gestures.dart';
 import '../../support/test_realtime_sync.dart';
 import 'fixtures/constellation_arrange_harness.dart';
 
@@ -93,13 +98,16 @@ final class _FieldRepository implements ConstellationRepositoryPort {
 /// The server side of the magnet API: stores what is saved, lists it back.
 final class _MagnetServer implements ConstellationTagMagnetRepositoryPort {
   List<ConstellationTagMagnet> stored = [];
+  List<ConstellationTagMagnet>? nextRead;
   int listCalls = 0;
   int upserts = 0;
 
   @override
   Future<List<ConstellationTagMagnet>> list() async {
     listCalls++;
-    return [...stored];
+    final response = nextRead ?? stored;
+    nextRead = null;
+    return [...response];
   }
 
   @override
@@ -209,8 +217,11 @@ RealtimeEntityChange _personTagHint(int revision) => RealtimeEntityChange(
 
 void main() {
   group('tag magnet change hint after the user dropped a magnet', () {
-    test('the drop used by these cases is not exact after the v1 anchor '
-        'round-trip', _expectDropDoesNotRoundTripExactly);
+    test(
+      'the drop used by these cases is not exact after the v1 anchor '
+      'round-trip',
+      _expectDropDoesNotRoundTripExactly,
+    );
 
     testWidgets("the echo of the user's own drop neither refits the Field "
         'nor moves the magnet', (tester) async {
@@ -245,6 +256,109 @@ void main() {
         reason: 'the magnet stays where the user dropped it',
       );
     });
+
+    testWidgets(
+      'an older position read after a move leaves the camera and magnet in place through route return',
+      (tester) async {
+        final server = _MagnetServer();
+        final realtime = buildTestRealtimeSync();
+        addTearDown(realtime.port.dispose);
+        final routes = GlobalKey<NavigatorState>();
+        final body = await mountTagLensBody(
+          tester,
+          tagMagnetCase: ConstellationTagMagnetCase(server, realtime.case_),
+          bodyBuilder: () => Navigator(
+            key: routes,
+            initialRoute: '/field',
+            onGenerateRoute: (settings) => MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => settings.name == '/field'
+                  ? ConstellationBody(
+                      legendExpanded: false,
+                      onToggleLegend: () {},
+                    )
+                  : const SizedBox.expand(),
+            ),
+          ),
+        );
+        await _pumpFrames(tester, 120);
+        final cubit = body.field;
+        final graph = cubit.graphController;
+        final layer = find.byType(ConstellationTagMagnetLayer);
+        final map = tester.getRect(layer);
+        const tag = tagLensNeighbour;
+        final start = map.topLeft + const Offset(160, 170);
+        final a = graph.globalToScene(start)!;
+        final placement = await dragFieldTag(
+          tester,
+          fieldRowChip(tag.name),
+          start,
+          hold: true,
+        );
+        await placement.up();
+        await _pumpFrames(tester, 120);
+        _expectAt(cubit.tagMagnets[tag.id], a, reason: 'initial drop');
+        expect(server.upserts, 1);
+        final older = server.stored.single;
+        final chip = fieldMagnet(tag.name);
+        final destination = map.topRight + const Offset(-160, 170);
+        final b = graph.globalToScene(destination)!;
+        final move = await dragFieldTag(tester, chip, destination);
+        await move.up();
+        await _pumpFrames(tester, 120);
+        _expectAt(
+          cubit.tagMagnets[tag.id],
+          b,
+          reason: 'drag of the placed magnet',
+        );
+        expect(chip.hitTestable(), findsOneWidget);
+        server.nextRead = [older];
+        expect(server.upserts, 2);
+        expect(
+          server.nextRead!.single.revision,
+          lessThan(server.stored.single.revision),
+        );
+        final camera = graph.cameraRevision.value;
+        final displayed = tester.getCenter(chip);
+        // Attracted nodes can displace the label from its scene anchor.
+        final controlCenter = tester.getCenter(magnetControl(chip));
+        final lists = server.listCalls;
+        realtime.port.emitChange(_personTagHint(3));
+        await _pumpFrames(tester, 180);
+        expect(server.listCalls, greaterThan(lists));
+        expect(server.nextRead, isNull);
+        _expectAt(
+          cubit.tagMagnets[tag.id],
+          b,
+          reason: 'an old read must not undo the newer save',
+        );
+        expect(graph.cameraRevision.value, camera);
+        expect(tester.getCenter(chip), displayed);
+
+        final oldBody = tester.element(find.byType(ConstellationBody));
+        routes.currentState!.pop();
+        await _pumpFrames(tester, 60);
+        expect(oldBody.mounted, isFalse);
+        expect(chip, findsNothing);
+        routes.currentState!.pushNamed<void>('/field');
+        await _pumpFrames(tester, 120);
+        expect(chip.hitTestable(), findsOneWidget);
+        _expectAt(
+          cubit.tagMagnets[tag.id],
+          b,
+          reason: 'return restores the latest position',
+        );
+        expect(
+          (tester.getCenter(magnetControl(chip)) - controlCenter).distance,
+          lessThan(1),
+        );
+        expect(
+          server.upserts,
+          2,
+          reason: 'neither stale read nor return saves again',
+        );
+      },
+    );
 
     testWidgets('a magnet moved from another device still moves here and '
         'refits the Field', (tester) async {

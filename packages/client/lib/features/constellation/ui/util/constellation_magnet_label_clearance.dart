@@ -11,39 +11,35 @@ Rect clearMagnetOfLabels(
   Rect? fittedViewport,
   double gap = 4,
 }) {
+  // Keep the entire control reachable for an in-view drop, but don't pin
+  // the label to the edge when the user pans its anchor offscreen.
+  final boundsToFit = fittedViewport ?? bounds;
+  if (fittedViewport == null && !bounds.contains(wanted.center)) return wanted;
   final obstacles = [for (final label in labels) label.inflate(gap)];
   bool clear(Rect r) => !obstacles.any(r.overlaps);
 
-  var limit = fittedViewport ?? bounds;
-  if (fittedViewport != null) {
-    // An oversized control can still fit on the other axis.
-    limit = Rect.fromLTRB(
-      wanted.width > limit.width ? wanted.left : limit.left,
-      wanted.height > limit.height ? wanted.top : limit.top,
-      wanted.width > limit.width ? wanted.right : limit.right,
-      wanted.height > limit.height ? wanted.bottom : limit.bottom,
-    );
-  }
+  // An oversized control can still fit on the other axis.
+  final limit = Rect.fromLTRB(
+    wanted.width > boundsToFit.width ? wanted.left : boundsToFit.left,
+    wanted.height > boundsToFit.height ? wanted.top : boundsToFit.top,
+    wanted.width > boundsToFit.width ? wanted.right : boundsToFit.right,
+    wanted.height > boundsToFit.height ? wanted.bottom : boundsToFit.bottom,
+  );
   bool inside(Rect r) =>
       r.left >= limit.left &&
       r.top >= limit.top &&
       r.right <= limit.right &&
       r.bottom <= limit.bottom;
-  if ((fittedViewport == null || inside(wanted)) && clear(wanted)) {
+  if (inside(wanted) && clear(wanted)) {
     return wanted;
   }
 
   // Each step is also tried pulled back onto the map, so a label near the map
   // edge still leaves a clear spot that is fully visible.
-  final candidatesFrom = fittedViewport == null
-      ? obstacles.where(wanted.overlaps)
-      : obstacles.where(limit.overlaps);
-  final fittedPosition = fittedViewport == null
-      ? null
-      : fitFieldControlWithin(wanted, limit);
+  final fittedPosition = fitFieldControlWithin(wanted, limit);
   final candidates = <Rect>[
-    ?fittedPosition,
-    for (final o in candidatesFrom)
+    fittedPosition,
+    for (final o in obstacles.where(limit.overlaps))
       for (final step in [
         wanted.shift(Offset(0, o.top - wanted.bottom)),
         wanted.shift(Offset(0, o.bottom - wanted.top)),
@@ -55,12 +51,8 @@ Rect clearMagnetOfLabels(
   for (final candidate in candidates) {
     if (inside(candidate) && clear(candidate)) return candidate;
   }
-  // Fit-all keeps the control accessible even if no clear spot fits.
-  if (fittedPosition != null) return fittedPosition;
-  for (final candidate in candidates) {
-    if (clear(candidate)) return candidate;
-  }
-  return wanted;
+  // Keep the menu accessible even if no clear spot fits.
+  return fittedPosition;
 }
 
 double _shift(Rect from, Rect to) =>

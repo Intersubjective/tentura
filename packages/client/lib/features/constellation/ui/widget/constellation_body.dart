@@ -2224,6 +2224,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
           previous.field != current.field ||
+          previous.viewMode != current.viewMode ||
           previous.tagView != current.tagView,
       builder: (context, state) {
         final field = state.field;
@@ -2251,7 +2252,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 builder: (context, filter) => ConstellationTagRow(
                   ownTags: ownTags,
                   onPlaceMagnet:
-                      state.tagView == null && widget.peopleTagsEnabled
+                      state.tagView == null &&
+                          widget.peopleTagsEnabled &&
+                          state.viewMode == ConstellationViewMode.map
                       ? _placeTagMagnet
                       : null,
                   onMagnetDrop: _placeTagMagnet,
@@ -3140,16 +3143,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
               child: _tagHullLabels(cubit, store, cameraInsets),
             ),
           ),
-        if (widget.peopleTagsEnabled &&
-            state.tagView == null &&
-            !state.isComposing)
-          Positioned.fill(
-            child: ConstellationTagMagnetLayer(
-              cubit: cubit,
-              tags: _peopleTags?.tags ?? const [],
-              frameHolder: _frameHolder,
-            ),
-          ),
         // The handle paints before the sheet below, so panning the circle
         // under the sheet does not draw the handle on top of it.
         if (composer != null)
@@ -3311,6 +3304,19 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ),
           ),
         ),
+        // A dropped label and its menu must stay interactive even when the
+        // nearest clear spot overlaps a corner control or the hold hint.
+        if (widget.peopleTagsEnabled &&
+            state.tagView == null &&
+            !state.isComposing)
+          Positioned.fill(
+            child: ConstellationTagMagnetLayer(
+              cubit: cubit,
+              onMagnetDrop: _placeTagMagnet,
+              tags: _peopleTags?.tags ?? const [],
+              frameHolder: _frameHolder,
+            ),
+          ),
         if (mapSelectionCubit != null)
           Positioned(
             left: 0,

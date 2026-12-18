@@ -6,12 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_tag_lens_cubit.dart';
-import 'package:tentura/features/constellation/ui/bloc/constellation_state.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_lens_panel.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_view_header.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
@@ -39,7 +40,8 @@ Future<void> launchFieldInspection() async {
     web.window.setProperty(_snapshot.toJS, 'ready'.toJS);
     return;
   }
-  final trustProbe = Uri.base.queryParameters[_inspection] == 'trust'
+  final magnets = Uri.base.queryParameters[_inspection] == 'magnets';
+  final probe = magnets || Uri.base.queryParameters[_inspection] == 'trust'
       ? (BrowserGraphqlTransportProbe()..install())
       : null;
   await app.main();
@@ -55,10 +57,64 @@ Future<void> launchFieldInspection() async {
     // visibility transaction finish. Inspect the settled Field, not the
     // first frame of the initial transition.
     await Future<void>.delayed(const Duration(seconds: 2));
-    if (!context.mounted || field.isClosed || field.shownField == null)
+    if (!context.mounted || field.isClosed || field.shownField == null) {
       continue;
-    if (trustProbe != null) {
-      final read = trustProbe.fieldReads
+    }
+    if (magnets) {
+      // A settled, empty response is also meaningful: report missing drops
+      // rather than waiting for a pair of chips that will never arrive.
+      final loaded = probe!.entries
+          .where(
+            (e) =>
+                e['operation'] == 'ConstellationTagMagnets' &&
+                e['completed'] == true &&
+                e['failed'] == false,
+          )
+          .lastOrNull;
+      if (loaded == null) continue;
+      final saved =
+          ((loaded['response'] as Map)['data']
+                  as Map)['constellationTagMagnets']
+              as List;
+      field.setViewMode(ConstellationViewMode.map);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted) continue;
+      final chips = find
+          .descendant(
+            of: find.byType(ConstellationTagMagnetLayer),
+            matching: find.byType(PersonTagChip),
+          )
+          .hitTestable();
+      if (chips.evaluate().length < saved.length &&
+          DateTime.now().isBefore(
+            deadline.subtract(const Duration(seconds: 5)),
+          )) {
+        continue;
+      }
+      final viewport = MediaQuery.sizeOf(context);
+      final snapshot = jsonEncode({
+        'width': viewport.width,
+        'height': viewport.height,
+        'viewer': field.viewerId,
+        'locale': Localizations.localeOf(context).languageCode,
+        'saved': saved.length,
+        'chips': [
+          for (final e in chips.evaluate()) (e.widget as PersonTagChip).name,
+        ],
+        'positions': {
+          for (final MapEntry(:key, :value) in field.tagMagnets.entries)
+            key: [value.dx, value.dy],
+        },
+      });
+      probe.dispose();
+      runApp(const SizedBox.shrink());
+      await WidgetsBinding.instance.endOfFrame;
+      await GetIt.I.reset();
+      web.window.setProperty(_snapshot.toJS, snapshot.toJS);
+      return;
+    }
+    if (probe != null) {
+      final read = probe.fieldReads
           .where(
             (entry) =>
                 entry['operation'] == 'ConstellationFieldFetch' &&
@@ -104,7 +160,7 @@ Future<void> launchFieldInspection() async {
         inspection['error'] = error.toString();
       }
       final snapshot = jsonEncode(inspection);
-      trustProbe.dispose();
+      probe.dispose();
       runApp(const SizedBox.shrink());
       await WidgetsBinding.instance.endOfFrame;
       await GetIt.I.reset();
@@ -216,13 +272,24 @@ Future<Map<String, Object>> _inspectTrustTag(L10n l10n) async {
 }
 
 class FieldViewerReload {
-  FieldViewerReload(this.size, this.locale, {bool inspectTrust = false}) {
+  FieldViewerReload(
+    this.size,
+    this.locale, {
+    bool inspectTrust = false,
+    bool inspectMagnets = false,
+  }) {
     _frame
       ..style.cssText =
           'position:fixed;top:0;left:0;border:0;pointer-events:none;width:${size.width}px;height:${size.height}px'
       ..src = Uri.base
           .replace(
-            queryParameters: {_inspection: inspectTrust ? 'trust' : '1'},
+            queryParameters: {
+              _inspection: inspectMagnets
+                  ? 'magnets'
+                  : inspectTrust
+                  ? 'trust'
+                  : '1',
+            },
             fragment: kPathConstellation,
           )
           .toString();

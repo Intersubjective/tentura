@@ -1093,6 +1093,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   int _magnetEpoch = 0;
   int _pendingMagnetWrites = 0;
 
+  // A read started *after* a successful move can still return the earlier
+  // write. Revisions belong to a single tag and restart after deletion.
+  final _magnetRevisions = <String, int>{};
+
   /// The account changed: the next applied Field reads the magnets again.
   bool _magnetsStale = false;
 
@@ -1110,6 +1114,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _dropTagMagnet(String tagId) {
     _tagMagnets.remove(tagId);
+    _magnetRevisions.remove(tagId);
     if (_tagMagnets.isEmpty) _magnetBasePositions = const {};
   }
 
@@ -1126,37 +1131,34 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       return;
     }
     if (isClosed || epoch != _magnetEpoch || _pendingMagnetWrites > 0) return;
-    final loaded = {
-      for (final magnet in saved)
-        magnet.tagId: constellationV1AnchorToPoint(
-          ConstellationAnchorPosition(
-            xUnits: magnet.xUnits,
-            yUnits: magnet.yUnits,
-            coordinateSpaceVersion: kConstellationCoordinateSpaceVersionV1,
-          ),
+    final remaining = _tagMagnets.keys.toSet();
+    var changed = false;
+    for (final magnet in saved) {
+      final id = magnet.tagId;
+      remaining.remove(id);
+      if (magnet.revision < (_magnetRevisions[id] ?? 0)) continue;
+      _magnetRevisions[id] = magnet.revision;
+      // Compare in server units to avoid moving the camera on a round-trip
+      // that changes only the last bit of the decoded scene position.
+      final shown = _tagMagnets[id];
+      if (shown != null) {
+        final units = constellationPointToV1Anchor((x: shown.dx, y: shown.dy));
+        if (units.xUnits == magnet.xUnits && units.yUnits == magnet.yUnits) {
+          continue;
+        }
+      }
+      final position = constellationV1AnchorToPoint(
+        ConstellationAnchorPosition(
+          xUnits: magnet.xUnits,
+          yUnits: magnet.yUnits,
+          coordinateSpaceVersion: kConstellationCoordinateSpaceVersionV1,
         ),
-    };
-    // Compare in the server's units: the magnet the user just dropped comes
-    // back as the same saved units, though its decoded point may differ in the
-    // last bit, and that echo must not refit the Field under them.
-    final unchanged =
-        saved.length == _tagMagnets.length &&
-        saved.every((magnet) {
-          final shown = _tagMagnets[magnet.tagId];
-          if (shown == null) return false;
-          final units = constellationPointToV1Anchor((
-            x: shown.dx,
-            y: shown.dy,
-          ));
-          return units.xUnits == magnet.xUnits && units.yUnits == magnet.yUnits;
-        });
-    if (unchanged) return;
-    for (final tagId in _tagMagnets.keys.toList()) {
-      if (!loaded.containsKey(tagId)) _dropTagMagnet(tagId);
+      );
+      _putTagMagnet(id, Offset(position.x, position.y));
+      changed = true;
     }
-    for (final entry in loaded.entries) {
-      _putTagMagnet(entry.key, Offset(entry.value.x, entry.value.y));
-    }
+    if (!changed && remaining.isEmpty) return;
+    remaining.forEach(_dropTagMagnet);
     _fieldFitAwaitsLayout = true;
     _reconcileLayout(immediateHandoff: true);
   }
@@ -1176,11 +1178,14 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _magnetEpoch++;
     _pendingMagnetWrites++;
     try {
-      await magnetCase.save(
+      final saved = await magnetCase.save(
         tagId: tagId,
         xUnits: units.xUnits,
         yUnits: units.yUnits,
       );
+      if (!isClosed && _tagMagnets[tagId] == position) {
+        _magnetRevisions[tagId] = saved.revision;
+      }
     } on Object {
       if (!isClosed && _tagMagnets[tagId] == position) {
         if (previous == null) {
@@ -2191,6 +2196,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     cancelPersonFocusTimeout();
     _tagMagnets.clear();
+    _magnetRevisions.clear();
     _magnetBasePositions = const {};
     _magnetTagsOf = _noTagViewOwnTags;
     _fieldOwnTagIdsOf = _ownTagIdsOfInjected ?? _noTagViewOwnTags;

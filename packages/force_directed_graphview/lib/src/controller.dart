@@ -38,6 +38,7 @@ class GraphController<N, E> with ChangeNotifier {
   SceneLayoutAlgorithm? _currentAlgorithm;
   LazyBuilding? _lazyBuilding;
   TransformationController? _transformationController;
+  Matrix4? _detachedCamera;
   final ValueNotifier<int> _cameraRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> _userCameraInputRevision = ValueNotifier<int>(0);
   final ValueNotifier<int> _topologyRevision = ValueNotifier<int>(0);
@@ -708,6 +709,12 @@ class GraphController<N, E> with ChangeNotifier {
       return;
     }
     _transformationController?.removeListener(_onCameraChanged);
+    // A surviving scene can be reattached to a fresh view on route return.
+    // When the caller owns framing it won't repeat the first camera fit.
+    if (_detachedCamera case final camera? when !_centerOnFirstLayout) {
+      controller.value = camera;
+    }
+    _detachedCamera = null;
     _transformationController = controller;
     _transformationController?.addListener(_onCameraChanged);
   }
@@ -1267,6 +1274,7 @@ class GraphController<N, E> with ChangeNotifier {
     _ticker?.dispose();
     _ticker = null;
     _transformationController?.removeListener(_onCameraChanged);
+    _detachedCamera = _transformationController?.value.clone();
     _transformationController = null;
     _viewportPixelSize = null;
     _spawningIds.clear();

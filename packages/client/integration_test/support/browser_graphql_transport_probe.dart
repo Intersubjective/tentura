@@ -58,6 +58,19 @@ final class BrowserGraphqlTransportProbe {
           headers: {'Content-Type': 'application/json'}
         });
       }
+      if (state.invalidateMagnet && entry.operation === 'ConstellationTagMagnetUpsert') {
+        state.invalidateMagnet = false;
+        // Record the user's original variables, but omit a valid operation ID
+        // on the wire. The isolated QA server must reject this mutation.
+        document.variables = {...entry.variables, clientOpId: ''};
+        const response = await original.call(this, new Request(request, {body: JSON.stringify(document)}));
+        entry.status = response.status;
+        entry.response = await response.clone().json();
+        entry.failed = !!entry.response.errors?.length;
+        await new Promise(resolve => state.held.push(resolve));
+        entry.completed = true;
+        return response;
+      }
       const response = await original.call(this, input, init);
       entry.status = response.status;
       entry.response = await response.clone().json();
@@ -90,6 +103,9 @@ final class BrowserGraphqlTransportProbe {
   void rejectNextOperation(String operation, String message) => _run(
     'rejection = ${jsonEncode({'operation': operation, 'message': message})}',
   );
+
+  /// Force a real validation failure and defer delivery of the server's reply.
+  void invalidateNextMagnetWrite() => _run('invalidateMagnet = true');
   void rejectTieCreate() => _run('rejectTieCreate = true');
   void allowTieCreate() => _run('rejectTieCreate = false');
   void restoreNetwork() => _run('offline = false');

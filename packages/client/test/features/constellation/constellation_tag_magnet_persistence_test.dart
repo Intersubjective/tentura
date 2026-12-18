@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/profile.dart';
@@ -13,8 +14,12 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/domain/port/constellation_tag_magnet_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/constellation_tag_lens_body_harness.dart';
+import '../../support/field_magnet_gestures.dart';
+import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
@@ -183,6 +188,112 @@ void main() {
   late _FakeMagnetRepository repository;
 
   setUp(() => repository = _FakeMagnetRepository());
+
+  group('dragging a personal tag on the phone Field', () {
+    Future<TagLensBodyHarness> mount(WidgetTester tester) async {
+      final realtime = buildTestRealtimeSync();
+      addTearDown(realtime.port.dispose);
+      await usePhoneSurface(tester);
+      return mountTagLensBody(
+        tester,
+        tagMagnetCase: ConstellationTagMagnetCase(repository, realtime.case_),
+        locale: const Locale('ru'),
+        surfaceSize: kPhoneSurface,
+      );
+    }
+
+    const tag = tagLensNeighbour;
+    final chip = fieldRowChip(tag.name);
+    final label = fieldMagnet(tag.name);
+    final layer = find.byType(ConstellationTagMagnetLayer);
+
+    testWidgets(
+      'placing then dragging the label writes two positions under distinct operation IDs',
+      (tester) async {
+        final body = await mount(tester);
+        final map = tester.getRect(layer);
+        for (final (source, point) in [
+          (chip, map.center),
+          (label, map.topLeft + const Offset(125, 110)),
+        ]) {
+          final scene = body.field.graphController.globalToScene(point)!;
+          final drag = await dragFieldTag(tester, source, point);
+          await drag.up();
+          await settleTagLensBody(tester);
+          expect(body.field.tagMagnets, {tag.id: scene});
+          expect(label.hitTestable(), findsOneWidget);
+          final units = _unitsOf(scene);
+          expect(repository.upserts, hasLength(source == chip ? 1 : 2));
+          final write = repository.upserts.last;
+          expect(write.tagId, tag.id);
+          expect(write.xUnits, closeTo(units.xUnits, 1e-9));
+          expect(write.yUnits, closeTo(units.yUnits, 1e-9));
+          expect(write.clientOpId, isNotEmpty);
+        }
+        expect(repository.upserts, hasLength(2));
+        expect(
+          repository.upserts.first.clientOpId,
+          isNot(repository.upserts.last.clientOpId),
+        );
+        expect(repository.removes, isEmpty);
+      },
+    );
+
+    for (final placed in [false, true]) {
+      for (final pinch in [false, true]) {
+        final source = placed ? label : chip;
+        final origin = placed ? 'placed magnet' : 'row chip';
+        final interrupt = pinch ? 'second finger' : 'pointer cancellation';
+        testWidgets(
+          '$interrupt aborts the $origin drag without a menu or save and allows another drag',
+          (tester) async {
+            if (placed) repository.stored = [_saved(tag.id, _here)];
+            final body = await mount(tester);
+            final before = body.field.tagMagnets;
+            if (placed) {
+              _expectAt(before[tag.id], _here);
+            } else {
+              expect(before, isEmpty);
+            }
+            final map = tester.getRect(layer);
+            final point = map.topLeft + const Offset(125, 110);
+            // Also exercise the delayed recognizer, which can get onDragEnd
+            // on pointer cancellation even though there was no release.
+            final first = await dragFieldTag(
+              tester,
+              source,
+              point,
+              hold: !pinch,
+            );
+            if (pinch) {
+              final second = await tester.startGesture(
+                map.centerRight - const Offset(35, 0),
+              );
+              await second.moveBy(const Offset(-30, 0));
+              await first.moveBy(const Offset(20, 15));
+              await tester.pump();
+              await second.up();
+              await first.up();
+            } else {
+              await first.cancel();
+            }
+            await settleTagLensBody(tester);
+            expect(body.field.tagMagnets, before);
+            expect(label, placed ? findsOneWidget : findsNothing);
+            expect(repository.upserts, isEmpty);
+            expect(repository.removes, isEmpty);
+            expect(find.bySubtype<PopupMenuItem<dynamic>>(), findsNothing);
+            final scene = body.field.graphController.globalToScene(point)!;
+            final retry = await dragFieldTag(tester, source, point);
+            await retry.up();
+            await settleTagLensBody(tester);
+            expect(body.field.tagMagnets, {tag.id: scene});
+            expect(repository.upserts, hasLength(1));
+          },
+        );
+      }
+    }
+  });
 
   group('saving tag magnets through the server API', () {
     test('placing a magnet saves it at the placed position', () async {
