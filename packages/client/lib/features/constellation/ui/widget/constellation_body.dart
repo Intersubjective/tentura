@@ -61,6 +61,7 @@ import '../../domain/constellation_forward_tree_marker.dart';
 import '../util/constellation_perf.dart';
 import '../util/constellation_edge_style.dart';
 import '../util/constellation_graph_scene.dart';
+import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
 import 'constellation_field_item_actions.dart';
@@ -4166,8 +4167,16 @@ class _ConstellationPhantomMarkerState
   Widget build(BuildContext context) {
     final tt = context.tt;
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = false);
+        }
+      },
       child: Opacity(
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(
