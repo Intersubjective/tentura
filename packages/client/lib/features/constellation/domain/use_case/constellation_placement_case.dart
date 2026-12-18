@@ -262,11 +262,13 @@ final class ConstellationPlacementCase extends UseCaseBase {
         ?target.latestPending?.op.clusterId,
       ],
     };
-    _drafts.removeWhere((clusterId, draft) {
-      if (pending.contains(clusterId)) return false;
-      if (draft.changes.isNotEmpty) _history.record(draft);
-      return true;
-    });
+    // Publish only the settled prefix in gesture order, not in reply order.
+    while (_drafts.isNotEmpty) {
+      final entry = _drafts.entries.first;
+      if (pending.contains(entry.key)) break;
+      _drafts.remove(entry.key);
+      if (entry.value.changes.isNotEmpty) _history.record(entry.value);
+    }
   }
 
   PlacementOutboxState get current => _state;

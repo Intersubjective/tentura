@@ -49,6 +49,7 @@ class LayoutHistoryServer {
   Completer<void>? applyGate;
   Completer<void>? snapshotGate;
   bool rejectApply = false;
+  final unavailableTargets = <ConstellationAnchorTarget>{};
 
   /// Thrown by every FULL Field read while set, as a server that cannot answer
   /// the read that follows a successful write.
@@ -223,12 +224,17 @@ class LayoutHistoryServer {
           final currentRevision = _targetRevisions[target] ?? 0;
           final expected = op['ifRevision'];
           final conflict = expected != null && expected != '$currentRevision';
-          if (rejectApply || conflict) {
+          final unavailable = unavailableTargets.contains(target);
+          if (rejectApply || conflict || unavailable) {
             results.add({
               '__typename': 'v2_ConstellationAnchorOpResult',
               'clientOpId': op['clientOpId'],
               'status': 'REJECTED',
-              'reason': conflict ? 'conflict' : 'stale_revision',
+              'reason': conflict
+                  ? 'conflict'
+                  : unavailable
+                  ? 'target_unavailable'
+                  : 'stale_revision',
               'resultingTargetRevision': null,
               'anchor': null,
               'replayed': false,
