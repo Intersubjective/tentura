@@ -3205,34 +3205,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     _writeCount++;
     _placementAwaitingStore = true;
-    // A group drag may hold more nodes than one batch takes: the rest go as
-    // further batches, each with its first node as the parent.
-    final writes = [(target: target, position: position), ...companions];
-    var batchIndex = 0;
-    for (
-      var start = 0;
-      start < writes.length;
-      start += kConstellationPlacementBatchCap
-    ) {
-      final batch = writes.sublist(
-        start,
-        math.min(start + kConstellationPlacementBatchCap, writes.length),
-      );
-      final hasMagnets =
-          saveManualHistory &&
-          tagMagnetsBefore != null &&
-          tagMagnetsAfter != null &&
-          batchIndex == 0;
-      _placementCase.place(
-        parent: batch.first.target,
-        position: batch.first.position,
-        companions: batch.sublist(1),
-        saveManualHistory: saveManualHistory,
-        tagMagnetsBefore: hasMagnets ? tagMagnetsBefore : null,
-        tagMagnetsAfter: hasMagnets ? tagMagnetsAfter : null,
-      );
-      batchIndex++;
-    }
+    final hasMagnets =
+        saveManualHistory &&
+        tagMagnetsBefore != null &&
+        tagMagnetsAfter != null;
+    _placementCase.place(
+      parent: target,
+      position: position,
+      companions: companions,
+      saveManualHistory: saveManualHistory,
+      tagMagnetsBefore: hasMagnets ? tagMagnetsBefore : null,
+      tagMagnetsAfter: hasMagnets ? tagMagnetsAfter : null,
+    );
     final persist = persistTagMagnet;
     if (persist != null) {
       final after = _tagMagnets[persist.tagId];
