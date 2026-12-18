@@ -80,11 +80,12 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
     AgentOperation operation,
     AgentOperationPage page,
     L10n l10n,
+    String activityLabel,
   ) => _updateActivity(() async {
     final confirmed = await TenturaConfirmDialog.show(
       context: context,
       title: l10n.assistantActivityUndoTitle,
-      content: _activityTimestamp(operation, l10n),
+      content: activityLabel,
       confirmLabel: l10n.assistantActivityUndo,
       cancelLabel: l10n.buttonCancel,
     );
@@ -112,9 +113,10 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
       if (page.items.isEmpty) {
         return TenturaNotice(message: l10n.assistantActivityEmpty);
       }
+      final labels = _activityLabels(page.items, l10n);
       return Column(
         children: [
-          for (final operation in page.items)
+          for (final (index, operation) in page.items.indexed)
             TenturaListRow(
               inset: TenturaListRowInset.none,
               title: Column(
@@ -131,7 +133,7 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                 ],
               ),
               subtitle: TenturaMetaText(
-                _activityTimestamp(operation, l10n),
+                labels[index],
                 maxLines: 2,
               ),
               supporting: switch (operation.undoStatus) {
@@ -152,7 +154,12 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
                       minInteractive: true,
                       onPressed: _updatingActivity
                           ? null
-                          : () => _confirmUndo(operation, page, l10n),
+                          : () => _confirmUndo(
+                              operation,
+                              page,
+                              l10n,
+                              labels[index],
+                            ),
                     )
                   : null,
             ),
@@ -340,8 +347,23 @@ class _AgentGrantDetailSheetState extends State<_AgentGrantDetailSheet> {
   );
 }
 
-String _activityTimestamp(AgentOperation operation, L10n l10n) =>
-    formatDateWithYearAndTime(operation.createdAt, locale: l10n.localeName);
+List<String> _activityLabels(List<AgentOperation> operations, L10n l10n) {
+  final timestamps = [
+    for (final operation in operations)
+      formatDateWithYearAndTime(operation.createdAt, locale: l10n.localeName),
+  ];
+  final seen = <String>{};
+  final repeated = timestamps.where((time) => !seen.add(time)).toSet();
+  // Use the entry's position so even identical instants have distinct labels.
+  // Undo preserves the order, and loading more only appends entries.
+  return [
+    for (final (index, timestamp) in timestamps.indexed)
+      if (repeated.contains(timestamp))
+        '#${index + 1} · $timestamp'
+      else
+        timestamp,
+  ];
+}
 
 Future<void> _confirmRevoke(
   BuildContext context,
