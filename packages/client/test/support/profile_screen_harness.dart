@@ -8,6 +8,7 @@ import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/contacts/contact_name_store.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/realtime_sync_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/block/domain/entity/user_block.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
@@ -80,11 +81,15 @@ Widget profileTestApp({
   required ProfileCubit viewer,
   Locale locale = const Locale('en'),
   bool dark = false,
+  LocalizationsDelegate<L10n>? localizationsOverride,
   Map<String, WidgetBuilder> routes = const {},
 }) => MaterialApp(
   locale: locale,
   theme: dark ? TenturaTheme.dark() : TenturaTheme.light(),
-  localizationsDelegates: L10n.localizationsDelegates,
+  localizationsDelegates: [
+    ?localizationsOverride,
+    ...L10n.localizationsDelegates,
+  ],
   supportedLocales: L10n.supportedLocales,
   builder: (_, child) => TenturaResponsiveScope(
     child: MultiBlocProvider(
@@ -136,6 +141,7 @@ ProfileViewCubit createWireProfileCubit(
   String id,
   ProfileRepositoryPort profiles, {
   List<BlockIntent> Function()? blockList,
+  CapabilityRepositoryPort Function(RealtimeSyncPort)? createCapabilities,
 }) {
   final auth = StreamingAuthLocal();
   final sync = buildTestRealtimeSync();
@@ -154,7 +160,7 @@ ProfileViewCubit createWireProfileCubit(
     profileViewCase: ProfileViewCase(
       profiles,
       TrustLikeRepository(),
-      _EmptyCapabilities(),
+      createCapabilities?.call(sync.port) ?? _EmptyCapabilities(),
       contacts,
       sync.case_,
       FakePersonSharedContextPort(),

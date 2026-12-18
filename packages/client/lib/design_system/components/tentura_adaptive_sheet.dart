@@ -16,6 +16,7 @@ import 'tentura_sheet_snack_bar_host.dart';
 ///
 /// Compact sheets use [TenturaModalBottomSheetRoute] so drag-to-dismiss goes
 /// through [Navigator.maybePop] and respects [TenturaSheetDismissGuard].
+/// Set [alwaysBottomSheet] when the feature needs a bottom sheet on wide windows.
 /// Set [limitCompactHeight] to apply [maxHeightFraction] to the compact sheet
 /// as well, including its drag handle.
 /// Set [useBottomSafeArea] to reserve bottom system padding on compact sheets
@@ -51,6 +52,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
   bool showSnackBars = false,
   double? maxWidth,
   bool wideEndSheet = false,
+  bool alwaysBottomSheet = false,
   Key? surfaceKey,
   double maxHeightFraction = 0.9,
   bool limitCompactHeight = false,
@@ -60,7 +62,7 @@ Future<T?> showTenturaAdaptiveSheet<T>({
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final snackBarOwner = showSnackBars ? ModalRoute.of(context) : null;
   final T? result;
-  if (windowClass == WindowClass.compact) {
+  if (windowClass == WindowClass.compact || alwaysBottomSheet) {
     final localizations = MaterialLocalizations.of(context);
     result = await navigator.push<T>(
       TenturaModalBottomSheetRoute<T>(

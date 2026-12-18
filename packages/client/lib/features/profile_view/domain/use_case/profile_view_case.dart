@@ -111,6 +111,9 @@ final class ProfileViewCase extends UseCaseBase {
     );
   }
 
+  Future<String?> fetchTagExplanation(String profileId, String slug) =>
+      _capabilities.fetchTagExplanation(targetId: profileId, slug: slug);
+
   /// The server profile alone, with the local contact name applied.
   Future<Profile> fetchProfile(String profileId) async =>
       applyContactOverlay(await _profiles.fetchById(profileId));

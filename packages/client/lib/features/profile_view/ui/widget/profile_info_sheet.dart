@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 
 /// Short explanation behind an ⓘ / 🔒 tap on the profile, so the profile
 /// itself stays one compact line per fact (#134, #140). [lineIcons] lead the
@@ -10,8 +11,11 @@ Future<void> showProfileInfoSheet(
   required String title,
   required List<String> lines,
   List<IconData?> lineIcons = const [],
+  Future<String?>? details,
+  bool alwaysBottomSheet = false,
 }) => showTenturaAdaptiveSheet<void>(
   context: context,
+  alwaysBottomSheet: alwaysBottomSheet,
   builder: (ctx) {
     final theme = Theme.of(ctx);
     final tt = ctx.tt;
@@ -46,6 +50,20 @@ Future<void> showProfileInfoSheet(
               ],
             ),
           ],
+          if (details != null)
+            FutureBuilder<String?>(
+              future: details,
+              builder: (context, snapshot) {
+                final text = snapshot.hasError
+                    ? L10n.of(context)?.errorGenericAction
+                    : snapshot.data;
+                if (text == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: EdgeInsets.only(top: tt.rowGap),
+                  child: Text(text, style: theme.textTheme.bodyMedium),
+                );
+              },
+            ),
         ],
       ),
     );

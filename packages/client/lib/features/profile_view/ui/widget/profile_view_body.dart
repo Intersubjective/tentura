@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/domain/capability/capability_tag.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
+import 'package:tentura/domain/capability/projection_tier.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/domain/util/availability_presets.dart';
 import 'package:tentura/ui/model/person_action_policy.dart';
+import 'package:tentura/ui/util/capability_tag_presenter.dart';
 import 'package:tentura/features/capability/ui/widget/capability_tag_chip.dart';
 import 'package:tentura/ui/util/person_reach_presentation.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -341,88 +343,158 @@ class _ProfileCapabilitySection extends StatelessWidget {
     );
   }
 
+  void _explain(
+    BuildContext context,
+    L10n l10n,
+    CapabilityTag tag,
+    ProjectionTier tier,
+  ) {
+    final details = context.read<ProfileViewCubit>().fetchTagExplanation(
+      tag.slug,
+    );
+    unawaited(
+      showProfileInfoSheet(
+        context,
+        title: tag.labelOf(l10n),
+        lines: [
+          _tierCopy(l10n, tier).sentence,
+          l10n.profileHelpEvidencePrivacy,
+        ],
+        details: details,
+        alwaysBottomSheet: true,
+      ),
+    );
+  }
+
+  static ({String label, String sentence}) _tierCopy(
+    L10n l10n,
+    ProjectionTier tier,
+  ) => switch (tier) {
+    ProjectionTier.ownOutcome => (
+      label: l10n.profileHelpTierOwnOutcomeLabel,
+      sentence: l10n.profileHelpTierOwnOutcomeSentence,
+    ),
+    ProjectionTier.networkOutcome => (
+      label: l10n.profileHelpTierNetworkOutcomeLabel,
+      sentence: l10n.profileHelpTierNetworkOutcomeSentence,
+    ),
+    ProjectionTier.ownRouting => (
+      label: l10n.profileHelpTierOwnRoutingLabel,
+      sentence: l10n.profileHelpTierOwnRoutingSentence,
+    ),
+    ProjectionTier.networkSeed => (
+      label: l10n.profileHelpTierNetworkSeedLabel,
+      sentence: l10n.profileHelpTierNetworkSeedSentence,
+    ),
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final tt = context.tt;
-    return BlocSelector<
-      ProfileViewCubit,
-      ProfileViewState,
-      List<CapabilityWithSource>
-    >(
-      selector: (state) => state.cues.viewerVisible,
-      builder: (context, viewerVisible) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (peopleTagsEnabled) ...[
-            SizedBox(height: tt.rowGap),
-            TenturaTechCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: tt.rowGap,
-                children: [
-                  Row(
-                    spacing: tt.iconTextGap,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.profilePrivateTagsTitle,
-                          style: TenturaText.titleSmall(tt.text),
-                        ),
+    final (viewerVisible, projections) = context
+        .select<
+          ProfileViewCubit,
+          (List<CapabilityWithSource>, List<TagProjection>)
+        >(
+          (cubit) => (
+            cubit.state.cues.viewerVisible,
+            cubit.state.subjectiveTags,
+          ),
+        );
+    final projectedSlugs = projections.map((row) => row.tagSlug).toSet();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (peopleTagsEnabled) ...[
+          SizedBox(height: tt.rowGap),
+          TenturaTechCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: tt.rowGap,
+              children: [
+                Row(
+                  spacing: tt.iconTextGap,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.profilePrivateTagsTitle,
+                        style: TenturaText.titleSmall(tt.text),
                       ),
-                      Flexible(
-                        child: Text(
-                          l10n.profilePrivateTagsHint,
-                          textAlign: TextAlign.end,
-                          style: TenturaText.meta(tt.textMuted),
-                        ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        l10n.profilePrivateTagsHint,
+                        textAlign: TextAlign.end,
+                        style: TenturaText.meta(tt.textMuted),
                       ),
-                    ],
-                  ),
-                  PersonTagsBlock(
-                    personId: profile.id,
-                    showHeading: false,
-                    showAutomatic: false,
-                  ),
-                  MutualTrustTagSuggestion(
-                    personId: profile.id,
-                    personName: profile.shownName,
-                    isMutual: profile.isMutualFriend,
-                    inline: true,
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+                PersonTagsBlock(
+                  personId: profile.id,
+                  showHeading: false,
+                  showAutomatic: false,
+                ),
+                MutualTrustTagSuggestion(
+                  personId: profile.id,
+                  personName: profile.shownName,
+                  isMutual: profile.isMutualFriend,
+                  inline: true,
+                ),
+              ],
             ),
-          ],
-          if (profile.isFriend) ...[
-            SizedBox(height: tt.rowGap),
-            TenturaTechCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          l10n.profileCanHelpWith,
-                          style: TenturaText.titleSmall(tt.text),
-                        ),
+          ),
+        ],
+        if (profile.isFriend || projections.isNotEmpty) ...[
+          SizedBox(height: tt.rowGap),
+          TenturaTechCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.profileCanHelpWith,
+                        style: TenturaText.titleSmall(tt.text),
                       ),
+                    ),
+                    if (profile.isFriend)
                       TextButton(
                         onPressed: () => _edit(context, viewerVisible),
                         child: Text(l10n.profileEditLabels),
                       ),
-                    ],
-                  ),
-                  if (viewerVisible.isNotEmpty) ...[
-                    SizedBox(height: tt.tightGap),
-                    Wrap(
-                      spacing: tt.tightGap,
-                      runSpacing: tt.tightGap,
-                      children: [
+                  ],
+                ),
+                if (projections.isNotEmpty ||
+                    (profile.isFriend && viewerVisible.isNotEmpty)) ...[
+                  SizedBox(height: tt.tightGap),
+                  Wrap(
+                    spacing: tt.tightGap,
+                    runSpacing: tt.tightGap,
+                    children: [
+                      // Bucket by tier without disturbing the server's
+                      // ordering of evidence within a tier.
+                      for (final tier in ProjectionTier.values)
+                        for (final row in projections)
+                          if (CapabilityTag.fromSlug(row.tagSlug)
+                              case final tag? when row.tier == tier)
+                            CapabilityTagFilterChip(
+                              tag: tag,
+                              l10n: l10n,
+                              theme: theme,
+                              selected: false,
+                              isAutomatic: true,
+                              secondaryLabel: _tierCopy(l10n, tier).label,
+                              onSelected: (_) =>
+                                  _explain(context, l10n, tag, tier),
+                            ),
+                      if (profile.isFriend)
                         for (final c in viewerVisible)
-                          if (CapabilityTag.fromSlug(c.slug) case final tag?)
+                          if (CapabilityTag.fromSlug(c.slug) case final tag?
+                              when !projectedSlugs.contains(c.slug))
                             CapabilityTagFilterChip(
                               tag: tag,
                               l10n: l10n,
@@ -432,15 +504,14 @@ class _ProfileCapabilitySection extends StatelessWidget {
                               readOnly: true,
                               onSelected: null,
                             ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ],
-              ),
+              ],
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

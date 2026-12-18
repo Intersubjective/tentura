@@ -270,6 +270,9 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
     );
   }
 
+  Future<String?> fetchTagExplanation(String slug) =>
+      _case.fetchTagExplanation(_profileId, slug);
+
   void updateViewerVisible(List<CapabilityWithSource> viewerVisible) {
     emit(
       state.copyWith(cues: state.cues.copyWith(viewerVisible: viewerVisible)),
