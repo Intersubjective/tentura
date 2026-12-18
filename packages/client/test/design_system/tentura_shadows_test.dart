@@ -9,6 +9,8 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/analyzer_sdk.dart';
+
 const _designSystem =
     'package:tentura/design_system/tentura_design_system.dart';
 
@@ -17,10 +19,6 @@ void main() {
     test(
       'exports the floating shadow token with separate light and dark recipes',
       () async {
-        final flutter = await Process.run('which', ['flutter']);
-        expect(flutter.exitCode, 0, reason: flutter.stderr.toString());
-        final executable = File((flutter.stdout as String).trim());
-        final bin = File(executable.resolveSymbolicLinksSync()).parent;
         final path = File(
           'test/design_system/tentura_shadows_test.dart',
         ).absolute.path;
@@ -28,7 +26,7 @@ void main() {
         // The baseline can then fail an API assertion without failing to load.
         final contexts = AnalysisContextCollection(
           includedPaths: [path],
-          sdkPath: '${bin.path}/cache/dart-sdk',
+          sdkPath: analyzerSdkPath,
         );
         try {
           final result = await contexts

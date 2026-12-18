@@ -4,15 +4,11 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/profile_view/ui/bloc/profile_shared_beacons_cubit.dart';
 import 'package:tentura/features/profile_view/ui/widget/profile_shared_beacons_sliver.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/consts.dart' show kPathBeaconInvolvedAll;
-import 'package:tentura/ui/bloc/screen_cubit.dart';
-import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../../../support/phone_surface.dart';
 import '../../../../support/profile_shared_requests_wire.dart';
 import '../../../../support/semantic_color_test_theme.dart';
-import '../../../../ui/effect/fake_ui_effect_port.dart';
 
 void main() {
   testWidgets(
@@ -72,7 +68,7 @@ void main() {
 
   for (final count in [3, 5]) {
     testWidgets(
-      'shared Request preview navigation with $count entries per section',
+      'shared Request previews reveal all entries by section ($count each)',
       (
         tester,
       ) async {
@@ -83,13 +79,10 @@ void main() {
           forwardedCount: count,
           togetherCount: count,
         );
-        final effects = FakeUiEffectPort();
-        final screen = _RecordingScreenCubit(effects);
-        addTearDown(screen.close);
-        await _pumpShared(tester, cubit, screen: screen);
+        await _pumpShared(tester, cubit);
         final seeAll = find.text('See all', skipOffstage: false);
         if (count > 3) {
-          expect(seeAll, findsWidgets);
+          expect(seeAll, findsNWidgets(2));
         } else {
           expect(seeAll, findsNothing);
         }
@@ -113,14 +106,31 @@ void main() {
           await tester.ensureVisible(seeAll.first);
           await tester.pumpAndSettle();
           await tester.tap(seeAll.first);
-          expect(screen.involvedProfileIds, [sharedTargetId]);
-          expect(effects.emitted, [
-            isA<NavigatePush>().having(
-              (effect) => effect.path,
-              'path',
-              '$kPathBeaconInvolvedAll/$sharedTargetId',
-            ),
-          ]);
+          await tester.pumpAndSettle();
+
+          for (var i = 0; i < count; i++) {
+            expect(
+              find.text(sharedTitleAt(sharedTogetherTitle, i)),
+              findsOneWidget,
+            );
+            expect(
+              find.text(sharedTitleAt(sharedForwardedTitle, i)),
+              i < 3 ? findsOneWidget : findsNothing,
+            );
+          }
+          expect(seeAll, findsOneWidget);
+          await tester.ensureVisible(seeAll);
+          await tester.pumpAndSettle();
+          await tester.tap(seeAll);
+          await tester.pumpAndSettle();
+
+          for (var i = 0; i < count; i++) {
+            expect(
+              find.text(sharedTitleAt(sharedForwardedTitle, i)),
+              findsOneWidget,
+            );
+          }
+          expect(seeAll, findsNothing);
         }
       },
     );
@@ -298,9 +308,8 @@ Color? _reactionColor(Text line, String label) {
 
 Future<void> _pumpShared(
   WidgetTester tester,
-  ProfileSharedBeaconsCubit cubit, {
-  ScreenCubit? screen,
-}) async {
+  ProfileSharedBeaconsCubit cubit,
+) async {
   final scroll = BlocProvider.value(
     value: cubit,
     child: const CustomScrollView(slivers: [ProfileSharedBeaconsSliver()]),
@@ -313,24 +322,10 @@ Future<void> _pumpShared(
       supportedLocales: L10n.supportedLocales,
       home: TenturaResponsiveScope(
         child: Scaffold(
-          body: screen == null
-              ? scroll
-              : BlocProvider.value(value: screen, child: scroll),
+          body: scroll,
         ),
       ),
     ),
   );
   expect(tester.takeException(), isNull);
-}
-
-class _RecordingScreenCubit extends ScreenCubit {
-  _RecordingScreenCubit(super.effects);
-
-  final involvedProfileIds = <String>[];
-
-  @override
-  void showInvolvedBeaconsOf(String id) {
-    involvedProfileIds.add(id);
-    super.showInvolvedBeaconsOf(id);
-  }
 }
