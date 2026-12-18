@@ -406,6 +406,7 @@ for target in "${TARGETS[@]}"; do
         browser_dimension="375x810" ;;
       # Asserts a 375x667 app viewport; headless Chrome's toolbar takes 139 px.
       integration_test/constellation_add_person_gestures_test.dart | \
+      integration_test/constellation_tag_hull_drag_test.dart | \
       integration_test/constellation_placeholder_invite_banner_phone_test.dart | \
       integration_test/constellation_placeholder_joined_cards_phone_test.dart | \
       integration_test/constellation_placeholder_map_accessibility_phone_test.dart | \

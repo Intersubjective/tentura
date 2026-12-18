@@ -197,10 +197,24 @@ void main() {
     }
 
     await framePair();
-    debugPrint(
-      '[e2e] hull drag camera scale='
-      '${readConstellationCubit(tester).graphController.cameraScale}',
-    );
+
+    void expectHullLift(String input) {
+      expect(
+        readConstellationCubit(tester).state.placementPhase,
+        ConstellationPlacementPhase.draggingExisting,
+        reason: '$input: holding empty hull space starts a group drag',
+      );
+      expect(
+        tester
+            .widget<ConstellationTagHullLayer>(
+              find.byType(ConstellationTagHullLayer),
+            )
+            .liftedTagId,
+        isNotNull,
+        reason: '$input: the hull lifts before any pointer movement',
+      );
+      expect(_selection(tester).state.arranging, isTrue);
+    }
 
     // A two-member hull is a disc around each member; grab its empty space
     // above Bob (his name label hangs below him).
@@ -385,6 +399,7 @@ void main() {
             kind: kind,
           );
           await tester.pump(const Duration(milliseconds: 550));
+          expectHullLift(input);
           await gesture.up();
           await _settle(tester);
           expect(
@@ -437,6 +452,7 @@ void main() {
             kind: kind,
           );
           await tester.pump(const Duration(milliseconds: 550));
+          expectHullLift(input);
           await _moveInSteps(tester, gesture);
           final bobDelta = _scene(tester, bob)! - bobBefore;
           final carolDelta = _scene(tester, carol)! - carolBefore;
