@@ -2,6 +2,9 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/constellation_trust_badge.dart';
@@ -9,6 +12,40 @@ import '../../domain/entity/constellation_field.dart';
 import 'constellation_node_ring_layer.dart';
 import 'constellation_request_status_marker.dart';
 import 'constellation_tag_row.dart';
+
+/// The viewer's own tags on a map person, in the tag store's display order.
+List<PersonTag> constellationNodeOwnTags(
+  PeopleTagsCase? store,
+  NodeDetails node,
+) {
+  if (store == null) return const [];
+  final ids = switch (node) {
+    FieldPersonNode(:final id) => store.tagsOfPerson(id),
+    FieldPhantomNode(phantom: Phantom(:final ownTagIds)) => ownTagIds,
+    _ => const <String>[],
+  };
+  return [
+    for (final tag in store.tags)
+      if (ids.contains(tag.id)) tag,
+  ];
+}
+
+String _ownTagCaption(L10n l10n, Iterable<String> names) =>
+    l10n.constellationNodeOwnTagsSemantics(names.join(', '));
+
+String constellationPlaceholderCaption(
+  L10n l10n,
+  String name,
+  List<String> ownTagNames, {
+  bool onPlate = false,
+}) {
+  final status = l10n.constellationPhantomStatus;
+  if (ownTagNames.isEmpty) return onPlate ? name : '$name, $status';
+  final tags = _ownTagCaption(l10n, ownTagNames);
+  // Put the tags ahead of the status in the one-line visual plate so
+  // truncation doesn't always hide the tags. The announcement reads in full.
+  return onPlate ? '$name, $tags, $status' : '$name, $status, $tags';
+}
 
 /// Combined accessibility label for a Constellation map node (body + pin/status).
 ///
@@ -55,8 +92,7 @@ String constellationNodeSemanticLabel({
           if (peer.id == person.id) ...peer.autoTagKinds,
       ];
       final tagParts = [
-        if (ownTagNames.isNotEmpty)
-          l10n.constellationNodeOwnTagsSemantics(ownTagNames.join(', ')),
+        if (ownTagNames.isNotEmpty) _ownTagCaption(l10n, ownTagNames),
         if (autoKinds.isNotEmpty)
           l10n.constellationNodeAutoTagsSemantics(
             [
@@ -74,9 +110,15 @@ String constellationNodeSemanticLabel({
       return labelled;
     }(),
     FieldPhantomNode(:final id, :final label) =>
-      cubit.isNewOnField(id)
+      ownTagNames.isEmpty && cubit.isNewOnField(id)
           ? l10n.constellationFieldNewSemantics(label)
-          : '$label, ${l10n.constellationPhantomStatus}',
+          : constellationPlaceholderCaption(
+              l10n,
+              cubit.isNewOnField(id)
+                  ? l10n.constellationFieldNewSemantics(label)
+                  : label,
+              ownTagNames,
+            ),
     FieldBeaconNode(request: final request?) => () {
       if (request.isPlaceholder) {
         return '${constellationPinStateLabel(l10n, request.pinState)}, '

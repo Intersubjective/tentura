@@ -74,7 +74,12 @@ abstract final class TenturaTheme {
         tokens,
         capabilityColors,
         tagColors,
-        TenturaFieldColors.fromScheme(colorScheme, good: tokens.good),
+        TenturaFieldColors.fromScheme(
+          colorScheme,
+          good: tokens.good,
+          card: tokens.card,
+          photoHairline: tokens.photoHairline,
+        ),
       ],
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.card,

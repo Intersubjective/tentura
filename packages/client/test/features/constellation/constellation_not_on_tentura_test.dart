@@ -7,8 +7,9 @@ import 'dart:ui' show PointerDeviceKind, SemanticsAction;
 
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 import 'package:flutter/rendering.dart'
-    show MatrixUtils, RenderAnimatedOpacity, RenderOpacity;
+    show MatrixUtils, RenderAnimatedOpacity, RenderOpacity, RenderParagraph;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,13 +31,21 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_field_unread_glow_layer.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_temporary_outline.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/post_view/ui/post_remaining_label.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/fake_clock_port.dart';
+import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -222,14 +231,20 @@ Future<ConstellationCubit> _mount(
   Locale locale = const Locale('en'),
   ThemeData? theme,
   bool includeOtherItems = true,
+  Size? size,
+  double textScale = 1,
+  Widget Function(Widget body)? wrapBody,
+  void Function(Map<String, dynamic> field)? arrangeResponse,
   ConstellationPresentationFrameHolder? presentationFrameHolder,
 }) async {
   const operation = 'ConstellationFieldFetch';
   final sent = <WireSent>[];
+  final response = _fieldResponse(people, includeOtherItems: includeOtherItems);
+  arrangeResponse?.call(response['constellationField'] as Map<String, dynamic>);
   final cubit = (await tester.runAsync(
     () => _loadField(
       operation,
-      _fieldResponse(people, includeOtherItems: includeOtherItems),
+      response,
       sent,
     ),
   ))!;
@@ -248,7 +263,8 @@ Future<ConstellationCubit> _mount(
   await pumpConstellationBody(
     tester,
     cubit,
-    size: phone ? kPhoneSurface : const Size(1240, 900),
+    size: size ?? (phone ? kPhoneSurface : const Size(1240, 900)),
+    textScale: textScale,
     locale: locale,
     theme: theme,
     disableAnimations: true,
@@ -256,7 +272,7 @@ Future<ConstellationCubit> _mount(
     wrapBody: (body) => Column(
       children: [
         ConstellationAppBarRow(legendExpanded: false, onToggleLegend: () {}),
-        Expanded(child: body),
+        Expanded(child: wrapBody?.call(body) ?? body),
       ],
     ),
   );
@@ -454,7 +470,470 @@ void _expectPersonPanel(ConstellationCubit cubit, String id, String name) {
   expect(_inside(_personPanel, find.text(name)), findsOneWidget);
 }
 
+Finder _plate(String graphId) =>
+    find.byKey(ValueKey('constellation.label.$graphId'));
+
+Finder _plateText(String graphId) =>
+    _inside(_plate(graphId), find.byType(Text));
+
+Future<void> _zoomToLabels(
+  WidgetTester tester,
+  ConstellationCubit cubit,
+) async {
+  cubit.graphController.zoomBy(1 / cubit.graphController.cameraScale);
+  await tester.pumpAndSettle();
+}
+
+void _expectStyledPlates(WidgetTester tester, Map<String, double> widths) {
+  final context = tester.element(_plateText(widths.keys.first));
+  final tt = context.tt;
+  final field = context.fieldColors;
+  final actual = <String, Object?>{
+    'Field fill role': field.labelPlate,
+    'Field fill alpha': field.labelPlate.a,
+  };
+  for (final id in widths.keys) {
+    final paragraph = tester.renderObject<RenderParagraph>(_plateText(id));
+    final style = _leadingTextStyle(paragraph.text as TextSpan);
+    actual[id] = (
+      width: tester.getSize(_plate(id)).width,
+      decoration: tester
+          .widget<DecoratedBox>(
+            _inside(_plate(id), find.byType(DecoratedBox)),
+          )
+          .decoration,
+      fontSize: style?.fontSize,
+      weight: style?.fontWeight,
+    );
+  }
+  expect(actual, {
+    'Field fill role': tt.card,
+    'Field fill alpha': 1.0,
+    for (final entry in widths.entries)
+      entry.key: (
+        width: entry.value,
+        decoration: BoxDecoration(
+          color: tt.card,
+          border: Border.all(color: field.labelPlateHairline),
+          borderRadius: BorderRadius.circular(TenturaRadii.tag),
+        ),
+        fontSize: 12.0,
+        weight: FontWeight.w600,
+      ),
+  });
+}
+
+TextStyle? _leadingTextStyle(TextSpan span, [TextStyle? inherited]) {
+  final style = inherited?.merge(span.style) ?? span.style;
+  if (span.text?.isNotEmpty ?? false) return style;
+  for (final child
+      in span.children?.whereType<TextSpan>() ?? const <TextSpan>[]) {
+    final leading = _leadingTextStyle(child, style);
+    if (leading != null) return leading;
+  }
+  return null;
+}
+
+// Read the effective painted style, whether the text uses a single TextSpan
+// or separate spans for the excerpt and lifetime.
+List<Color?> _renderedLineColors(TextSpan span) {
+  final lines = <Color?>[null];
+  void visit(TextSpan span, Color? inherited) {
+    final color = span.style?.color ?? inherited;
+    final text = span.text ?? '';
+    for (final (index, part) in text.split('\n').indexed) {
+      if (index > 0) lines.add(null);
+      if (part.trim().isNotEmpty) lines[lines.length - 1] ??= color;
+    }
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      if (child is TextSpan) visit(child, color);
+    }
+  }
+
+  visit(span, null);
+  return lines;
+}
+
+void _fieldCaptionTests() {
+  group('Field canvas caption styling', () {
+    for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+      for (final size in [const Size(390, 844), const Size(1440, 900)]) {
+        testWidgets(
+          'opaque plates and readable labels at $size in ${theme.brightness.name}',
+          (
+            tester,
+          ) async {
+            final personName = List.filled(6, 'Alexandria').join();
+            // Make the ring role distinguishable from the stock palette.
+            final ringColor = theme.colorScheme.error;
+            final fieldColors = theme.extension<TenturaFieldColors>()!;
+            final cubit = await _mount(
+              tester,
+              // A long name reaches the existing 120 px plate width cap.
+              people: [('private-anna', personName)],
+              size: size,
+              theme: theme.copyWith(
+                extensions: [
+                  ...theme.extensions.values.where(
+                    (e) => e is! TenturaFieldColors,
+                  ),
+                  fieldColors.copyWith(selectionRing: ringColor),
+                ],
+              ),
+              arrangeResponse: (field) {
+                (field['peers'] as List<Map<String, dynamic>>)
+                        .first['displayName'] =
+                    personName;
+                (field['posts'] as List<Map<String, dynamic>>)
+                        .single['has_unread'] =
+                    true;
+              },
+            );
+            await _zoomToLabels(tester, cubit);
+            final personText = _plateText('fp:$_member');
+            final name = tester.widget<Text>(personText);
+            expect(name.data ?? name.textSpan?.toPlainText(), personName);
+            expect(name.maxLines, 1);
+            expect(name.overflow, TextOverflow.ellipsis);
+            expect(
+              tester
+                  .renderObject<RenderParagraph>(personText)
+                  .didExceedMaxLines,
+              isTrue,
+            );
+            final phantomText = _plateText('fh:private-anna');
+            final phantom = tester.widget<Text>(phantomText);
+            expect(phantom.maxLines, 1);
+            expect(phantom.overflow, TextOverflow.ellipsis);
+            expect(
+              tester.getSize(personText).height,
+              tester.getSize(phantomText).height,
+            );
+            expect(tester.widget<Text>(_plateText('fr:$_post')).maxLines, 2);
+
+            final glow = tester.widget<ConstellationFieldUnreadGlowLayer>(
+              find.byType(ConstellationFieldUnreadGlowLayer),
+            );
+            expect(glow.glowByGraphId, containsPair('fr:$_post', _member));
+            expect(
+              glow.colorForAuthor(_member),
+              isNot(theme.colorScheme.tertiary),
+            );
+
+            cubit.selectPerson(_member);
+            await tester.pumpAndSettle();
+            final circleStrokes = <Color>[];
+            expect(
+              tester.renderObject(_mapCanvas),
+              paints..everything((method, arguments) {
+                if (method == #drawCircle) {
+                  final paint = arguments[2] as Paint;
+                  if (paint.style == PaintingStyle.stroke) {
+                    circleStrokes.add(paint.color);
+                  }
+                }
+                return true;
+              }),
+            );
+            expect(
+              circleStrokes,
+              contains(isSameColorAs(ringColor)),
+              reason: 'Painted selection ring',
+            );
+            _expectStyledPlates(tester, const {
+              'fp:$_member': 120,
+              'fh:private-anna': 120,
+              'fr:$_request': 144,
+              'fr:$_post': 144,
+            });
+          },
+        );
+      }
+    }
+
+    testWidgets(
+      'plates stay readable without overflow on a small Russian phone',
+      (tester) async {
+        final cubit = await _mount(
+          tester,
+          locale: const Locale('ru'),
+          textScale: 1.3,
+        );
+        await _zoomToLabels(tester, cubit);
+        expect(tester.takeException(), isNull);
+        _expectStyledPlates(tester, {
+          'fp:$_member': 120,
+          'fh:${_peopleNotOnTentura.first.$1}': 120,
+          'fr:$_post': 144,
+        });
+      },
+    );
+  });
+
+  testWidgets(
+    'Post plates use the shared deadline tones and keep Archived neutral',
+    (tester) async {
+      const examples = [
+        (
+          id: 'ending-soon',
+          excerpt: 'Garden',
+          left: Duration(hours: 2, minutes: 59),
+          archived: false,
+        ),
+        (
+          id: 'at-boundary',
+          excerpt: 'Walk',
+          left: Duration(hours: 3),
+          archived: false,
+        ),
+        (
+          id: 'ending-later',
+          excerpt: 'Coffee',
+          left: Duration(hours: 5),
+          archived: false,
+        ),
+        (
+          id: 'archived',
+          excerpt: 'Books',
+          left: Duration(hours: 1),
+          archived: true,
+        ),
+        (
+          id: 'expiring',
+          excerpt: 'Music',
+          left: Duration(seconds: 10),
+          archived: false,
+        ),
+      ];
+      final previousClock = RelativeTimestampTicker.debugClock;
+      var displayNow = _now;
+      RelativeTimestampTicker.debugClock = () => displayNow;
+      addTearDown(() => RelativeTimestampTicker.debugClock = previousClock);
+      final shared = <String, PostLifetimeState>{};
+      final cubit = await _mount(
+        tester,
+        people: const [],
+        size: const Size(1440, 900),
+        wrapBody: (body) => Stack(
+          children: [
+            body,
+            for (final example in examples)
+              PostLifetimeTicker.state(
+                expiresAt: _now.add(example.left),
+                archived: example.archived,
+                clock: () => displayNow,
+                builder: (_, state) {
+                  shared[example.id] = state;
+                  return const SizedBox.shrink();
+                },
+              ),
+          ],
+        ),
+        arrangeResponse: (field) {
+          final template =
+              (field['posts'] as List<Map<String, dynamic>>).single;
+          field['posts'] = [
+            for (final example in examples)
+              {
+                ...template,
+                'id': example.id,
+                'rootExcerpt': example.excerpt,
+                'status':
+                    (example.archived ? BeaconStatus.closed : BeaconStatus.open)
+                        .smallintValue,
+                'expiresAt': _now.add(example.left).toIso8601String(),
+                'isPinned': true,
+              },
+          ];
+          final projection = field['anchorProjection'] as Map<String, dynamic>;
+          projection['revision'] = '1';
+          // Keep the Posts separated so caption collision cannot hide a deadline.
+          projection['anchors'] = [
+            for (final (index, example) in examples.indexed)
+              {
+                '__typename': 'v2_ConstellationAnchor',
+                'targetKind': 'BEACON',
+                'targetId': example.id,
+                'xUnits': (index - 2) * 2.0,
+                'yUnits': 1.25,
+                'coordinateSpaceVersion': 1,
+                'revision': '1',
+                'placedAt': _now.toIso8601String(),
+              },
+          ];
+        },
+      );
+      await _zoomToLabels(tester, cubit);
+      expect(
+        cubit.state.composition?.dormantBeaconIds,
+        contains('archived'),
+        reason: 'The wire-closed Post is dormant, not an active map node',
+      );
+      final actual = <String, Object?>{};
+      final expected = <String, Object?>{};
+      final context = tester.element(_plateText('fr:ending-soon'));
+      final l10n = L10n.of(context)!;
+      final tt = context.tt;
+      Map<String, Object?> plateOf(String id) {
+        final text = _plateText('fr:$id');
+        expect(text, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        return {
+          'lines': paragraph.text.toPlainText().split('\n'),
+          'maxLines': paragraph.maxLines,
+          'tone': _renderedLineColors(paragraph.text as TextSpan).last,
+        };
+      }
+
+      for (final (id, excerpt, hours, warn) in [
+        ('ending-soon', 'Garden', 3, true),
+        ('at-boundary', 'Walk', 3, false),
+        ('ending-later', 'Coffee', 5, false),
+      ]) {
+        expect(shared[id]?.warn, warn, reason: 'Shared ticker: $id');
+        actual[id] = plateOf(id);
+        expected[id] = {
+          'lines': [excerpt, '⏳ ${l10n.postRemainingHours(hours)}'],
+          'maxLines': 2,
+          'tone': warn ? tt.warn : tt.textMuted,
+        };
+      }
+
+      // A server-closed, dormant pin is intentionally omitted from the map's
+      // label plan. Its shared ticker still reports the neutral archived state.
+      expect(_plate('fr:archived'), findsNothing);
+      expect(shared['archived']?.label, l10n.postArchivedMarker);
+      expect(shared['archived']?.warn, isFalse);
+
+      // The label clock can advance while the current scene is still held.
+      // Check the archived caption on that existing plate, not on a dormant pin.
+      expect(plateOf('expiring')['tone'], tt.warn);
+      displayNow = _now.add(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump();
+      expect(shared['expiring']?.label, l10n.postArchivedMarker);
+      expect(shared['expiring']?.warn, isFalse);
+      actual['expiring'] = plateOf('expiring');
+      expected['expiring'] = {
+        'lines': ['Music', l10n.postArchivedMarker],
+        'maxLines': 2,
+        'tone': tt.textMuted,
+      };
+      expect(actual, expected);
+    },
+  );
+}
+
+void _placeholderCaptionTests() {
+  testWidgets(
+    'a tagged placeholder keeps its map target and has one caption and announcement',
+    (tester) async {
+      const tagged = 'fh:tagged-anna';
+      const untagged = 'fh:untagged-anna';
+      const tags = [
+        PersonTag(id: 'design', name: 'Design', glyph: 'D', color: 0, ord: 0),
+        PersonTag(id: 'ops', name: 'Ops', glyph: 'O', color: 1, ord: 1),
+      ];
+      final rig = (await tester.runAsync(
+        () => PeopleTagsTestRig.create(
+          FakePeopleTagsRepository(
+            tagList: tags,
+            memberList: const [
+              PersonTagMembers(tagId: 'design', personIds: ['tagged-anna']),
+              PersonTagMembers(tagId: 'ops', personIds: ['tagged-anna']),
+            ],
+          ),
+        ),
+      ))!;
+      GetIt.I.registerSingleton<PeopleTagsCase>(rig.peopleTags);
+      addTearDown(() async {
+        await GetIt.I.unregister<PeopleTagsCase>();
+        await rig.dispose();
+      });
+      const size = Size(1240, 900);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final holder = ConstellationPresentationFrameHolder();
+      final cubit = await _mount(
+        tester,
+        size: size,
+        includeOtherItems: false,
+        people: const [('tagged-anna', 'Anna'), ('untagged-anna', 'Anna')],
+        presentationFrameHolder: holder,
+        arrangeResponse: (field) {
+          (field['phantoms'] as List<Map<String, dynamic>>).first['ownTagIds'] =
+              ['design', 'ops'];
+          final projection = field['anchorProjection'] as Map<String, dynamic>;
+          projection['revision'] = '1';
+          projection['anchors'] = [
+            for (final (id, x) in [
+              ('tagged-anna', -2.0),
+              ('untagged-anna', 2.0),
+            ])
+              {
+                '__typename': 'v2_ConstellationAnchor',
+                'targetKind': 'PHANTOM',
+                'targetId': id,
+                'xUnits': x,
+                'yUnits': 1.25,
+                'coordinateSpaceVersion': 1,
+                'revision': '1',
+                'placedAt': _now.toIso8601String(),
+              },
+          ];
+        },
+      );
+      await _zoomToLabels(tester, cubit);
+      final frame = holder.frame!;
+      expect(tester.getSize(_tile(tagged)), tester.getSize(_tile(untagged)));
+      expect(frame.tapTargets[tagged]!.size, frame.tapTargets[untagged]!.size);
+      final nodes = _mapSemantics(tester);
+      final caption = tester
+          .renderObject<RenderParagraph>(_plateText(tagged))
+          .text
+          .toPlainText();
+      final taggedLabels = (nodes[tagged] ?? [])
+          .map((entry) => entry.$1.label)
+          .toList();
+      expect(nodes[untagged]?.map((entry) => entry.$1.label), [
+        'Anna, Not on Tentura yet',
+      ]);
+      expect(taggedLabels, hasLength(1));
+      await tester.tapAt(
+        tester.getTopLeft(_mapCanvas) + frame.bodies[tagged]!.center,
+      );
+      await tester.pumpAndSettle();
+      expect(cubit.state.selectedPhantomId, 'tagged-anna');
+      expect(
+        {
+          'visible caption': caption,
+          'map announcements': taggedLabels,
+        },
+        {
+          'visible caption': allOf(
+            contains('Anna'),
+            contains('Not on Tentura yet'),
+            contains('Design'),
+            contains('Ops'),
+          ),
+          'map announcements': [
+            allOf(
+              contains('Anna'),
+              contains('Not on Tentura yet'),
+              contains('tags: Design, Ops'),
+            ),
+          ],
+        },
+      );
+    },
+  );
+}
+
 void main() {
+  _fieldCaptionTests();
+  _placeholderCaptionTests();
   final phantoms = _peopleNotOnTentura
       .map((person) => 'fh:${person.$1}')
       .toSet();
