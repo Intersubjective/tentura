@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/consts.dart';
+import 'package:tentura/features/constellation/domain/constellation_field_unread_glow.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_hide_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
@@ -296,6 +297,13 @@ Future<void> inspectTagFilterAfterReload() async {
     await live.pump(const Duration(milliseconds: 350));
     Navigator.of(live.element(find.text(l10n.constellationFiltersTitle))).pop();
     await live.pump(const Duration(milliseconds: 350));
+
+    await wait(
+      'restored Request returns to the loaded Field map',
+      () => field.graphController.renderSnapshot.topology.nodesById.containsKey(
+        constellationFieldBeaconGraphId(request),
+      ),
+    );
 
     await wait(
       'completed Field request in the transport probe',
