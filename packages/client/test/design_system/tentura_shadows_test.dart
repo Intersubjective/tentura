@@ -65,7 +65,17 @@ import '${fixture.uri}';
 
 void main() => registerFloatingShadowProbe(TenturaShadows.floating);
 ''');
-        final process = await Process.start('flutter', [
+        // Use the same Flutter installation as the outer test runner, not
+        // a launcher shim on PATH.
+        final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+        if (flutterRoot == null || flutterRoot.isEmpty) {
+          fail('Run the floating shadow test with flutter test.');
+        }
+        final executable = Platform.isWindows ? 'flutter.bat' : 'flutter';
+        final flutter = File.fromUri(
+          Directory(flutterRoot).absolute.uri.resolve('bin/$executable'),
+        );
+        final process = await Process.start(flutter.path, [
           'test',
           '--no-pub',
           '--no-test-assets',
