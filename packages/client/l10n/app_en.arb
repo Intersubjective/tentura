@@ -1893,7 +1893,11 @@
   },
   "profileOverflowEdit": "Edit profile",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Add a few words about yourself",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Show QR code and link",
   "@tooltipShareCode": {

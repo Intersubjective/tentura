@@ -5,6 +5,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/sheet/how_tentura_works_sheet.dart';
 import 'package:tentura/domain/entity/availability.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/home_tab.dart';
@@ -54,41 +55,48 @@ class OwnProfileAvailabilityControl extends StatelessWidget {
       todayUtc,
     );
 
-    // Centred: the Change action's 44 dp target sat on another baseline
-    // than the one-line status it changes.
-    return Row(
-      crossAxisAlignment: secondaryLine == null
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              TenturaStatusText(
-                primaryLine,
-                tone: _ownAvailabilityPrimaryTone(availability, todayUtc),
-                maxLines: null,
-                softWrap: true,
-              ),
-              if (secondaryLine != null) ...[
-                SizedBox(height: tt.rowGap),
+    return TenturaTechCard(
+      child: Row(
+        crossAxisAlignment: secondaryLine == null
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.event_available_outlined,
+            size: tt.iconSize,
+            color: tt.icon,
+          ),
+          SizedBox(width: tt.iconTextGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 TenturaStatusText(
-                  secondaryLine,
-                  tone: TenturaTone.info,
+                  primaryLine,
+                  tone: _ownAvailabilityPrimaryTone(availability, todayUtc),
                   maxLines: null,
                   softWrap: true,
                 ),
+                if (secondaryLine != null) ...[
+                  SizedBox(height: tt.rowGap),
+                  TenturaStatusText(
+                    secondaryLine,
+                    tone: TenturaTone.info,
+                    maxLines: null,
+                    softWrap: true,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-        TenturaTextAction(
-          key: const Key('availability_change_action'),
-          label: l10n.availabilityChangeAction,
-          onPressed: onChange,
-        ),
-      ],
+          TenturaTextAction(
+            key: const Key('availability_change_action'),
+            label: l10n.availabilityChangeAction,
+            minInteractive: true,
+            onPressed: onChange,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -132,7 +140,35 @@ class ProfileBody extends StatelessWidget {
               now: clock?.call(),
               identityKey: identityKey,
             ),
-
+            if (profile.description.isEmpty) ...[
+              SizedBox(height: tt.rowGap),
+              Text(
+                l10n.profileBioEmptyPrompt,
+                style: TenturaText.bodySmall(tt.textMuted),
+              ),
+            ],
+            SizedBox(height: tt.rowGap),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton.tonal(
+                onPressed: screenCubit.showProfileEditor,
+                child: Text(l10n.profileOverflowEdit),
+              ),
+            ),
+            if (JoinerReviewEntryScope.openReviewOf(context)
+                case final openReview?)
+              Padding(
+                padding: sectionTop,
+                child: TenturaTechCard(
+                  padding: EdgeInsets.zero,
+                  child: TenturaMenuTile(
+                    key: const ValueKey('pending-joiner-review-entry'),
+                    icon: Icons.person_search_outlined,
+                    title: l10n.joinerReviewOpen,
+                    onTap: openReview,
+                  ),
+                ),
+              ),
             Padding(
               padding: sectionTop,
               child: BlocBuilder<ProfileCubit, ProfileState>(

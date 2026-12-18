@@ -1666,7 +1666,11 @@
   },
   "profileOverflowEdit": "Редактировать профиль",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Расскажите немного о себе",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Показать QR-код и ссылку",
   "@tooltipShareCode": {

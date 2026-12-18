@@ -41,7 +41,7 @@ void main() {
         expect(find.text('Alice'), expectedIdentity);
         expect(find.text('@alice'), expectedIdentity);
         expect(find.byType(TenturaAvatar), findsNothing);
-        expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+        expect(find.byIcon(Icons.edit_outlined), findsNothing);
         expect(find.byIcon(Icons.qr_code), findsOneWidget);
         expect(find.byIcon(Icons.more_vert), findsOneWidget);
       }
