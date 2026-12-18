@@ -12,6 +12,7 @@ Future<void> showProfileInfoSheet(
   required List<String> lines,
   List<IconData?> lineIcons = const [],
   Future<String?>? details,
+  Widget? afterDetails,
   bool alwaysBottomSheet = false,
 }) => showTenturaAdaptiveSheet<void>(
   context: context,
@@ -64,6 +65,7 @@ Future<void> showProfileInfoSheet(
                 );
               },
             ),
+          ?afterDetails,
         ],
       ),
     );

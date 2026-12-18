@@ -221,6 +221,10 @@ void main() {
         findsNothing,
       );
       expect(
+        inside(detailsSheet, find.text(l10n.profileHelpEvidenceDetails)),
+        findsOneWidget,
+      );
+      expect(
         tester
             .widgetList<RichText>(inside(detailsSheet, find.byType(RichText)))
             .map((text) => text.text.toPlainText())
@@ -230,6 +234,7 @@ void main() {
             tag.labelOf(l10n),
             renderedCopy(tester, tierSentence(_en, ProjectionTier.ownOutcome)),
             renderedCopy(tester, personalViewNotice(_en)),
+            l10n.profileHelpEvidenceDetails,
             l10n.buttonClose,
             l10n.buttonOk,
           ]),

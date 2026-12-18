@@ -5655,6 +5655,28 @@
   "profileHelpTierNetworkSeedLabel": "Network suggested",
   "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
   "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
+  "profileHelpEvidenceDetails": "View details",
+  "profileHelpEvidenceOutcome": "confirmed after {title}",
+  "@profileHelpEvidenceOutcome": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
+  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
+  "@profileHelpEvidenceForward": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceSeed": "picked by people in your network",
+  "profileHelpEvidenceHiddenActor": "someone in your network",
+  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
+  "profileHelpEvidenceEmpty": "No evidence to show yet",
   "profileTagSuggestionHint": "Select tags to add",
   "profilePrivateTagsAdd": "+ Add tag",
   "capabilityEditorTitle": "Your tags for {name}",

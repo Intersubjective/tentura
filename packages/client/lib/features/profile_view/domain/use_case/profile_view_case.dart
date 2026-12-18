@@ -2,6 +2,7 @@ import 'package:injectable/injectable.dart';
 import 'package:rxdart/rxdart.dart';
 
 import 'package:tentura/domain/capability/person_capability_cues.dart';
+import 'package:tentura/domain/capability/tag_evidence.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/profile_relationship_reconcile.dart';
@@ -20,6 +21,12 @@ typedef ProfileViewSnapshot = ({
   PersonCapabilityCues cues,
   List<TagProjection> subjectiveTags,
   List<PersonSharedContext> sharedContexts,
+});
+
+typedef ProfileTagEvidence = ({TagEvidenceEvent event, Profile? actor});
+typedef ProfileTagEvidencePage = ({
+  List<ProfileTagEvidence> events,
+  String? nextCursor,
 });
 
 /// Owns the authoritative public-profile projection.
@@ -113,6 +120,33 @@ final class ProfileViewCase extends UseCaseBase {
 
   Future<String?> fetchTagExplanation(String profileId, String slug) =>
       _capabilities.fetchTagExplanation(targetId: profileId, slug: slug);
+
+  Future<ProfileTagEvidencePage> fetchTagEvidence({
+    required String profileId,
+    required String slug,
+    String? cursor,
+  }) async {
+    final page = await _capabilities.fetchTagEvidence(
+      targetId: profileId,
+      slug: slug,
+      cursor: cursor,
+    );
+    final actorIds = {
+      for (final event in page.events) ?event.actorUserId,
+    };
+    final actors = {
+      if (actorIds.isNotEmpty)
+        for (final actor in await _profiles.fetchProfilesByIds(actorIds))
+          actor.id: applyContactOverlay(actor),
+    };
+    return (
+      events: [
+        for (final event in page.events)
+          (event: event, actor: actors[event.actorUserId]),
+      ],
+      nextCursor: page.nextCursor,
+    );
+  }
 
   /// The server profile alone, with the local contact name applied.
   Future<Profile> fetchProfile(String profileId) async =>

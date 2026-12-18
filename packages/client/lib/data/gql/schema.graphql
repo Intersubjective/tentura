@@ -5673,6 +5673,7 @@ type query_root {
   reviewWindowStatuses(beaconIds: [String!]): [v2_ReviewWindowStatus!]
   roomMessageTarget(beaconId: String!, messageId: String!): v2_RoomMessageRow
   subjectiveTags(targetId: String!): [v2_v2_TagProjection!]
+  capabilityTagEvidence(cursor: String, slug: String!, targetId: String!): v2_TagEvidencePage!
   tagExplanation(slug: String!, targetId: String!): String
 
   """
@@ -9459,6 +9460,27 @@ type v2_v2_RoomReadWatermark {
   userPicHeight: Int!
   userPicWidth: Int!
   userTitle: String!
+}
+
+type v2_TagEvidenceBeacon {
+  id: String!
+  title: String!
+}
+
+type v2_TagEvidenceEvent {
+  kind: String!
+  actorUserId: String
+  actorVisible: Boolean!
+  occurredAt: String!
+  beacon: v2_TagEvidenceBeacon
+  beaconVisible: Boolean!
+  role: String!
+  tier: String!
+}
+
+type v2_TagEvidencePage {
+  events: [v2_TagEvidenceEvent!]
+  nextCursor: String
 }
 
 type v2_v2_TagBeaconRef {

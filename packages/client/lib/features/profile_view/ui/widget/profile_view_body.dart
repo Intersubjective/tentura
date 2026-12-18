@@ -30,6 +30,7 @@ import '../../domain/port/person_shared_context_port.dart';
 import '../bloc/profile_view_cubit.dart';
 import '../dialog/edit_capabilities_dialog.dart';
 import 'mutual_friends_button.dart';
+import 'profile_help_evidence.dart';
 import 'profile_info_sheet.dart';
 import 'profile_view_app_bar.dart' show confirmAndRemoveProfileFriend;
 import 'seen_helping_with_strip.dart';
@@ -349,9 +350,7 @@ class _ProfileCapabilitySection extends StatelessWidget {
     CapabilityTag tag,
     ProjectionTier tier,
   ) {
-    final details = context.read<ProfileViewCubit>().fetchTagExplanation(
-      tag.slug,
-    );
+    final cubit = context.read<ProfileViewCubit>();
     unawaited(
       showProfileInfoSheet(
         context,
@@ -360,7 +359,11 @@ class _ProfileCapabilitySection extends StatelessWidget {
           _tierCopy(l10n, tier).sentence,
           l10n.profileHelpEvidencePrivacy,
         ],
-        details: details,
+        details: cubit.fetchTagExplanation(tag.slug),
+        afterDetails: profileHelpEvidence(
+          tag: tag,
+          fetch: (cursor) => cubit.fetchTagEvidence(tag.slug, cursor),
+        ),
         alwaysBottomSheet: true,
       ),
     );

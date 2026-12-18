@@ -538,6 +538,7 @@ class _V2RoutingLink extends Link {
     'ForwardContext',
     'MyRoutingTags',
     'TagExplanation',
+    'CapabilityTagEvidence',
     'SeedRoutingAttestation',
     'RevokeAcknowledgement',
     'SetRoutingMute',
