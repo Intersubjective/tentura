@@ -1050,8 +1050,9 @@ class ConstellationSceneController {
       nodes.add(const FieldDraftNode());
     }
 
-    nodes.addAll(phantomNodes);
     final nodeById = {for (final node in nodes) node.id: node};
+    final phantomById = {for (final node in phantomNodes) node.id: node};
+    nodes.addAll(phantomNodes);
 
     void addEdge({
       required String srcId,
@@ -1060,8 +1061,15 @@ class ConstellationSceneController {
       double? fade,
       String? tieId,
     }) {
-      final src = nodeById[srcId];
-      final dst = nodeById[dstId];
+      // Only suggested ties can target a phantom. Keep their existing
+      // precedence without letting a phantom shadow an account elsewhere.
+      NodeDetails? endpoint(String id) =>
+          (kind == ConstellationEdgeKind.suggestedTie
+              ? phantomById[id]
+              : null) ??
+          nodeById[id];
+      final src = endpoint(srcId);
+      final dst = endpoint(dstId);
       if (src == null || dst == null) {
         return;
       }
