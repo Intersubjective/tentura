@@ -82,7 +82,7 @@ class ConstellationSelectionToggle extends StatelessWidget {
             tooltip: l10n.constellationSelectMany,
             isSelected: state.selecting,
             onPressed: () => selection.setSelecting(!state.selecting),
-            icon: const Icon(Icons.select_all),
+            icon: Icon(Icons.select_all, color: tt.icon),
             constraints: BoxConstraints(
               minWidth: tt.buttonHeight,
               minHeight: tt.buttonHeight,

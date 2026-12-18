@@ -6,6 +6,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/features/profile/ui/widget/profile_unavailable.dart';
 import 'package:tentura/features/profile_view/ui/widget/mutual_friends_button.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -87,16 +88,11 @@ class _PersonForwardBody extends StatelessWidget {
     if (state.person == null && state.isLoading) {
       return const Center(child: TenturaCircularProgress(adaptive: true));
     }
-    if (state.loadError != null && state.person == null) {
-      return Center(
-        child: Padding(
-          padding: EdgeInsets.all(tt.screenHPadding),
-          child: Text(
-            state.loadError.toString(),
-            textAlign: TextAlign.center,
-            style: TenturaText.bodySmall(tt.textMuted),
-          ),
-        ),
+    if (state case PersonForwardState(person: null, loadError: final error?)) {
+      return buildProfileUnavailable(
+        context,
+        error: error,
+        onRetry: context.read<PersonForwardCubit>().load,
       );
     }
 
@@ -132,7 +128,7 @@ class _PersonForwardBody extends StatelessWidget {
         if (!state.isPersonReachable) ...[
           TenturaNotice.inset(
             message: l10n.beaconForwardPersonUnreachable(person.shownName),
-            child: MutualFriendsButton(userId: person.id),
+            child: MutualFriendsButton.onDemand(userId: person.id),
           ),
           SizedBox(height: tt.sectionGap),
         ],

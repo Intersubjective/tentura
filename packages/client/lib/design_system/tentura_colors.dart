@@ -45,6 +45,7 @@ class TenturaColorPalette {
     required this.paneBorder,
     required this.divider,
     required this.chipInCard,
+    required this.chipInCardBorder,
     required this.photoHairline,
     required this.icon,
     required this.outline,
@@ -121,6 +122,7 @@ class TenturaColorPalette {
   final Color paneBorder;
   final Color divider;
   final Color chipInCard;
+  final Color chipInCardBorder;
   final Color photoHairline;
   final Color icon;
 
@@ -294,6 +296,7 @@ class TenturaColorPalette {
     paneBorder: Color(0xFFD5DEE8),
     divider: Color(0xFFE3E9F0),
     chipInCard: Color(0xFFE3E9F0),
+    chipInCardBorder: Color(0xFFD3DCE5),
     photoHairline: Color(0x0F000000),
     icon: Color(0xFF46515B),
     outline: Color(0xFF71787E),
@@ -409,6 +412,7 @@ class TenturaColorPalette {
     paneBorder: Color(0xFF303B45),
     divider: Color(0xFF303B45),
     chipInCard: Color(0xFF313D48),
+    chipInCardBorder: Color(0xFF3E4C59),
     photoHairline: Color(0x14FFFFFF),
     icon: Color(0xFFC0CBD4),
     outline: Color(0xFF8B9198),

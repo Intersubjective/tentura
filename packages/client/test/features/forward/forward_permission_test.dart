@@ -24,6 +24,7 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/forward/ui/screen/forward_beacon_screen.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/post_view/ui/widget/post_info_sheet.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
@@ -607,25 +608,39 @@ void main() {
       },
     );
 
-    testWidgets('a live Post respects permission on its page and info sheet', (
-      tester,
-    ) async {
-      const locale = Locale('en');
-      final l10n = lookupL10n(locale);
-      for (final canForward in [false, true]) {
-        await pumpLivePostForForwardPermission(
-          tester,
-          canForward: canForward,
-          locale: locale,
-        );
-        final expected = canForward ? findsOneWidget : findsNothing;
-        expect(find.byTooltip(l10n.labelForward), expected);
-        await openPostInfoSheet(tester, l10n);
-        expect(find.text(l10n.postInfoActionForward), expected);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
-      }
-    });
+    for (final (surface, pane) in const [
+      (kPhoneSurface, false),
+      (Size(1280, 800), true),
+    ]) {
+      testWidgets(
+        'a live Post respects permission on its page and ${pane ? 'details pane' : 'info sheet'}',
+        (tester) async {
+          const locale = Locale('en');
+          final l10n = lookupL10n(locale);
+          for (final canForward in [false, true]) {
+            await pumpLivePostForForwardPermission(
+              tester,
+              canForward: canForward,
+              locale: locale,
+              surface: surface,
+            );
+            final expected = canForward ? findsOneWidget : findsNothing;
+            expect(find.byTooltip(l10n.labelForward), expected);
+            if (!pane) await openPostInfoSheet(tester, l10n);
+            final details = find.descendant(
+              of: pane
+                  ? find.byKey(TenturaSupportingPaneLayout.supportingKey)
+                  : find.byType(PostInfoSheet),
+              matching: find.byType(PostDetailsContent),
+            );
+            expect(details, findsOneWidget);
+            expect(find.text(l10n.postInfoActionForward), expected);
+            await tester.pumpWidget(const SizedBox());
+            await tester.pump();
+          }
+        },
+      );
+    }
 
     for (final (locale, denied) in [
       (const Locale('en'), _englishDenial),

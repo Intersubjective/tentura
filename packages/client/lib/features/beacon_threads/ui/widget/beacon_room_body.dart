@@ -14,6 +14,7 @@ import 'package:tentura/domain/entity/beacon_fact_card.dart';
 import 'package:tentura/domain/entity/beacon_fact_card_consts.dart';
 import 'package:tentura/domain/entity/room_baton_data.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/entity/room_message_hierarchy_payload.dart';
 import 'package:tentura/domain/entity/room_status_change.dart';
 import 'package:tentura/domain/entity/room_read_watermark.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -205,8 +206,12 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     return profiles.values.toList();
   }
 
-  Widget? _postRepliesHeader(L10n l10n, int replyCount) {
-    if (!_isPostRoom || widget.postRoot?.hasStrip != true) return null;
+  Widget? _postRepliesHeader(L10n l10n, List<RoomMessage> messages) {
+    final root = widget.postRoot;
+    if (!_isPostRoom || root == null || !root.hasStrip) return null;
+    // While the summary is unavailable, count only the replies we can see.
+    // The pinned root is already excluded from this list.
+    final replyCount = root.replyCount ?? messages.where(_isPostReply).length;
     return TenturaSectionHeader(
       key: const Key('PostRoom.RepliesHeader'),
       label: l10n.postRepliesSection,
@@ -215,6 +220,19 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
       inset: true,
     );
   }
+
+  // Same exclusions as the Posts summary's reply_count.
+  static bool _isPostReply(RoomMessage message) =>
+      message.threadItemId == null &&
+      message.systemMessageKind == null &&
+      switch (message.semanticMarker) {
+        BeaconRoomSemanticMarker.pinFactPublic ||
+        BeaconRoomSemanticMarker.pinFactPrivate ||
+        BeaconRoomSemanticMarker.factEdited ||
+        BeaconRoomSemanticMarker.factUnpinned ||
+        BeaconRoomSemanticMarker.factsBrought => false,
+        _ => true,
+      };
 
   Widget _postRootHeader(
     BuildContext context,
@@ -367,6 +385,18 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
       (widget.postArchived ||
           state.beaconExpired ||
           state.beaconStatus == BeaconStatus.closed);
+
+  bool _isExpiredPost(RoomState state) {
+    // All three close paths shorten expiresAt. After closure, only the
+    // notice distinguishes natural expiry from an author close or bud.
+    for (final message in state.messages) {
+      final closed = message.postClosedPayload;
+      if (closed != null) {
+        return closed.reason == RoomMessagePostClosedReason.expired;
+      }
+    }
+    return state.beaconStatus != BeaconStatus.closed;
+  }
 
   /// The room's «Оформить запрос»: the same form as the Post's ⋮ entry (the
   /// author starts from the root; others start blank).
@@ -668,7 +698,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                     ),
                   ),
             messages: messages,
-            messageListHeader: _postRepliesHeader(l10n, messages.length),
+            messageListHeader: _postRepliesHeader(l10n, messages),
             onListScrollPixelsChanged: showPostRoot ? _onPostListScroll : null,
             composerWriteHint: showPostRoot && canWrite
                 ? l10n.postComposerReplyHint
@@ -766,7 +796,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 : _typingLine(context, state, l10n),
             composerReplacement: archivedPost
                 ? _ArchivedPostComposerBar(
-                    expired: state.beaconStatus != BeaconStatus.closed,
+                    expired: _isExpiredPost(state),
                     onBudRequest: widget.postBuddingEnabled
                         ? () =>
                               _openChildRequestComposerFromPost(context, state)

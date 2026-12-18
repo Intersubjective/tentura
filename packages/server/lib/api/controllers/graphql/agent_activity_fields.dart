@@ -18,6 +18,7 @@ final _effect = GraphQLObjectType('AgentOperationEffect', null)
   ..fields.addAll([
     field('entityId', graphQLString.nonNullable()),
     field('name', graphQLString),
+    field('removed', graphQLBoolean.nonNullable()),
   ]);
 
 final _operation = GraphQLObjectType('AgentOperation', null)
@@ -73,7 +74,11 @@ final class AgentActivityFields extends GqlNodeBase {
               'undone': item.undone,
               'effects': [
                 for (final effect in item.effects)
-                  {'entityId': effect.entityId, 'name': effect.name},
+                  {
+                    'entityId': effect.entityId,
+                    'name': effect.name,
+                    'removed': effect.removed,
+                  },
               ],
             },
         ],

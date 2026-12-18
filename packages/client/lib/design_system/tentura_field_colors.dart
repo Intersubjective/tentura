@@ -24,12 +24,16 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     required this.minimapDot,
   });
 
-  factory TenturaFieldColors.fromScheme(ColorScheme scheme, {Color? good}) {
-    final positive =
-        good ??
-        (scheme.brightness == Brightness.dark
-            ? TenturaColorPalette.dark.good
-            : TenturaColorPalette.light.good);
+  factory TenturaFieldColors.fromScheme(
+    ColorScheme scheme, {
+    Color? good,
+    Color? card,
+    Color? photoHairline,
+  }) {
+    final palette = scheme.brightness == Brightness.dark
+        ? TenturaColorPalette.dark
+        : TenturaColorPalette.light;
+    final positive = good ?? palette.good;
     return TenturaFieldColors(
       line: Color.lerp(
         scheme.surface,
@@ -44,8 +48,8 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
       edgeDraft: positive,
       edgeAttachment: scheme.primary,
       edgeGrewFrom: scheme.primary,
-      labelPlate: scheme.surface,
-      labelPlateHairline: scheme.outlineVariant,
+      labelPlate: card ?? palette.card,
+      labelPlateHairline: photoHairline ?? palette.photoHairline,
       minimapViewport: scheme.primary,
       minimapDot: scheme.primary,
     );

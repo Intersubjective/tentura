@@ -124,7 +124,7 @@ void main() {
   });
 
   test(
-    'English and Russian ship matching, current messages used by the app',
+    'English and Russian ship matching messages with no unused entries',
     () async {
       final generated = RegExp(
         r'/_g/|\.(?:g|gr|config|freezed|schema)\.dart$'
@@ -193,7 +193,9 @@ void main() {
                   '$file: ${member.name.lexeme}',
       ];
       expect(
-        problems.entries.where((entry) => entry.value.isNotEmpty).toList(),
+        Map.fromEntries(
+          problems.entries.where((entry) => entry.value.isNotEmpty),
+        ),
         isEmpty,
       );
     },

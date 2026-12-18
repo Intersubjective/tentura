@@ -21,6 +21,7 @@ class PrivatePersonAvatar extends StatelessWidget {
     String? objectKey,
     String? emoji,
     Color? backgroundColor,
+    TenturaSwatch? initialsSwatch,
   }) {
     final glyph = emoji ?? '';
     return PrivatePersonAvatar(
@@ -30,6 +31,7 @@ class PrivatePersonAvatar extends StatelessWidget {
           ? TenturaAvatar(
               profile: Profile(displayName: displayName),
               size: size,
+              initialsSwatch: initialsSwatch,
             )
           : CircleAvatar(
               radius: size / 2,

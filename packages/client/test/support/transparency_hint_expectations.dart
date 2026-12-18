@@ -12,8 +12,15 @@ const forwardVisibilityCopy =
     'People who can see you and this Request will see by name that you forwarded it.';
 const confirmationVisibilityCopy =
     'People who can see you and this Request will see by name that you confirmed their help.';
+const anonymousConfirmationVisibilityCopy =
+    'Your name will not be shown with this confirmation.';
+const anonymousConfirmationVisibilityCopyRu =
+    'Твоё имя не будет видно в подтверждении помощи.';
 const visibilityLinkEn = 'Who can see this';
 const visibilityLinkRu = 'Кто это видит';
+const showMyNameCopy = 'Show my name';
+const anonymousCopy = 'Anonymous';
+const confirmationAttributionOptions = [showMyNameCopy, anonymousCopy];
 
 // The adaptive sheet uses MediaQuery's view size, not the binding's
 // logical layout override from setSurfaceSize.
@@ -34,9 +41,26 @@ Map<String, dynamic> _messages(String locale) =>
     jsonDecode(File('l10n/app_$locale.arb').readAsStringSync())
         as Map<String, dynamic>;
 
-String russianVisibilityCopy(String english) {
+String russianConfirmationAttributionCopy(String english) =>
+    russianVisibilityCopy(
+      english,
+      // Do not mistake unrelated copy (e.g. anonymous room polls) for a
+      // localized confirmation option.
+      keyAllowed: (key) =>
+          key.startsWith('closure') || key.startsWith('helpTag'),
+    );
+
+String russianVisibilityCopy(
+  String english, {
+  bool Function(String)? keyAllowed,
+}) {
   final keys = _messages('en').entries
-      .where((entry) => !entry.key.startsWith('@') && entry.value == english)
+      .where(
+        (entry) =>
+            !entry.key.startsWith('@') &&
+            entry.value == english &&
+            (keyAllowed?.call(entry.key) ?? true),
+      )
       .map((entry) => entry.key);
   expect(keys, isNotEmpty, reason: 'English ARB: $english');
   final russian = _messages('ru');

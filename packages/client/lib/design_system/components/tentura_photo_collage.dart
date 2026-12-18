@@ -19,7 +19,26 @@ class TenturaPhotoCollage extends StatelessWidget {
     this.maxTiles = 3,
     this.totalCount,
     super.key,
-  }) : assert(maxTiles > 0, 'A collage must allow at least one preview');
+  }) : assert(maxTiles > 0, 'A collage must allow at least one preview'),
+       _attachmentLayout = false,
+       backgroundFor = null,
+       labelFor = null;
+
+  /// Full-width media in posts and rooms: square pairs and a stacked third.
+  /// The last visible photo doubles as the overflow control.
+  const TenturaPhotoCollage.attachments({
+    required this.images,
+    required this.onOpenGallery,
+    this.backgroundFor,
+    this.labelFor,
+    super.key,
+  }) : maxTiles = 3,
+       totalCount = null,
+       _attachmentLayout = true;
+
+  final bool _attachmentLayout;
+  final Widget? Function(int index)? backgroundFor;
+  final String Function(int index)? labelFor;
 
   final List<ImageProvider> images;
   final ValueChanged<int> onOpenGallery;
@@ -38,45 +57,94 @@ class TenturaPhotoCollage extends StatelessWidget {
     if (images.isEmpty) return const SizedBox.shrink();
     final visible = math.min(images.length, maxTiles);
     final extra = (totalCount ?? images.length) - visible;
-    final tiles = visible + (extra > 0 ? 1 : 0);
-
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(TenturaRadii.thumbnail),
-        child: Column(
-          children: [
-            for (var start = 0; start < tiles; start += 2) ...[
-              if (start > 0) const SizedBox(height: _gap),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: _tile(context, start, visible, extra)),
-                    if (start + 1 < tiles) ...[
-                      const SizedBox(width: _gap),
-                      Expanded(
-                        child: _tile(context, start + 1, visible, extra),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+    final overflowIndex = extra <= 0
+        ? null
+        : _attachmentLayout
+        ? visible - 1
+        : visible;
+    final tiles = visible + (!_attachmentLayout && extra > 0 ? 1 : 0);
+    Widget tile(int index) =>
+        _tile(context, index, visible, overflowIndex, extra);
+    final Widget layout;
+    if (_attachmentLayout && visible == 2) {
+      layout = Row(
+        children: [
+          for (var index = 0; index < visible; index++) ...[
+            if (index > 0) const SizedBox(width: _gap),
+            Expanded(child: AspectRatio(aspectRatio: 1, child: tile(index))),
           ],
-        ),
-      ),
+        ],
+      );
+    } else {
+      layout = AspectRatio(
+        aspectRatio: 16 / 9,
+        child: _attachmentLayout && visible == 3
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 2, child: tile(0)),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: _gap),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: tile(1)),
+                          const SizedBox(height: _gap),
+                          Expanded(child: tile(2)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : _grid(tiles, tile),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(TenturaRadii.thumbnail),
+      child: layout,
     );
   }
 
-  Widget _tile(BuildContext context, int index, int visible, int extra) {
-    final overflow = index == visible;
-    void open() => onOpenGallery(index);
+  Widget _grid(int tiles, Widget Function(int index) tile) => Column(
+    children: [
+      for (var start = 0; start < tiles; start += 2) ...[
+        if (start > 0) const SizedBox(height: _gap),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: tile(start)),
+              if (start + 1 < tiles) ...[
+                const SizedBox(width: _gap),
+                Expanded(child: tile(start + 1)),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _tile(
+    BuildContext context,
+    int index,
+    int visible,
+    int? overflowIndex,
+    int extra,
+  ) {
+    final overflow = index == overflowIndex;
+    void open() => onOpenGallery(overflow ? visible : index);
     final tile = Stack(
       fit: StackFit.expand,
       children: [
         if (index < images.length)
-          TenturaPhoto(image: images[index], radius: TenturaRadii.photoInner),
+          TenturaPhoto(
+            image: images[index],
+            radius: TenturaRadii.photoInner,
+            background: backgroundFor?.call(index),
+          ),
         if (overflow)
           ColoredBox(
             color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.65),
@@ -93,7 +161,12 @@ class TenturaPhotoCollage extends StatelessWidget {
         ),
       ],
     );
-    if (!overflow) return tile;
+    if (!overflow) {
+      final label = labelFor?.call(index);
+      return label == null
+          ? tile
+          : Semantics(image: true, label: label, child: tile);
+    }
     final l10n = L10n.of(context) ?? lookupL10n(const Locale('en'));
     return Semantics(
       button: true,

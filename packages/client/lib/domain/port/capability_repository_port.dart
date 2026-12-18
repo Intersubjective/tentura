@@ -2,6 +2,7 @@ import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/capability/friend_context.dart';
 import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
+import 'package:tentura/domain/capability/tag_evidence.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 
 abstract class CapabilityRepositoryPort {
@@ -52,6 +53,12 @@ abstract class CapabilityRepositoryPort {
   Future<String?> fetchTagExplanation({
     required String targetId,
     required String slug,
+  });
+
+  Future<TagEvidencePage> fetchTagEvidence({
+    required String targetId,
+    required String slug,
+    String? cursor,
   });
 
   Future<void> seedRoutingAttestation({

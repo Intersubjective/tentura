@@ -717,6 +717,8 @@ Size check: PST-2 is the largest (~350 LOC incl. tests). PST-5 is server-heavy (
 
 ## Post (#1385)
 
+[Close audit](redesign-b2-post-close.md): widget reuse and localization inventory.
+
 Route `#/post/view/<id>` (`PostViewScreen`, `features/post_view/ui/screen/post_view_screen.dart`). The body is the shared room stack: `BeaconRoomSurface` → `BeaconRoomBody` → `BasicChatBody`. The root post is `PostRootPinCard` (`features/beacon_threads/ui/widget/post_root_pin_card.dart`; #248 already evolved the old `_PinnedPostRootRow` into it). Details are `PostInfoSheet` (`features/post_view/ui/widget/post_info_sheet.dart`) + `PostParticipantsList`.
 Reference mockup: `b2x-post-mobile-light` (canvas page B2x). There is no desktop or dark mockup: desktop follows the Request two-pane pattern and the `b2x-posts-desktop-light` column metrics; dark uses theme §2 values.
 Builds on theme plan `docs/plans/redesign-b2-theme-tokens-plan.md` rev 2 (units U1–U12).
@@ -943,6 +945,8 @@ Dependency chain inside the epic: POST-1 → POST-2; POST-1 → POST-5 → POST-
 
 
 ## People (#1383)
+
+[Close audit](redesign-b2-people-close.md): widget reuse and localization inventory.
 
 Route `#/home/network` → `FriendsScreen` (`packages/client/lib/features/friends/ui/screen/friends_screen.dart`). Reference mockups: `b2x-people-mobile-light`, `b2x-people-mobile-dark`, `b2x-people-desktop-light` (canvas page B2x). Builds on the theme plan `docs/plans/redesign-b2-theme-tokens-plan.md` rev 2; token values are not repeated here.
 
@@ -1258,6 +1262,8 @@ All run after the theme epic (U1–U10) and after 1brc (which edits the same pro
 | PF8 | Profile cleanup: dead l10n keys, docs screenshot set, duplicate-widget audit | simple | PF1–PF7 | (a) `profileYourTagsFor` and other keys orphaned by PF2–PF6 are removed from en + ru ARB and the generated l10n has no references. (b) An audit note lists every new Widget subclass in the epic and what it extends (only `ProfileIdentityHeader` and `PersonAutoTagsRow`, both evolved/extracted). (c) `client-gates` + `client-affected` green. |
 
 Order: PF1 → PF2; PF1 → PF3 → PF4; PF1 + RQ3 + RQ4 → PF5; PF1 → PF6; PF3–PF6 → PF7 → PF8.
+
+Closeout: [Profile widget audit, localization cleanup, and structural coverage](redesign-b2-profile-close.md).
 
 ### Risks / open owner questions
 

@@ -15,7 +15,9 @@ import 'package:tentura/features/people_tags/ui/screen/people_tags_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/mock_stack_router_scope.dart';
+import '../../support/people_tags_screen_wire_fixture.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/settings_switch_semantics_expectations.dart';
 
 const _switch = Key('people-tags-suggestions-switch');
 
@@ -75,6 +77,52 @@ final class _FakeRepository implements PeopleTagsRepositoryPort {
 }
 
 void main() {
+  group('automatic tag filter switch semantics', () {
+    for (final (kind, initial) in [(1, false), (2, true)]) {
+      testWidgets(
+        'one Russian switch node announces and changes filter preference $kind',
+        (tester) async {
+          final fixture = PeopleTagsScreenWireFixture()
+            ..filterValues = [false, true];
+          await fixture.run(tester, () async {
+            await fixture.pumpScreen(tester);
+            await tester.pumpAndSettle();
+            final control = find.byKey(Key('people-tags-auto-switch-$kind'));
+            final row = find.ancestor(
+              of: control,
+              matching: find.byType(ListTile),
+            );
+            const name = 'Показывать в фильтрах';
+            final label = find.descendant(of: row, matching: find.text(name));
+            final node = expectSingleNamedSwitch(
+              tester,
+              control: control,
+              label: label,
+              name: name,
+              value: initial,
+              hasSeparateDetailsAction: true,
+            );
+            activateSwitchSemantics(tester, node);
+            await tester.pumpAndSettle();
+            expectSingleNamedSwitch(
+              tester,
+              control: control,
+              label: label,
+              name: name,
+              value: !initial,
+              hasSeparateDetailsAction: true,
+            );
+            expect(fixture.filterValues, [kind == 1, kind != 2]);
+          });
+        },
+      );
+    }
+  });
+
+  _suggestionTests();
+}
+
+void _suggestionTests() {
   late PeopleTagsCase peopleTags;
   late TestRealtimeSyncPort realtimePort;
 
@@ -108,12 +156,6 @@ void main() {
     return repository;
   }
 
-  tearDown(() async {
-    await GetIt.I.reset();
-    await peopleTags.dispose();
-    await realtimePort.dispose();
-  });
-
   Future<void> pumpScreen(
     WidgetTester tester, {
     Locale locale = const Locale('en'),
@@ -138,6 +180,37 @@ void main() {
       tester.widget<Switch>(find.byKey(_switch)).value;
 
   group('people tags screen suggestions switch', () {
+    tearDown(() async {
+      await GetIt.I.reset();
+      await peopleTags.dispose();
+      await realtimePort.dispose();
+    });
+
+    testWidgets('one Russian switch node announces and changes Suggest tags', (
+      tester,
+    ) async {
+      final repository = await register(disabled: false);
+      await pumpScreen(tester, locale: const Locale('ru'));
+      const name = 'Предлагать теги';
+      final node = expectSingleNamedSwitch(
+        tester,
+        control: find.byKey(_switch),
+        label: find.text(name),
+        name: name,
+        value: true,
+      );
+      activateSwitchSemantics(tester, node);
+      await tester.pumpAndSettle();
+      expectSingleNamedSwitch(
+        tester,
+        control: find.byKey(_switch),
+        label: find.text(name),
+        name: name,
+        value: false,
+      );
+      expect(repository.recorded, ['disabled']);
+    });
+
     testWidgets(
       'is labelled "Suggest tags" and is on while suggestions are on',
       (

@@ -1,6 +1,10 @@
 // Prospective token getters need dynamic dispatch on the baseline.
 // ignore_for_file: avoid_dynamic_calls
 
+@TestOn('vm')
+library;
+
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,6 +40,30 @@ void main() {
       expect(regular.mediaMaxWidth, 520);
       expect(expanded.mediaMaxWidth, 640);
     });
+  });
+
+  test('the Request split takes its 40 percent share from a token', () {
+    final dynamic expanded = TenturaTokens.light.applyWindowClass(
+      WindowClass.expanded,
+    );
+    final screen = File(
+      'lib/features/beacon_view/ui/screen/beacon_view_screen.dart',
+    ).readAsStringSync();
+    expect(
+      '0.4'.allMatches(screen).map((match) => match.start),
+      isEmpty,
+      reason: 'The Request screen must not hard-code the share',
+    );
+    expect(
+      (
+        share: readToken(() => expanded.discussionPaneTargetShare),
+        screenUsesShareToken: RegExp(
+          r'\bdiscussionPaneTargetShare\b',
+        ).hasMatch(screen),
+      ),
+      (share: 0.4, screenUsesShareToken: true),
+      reason: 'TenturaTokens.discussionPaneTargetShare must supply the share',
+    );
   });
 
   group('Responsive layout tokens', () {

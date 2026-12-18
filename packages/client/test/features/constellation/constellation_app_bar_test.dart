@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
+import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
@@ -11,15 +13,22 @@ import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart'
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
-import 'fixtures/constellation_field_test_harness.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_visibility_bar.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
+import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
+import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import 'fixtures/constellation_field_test_harness.dart';
+
+void _ignore(Object? _) {}
+void _noop() {}
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 
@@ -84,11 +93,15 @@ Future<void> _pumpAppBar(
   ConstellationComposerCubit? composer,
   ConstellationSelectionCubit? selection,
   Widget? account,
+  ThemeData? theme,
+  Widget body = const SizedBox.expand(),
+  VoidCallback? onToggleLegend,
 }) async {
   await tester.binding.setSurfaceSize(size);
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   Widget row = ConstellationAppBarRow(
     legendExpanded: legendExpanded,
-    onToggleLegend: () {},
+    onToggleLegend: onToggleLegend ?? () {},
   );
   if (selection != null) {
     row = BlocProvider.value(value: selection, child: row);
@@ -96,7 +109,7 @@ Future<void> _pumpAppBar(
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
-      theme: TenturaTheme.light(),
+      theme: theme ?? TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       home: MediaQuery(
@@ -114,7 +127,7 @@ Future<void> _pumpAppBar(
                       : BlocProvider.value(value: composer, child: row),
                   account: account,
                 ),
-                body: const SizedBox.expand(),
+                body: body,
               ),
             ),
           ),
@@ -123,6 +136,42 @@ Future<void> _pumpAppBar(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+Finder _tool(String key) => find.byKey(Key('constellation.app_bar.$key'));
+
+Color? _iconColor(WidgetTester tester, Finder icon) =>
+    tester.widget<Icon>(icon).color ?? IconTheme.of(tester.element(icon)).color;
+
+Map<String, dynamic> _fieldWithOneRequest() {
+  final now = DateTime.utc(2026, 9, 9);
+  final response = constellationFieldWire(
+    now: now,
+    viewerId: _ego.id,
+    contacts: const {'a': 'Ann'},
+    phantoms: const [],
+  );
+  final field = response['constellationField'] as Map<String, dynamic>;
+  field['requests'] = [
+    {
+      '__typename': 'v2_ConstellationRequest',
+      'id': 'req-a',
+      'authorId': 'a',
+      'title': 'Need tools',
+      'status': 0,
+      'needs': <String>[],
+      'lastActivityAt': now.toIso8601String(),
+      'hasCoordinates': false,
+      'isMine': false,
+      'viewerHasActiveHelpOffer': false,
+      'viewerIsRoomParticipant': true,
+      'viewerHasForwardEdge': false,
+      'helpOfferCount': 0,
+      'coverSource': 0,
+      'has_unread': false,
+    },
+  ];
+  return response;
 }
 
 /// The pointer tooltips on the Map/List toggle's segments (#678: kept off
@@ -138,6 +187,160 @@ List<String> _segmentTooltips(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  group('Field chrome', () {
+    for (final (mode, theme) in [
+      ('light', TenturaTheme.light()),
+      ('dark', TenturaTheme.dark()),
+    ]) {
+      for (final (window, size) in [
+        ('phone', const Size(390, 844)),
+        ('desktop', const Size(1440, 900)),
+      ]) {
+        testWidgets('$window $mode tools are neutral except Create', (
+          tester,
+        ) async {
+          final cubit = await _loadCubit();
+          addTearDown(cubit.close);
+          final composer = _buildComposerCubit();
+          addTearDown(composer.close);
+          final selection = constellationSelectionForFieldBodyTests();
+          addTearDown(selection.close);
+          var legendToggles = 0;
+          await _pumpAppBar(
+            tester,
+            cubit: cubit,
+            size: size,
+            theme: theme,
+            composer: composer,
+            selection: selection,
+            onToggleLegend: () => legendToggles++,
+            account: IconButton(
+              onPressed: () {},
+              icon: const Icon(Icons.account_circle),
+            ),
+          );
+          final context = tester.element(_tool('search'));
+          final neutral = context.tt.icon;
+          final primary = theme.colorScheme.primary;
+          final compact = window == 'phone';
+          final expected = <String, Color>{
+            'search': neutral,
+            if (compact) ...{
+              'more': neutral,
+              if (_tool('create_here').evaluate().isNotEmpty)
+                'create_here': primary,
+            } else ...{
+              'legend': neutral,
+              'select': neutral,
+              'filters': neutral,
+              'create_here': primary,
+            },
+          };
+          final actual = <String, Color?>{};
+          void measure(Iterable<String> keys) {
+            for (final key in keys) {
+              final icon = find.descendant(
+                of: _tool(key),
+                matching: find.byType(Icon),
+              );
+              expect(icon, findsOneWidget, reason: key);
+              actual[key] = _iconColor(tester, icon);
+            }
+          }
+
+          measure(expected.keys);
+          expect(tester.takeException(), isNull);
+          if (compact) {
+            final segments = find.descendant(
+              of: _tool('view_mode'),
+              matching: find.byType(TextButton),
+            );
+            expect(segments, findsNWidgets(2));
+            for (var index = 0; index < 2; index++) {
+              expect(
+                tester.getSize(segments.at(index)).shortestSide,
+                greaterThanOrEqualTo(48),
+              );
+            }
+            await tester.tap(_tool('more'));
+            await tester.pumpAndSettle();
+            final menuColors = <String, Color>{
+              'more.legend': neutral,
+              'more.select': neutral,
+              'more.filters': neutral,
+              if (_tool('create_here').evaluate().isEmpty)
+                'more.createHere': primary,
+            };
+            measure(menuColors.keys);
+            expected.addAll(menuColors);
+            await tester.tap(_tool('more.legend'));
+            await tester.pumpAndSettle();
+            expect(legendToggles, 1);
+            expect(tester.takeException(), isNull);
+          }
+          expect(actual, expected);
+        });
+      }
+
+      testWidgets('$mode Map and List use the theme when selected', (
+        tester,
+      ) async {
+        final cubit = await _loadCubit();
+        addTearDown(cubit.close);
+        await _pumpAppBar(
+          tester,
+          cubit: cubit,
+          size: const Size(1440, 900),
+          theme: theme,
+        );
+        final toggle = _tool('view_mode');
+        final tt = tester.element(toggle).tt;
+        final resolved = <String, (Color?, Color?, Color?)>{};
+        for (final (title, glyph) in [
+          ('Map', TenturaIcons.graph),
+          ('List', Icons.view_list_outlined),
+        ]) {
+          final label = find.descendant(of: toggle, matching: find.text(title));
+          await tester.tap(label);
+          await tester.pumpAndSettle();
+          final segment = find.ancestor(
+            of: label,
+            matching: find.byType(TextButton),
+          );
+          final surface = find.descendant(
+            of: segment,
+            matching: find.byType(Material),
+          );
+          final icon = find.descendant(
+            of: segment,
+            matching: find.byIcon(glyph),
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(label);
+          resolved[title] = (
+            tester.widget<Material>(surface).color,
+            paragraph.text.style?.color,
+            _iconColor(tester, icon),
+          );
+        }
+        final localStyle = tester
+            .widget<SegmentedButton<ConstellationViewMode>>(toggle)
+            .style;
+        expect(tester.takeException(), isNull);
+        expect(resolved, {
+          for (final title in ['Map', 'List'])
+            title: (tt.selection, tt.onSelection, tt.onSelection),
+        });
+        expect(
+          (
+            localStyle?.backgroundColor,
+            localStyle?.foregroundColor,
+            localStyle?.textStyle,
+          ),
+          (null, null, null),
+        );
+      });
+    }
+  });
   testWidgets('composer hides legend, filters, view mode and create controls', (
     tester,
   ) async {
@@ -305,7 +508,7 @@ void main() {
         tester,
         cubit: cubit,
         size: const Size(900, 800),
-        textScaler: TextScaler.linear(1.3),
+        textScaler: const TextScaler.linear(1.3),
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Map'), findsOneWidget);
@@ -352,9 +555,9 @@ void main() {
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
           home: MediaQuery(
-            data: MediaQueryData(
-              size: const Size(375, 800),
-              textScaler: TextScaler.linear(2.0),
+            data: const MediaQueryData(
+              size: Size(375, 800),
+              textScaler: TextScaler.linear(2),
             ),
             child: TenturaResponsiveScope(
               child: BlocProvider.value(
@@ -444,7 +647,7 @@ void main() {
     // A larger system text size is the reader's choice: the title keeps it
     // (and ellipsizes) instead of being scaled back down to fit.
     testWidgets('at text scale 2.0 the title is not shrunk', (tester) async {
-      await pumpPhone(tester, textScaler: TextScaler.linear(2));
+      await pumpPhone(tester, textScaler: const TextScaler.linear(2));
       expect(tester.takeException(), isNull);
       final title = find.text('Field');
       final paragraph = tester.renderObject<RenderParagraph>(title);
@@ -602,7 +805,15 @@ void main() {
         return true;
       }
 
-      visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+      visit(
+        tester
+            .binding
+            .renderViews
+            .single
+            .owner!
+            .semanticsOwner!
+            .rootSemanticsNode!,
+      );
       return found;
     }
 
@@ -729,6 +940,118 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+
+    group('Field chrome', () {
+      for (final (locale, scale, size) in [
+        (const Locale('en'), 1.0, const Size(1440, 900)),
+        (const Locale('ru'), 1.0, kPhoneSurface),
+        (const Locale('ru'), 1.3, kPhoneSurface),
+      ]) {
+        testWidgets(
+          '$locale at text scale $scale: visibility chips fit and counts read as metadata',
+          (tester) async {
+            final sent = <WireSent>[];
+            await withRemoteWire(
+              {'ConstellationFieldFetch': _fieldWithOneRequest()},
+              sent,
+              (remote) async {
+                final store = ConstellationStoreFixture(
+                  ConstellationRepository(remote),
+                  accountId: _ego.id,
+                );
+                final cubit = ConstellationCubit(
+                  case_: store.store,
+                  viewer: _ego,
+                );
+                addTearDown(cubit.close);
+                await cubit.stream.firstWhere(
+                  (state) => state.status is StateIsSuccess,
+                );
+                await _pumpAppBar(
+                  tester,
+                  cubit: cubit,
+                  size: size,
+                  locale: locale,
+                  textScaler: TextScaler.linear(scale),
+                  account: IconButton(
+                    onPressed: () {},
+                    icon: const Icon(Icons.account_circle),
+                  ),
+                  body: const Column(
+                    children: [
+                      ConstellationVisibilityBar(),
+                      ConstellationTagRow(
+                        ownTags: [
+                          PersonTag(
+                            id: 'workshop',
+                            name: 'Соседская мастерская',
+                            glyph: 'С',
+                            color: 2,
+                            ord: 0,
+                          ),
+                        ],
+                        autoTags: [ConstellationAutoTagKind.mutualContact],
+                        filter: ConstellationTagFilter(),
+                        onToggleOwn: _ignore,
+                        onToggleAuto: _ignore,
+                        onModeChanged: _ignore,
+                        onAddTag: _noop,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+            expect(
+              sent.map((request) => request.operationName),
+              contains('ConstellationFieldFetch'),
+            );
+            expect(find.byType(ConstellationAppBarRow), findsOneWidget);
+            expect(find.text('Соседская мастерская'), findsOneWidget);
+            expect(tester.takeException(), isNull);
+
+            final chip = find.byKey(const Key('constellation.show.requests'));
+            final count = find.byKey(
+              const Key('constellation.show.requests.count'),
+            );
+            final context = tester.element(chip);
+            final tt = context.tt;
+            expect(tester.widget<FilterChip>(chip).selected, isTrue);
+            final paragraph = tester.renderObject<RenderParagraph>(count);
+            expect(paragraph.text.toPlainText(), '1');
+            final ink = find.descendant(of: chip, matching: find.byType(Ink));
+            final decoration =
+                tester.widget<Ink>(ink).decoration! as ShapeDecoration;
+            final visual = find.descendant(
+              of: chip,
+              matching: find.byType(Material),
+            );
+            // Measure the visible pill, not the padded interactive region.
+            expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+            expect(tester.getSize(visual).height, 32);
+            expect(
+              (decoration.shape as RoundedRectangleBorder).borderRadius.resolve(
+                Directionality.of(context),
+              ),
+              BorderRadius.circular(8),
+            );
+            expect(decoration.color, tt.selection);
+            expect(
+              (
+                paragraph.text.style?.fontSize,
+                paragraph.text.style?.height,
+                paragraph.text.style?.color,
+              ),
+              (12, 16 / 12, tt.textMuted),
+            );
+            expect(
+              paragraph.text.style?.fontFeatures,
+              contains(const FontFeature.tabularFigures()),
+            );
+          },
+        );
+      }
+    });
 
     final fadeStart = find.byKey(const Key('constellation.show.fade_start'));
     final fadeEnd = find.byKey(const Key('constellation.show.fade_end'));

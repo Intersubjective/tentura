@@ -259,7 +259,7 @@ void main() {
     );
 
     test(
-      'ProfileFetchException without direct block keeps loadError path',
+      'a missing profile without a block exposes a screen error without a snackbar',
       () async {
         harness
           ..profiles.error = const ProfileFetchException('U-missing')
@@ -269,7 +269,8 @@ void main() {
 
         expect(harness.cubit.state.blockedProfile, isNull);
         expect(harness.cubit.state.loadError, isA<ProfileFetchException>());
-        expect(harness.effects.emitted.whereType<ShowError>(), isNotEmpty);
+        expect(harness.cubit.state.hasLoadedIdentity, isFalse);
+        expect(harness.effects.emitted.whereType<ShowError>(), isEmpty);
       },
     );
 

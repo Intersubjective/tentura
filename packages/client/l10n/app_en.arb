@@ -238,9 +238,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Waiting",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Invite link created {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Edit name",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Edit invite name",
   "@invitationAddresseeEditTitle": {
@@ -402,6 +407,17 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Select a person",
+  "peopleDetailHintBody": "Their profile and actions will appear here",
+  "peopleRootSubtitle": "{trusted} trusted · {newCount} new",
+  "@peopleRootSubtitle": {
+    "description": "Counts of trusted and new people on the People screen",
+    "placeholders": {
+      "trusted": { "type": "int" },
+      "newCount": { "type": "int" }
+    }
+  },
+  "friendsHowTrustWorks": "How trust works",
   "friendsTitle": "Trusted",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -416,6 +432,10 @@
   },
   "friendsPeopleSectionNew": "New",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Trusted",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Joined via your invite · {relative}",
@@ -436,7 +456,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Trust is mutual · since {relative}",
+  "friendsPeopleNewReasonMutual": "Trust is mutual · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -1885,7 +1905,11 @@
   },
   "profileOverflowEdit": "Edit profile",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Add a few words about yourself",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Show QR code and link",
   "@tooltipShareCode": {
@@ -2001,11 +2025,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "See all",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Retry",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Show mutual trust",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "No mutual trust",
+  "noMutualFriends": "No mutual trust yet",
   "@noMutualFriends": {
     "context": "Profile"
   },
@@ -2319,6 +2351,9 @@
   "assistantGrantUnverified": "Unverified",
   "helpTagVisibilityForward": "People who can see you and this Request will see by name that you forwarded it.",
   "helpTagVisibilityConfirmation": "People who can see you and this Request will see by name that you confirmed their help.",
+  "helpTagVisibilityConfirmationAnonymous": "Your name will not be shown with this confirmation.",
+  "closureAttributionShowName": "Show my name",
+  "closureAttributionAnonymous": "Anonymous",
   "helpTagVisibilityLink": "Who can see this",
   "helpTagVisibilityPerson": "People who can see you will see your name.",
   "helpTagVisibilityBeacon": "The Request is shown only to people who can read it.",
@@ -2353,6 +2388,8 @@
   "assistantActivityEmpty": "No activity yet",
   "assistantActivityCannotUndo": "Cannot be undone",
   "assistantActivityUndone": "Undone",
+  "assistantActivityRemovedPerson": "A removed person",
+  "assistantActivityShowMore": "Show more",
   "assistantActivityUnnamedEffect": "Unnamed item",
   "assistantActivityUndo": "Undo",
   "assistantActivityUndoTitle": "Undo this action?",
@@ -5612,6 +5649,7 @@
   "profileTrustNotYet": "You don't trust them yet",
   "profileReachOpen": "You see each other",
   "profileReachClosed": "You don't see each other yet",
+  "profileConnectionDetails": "Connection details",
   "profileReachInfoTitle": "Who sees whom",
   "profileReachReasonMutualTrust": "Because you trust each other.",
   "profileReachReasonMeritRank": "Through your trust networks: each of you is linked to the other, directly or through people you trust.",
@@ -5621,8 +5659,44 @@
   "profileReachSubjectOnly": "You can’t see this person yet, so you can’t send them a Request",
   "profileReachViewerOnly": "This person can’t see you yet, so you can’t send them a Request",
   "profileReachSharedContext": "You can see each other while you’re both taking part in a shared Request",
-  "profileYourTagsFor": "Your tags for {name}",
-  "@profileYourTagsFor": {
+  "profilePrivateTagsTitle": "Your private tags",
+  "profilePrivateTagsHint": "Only you see these",
+  "profileCanHelpWith": "Can help with",
+  "profileHelpTierOwnOutcomeLabel": "You confirmed",
+  "profileHelpTierOwnOutcomeSentence": "You confirmed this person helped with this on a Request.",
+  "profileHelpTierNetworkOutcomeLabel": "Network confirmed",
+  "profileHelpTierNetworkOutcomeSentence": "Someone in your network confirmed this person helped with this on a Request.",
+  "profileHelpTierOwnRoutingLabel": "You forwarded",
+  "profileHelpTierOwnRoutingSentence": "You picked this person when forwarding a Request for this kind of help.",
+  "profileHelpTierNetworkSeedLabel": "Network suggested",
+  "profileHelpTierNetworkSeedSentence": "Someone in your network picked this person for this kind of help when routing a Request.",
+  "profileHelpEvidencePrivacy": "This is your personal view, built from your own experience and people you trust.",
+  "profileHelpEvidenceDetails": "View details",
+  "profileHelpEvidenceOutcome": "confirmed after {title}",
+  "@profileHelpEvidenceOutcome": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceOutcomeWithoutRequest": "confirmed this person helped",
+  "profileHelpEvidenceForward": "forwarded you to them for {tag}",
+  "@profileHelpEvidenceForward": {
+    "placeholders": {
+      "tag": {
+        "type": "String"
+      }
+    }
+  },
+  "profileHelpEvidenceSeed": "picked by people in your network",
+  "profileHelpEvidenceHiddenActor": "someone in your network",
+  "profileHelpEvidenceHiddenRequest": "a Request you cannot see",
+  "profileHelpEvidenceEmpty": "No evidence to show yet",
+  "profileTagSuggestionHint": "Select tags to add",
+  "profilePrivateTagsAdd": "+ Add tag",
+  "capabilityEditorTitle": "Your tags for {name}",
+  "@capabilityEditorTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -11015,6 +11089,11 @@
   },
   "personInviteNotSent": "Not invited",
   "personCopyLink": "Copy link",
+  "personCopyLinkFor": "Copy invitation link for {name}",
+  "@personCopyLinkFor": {
+    "description": "Accessible label for copying a person’s invitation link",
+    "placeholders": {"name": {"type": "String"}}
+  },
   "personPanelInviteAge": "invite sent {days, plural, =0{today} one{1 day ago} other{{days} days ago}}",
   "@personPanelInviteAge": {
     "description": "Age of a live invite shown next to the account status",
@@ -11658,6 +11737,7 @@
   "@peopleTagsAddToTag": {
     "description": "Title of the add-to-tag sheet"
   },
+  "peopleTagsEmpty": "No tags yet",
   "peopleTagsNewTag": "+ Tag",
   "@peopleTagsNewTag": {
     "description": "Row in the add-to-tag sheet that opens the tag editor"
@@ -12655,7 +12735,7 @@
   "mapsConsentBody": "Allow Tentura to load Google Maps and request your device location. You can turn this off in Settings.",
   "mapsConsentAllow": "Allow",
   "mapsConsentDecline": "Not now",
-  "postRoomEmptyRepliesHint": "Start the conversation below.",
+  "postRoomEmptyRepliesHint": "Write the first reply below.",
   "postInfoAboutHeading": "About this post",
   "postInfoNoFacts": "No facts yet",
   "postInfoActionFieldHint": "Show this post on the Field",
@@ -12677,5 +12757,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "profileUnavailableTitle": "Profile unavailable",
+  "profileUnavailableBody": "This profile could not be opened."
 }

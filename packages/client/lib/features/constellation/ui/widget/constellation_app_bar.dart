@@ -169,6 +169,7 @@ class ConstellationAppBarRow extends StatelessWidget {
       showMapActions: showLegend,
       showCreate: showCreate,
       arranging: arranging,
+      peopleTagsEnabled: peopleTagsEnabled,
       legendExpanded: legendExpanded,
       onToggleLegend: onToggleLegend,
     );
@@ -178,7 +179,11 @@ class ConstellationAppBarRow extends StatelessWidget {
         : PopupMenuButton<ConstellationCreateAction>(
             key: const Key('constellation.app_bar.create_here'),
             tooltip: l10n.constellationCreateHere,
-            icon: Icon(Icons.add, semanticLabel: l10n.constellationCreateHere),
+            icon: Icon(
+              Icons.add,
+              color: theme.colorScheme.primary,
+              semanticLabel: l10n.constellationCreateHere,
+            ),
             popUpAnimationStyle: AnimationStyle.noAnimation,
             itemBuilder: (_) => constellationCreateMenuItems(
               l10n,
@@ -286,7 +291,11 @@ class ConstellationAppBarRow extends StatelessWidget {
             child: IconButton(
               key: const Key('constellation.app_bar.legend'),
               onPressed: onToggleLegend,
-              icon: Icon(Icons.legend_toggle, semanticLabel: legendLabel),
+              icon: Icon(
+                Icons.legend_toggle,
+                color: tt.icon,
+                semanticLabel: legendLabel,
+              ),
               constraints: BoxConstraints(
                 minWidth: tt.buttonHeight,
                 minHeight: tt.buttonHeight,
@@ -318,6 +327,7 @@ class ConstellationAppBarRow extends StatelessWidget {
               smallSize: tt.tightGap,
               child: Icon(
                 Icons.tune,
+                color: tt.icon,
                 semanticLabel: l10n.constellationFiltersOpen,
               ),
             ),
@@ -328,19 +338,15 @@ class ConstellationAppBarRow extends StatelessWidget {
           ),
         ),
         if (peopleTagsEnabled)
-          PopupMenuButton<void>(
-            key: const Key('constellation.app_bar.menu'),
-            popUpAnimationStyle: AnimationStyle.noAnimation,
-            itemBuilder: (_) => [
-              PopupMenuItem<void>(
-                key: const Key('constellation.app_bar.people_tags'),
-                onTap: () =>
-                    unawaited(GetIt.I<AppNavigator>().openPeopleTags()),
-                child: Text(l10n.peopleTagsScreenTitle),
-              ),
-            ],
+          TextButton(
+            key: const Key('constellation.app_bar.people_tags'),
+            onPressed: _openPeopleTags,
+            child: Text(l10n.peopleTagsScreenTitle),
           ),
         Flexible(
+          // The title can ellipsize; reserve more of the remaining width for
+          // the segments when the labelled People tags action is present.
+          flex: peopleTagsEnabled ? 3 : 1,
           child: _ConstellationViewModeToggle(
             viewMode: state.viewMode,
             onChanged: cubit.setViewMode,
@@ -402,10 +408,9 @@ class _ConstellationViewModeToggle extends StatelessWidget {
           key: const Key('constellation.app_bar.view_mode'),
           showSelectedIcon: false,
           // Full 48 dp touch targets on every platform (#659).
-          style: ButtonStyle(
+          style: const ButtonStyle(
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.padded,
-            textStyle: WidgetStatePropertyAll(theme.textTheme.labelMedium),
           ),
           segments: [
             ButtonSegment(
@@ -455,7 +460,9 @@ class _ConstellationViewModeToggle extends StatelessWidget {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return false;
     }
-    final style = Theme.of(context).textTheme.labelMedium ?? const TextStyle();
+    final style =
+        SegmentedButtonTheme.of(context).style?.textStyle?.resolve({}) ??
+        Theme.of(context).textTheme.labelLarge;
     final iconSize = IconTheme.of(context).size ?? 24;
     final gap = context.tt.iconTextGap;
     final textScaler = MediaQuery.textScalerOf(context);
@@ -491,6 +498,8 @@ double _measureTextWidth(
   return width;
 }
 
+void _openPeopleTags() => unawaited(GetIt.I<AppNavigator>().openPeopleTags());
+
 enum _ConstellationOverflowAction {
   search,
   suggestTie,
@@ -502,6 +511,7 @@ enum _ConstellationOverflowAction {
   filters,
   zoomIn,
   zoomOut,
+  peopleTags,
 }
 
 /// The Field overflow menu, shared by compact and wide bars.
@@ -513,10 +523,12 @@ class _ConstellationOverflowMenu extends StatefulWidget {
     required this.showCreate,
     required this.legendExpanded,
     required this.onToggleLegend,
+    this.peopleTagsEnabled = false,
   });
 
   final bool showMapActions;
   final bool compact;
+  final bool peopleTagsEnabled;
   final bool showCreate;
   final bool legendExpanded;
   final VoidCallback onToggleLegend;
@@ -549,7 +561,7 @@ class _ConstellationOverflowMenuState
       icon: Badge(
         isLabelVisible: cubit.hasActiveFilters,
         smallSize: context.tt.tightGap,
-        child: Icon(Icons.more_vert, semanticLabel: label),
+        child: Icon(Icons.more_vert, color: context.tt.icon, semanticLabel: label),
       ),
       onPressed: () => unawaited(_open(context, search, focus)),
     );
@@ -579,7 +591,9 @@ class _ConstellationOverflowMenuState
       bool badge = false,
       bool? checked,
     }) {
-      final color = Theme.of(menuContext).colorScheme.onSurface;
+      final color = action == _ConstellationOverflowAction.createHere
+          ? Theme.of(menuContext).colorScheme.primary
+          : tt.icon;
       return PopupMenuItem(
         key: Key('constellation.app_bar.more.${action.name}'),
         value: action,
@@ -679,6 +693,15 @@ class _ConstellationOverflowMenuState
                 label: l10n.constellationArrangeEntry,
               ),
           ],
+          // The wide bar shows People tags inline; the phone reaches it here
+          // in both Map and List.
+          if (widget.peopleTagsEnabled)
+            item(
+              context,
+              action: _ConstellationOverflowAction.peopleTags,
+              icon: Icons.label_outline,
+              label: l10n.peopleTagsScreenTitle,
+            ),
         ],
       ],
     );
@@ -712,6 +735,8 @@ class _ConstellationOverflowMenuState
         await _offerCreate(context, cubit: cubit, composer: composer);
       case _ConstellationOverflowAction.filters:
         await showConstellationFilterSheet(context, cubit: cubit);
+      case _ConstellationOverflowAction.peopleTags:
+        _openPeopleTags();
     }
   }
 

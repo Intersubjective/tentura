@@ -9,6 +9,8 @@ import 'package:tentura/domain/port/trust_preference_repository_port.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/post_join_navigation_cubit.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_account_footer.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_frame.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
@@ -120,7 +122,11 @@ void main() {
     await realtimePort.dispose();
   });
 
-  Future<RootRouter> pumpAt(WidgetTester tester, String path) async {
+  Future<RootRouter> pumpAt(
+    WidgetTester tester,
+    String path, {
+    Size size = const Size(900, 1400),
+  }) async {
     final authCubit = _FakeAuthCubit();
     final settingsCubit = _FakeSettingsCubit();
     GetIt.I
@@ -133,7 +139,7 @@ void main() {
       PostJoinNavigationCubit(),
     );
     addTearDown(router.dispose);
-    await tester.binding.setSurfaceSize(const Size(900, 1400));
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp.router(
@@ -160,6 +166,36 @@ void main() {
 
     expect(find.byType(PeopleTagsScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'a desktop People tags deep link shows one rail with Me selected',
+    (tester) async {
+      await pumpAt(
+        tester,
+        '/settings/people-tags',
+        size: const Size(1440, 900),
+      );
+
+      final frame = find.byType(HomeRailFrame);
+      expect(frame, findsOneWidget);
+      expect(tester.widget<HomeRailFrame>(frame).selectedTab, HomeTab.me);
+      expect(find.byType(PeopleTagsScreen), findsOneWidget);
+      expect(
+        find.descendant(of: frame, matching: find.byType(NavigationRail)),
+        findsOneWidget,
+      );
+      final rail = find.byType(NavigationRail);
+      expect(rail, findsOneWidget);
+      expect(tester.widget<NavigationRail>(rail).selectedIndex, isNull);
+      final account = find.descendant(
+        of: rail,
+        matching: find.byType(HomeRailAccountFooter),
+      );
+      expect(account, findsOneWidget);
+      expect(tester.widget<HomeRailAccountFooter>(account).selected, isTrue);
+      expect(find.byType(NavigationBar), findsNothing);
+    },
+  );
 
   group('Settings entry', () {
     Future<_RecordingRouter> pumpSettings(

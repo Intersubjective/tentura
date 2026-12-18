@@ -56,6 +56,7 @@ Future<void> expectRootTitleHandoff(
   required Finder scroll,
   required String title,
   required bool returnToTop,
+  double scrollDistance = 300,
 }) async {
   expect(screen, findsOneWidget);
   expect(scroll, findsOneWidget);
@@ -65,7 +66,8 @@ Future<void> expectRootTitleHandoff(
   final barTitle = titleIn(bar, title);
   final position = tester.state<ScrollableState>(scroll).position;
   expect(position.pixels, 0);
-  expect(position.maxScrollExtent, greaterThanOrEqualTo(300));
+  expect(scrollDistance, greaterThan(0));
+  expect(position.maxScrollExtent, greaterThanOrEqualTo(scrollDistance));
 
   Object? observePageTitle() {
     final count = pageTitle.hitTestable().evaluate().length;
@@ -85,9 +87,9 @@ Future<void> expectRootTitleHandoff(
 
   // Drive the real ScrollPosition by an exact amount. The browser test
   // separately exercises the same transition with drag gestures.
-  position.jumpTo(300);
+  position.jumpTo(scrollDistance);
   await tester.pumpAndSettle();
-  expect(position.pixels, 300);
+  expect(position.pixels, scrollDistance);
   final hasBarTitle = barTitle.evaluate().length == 1;
   final afterScroll = (
     pageCount: pageTitle.hitTestable().evaluate().length,
@@ -118,7 +120,7 @@ Future<void> expectRootTitleHandoff(
       if (returnToTop) (page: true, barCount: 0, exception: null),
     ],
     reason:
-        'page title at rest, titleLarge in the toolbar at 300 px, '
+        'page title at rest, titleLarge in the toolbar at $scrollDistance px, '
         'and the page title restored when returning to the top',
   );
 }

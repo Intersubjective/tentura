@@ -22,6 +22,8 @@ class TenturaSearchField extends StatefulWidget {
     required this.onChanged,
     this.controller,
     this.fieldKey,
+    this.focusNode,
+    this.leading,
     this.height,
     this.autofocus = false,
     this.enabled = true,
@@ -33,6 +35,8 @@ class TenturaSearchField extends StatefulWidget {
   final ValueChanged<String> onChanged;
   final TextEditingController? controller;
   final Key? fieldKey;
+  final FocusNode? focusNode;
+  final Widget? leading;
   final double? height;
   final bool autofocus;
   final bool enabled;
@@ -108,6 +112,7 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
           child: TextField(
             key: widget.fieldKey,
             controller: _controller,
+            focusNode: widget.focusNode,
             autofocus: widget.autofocus,
             enabled: widget.enabled,
             textInputAction: TextInputAction.search,
@@ -117,7 +122,8 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
               labelStyle: TenturaText.body(tt.textMuted),
               filled: true,
               fillColor: tt.surface,
-              prefixIcon: Icon(Icons.search, color: tt.textMuted),
+              prefixIcon:
+                  widget.leading ?? Icon(Icons.search, color: tt.textMuted),
               suffixIcon: ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _controller,
                 builder: (context, value, _) => IconButton(

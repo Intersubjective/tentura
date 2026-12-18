@@ -36,6 +36,7 @@ import '../test/features/constellation/constellation_preview_test.dart'
 import '../test/features/phantoms/shared_map_placeholder_actions_test.dart'
     show exerciseHiddenSharedRows;
 import '../test/support/field_sheet_checks.dart';
+import '../test/support/phone_surface.dart';
 import '../test/support/remote_wire_harness.dart';
 import 'support/browser_history.dart';
 import 'support/e2e_test_helpers.dart';
@@ -341,7 +342,15 @@ Finder _previewAuthorAvatar(Finder sheet, String author) => find.descendant(
 );
 
 void _initializeBrowserTests() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final view = binding.platformDispatcher.views.single;
+    expect(
+      view.physicalSize / view.devicePixelRatio,
+      kPhoneSurface,
+      reason: 'Sheet bounds require a real 375×667 browser viewport.',
+    );
+  });
   final report = reportTestException;
   reportTestException = (details, name) =>
       report(_BrowserFailureDetails(details), name);

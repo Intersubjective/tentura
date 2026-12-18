@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:tentura/data/service/remote_api_client/credentials.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/env.dart';
 
@@ -39,6 +40,8 @@ Future<void> withRemoteWire(
   Future<Map<String, dynamic>> Function(WireSent request)? responseFor,
   FutureOr<Map<String, dynamic>?> Function(WireSent request)? errorFor,
   List<String>? requestPaths,
+  bool useSeedAuth = false,
+  void Function(Future<void> Function())? deferClose,
   Map<String, dynamic> Function(String query, Map<String, dynamic> data)?
   selectResponse,
 }) => http.runWithClient(
@@ -47,11 +50,24 @@ Future<void> withRemoteWire(
       const Env(),
       const WebSocketClientRealtimeSocketFactory(),
     );
+    deferClose?.call(remote.close);
     try {
-      await remote.setSessionAuth();
+      if (useSeedAuth) {
+        // Web cookie auth uses window.fetch directly, outside this HTTP mock.
+        await remote.setAuth(
+          seed: base64Encode(List.filled(32, 0)),
+          authTokenFetcher: (_, _) async => Credentials(
+            userId: 'Uviewer000001',
+            accessToken: 'test-token',
+            expiresAt: DateTime.timestamp().add(const Duration(hours: 1)),
+          ),
+        );
+      } else {
+        await remote.setSessionAuth();
+      }
       await body(remote);
     } finally {
-      await remote.close();
+      if (deferClose == null) await remote.close();
     }
   },
   () => MockClient((request) async {

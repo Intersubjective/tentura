@@ -11,6 +11,7 @@ import 'package:tentura/domain/capability/invite_seed_prompt_state.dart';
 import 'package:tentura/domain/capability/person_capability_cues.dart';
 import 'package:tentura/domain/capability/projection_tier.dart';
 import 'package:tentura/domain/capability/prompt_state_value.dart';
+import 'package:tentura/domain/capability/tag_evidence.dart';
 import 'package:tentura/domain/capability/tag_projection.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/exception/generic_exception.dart';
@@ -19,6 +20,7 @@ import 'package:tentura/domain/port/realtime_sync_port.dart';
 
 import '../gql/_g/capability_private_label_set.req.gql.dart';
 import '../gql/_g/capability_set_viewer_visible.req.gql.dart';
+import '../gql/_g/capability_tag_evidence.req.gql.dart';
 import '../gql/_g/forward_context_fetch.data.gql.dart';
 import '../gql/_g/forward_context_fetch.req.gql.dart';
 import '../gql/_g/invite_seed_prompt_answer.req.gql.dart';
@@ -40,6 +42,7 @@ import '../gql/_g/set_routing_mute.req.gql.dart';
 import '../gql/_g/subjective_tags_fetch.data.gql.dart';
 import '../gql/_g/subjective_tags_fetch.req.gql.dart';
 import '../gql/_g/tag_explanation_fetch.req.gql.dart';
+import '../model/tag_evidence_model.dart';
 
 @LazySingleton(
   as: CapabilityRepositoryPort,
@@ -325,6 +328,27 @@ class CapabilityRepository implements CapabilityRepositoryPort {
       )
       .firstLinkResponse(label: _label)
       .then((r) => r.dataOrThrow(label: _label).tagExplanation);
+
+  @override
+  Future<TagEvidencePage> fetchTagEvidence({
+    required String targetId,
+    required String slug,
+    String? cursor,
+  }) => _remoteApiService
+      .request(
+        GCapabilityTagEvidenceReq(
+          (r) => r
+            ..vars.targetId = targetId
+            ..vars.slug = slug
+            ..vars.cursor = cursor,
+        ),
+      )
+      .firstLinkResponse(label: _label)
+      .then(
+        (r) => TagEvidencePageModel(
+          r.dataOrThrow(label: _label).capabilityTagEvidence,
+        ).toEntity(),
+      );
 
   @override
   Future<void> seedRoutingAttestation({

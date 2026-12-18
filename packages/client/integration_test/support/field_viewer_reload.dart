@@ -44,10 +44,29 @@ Future<void> launchFieldInspection() async {
   final probe = magnets || Uri.base.queryParameters[_inspection] == 'trust'
       ? (BrowserGraphqlTransportProbe()..install())
       : null;
-  await app.main();
+  final String result;
+  try {
+    await app.main();
+    result = await _captureFieldSnapshot(magnets: magnets, probe: probe)
+        .timeout(const Duration(seconds: 55));
+  } on Object catch (error, stack) {
+    web.window.setProperty(
+      _snapshot.toJS,
+      jsonEncode({'error': 'Field inspection failed: $error\n$stack'}).toJS,
+    );
+    return;
+  }
+  web.window.setProperty(_snapshot.toJS, result.toJS);
+}
+
+Future<String> _captureFieldSnapshot({
+  required bool magnets,
+  required BrowserGraphqlTransportProbe? probe,
+}) async {
+  // The caller bounds the whole capture; this only paces the magnet wait.
   final deadline = DateTime.now().add(const Duration(seconds: 55));
   final body = find.byType(ConstellationBody);
-  while (DateTime.now().isBefore(deadline)) {
+  while (true) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     final context = body.evaluate().firstOrNull;
     if (context == null) continue;
@@ -110,8 +129,7 @@ Future<void> launchFieldInspection() async {
       runApp(const SizedBox.shrink());
       await WidgetsBinding.instance.endOfFrame;
       await GetIt.I.reset();
-      web.window.setProperty(_snapshot.toJS, snapshot.toJS);
-      return;
+      return snapshot;
     }
     if (probe != null) {
       final read = probe.fieldReads
@@ -164,8 +182,7 @@ Future<void> launchFieldInspection() async {
       runApp(const SizedBox.shrink());
       await WidgetsBinding.instance.endOfFrame;
       await GetIt.I.reset();
-      web.window.setProperty(_snapshot.toJS, snapshot.toJS);
-      return;
+      return snapshot;
     }
     final overlay = find.byType(PhantomContextPanel).evaluate().isNotEmpty;
     field.setViewMode(ConstellationViewMode.text);
@@ -219,10 +236,8 @@ Future<void> launchFieldInspection() async {
     await WidgetsBinding.instance.endOfFrame;
     await Future<void>.delayed(const Duration(milliseconds: 500));
     await GetIt.I.reset();
-    web.window.setProperty(_snapshot.toJS, snapshot.toJS);
-    return;
+    return snapshot;
   }
-  throw StateError('The inspection document did not open a Field List');
 }
 
 // The reloaded document runs a live app, not the driver's test binding.
@@ -300,9 +315,12 @@ class FieldViewerReload {
   final _frame = web.HTMLIFrameElement();
   void close() => _frame.remove();
 
-  Future<String> _read() async {
-    final deadline = DateTime.now().add(const Duration(seconds: 60));
-    while (DateTime.now().isBefore(deadline)) {
+  Future<String> _read({Duration? handshakeTimeout}) async {
+    final deadline = handshakeTimeout == null
+        ? null
+        : DateTime.now().add(handshakeTimeout);
+    while (_frame.isConnected &&
+        (deadline == null || DateTime.now().isBefore(deadline))) {
       final child = _frame.contentWindow!;
       if (child.document.documentElement?.hasAttribute(_oldDocument) == false) {
         final json = child.getProperty<JSString?>(_snapshot.toJS);
@@ -311,18 +329,23 @@ class FieldViewerReload {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     fail(
-      'Field inspection did not load at ${_frame.contentWindow!.location.href}',
+      'Field inspection did not report from ${_frame.src}',
     );
   }
 
   Future<Map<String, dynamic>> reload(String viewer) async {
-    expect(await _read(), 'ready');
+    expect(await _read(handshakeTimeout: const Duration(seconds: 60)), 'ready');
     final child = _frame.contentWindow!;
     expect(child.innerWidth, size.width);
     expect(child.innerHeight, size.height);
     child.document.documentElement!.setAttribute(_oldDocument, '');
     child.location.reload();
+    // The browser runner bounds the cold navigation and app boot. Once the
+    // app starts, the child owns the inspection deadline and reports either
+    // the snapshot or its failure. A competing deadline here counts startup
+    // against the child's inspection time and can expire before it can report.
     final data = jsonDecode(await _read()) as Map<String, dynamic>;
+    if (data['error'] case final String error) fail(error);
     expect(data['width'], size.width);
     expect(data['height'], size.height);
     expect(data['locale'], locale);

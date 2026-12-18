@@ -42,10 +42,14 @@ void main() {
     Navigator.of(tester.element(addToTag)).pop();
     await pumpSettleBounded(tester);
 
-    final name = tester.widget<NetworkPersonCard>(card).profile.shownName;
+    final person = tester.widget<NetworkPersonCard>(card).profile;
+    final secondary = person.canonicalSecondaryLabel;
+    final title = secondary.isEmpty
+        ? person.shownName
+        : '${person.shownName} · $secondary';
     await tapAndSettle(
       tester,
-      find.descendant(of: card, matching: find.text(name)),
+      find.descendant(of: card, matching: find.text(title)),
     );
     final detail = find.byType(ProfileViewScreen);
     await pumpUntilVisible(tester, detail);

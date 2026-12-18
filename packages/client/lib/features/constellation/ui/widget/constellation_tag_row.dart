@@ -10,6 +10,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -91,6 +92,12 @@ class ConstellationTagRow extends StatelessWidget {
   final ConstellationTagRowLayout layout;
   final VoidCallback? onShowAll;
 
+  // The wrapped row lives in the All tags sheet, not on the Field chrome.
+  PersonTagChipAppearance get _appearance =>
+      layout == ConstellationTagRowLayout.scroll
+      ? PersonTagChipAppearance.field
+      : PersonTagChipAppearance.standard;
+
   Widget _ownChip(
     PersonTag tag, {
     required bool selected,
@@ -103,6 +110,7 @@ class ConstellationTagRow extends StatelessWidget {
         glyph: tag.glyph,
         name: tag.name,
         colorIndex: tag.color,
+        appearance: _appearance,
         maxWidth: maxChipWidth,
         selected: selected,
       ),
@@ -134,6 +142,7 @@ class ConstellationTagRow extends StatelessWidget {
         },
         selected: isSelected,
         enabled: isSelected,
+        appearance: _appearance,
       ),
     );
   }
@@ -239,6 +248,7 @@ class ConstellationTagRow extends StatelessWidget {
 
   Widget _allTagsButton(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final tt = context.tt;
     final selectedCount = filter.selectedCount;
     final semanticsLabel = selectedCount == 0
         ? l10n.constellationTagAllTags
@@ -252,7 +262,12 @@ class ConstellationTagRow extends StatelessWidget {
         icon: Badge(
           isLabelVisible: selectedCount > 0,
           label: Text('$selectedCount'),
-          child: Icon(Icons.label_outline, semanticLabel: semanticsLabel),
+          child: Icon(
+            Icons.label_outline,
+            size: tt.controlIconSize,
+            color: tt.icon,
+            semanticLabel: semanticsLabel,
+          ),
         ),
       ),
     );

@@ -26,6 +26,8 @@ import '../trust/mcp_trust_pg_fixture.dart';
 import 'agent_activity_pg_fixture.dart';
 
 const _arrange = 'tentura_field_arrange';
+const _pin = 'tentura_field_pin';
+const _unpin = 'tentura_field_unpin';
 const _tags = 'tentura_tags_apply';
 const _share = 'tentura_request_share';
 const _remove = 'tentura_person_remove';
@@ -37,6 +39,8 @@ typedef _Action = ({RequestPgFixture writer, Future<void> Function() verify});
 
 const _handles = {
   _arrange: 'restores the original anchors and magnets over later manual moves',
+  _pin: 'restores the layout without the new person pin',
+  _unpin: 'restores the person pin at its original coordinates',
   _tags: 'restores the person’s exact previous tag memberships',
   draftTool: 'deletes the newly created draft Request',
   _share:
@@ -54,7 +58,7 @@ const _irreversible = [
 
 Future<void> main() => registerGrantTests('activity_undo', (fixture) {
   test(
-    'only layout, tags, draft, share with pre-approval and connect offer undo',
+    'only arrange, pin, unpin, tags, draft, share with pre-approval and connect offer undo',
     () async {
       final api = fixture();
       final jwt = await api.humanJwt();
@@ -335,6 +339,7 @@ Future<void> _expectUndo(McpPgFixture api, String tool) async {
   final action = await _perform(api, tool);
   final jwt = await api.humanJwt(user: action.writer.owner);
   final row = await api.onlyOperation(jwt, action.writer.grant.id, tool);
+  expect(row['undone'], isFalse);
   expect(row['undoable'], isTrue);
   await api.expectMutationSuccess(
     jwt,
@@ -342,6 +347,10 @@ Future<void> _expectUndo(McpPgFixture api, String tool) async {
     'agentOperationUndo',
   );
   await action.verify();
+  final after = await api.onlyOperation(jwt, action.writer.grant.id, tool);
+  expect(after['id'], row['id']);
+  expect(after['undone'], isTrue);
+  expect(after['undoable'], isFalse);
 }
 
 Future<_Action> _perform(McpPgFixture api, String tool) async {
@@ -349,6 +358,9 @@ Future<_Action> _perform(McpPgFixture api, String tool) async {
   switch (tool) {
     case _arrange:
       return _arrangeField(api);
+    case _pin:
+    case _unpin:
+      return _changePin(api, tool);
     case _tags:
       return _applyTags(api);
     case draftTool:
@@ -458,6 +470,62 @@ Future<_Action> _preserve(
     verify: () async {
       expect(await read(), afterWrite);
     },
+  );
+}
+
+Future<_Action> _changePin(McpPgFixture api, String tool) async {
+  final field = FieldArrangeFixture();
+  await field.reset(api);
+  final writer = await api.writerFor([
+    readScope,
+    'field.write',
+  ], owner: field.owner);
+  final token = writer.grant.token;
+  final person = await field.peer();
+  final neighbour = await field.peer();
+  final wasPinned = tool == _unpin;
+  await field.pin({
+    neighbour: (x: 4, y: -3),
+    if (wasPinned) person: (x: -21, y: 17),
+  });
+
+  Future<void> expectLayout({required bool pinned, required bool moved}) async {
+    final page = readToolOutput(
+      await callPeopleReadTool(api, token, fieldGetTool),
+    );
+    final nodes = jsonRows(page['nodes']);
+    final target = nodes.singleWhere((node) => node['id'] == person);
+    expect(target, containsPair('pinned', pinned));
+    expect(target, containsPair('xUnits', pinned ? -21 : null));
+    expect(target, containsPair('yUnits', pinned ? 17 : null));
+    final other = nodes.singleWhere((node) => node['id'] == neighbour);
+    expect(other, containsPair('xUnits', moved ? 9 : 4));
+    expect(other, containsPair('yUnits', moved ? 8 : -3));
+  }
+
+  await expectLayout(pinned: wasPinned, moved: false);
+  final preview = expectApplied(
+    await callPeopleReadTool(api, token, tool, {
+      'ids': [person],
+      if (!wasPinned)
+        'positions': {
+          person: {'xUnits': -21, 'yUnits': 17},
+        },
+    }),
+  );
+  final plan = preview['structuredContent']! as JsonObject;
+  final applied = expectApplied(
+    await writer.call(tool, 'change-pin', {
+      'preview_token': plan['preview_token'],
+    }),
+  );
+  expect(applied['structuredContent'], containsPair('snapshot_id', isNotEmpty));
+  // Restoring the recorded snapshot must do more than reverse the target pin.
+  await field.pin({neighbour: (x: 9, y: 8)});
+  await expectLayout(pinned: !wasPinned, moved: true);
+  return (
+    writer: writer,
+    verify: () => expectLayout(pinned: wasPinned, moved: false),
   );
 }
 

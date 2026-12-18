@@ -206,12 +206,15 @@ Finder _manage(String text) => find.descendant(
   matching: find.byTooltip(_l10n.beaconRoomFactManageSheetTitle),
 );
 
-Finder _albumNext(WidgetTester tester, String text) => find.descendant(
-  of: _card(text),
-  matching: find.byTooltip(
-    MaterialLocalizations.of(tester.element(_title)).nextPageTooltip,
-  ),
-);
+Finder _albumNext(String text) => find
+    .descendant(
+      of: find.descendant(
+        of: _card(text),
+        matching: find.byType(TenturaPhotoCollage),
+      ),
+      matching: find.byType(InkWell),
+    )
+    .last;
 
 bool _hasPrimaryFocus(Finder control) {
   final elements = control.evaluate().toSet();
@@ -386,11 +389,11 @@ void main() {
     for (final album in [true, false]) {
       testWidgets(
         'Shift+Tab wraps to Add fact then reveals the final '
-        '${album ? 'album control' : 'Manage fact button'}',
+        '${album ? 'photo tile' : 'Manage fact button'}',
         (tester) async {
           await _openSheet(tester, facts: manyFacts, lastCardHasAlbum: album);
           final lastControl = album
-              ? _albumNext(tester, manyFacts.last)
+              ? _albumNext(manyFacts.last)
               : _manage(manyFacts.last);
           expect(lastControl.hitTestable(), findsNothing);
           await _tabTo(tester, _close);
@@ -436,7 +439,7 @@ void main() {
     }
 
     for (final album in [true, false]) {
-      final control = album ? 'album control' : 'Manage fact button';
+      final control = album ? 'photo tile' : 'Manage fact button';
       testWidgets(
         'without Add fact Close wraps to and from the final $control',
         (tester) async {
@@ -447,7 +450,7 @@ void main() {
             lastCardHasAlbum: album,
           );
           final lastControl = album
-              ? _albumNext(tester, manyFacts.last)
+              ? _albumNext(manyFacts.last)
               : _manage(manyFacts.last);
 
           await _tabTo(tester, _close);

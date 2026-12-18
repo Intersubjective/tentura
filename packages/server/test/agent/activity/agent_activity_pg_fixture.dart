@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
@@ -19,7 +20,7 @@ String operationsQuery(String grant, {String? cursor, bool names = false}) =>
 {
   agentOperations(grantId: ${jsonEncode(grant)}
     ${cursor == null ? '' : 'cursor: ${jsonEncode(cursor)}'}) {
-    items { id operationId tool undoable ${names ? 'effects { entityId name }' : ''} }
+    items { id operationId tool undoable undone ${names ? 'effects { entityId name }' : ''} }
     nextCursor
   }
 }
@@ -42,6 +43,47 @@ extension ActivityApi on McpPgFixture {
     );
     expect(page, isA<JsonObject>());
     return page! as JsonObject;
+  }
+
+  // The combined sheet check replays the actual GraphQL pages, including
+  // their IDs and opaque cursor. Capture before checking the draft names so
+  // the client also sees missing effects when the server is broken.
+  Future<void> captureActivity(
+    String scenario,
+    String jwt,
+    String grant, {
+    String? nextCursor,
+  }) async {
+    final directory = Platform.environment['TENTURA_ACTIVITY_CAPTURE'];
+    if (directory == null) return;
+    final type = await graphqlSuccess(
+      jwt,
+      '{ __type(name: "AgentOperationEffect") { fields { name } } }',
+      '__type',
+    );
+    // Capture the flag only if this server exposes it. Its presence is
+    // required independently by the live/deleted phantom test.
+    final fields = jsonRows((type! as JsonObject)['fields']);
+    final removed = fields.any((f) => f['name'] == 'removed') ? 'removed' : '';
+    final pages = <Object?>[];
+    for (final cursor in [null, ?nextCursor]) {
+      pages.add(
+        await graphqlSuccess(jwt, '''
+{
+  agentOperations(grantId: ${jsonEncode(grant)}, cursor: ${jsonEncode(cursor)}) {
+    __typename nextCursor
+    items {
+      __typename id operationId tool createdAt undoable undone
+      effects { __typename entityId name $removed }
+    }
+  }
+}
+''', 'agentOperations'),
+      );
+    }
+    await File('$directory/$scenario.json').writeAsString(
+      jsonEncode({'grantId': grant, 'pages': pages}),
+    );
   }
 
   Future<JsonObject> onlyOperation(

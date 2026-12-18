@@ -80,28 +80,42 @@ class AgentGrantRepository implements AgentGrantRepositoryPort {
   }
 
   @override
-  Future<List<AgentOperation>> fetchOperations(String grantId) async {
+  Future<AgentOperationPage> fetchOperations(
+    String grantId, {
+    String? cursor,
+  }) async {
     const label = 'AgentOperations';
     final response = await _remote
         .request(
-          GAgentOperationsReq((request) => request.vars.grantId = grantId),
+          GAgentOperationsReq(
+            (request) => request.vars
+              ..grantId = grantId
+              ..cursor = cursor,
+          ),
         )
         .firstLinkResponse(label: label);
-    final items = response.dataOrThrow(label: label).agentOperations.items;
-    return List.unmodifiable(
-      items.map(
-        (item) => AgentOperation(
-          id: item.id,
-          effectNames: List.unmodifiable(
-            item.effects.map((effect) => effect.name),
+    final page = response.dataOrThrow(label: label).agentOperations;
+    return (
+      nextCursor: page.nextCursor,
+      items: List<AgentOperation>.unmodifiable([
+        for (final item in page.items)
+          AgentOperation(
+            id: item.id,
+            createdAt: DateTime.parse(item.createdAt),
+            effects: List.unmodifiable([
+              for (final effect in item.effects)
+                if (effect.removed)
+                  const AgentOperationEffect.removedPerson()
+                else
+                  AgentOperationEffect(effect.name),
+            ]),
+            undoStatus: switch ((item.undone, item.undoable)) {
+              (true, _) => AgentOperationUndoStatus.undone,
+              (false, true) => AgentOperationUndoStatus.available,
+              (false, false) => AgentOperationUndoStatus.unavailable,
+            },
           ),
-          undoStatus: switch ((item.undone, item.undoable)) {
-            (true, _) => AgentOperationUndoStatus.undone,
-            (false, true) => AgentOperationUndoStatus.available,
-            (false, false) => AgentOperationUndoStatus.unavailable,
-          },
-        ),
-      ),
+      ]),
     );
   }
 

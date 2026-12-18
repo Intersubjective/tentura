@@ -10,6 +10,7 @@ import 'package:tentura/features/closure/domain/closure_exception.dart';
 import 'package:tentura/features/closure/domain/closure_split.dart';
 import 'package:tentura/features/closure/domain/entity/closure_outcome.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
+import 'package:tentura/features/closure/domain/entity/confirmation_attribution.dart';
 import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 
@@ -34,6 +35,7 @@ abstract class ClosureAuthorState extends StateBase with _$ClosureAuthorState {
   const factory ClosureAuthorState({
     @Default(StateIsLoading()) StateStatus status,
     ClosureState? data,
+    @Default(ConfirmationAttribution.named) ConfirmationAttribution attribution,
 
     /// Non-null while the split sliders are unlocked: helper id -> percent.
     Map<String, int>? draft,
@@ -96,6 +98,7 @@ class ClosureAuthorCubit extends Cubit<ClosureAuthorState> {
 
   StreamSubscription<RepositoryEvent<Beacon>>? _requestChanges;
   var _loadGeneration = 0;
+  var _finishing = false;
 
   /// A reload that shows the epoch has ended pops via the status listener.
   /// A beacon that left the final check while the reload still shows the
@@ -160,13 +163,32 @@ class ClosureAuthorCubit extends Cubit<ClosureAuthorState> {
         _case.saveStory(beaconId: beaconId, expectedEpoch: epoch, body: body),
   );
 
-  Future<void> closeNow({int? expectedEpoch}) => _write(
-    (epoch) => _case.closeNow(
-      beaconId: beaconId,
-      expectedEpoch: expectedEpoch ?? epoch,
-    ),
-    ends: true,
-  );
+  void setAttribution(ConfirmationAttribution attribution) =>
+      emit(state.copyWith(attribution: attribution));
+
+  Future<void> closeNow({required int expectedEpoch}) async {
+    final data = state.data;
+    final attribution = state.attribution;
+    if (data == null || _finishing || state.ended) return;
+    final doneHelperIds = [
+      for (final member in data.members)
+        if (data.outcomes?[member.id] == ClosureOutcome.done) member.id,
+    ];
+    _finishing = true;
+    try {
+      await _write(
+        (_) => _case.closeNow(
+          beaconId: beaconId,
+          expectedEpoch: expectedEpoch,
+          doneHelperIds: doneHelperIds,
+          attribution: attribution,
+        ),
+        ends: true,
+      );
+    } finally {
+      _finishing = false;
+    }
+  }
 
   Future<void> extend() => _write(
     (epoch) => _case.extendClosure(beaconId: beaconId, expectedEpoch: epoch),

@@ -83,13 +83,17 @@ const _mineBody = 'The key is under the mat by the red door';
 final _createdAt = DateTime.utc(2026, 11, 13, 12);
 final _now = DateTime.utc(2026, 11, 14, 12);
 
-Beacon _post({bool closed = false, Profile author = _viewer}) => Beacon(
+Beacon _post({
+  BeaconStatus status = BeaconStatus.open,
+  DateTime? expiresAt,
+  Profile author = _viewer,
+}) => Beacon(
   id: postChatHarnessId,
   kind: BeaconKind.post,
   createdAt: _createdAt,
   updatedAt: _createdAt,
-  status: closed ? BeaconStatus.closed : BeaconStatus.open,
-  expiresAt: _now.add(const Duration(hours: 20)),
+  status: status,
+  expiresAt: expiresAt ?? _now.add(const Duration(hours: 20)),
   author: author,
   postRootMessageId: postChatHarnessRootId,
   viewerCanForward: true,
@@ -199,13 +203,17 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-/// PostViewScreen for an open Post the viewer wrote, whose room is a real
+/// PostViewScreen for a Post the viewer wrote, whose room is a real
 /// RoomCubit with Post capabilities over [facts].
 Future<RoomCubit> pumpPostChatScreen(
   WidgetTester tester, {
   required BeaconFactCardRepository facts,
   List<RoomMessage>? messages,
   FakeBeaconThreadsRepository? roomRepository,
+  PostsRepositoryPort? postsRepository,
+  BeaconRepository? beaconRepository,
+  BeaconStatus postStatus = BeaconStatus.open,
+  DateTime? postExpiresAt,
   Profile viewer = _viewer,
   Brightness brightness = Brightness.light,
   TextScaler textScaler = TextScaler.noScaling,
@@ -226,14 +234,21 @@ Future<RoomCubit> pumpPostChatScreen(
     ..registerSingleton<ImageRepository>(ImageRepository())
     ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository())
     ..registerSingleton<ForwardRepository>(_ForwardRepository())
-    ..registerSingleton<PostsRepositoryPort>(_PostsRepository());
+    ..registerSingleton<PostsRepositoryPort>(
+      postsRepository ?? _PostsRepository(),
+    );
   registerFakeAppNavigator();
 
   final screenEffects = FakeUiEffectPort();
+  final post = _post(
+    status: postStatus,
+    expiresAt: postExpiresAt,
+    author: viewer,
+  );
   final postCubit = PostViewCubit(
     id: postChatHarnessId,
     myProfile: viewer,
-    beaconRepository: _PostRepository(_post(author: viewer)),
+    beaconRepository: beaconRepository ?? _PostRepository(post),
     effects: screenEffects,
     clock: () => _now,
   );
@@ -259,7 +274,14 @@ Future<RoomCubit> pumpPostChatScreen(
           initialUnreadAnchorAt,
           capabilities = const RoomCapabilities.request(),
         }) => room,
-  )..syncBeaconStatus(BeaconStatus.open, authorId: viewer.id);
+  );
+  void syncLifecycle() => threadHost.syncBeaconStatus(
+    post.status,
+    authorId: post.author.id,
+    expired: post.isPostArchivedAt(_now),
+  );
+
+  syncLifecycle();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump();
@@ -322,7 +344,7 @@ Future<RoomCubit> pumpPostChatScreen(
     await tester.pump(const Duration(milliseconds: 16));
     if (find.byType(BeaconRoomBody).evaluate().isNotEmpty) break;
   }
-  threadHost.syncBeaconStatus(BeaconStatus.open, authorId: viewer.id);
+  syncLifecycle();
   await _settle(tester);
   expect(find.byType(BeaconRoomBody), findsOneWidget);
   return room;

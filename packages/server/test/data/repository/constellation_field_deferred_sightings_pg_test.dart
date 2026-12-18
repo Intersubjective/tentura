@@ -116,21 +116,31 @@ VALUES (@id, @id, @key, timestamptz '2026-01-01' + make_interval(days => @day))
     return db;
   }
 
-  Future<TenturaDb> openWarmProbePool() async {
-    const connections = 3;
-    final db = openPool(connections);
-    // Serial setup reads reuse one session. Hold overlapping leases so none
-    // of the timed contention probes has to open a PostgreSQL connection.
+  const probePoolSize = 3;
+
+  Future<void> warmFieldProbe(
+    TenturaDb db,
+    ConstellationFieldRepository repository,
+    String viewer,
+  ) async {
+    // Do this after the last vote: votes invalidate the visible-set cache
+    // for every viewer. Fill the cache and finish any first-seen work before
+    // leasing the whole pool.
+    await _readField(repository, viewer);
+
+    // Serial reads can reuse one backend. Warming only the sockets leaves
+    // backend-local Field query setup on whichever session admission picks
+    // for the timed read. Exercise the real read on every leased backend.
     final allLeased = Completer<void>();
     var leased = 0;
     await Future.wait([
-      for (var i = 0; i < connections; i++)
-        db.withConnectionScope(() {
-          if (++leased == connections) allLeased.complete();
-          return allLeased.future.timeout(ownerGraphWriteLimit);
+      for (var i = 0; i < probePoolSize; i++)
+        db.withConnectionScope(() async {
+          if (++leased == probePoolSize) allLeased.complete();
+          await allLeased.future.timeout(ownerGraphWriteLimit);
+          await _readField(repository, viewer);
         }),
     ]);
-    return db;
   }
 
   Future<void> showPeer(String viewer, String peer) => writer.execute(
@@ -370,14 +380,13 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
   );
 
   test('deferred sightings leave a three-connection pool available', () async {
-    final db = await openWarmProbePool();
+    final db = openPool(probePoolSize);
     final repository = _fieldRepository(db);
     await showPeer(_viewer, _inviter);
     await showPeer(_otherViewer, _otherPeer);
     await _readField(repository, _viewer);
     await showPeer(_viewer, _firstNewcomer);
-    // Give the unrelated viewer a populated Field before measuring its read.
-    await _readField(repository, _otherViewer);
+    await warmFieldProbe(db, repository, _otherViewer);
 
     const retryLater = ConstellationExceptionCodes(
       ConstellationExceptionCode.retryLater,
@@ -464,7 +473,7 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
   test(
     'Field sightings across locked viewers commit without blocking unrelated requests',
     () async {
-      final db = await openWarmProbePool();
+      final db = openPool(probePoolSize);
       final repository = _fieldRepository(db);
       await seedUsers(
         [_thirdViewer, _thirdPeer, _probeViewer, _probePeer],
@@ -491,6 +500,8 @@ WHERE owner_id = '$_viewer' AND tag_id = '$_tag' AND person_id = '$_laterNewcome
       for (final MapEntry(key: viewer, value: peer) in newcomers.entries) {
         await showPeer(viewer, peer);
       }
+
+      await warmFieldProbe(db, repository, _probeViewer);
 
       final failures = <String>[];
       const retryLater = ConstellationExceptionCodes(

@@ -200,9 +200,14 @@
   "@invitationSingleUseBody": {
     "context": "Contacts"
   },
-  "invitationPendingWaiting": "Ожидает",
-  "@invitationPendingWaiting": {
-    "context": "FriendsScreen"
+  "invitePendingCreatedAgo": "Ссылка-приглашение создана {age}",
+  "@invitePendingCreatedAgo": {
+    "description": "Creation age of a pending invitation link",
+    "placeholders": {"age": {"type": "String"}}
+  },
+  "inviteEditName": "Изменить имя",
+  "@inviteEditName": {
+    "description": "Menu action to rename a pending invitation"
   },
   "invitationAddresseeEditTitle": "Изменить имя в приглашении",
   "@invitationAddresseeEditTitle": {
@@ -364,6 +369,10 @@
   "@invitationsSectionSubtitle": {
     "context": "FriendsScreen"
   },
+  "peopleDetailHintTitle": "Выберите человека",
+  "peopleDetailHintBody": "Здесь появятся профиль и действия",
+  "peopleRootSubtitle": "{trusted} {trusted, plural, one{доверенный} few{доверенных} many{доверенных} other{доверенного}} · {newCount} {newCount, plural, one{новый} few{новых} many{новых} other{нового}}",
+  "friendsHowTrustWorks": "Как устроено доверие",
   "friendsTitle": "Доверенные",
   "@friendsTitle": {
     "context": "FriendsScreen"
@@ -378,6 +387,10 @@
   },
   "friendsPeopleSectionNew": "Новые",
   "@friendsPeopleSectionNew": {
+    "context": "FriendsScreen"
+  },
+  "friendsPeopleSectionTrusted": "Доверенные",
+  "@friendsPeopleSectionTrusted": {
     "context": "FriendsScreen"
   },
   "friendsPeopleNewReasonInvite": "Принял ваше приглашение · {relative}",
@@ -398,7 +411,7 @@
       }
     }
   },
-  "friendsPeopleNewReasonMutual": "Взаимное доверие · с {relative}",
+  "friendsPeopleNewReasonMutual": "Взаимное доверие · {relative}",
   "@friendsPeopleNewReasonMutual": {
     "context": "FriendsScreen",
     "placeholders": {
@@ -546,7 +559,7 @@
   "@beaconsFilterClosed": {
     "context": "BeaconScreen"
   },
-  "noBeaconsMessage": "Мяков пока нет",
+  "noBeaconsMessage": "Запросов пока нет",
   "@noBeaconsMessage": {
     "context": "BeaconScreen"
   },
@@ -1656,7 +1669,11 @@
   },
   "profileOverflowEdit": "Редактировать профиль",
   "@profileOverflowEdit": {
-    "context": "ProfileAppBar"
+    "context": "ProfileBody"
+  },
+  "profileBioEmptyPrompt": "Расскажите немного о себе",
+  "@profileBioEmptyPrompt": {
+    "context": "ProfileBody"
   },
   "tooltipShareCode": "Показать QR-код и ссылку",
   "@tooltipShareCode": {
@@ -1766,11 +1783,19 @@
   "@profileSharedBeaconsCoHelpOfferedSection": {
     "context": "Profile — co-helped beacons section header"
   },
+  "profileSharedSeeAll": "Все",
+  "@profileSharedSeeAll": {
+    "context": "Profile — opens the full list of involved Requests"
+  },
+  "profileMutualTrustRetry": "Повторить",
+  "@profileMutualTrustRetry": {
+    "context": "Profile — retry loading mutual trust"
+  },
   "showMutualFriends": "Показать взаимное доверие",
   "@showMutualFriends": {
     "context": "Profile"
   },
-  "noMutualFriends": "Нет взаимного доверия",
+  "noMutualFriends": "Пока нет взаимного доверия",
   "@noMutualFriends": {
     "context": "Profile"
   },
@@ -2077,6 +2102,9 @@
   "assistantGrantUnverified": "Не проверен",
   "helpTagVisibilityForward": "Те, кому видны ваш профиль и этот запрос, увидят, что его переслали именно вы.",
   "helpTagVisibilityConfirmation": "Те, кому видны твой профиль и этот запрос, увидят, что помощь подтвердил именно ты.",
+  "helpTagVisibilityConfirmationAnonymous": "Твоё имя не будет видно в подтверждении помощи.",
+  "closureAttributionShowName": "Показать моё имя",
+  "closureAttributionAnonymous": "Анонимно",
   "helpTagVisibilityLink": "Кто это видит",
   "helpTagVisibilityPerson": "Те, кому виден ваш профиль, увидят ваше имя.",
   "helpTagVisibilityBeacon": "Запрос виден только тем, у кого есть доступ к его содержанию.",
@@ -2105,6 +2133,8 @@
   "assistantActivityEmpty": "Действий пока нет",
   "assistantActivityCannotUndo": "Нельзя отменить",
   "assistantActivityUndone": "Отменено",
+  "assistantActivityRemovedPerson": "Удалённый человек",
+  "assistantActivityShowMore": "Показать ещё",
   "assistantActivityUnnamedEffect": "Элемент без названия",
   "assistantActivityUndo": "Отменить",
   "assistantActivityUndoTitle": "Отменить это действие?",
@@ -4867,6 +4897,7 @@
   "profileTrustNotYet": "Вы пока не доверяете этому человеку",
   "profileReachOpen": "Вы видите друг друга",
   "profileReachClosed": "Пока не видите друг друга",
+  "profileConnectionDetails": "Как вы связаны",
   "profileReachInfoTitle": "Кто кого видит",
   "profileReachReasonMutualTrust": "Потому что вы доверяете друг другу.",
   "profileReachReasonMeritRank": "Через сеть доверия: каждый из вас связан с другим — напрямую или через тех, кому доверяет.",
@@ -4876,8 +4907,30 @@
   "profileReachSubjectOnly": "Вы пока не видите этого человека — запрос ему не отправить",
   "profileReachViewerOnly": "Этот человек пока не видит вас — запрос ему не отправить",
   "profileReachSharedContext": "Видите друг друга, пока оба участвуете в общем запросе",
-  "profileYourTagsFor": "Ваши теги для {name}",
-  "@profileYourTagsFor": {
+  "profilePrivateTagsTitle": "Ваши личные метки",
+  "profilePrivateTagsHint": "Видите только вы",
+  "profileCanHelpWith": "Может помочь с",
+  "profileHelpTierOwnOutcomeLabel": "Вы подтвердили",
+  "profileHelpTierOwnOutcomeSentence": "Вы подтвердили, что этот человек помог с этим в запросе.",
+  "profileHelpTierNetworkOutcomeLabel": "Сеть подтвердила",
+  "profileHelpTierNetworkOutcomeSentence": "Кто-то из вашей сети подтвердил, что этот человек помог с этим в запросе.",
+  "profileHelpTierOwnRoutingLabel": "Вы переслали",
+  "profileHelpTierOwnRoutingSentence": "Вы выбрали этого человека, когда пересылали запрос с такой просьбой о помощи.",
+  "profileHelpTierNetworkSeedLabel": "Сеть предложила",
+  "profileHelpTierNetworkSeedSentence": "Кто-то из вашей сети выбрал этого человека, когда решал, кому переслать запрос с такой просьбой о помощи.",
+  "profileHelpEvidencePrivacy": "Это ваш личный взгляд, основанный на вашем опыте и мнении людей, которым вы доверяете.",
+  "profileHelpEvidenceDetails": "Подробнее",
+  "profileHelpEvidenceOutcome": "Подтверждение после запроса «{title}»",
+  "profileHelpEvidenceOutcomeWithoutRequest": "Подтверждение оказанной помощи",
+  "profileHelpEvidenceForward": "Направили вас к этому человеку за помощью: {tag}",
+  "profileHelpEvidenceSeed": "Этого человека выбрали люди из вашей сети",
+  "profileHelpEvidenceHiddenActor": "Кто-то из вашей сети",
+  "profileHelpEvidenceHiddenRequest": "Недоступный вам запрос",
+  "profileHelpEvidenceEmpty": "Пока нет подтверждений и рекомендаций",
+  "profileTagSuggestionHint": "Выберите метки, чтобы добавить",
+  "profilePrivateTagsAdd": "+ Добавить метку",
+  "capabilityEditorTitle": "Ваши теги для {name}",
+  "@capabilityEditorTitle": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -6878,6 +6931,7 @@
   "peopleWithoutAccounts": "Ещё не в Тентуре",
   "personInviteNotSent": "Приглашение не отправлено",
   "personCopyLink": "Скопировать ссылку",
+  "personCopyLinkFor": "Скопировать ссылку-приглашение для {name}",
   "personPanelInviteAge": "приглашение отправлено {days, plural, =0{сегодня} one{{days} день назад} few{{days} дня назад} many{{days} дней назад} other{{days} дня назад}}",
   "personNoteLabel": "Личная заметка",
   "personNoteAddHint": "Добавить заметку",
@@ -7045,6 +7099,7 @@
   "graphLegendConstellationMutualTrustHint": "Видно, пока выбран человек: двойная линия соединяет его с каждым на «Поле», с кем у него взаимное доверие.",
   "peopleTagsUndo": "Отменить",
   "peopleTagsAddToTag": "В тег…",
+  "peopleTagsEmpty": "Тегов пока нет",
   "peopleTagsNewTag": "+ Тег",
   "peopleTagsSuggestionTitle": "{names} — добавить в тег?",
   "peopleTagsSuggestionNotNow": "Не сейчас",
@@ -7284,5 +7339,7 @@
   "postInfoNoFacts": "Фактов пока нет",
   "postInfoActionFieldHint": "Показать этот пост на поле",
   "postInfoLifetimeExpires": "{left} · до {date}",
-  "postInfoLifetimeExpired": "В архиве · срок истёк {date}"
+  "postInfoLifetimeExpired": "В архиве · срок истёк {date}",
+  "profileUnavailableTitle": "Профиль недоступен",
+  "profileUnavailableBody": "Не удалось открыть этот профиль."
 }
