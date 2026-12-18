@@ -23,6 +23,13 @@ import 'constellation_field_store_case.dart';
 /// Maximum writes per server apply, not per gesture.
 const int kConstellationPlacementBatchCap = 400;
 
+/// A preview is one command, even when the transport splits its writes.
+/// Keep guarded inverses until every destination has settled.
+final class _AutomaticPlacement {
+  final inverses = <ConstellationAnchorTarget, PlacementSlot>{};
+  bool refused = false;
+}
+
 /// Account-owned placement writes, separate from the store's read lifecycle.
 @Order(2)
 @singleton
@@ -249,6 +256,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
   // One draft per gesture. Only accepted writes enter its changes; queued,
   // unknown and rejected slots keep it open until resolved or discarded.
   final _drafts = <String, AnchorBatchEntry>{};
+  final _automaticPlacements = <String, _AutomaticPlacement>{};
 
   void _publishSettledGestures() {
     if (_drafts.isEmpty) return;
@@ -288,11 +296,14 @@ final class ConstellationPlacementCase extends UseCaseBase {
     >
     companions,
     bool saveManualHistory = true,
+    bool rollbackOnRejection = false,
     ConstellationPerson? grabbedPerson,
     ConstellationRequest? grabbedRequest,
     Map<String, LPoint>? tagMagnetsBefore,
     Map<String, LPoint>? tagMagnetsAfter,
   }) {
+    if (_disposed) return;
+    _syncGeneration();
     final positions = {parent: position};
     for (final companion in companions) {
       positions[companion.target] = companion.position;
@@ -315,12 +326,16 @@ final class ConstellationPlacementCase extends UseCaseBase {
         r.id: r,
     };
     final clusterId = _uuid.v4();
+    final confirmed = _confirmed;
     final ops = [
       for (final entry in positions.entries)
         PlacementOp.upsert(
           clientOpId: _uuid.v4(),
           clusterId: clusterId,
           target: entry.key,
+          ifRevision: rollbackOnRejection
+              ? confirmed[entry.key]?.revision
+              : null,
           position: entry.value,
           baseRevision: _baseRevision,
           capturedPerson: entry.key.kind == ConstellationAnchorTargetKind.person
@@ -334,6 +349,9 @@ final class ConstellationPlacementCase extends UseCaseBase {
               : null,
         ),
     ];
+    if (rollbackOnRejection) {
+      _automaticPlacements[clusterId] = _AutomaticPlacement();
+    }
     _manualSnapshotDue |= saveManualHistory && recordAutomaticHistory;
     _enqueue(
       ops,
@@ -474,6 +492,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
 
   void _dropAllWrites({int? generation}) {
     _drafts.clear();
+    _automaticPlacements.clear();
     _failOutcomes();
     _retryHandle?.cancel();
     _retryHandle = null;
@@ -581,6 +600,11 @@ final class ConstellationPlacementCase extends UseCaseBase {
     } else {
       return;
     }
+    final discarded = state.latestPending ?? inFlight;
+    if (discarded != null) {
+      final automatic = _automaticPlacements[discarded.op.clusterId];
+      if (automatic != null) automatic.refused = true;
+    }
     final targets = Map.of(_state.targets);
     if (next.inFlight == null && next.latestPending == null) {
       targets.remove(target);
@@ -604,7 +628,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
     if (_disposed) return;
     _syncGeneration();
     if (recordHistory) {
-      final immediate = ops.length == 1 && _drafts.isEmpty;
+      final immediate =
+          ops.length == 1 &&
+          _drafts.isEmpty &&
+          !_automaticPlacements.containsKey(ops.single.clusterId);
       final entry = AnchorBatchEntry.placement(
         changes: {},
         readConfirmed: immediate ? null : () => _confirmed,
@@ -637,6 +664,11 @@ final class ConstellationPlacementCase extends UseCaseBase {
     final targets = Map.of(_state.targets);
     for (final op in ops) {
       final target = targets[op.target] ?? const PlacementTargetState();
+      final superseded = target.latestPending;
+      if (superseded != null) {
+        final automatic = _automaticPlacements[superseded.op.clusterId];
+        if (automatic != null) automatic.refused = true;
+      }
       targets[op.target] = target.copyWith(
         latestPending: PlacementSlot(
           op: op,
@@ -1001,6 +1033,16 @@ final class ConstellationPlacementCase extends UseCaseBase {
       if (slot == null || outcome == null) continue;
       final rejected = outcome.status == ConstellationAnchorOpStatus.rejected;
       final op = slot.op;
+      final automatic = _automaticPlacements[op.clusterId];
+      if (automatic != null) {
+        if (rejected) {
+          automatic.refused = true;
+        } else if (!slot.discardOnSettle &&
+            outcome.resultingTargetRevision != null) {
+          final inverse = _compensation(slot, outcome, clusterId: op.clusterId);
+          if (inverse != null) automatic.inverses[op.target] = inverse;
+        }
+      }
       _outcomes.remove(op.clientOpId)?.complete(outcome.status);
       if (rejected || !slot.discardOnSettle) {
         _history.acknowledgeOperation(outcome);
@@ -1017,7 +1059,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
           target.latestPending ??
           (slot.discardOnSettle
               ? (rejected ? null : _compensation(slot, outcome))
-              : rejected && slot.op.ifRevision == null
+              : rejected && automatic == null && slot.op.ifRevision == null
               ? slot.copyWith(
                   status: PlacementSlotStatus.rejected,
                   reasonCode: outcome.reason,
@@ -1038,8 +1080,9 @@ final class ConstellationPlacementCase extends UseCaseBase {
   /// Undoes a confirmed write the user discarded while it was in flight.
   PlacementSlot? _compensation(
     PlacementSlot slot,
-    ConstellationAnchorOpResult outcome,
-  ) {
+    ConstellationAnchorOpResult outcome, {
+    String? clusterId,
+  }) {
     final baseline = slot.preOpConfirmed;
     final target = slot.op.target;
     final ifRevision = outcome.resultingTargetRevision;
@@ -1047,7 +1090,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     if (baseline != null) {
       op = PlacementOp.upsert(
         clientOpId: _uuid.v4(),
-        clusterId: _uuid.v4(),
+        clusterId: clusterId ?? _uuid.v4(),
         target: target,
         position: baseline.position,
         ifRevision: ifRevision,
@@ -1056,7 +1099,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     } else if (slot.op is PlacementUpsert) {
       op = PlacementOp.delete(
         clientOpId: _uuid.v4(),
-        clusterId: _uuid.v4(),
+        clusterId: clusterId ?? _uuid.v4(),
         target: target,
         ifRevision: ifRevision,
         baseRevision: _baseRevision,
@@ -1067,11 +1110,51 @@ final class ConstellationPlacementCase extends UseCaseBase {
     return PlacementSlot(op: op, status: PlacementSlotStatus.queued);
   }
 
+  PlacementOutboxState _finishAutomaticPlacements(PlacementOutboxState state) {
+    if (_automaticPlacements.isEmpty) return state;
+    final targets = Map.of(state.targets);
+    for (final entry in _automaticPlacements.entries.toList()) {
+      final id = entry.key;
+      final placement = entry.value;
+      if (placement.refused) {
+        _drafts.remove(id);
+        // Stop sending destinations from the rejected command. Keep unrelated
+        // queued writes and wait for any uncertain replies before rolling back.
+        for (final e in targets.entries.toList()) {
+          if (e.value.latestPending?.op.clusterId != id) continue;
+          if (e.value.inFlight == null) {
+            targets.remove(e.key);
+          } else {
+            targets[e.key] = e.value.copyWith(latestPending: null);
+          }
+        }
+      }
+      if (targets.values.any(
+        (target) =>
+            target.inFlight?.op.clusterId == id ||
+            target.latestPending?.op.clusterId == id,
+      )) {
+        continue;
+      }
+      _automaticPlacements.remove(id);
+      if (!placement.refused) continue;
+      for (final inverse in placement.inverses.entries) {
+        // Don't replace a newer local write. The inverse's revision guard
+        // likewise leaves a newer server move (or reset) alone.
+        targets.putIfAbsent(
+          inverse.key,
+          () => PlacementTargetState(latestPending: inverse.value),
+        );
+      }
+    }
+    return state.copyWith(targets: targets);
+  }
+
   void _emit(PlacementOutboxState state) {
-    _state = state;
+    _state = _finishAutomaticPlacements(state);
     _publishSettledGestures();
     if (_repository case final AccountBoundAnchorRepositoryPort repository) {
-      if (state.targets.values.any(
+      if (_state.targets.values.any(
         (target) => target.latestPending?.status == PlacementSlotStatus.queued,
       )) {
         _pendingApply ??= repository.bindApply(_accountId);
@@ -1080,10 +1163,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
       }
     }
     // The episode ends once nothing is left unacknowledged.
-    if (state.targets.values.every((t) => t.inFlight == null)) {
+    if (_state.targets.values.every((t) => t.inFlight == null)) {
       _noticeRaised = false;
     }
-    _changes.add(state);
+    _changes.add(_state);
   }
 
   // Repeated callers await the same cleanup, including while it is in flight.
@@ -1093,6 +1176,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
   Future<void> _dispose() async {
     _disposed = true;
     _drafts.clear();
+    _automaticPlacements.clear();
     _failOutcomes();
     _retryHandle?.cancel();
     _retryHandle = null;

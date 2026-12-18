@@ -26,7 +26,7 @@ import 'package:tentura_root/domain/constellation/constellation_gather.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../../domain/constellation_drag_cluster.dart';
 import '../../domain/constellation_pin_position.dart';
-import '../../domain/constellation_rearrange_layout_jobs.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_layout_jobs.dart';
 import '../../domain/constellation_tidy_action.dart';
 import '../../domain/constellation_tidy_offset_layer.dart';
 import '../../domain/entity/constellation_layout_snapshot.dart';
@@ -3217,6 +3217,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     TimelineTask? ackSpan,
     TimelineTask? reflowSpan,
     bool saveManualHistory = true,
+    bool rollbackOnRejection = false,
     List<
           ({
             ConstellationAnchorTarget target,
@@ -3245,6 +3246,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       position: position,
       companions: companions,
       saveManualHistory: saveManualHistory,
+      rollbackOnRejection: rollbackOnRejection,
       tagMagnetsBefore: hasMagnets ? tagMagnetsBefore : null,
       tagMagnetsAfter: hasMagnets ? tagMagnetsAfter : null,
     );
@@ -4823,6 +4825,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         position: writes.first.position,
         companions: writes.sublist(1),
         saveManualHistory: false,
+        rollbackOnRejection: true,
       );
     }
     // Everyone has a new place, so the old camera may frame empty canvas:

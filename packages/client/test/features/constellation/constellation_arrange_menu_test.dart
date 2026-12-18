@@ -11,7 +11,8 @@ import 'fixtures/constellation_arrange_harness.dart';
 
 final _en = L10nEn();
 
-Finder _arrangeButton() => find.byKey(const Key('constellation.camera.arrange'));
+Finder _arrangeButton() =>
+    find.byKey(const Key('constellation.camera.arrange'));
 Finder _oldRearrangeButton() =>
     find.byKey(TestIds.key(TestIds.constellationRearrange));
 Finder _oldResetButton() =>
@@ -129,7 +130,7 @@ void main() {
     });
 
     testWidgets(
-      'toolbar shows undo and redo; overflow lists rearrange and reset',
+      'toolbar shows Undo and Redo; recovery opens Reset and the automatic layout menu',
       (tester) async {
         final harness = await arrangeHarness();
         await pumpArrangeControls(
@@ -149,12 +150,11 @@ void main() {
         );
 
         await _openOverflow(tester);
-        for (final label in [
-          _en.constellationRearrange,
-          _en.constellationResetPositions,
-        ]) {
-          expect(find.text(label), findsOneWidget, reason: label);
-        }
+        expect(find.text(_en.constellationResetPositions), findsOneWidget);
+        expect(find.text(_en.constellationRearrange), findsNothing);
+        await tester.tap(find.text(_en.constellationAutomaticLayout));
+        await tester.pumpAndSettle();
+        expect(find.text(_en.constellationRearrange), findsOneWidget);
       },
     );
 

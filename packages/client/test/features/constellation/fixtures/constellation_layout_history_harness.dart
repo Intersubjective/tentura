@@ -37,6 +37,10 @@ class LayoutHistoryServer {
   final snapshots = <LayoutHistorySnapshot>[];
   final events = <String>[];
   final operationIds = <String>[];
+  // Count every mutation at the HTTP boundary, independently of whether
+  // the operation handler changes state or adds an event.
+  final mutationRequests = <String>[];
+  int snapshotSaves = 0;
   final batches = <List<Map<String, dynamic>>>[];
   int revision = 10;
   int _sequence = 0;
@@ -97,6 +101,7 @@ class LayoutHistoryServer {
   }
 
   LayoutHistorySnapshot _save(int kind, int reason) {
+    snapshotSaves++;
     onSave?.call();
     events.add('save:$kind:$reason');
     return seed(
@@ -141,6 +146,9 @@ class LayoutHistoryServer {
       });
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
+    if ((body['query'] as String).trimLeft().startsWith('mutation')) {
+      mutationRequests.add(body['operationName'] as String);
+    }
     final vars = (body['variables'] as Map<String, dynamic>?) ?? {};
     final opId = vars['clientOpId'];
     if (opId is String) operationIds.add(opId);

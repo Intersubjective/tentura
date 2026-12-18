@@ -1,3 +1,5 @@
+import 'package:tentura/features/constellation/ui/widget/constellation_rearrange_preview_bar.dart';
+import 'fixtures/field_layout_recovery_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -21,6 +23,7 @@ import 'package:tentura/features/graph/ui/util/graph_scene_ids.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 
 import '../../support/constellation_apply_via_writes.dart';
 import '../../support/constellation_store_fixture.dart';
@@ -270,6 +273,7 @@ Future<
   ({
     ConstellationCubit cubit,
     _FieldRepository fieldRepo,
+    ConstellationPlacementCase placement,
     _AnchorServer server,
     _SingleStepRearrangePreviewScheduler? singleStepPreview,
   })
@@ -290,18 +294,20 @@ _harness({RearrangePreviewScheduler? rearrangePreviewScheduler}) async {
       rearrangePreviewScheduler ?? _ImmediateRearrangePreviewScheduler();
   final _SingleStepRearrangePreviewScheduler? single =
       sched is _SingleStepRearrangePreviewScheduler ? sched : null;
+  final placement = ConstellationPlacementCase(
+    server,
+    store,
+    FakeClockPort(),
+    FakeWakeUpPort(),
+    realtime: sync.case_,
+    env: const Env.fromEnvironment(),
+    logger: Logger('ConstellationRearrangeEveryoneTest'),
+  );
+  addTearDown(placement.dispose);
   final cubit = ConstellationCubit(
     case_: store,
     anchorCase: buildTestAnchorCase(),
-    placementCase: ConstellationPlacementCase(
-      server,
-      store,
-      FakeClockPort(),
-      FakeWakeUpPort(),
-      realtime: sync.case_,
-      env: const Env.fromEnvironment(),
-      logger: Logger('ConstellationRearrangeEveryoneTest'),
-    ),
+    placementCase: placement,
     viewer: _ego,
     forwardCase: buildTestForwardCase(_FakeForwardRepository()),
     loadOnCreate: false,
@@ -311,6 +317,7 @@ _harness({RearrangePreviewScheduler? rearrangePreviewScheduler}) async {
   return (
     cubit: cubit,
     fieldRepo: fieldRepo,
+    placement: placement,
     server: server,
     singleStepPreview: single,
   );
@@ -473,6 +480,7 @@ void main() {
     ({
       ConstellationCubit cubit,
       _FieldRepository fieldRepo,
+      ConstellationPlacementCase placement,
       _AnchorServer server,
       _SingleStepRearrangePreviewScheduler? singleStepPreview,
     })
@@ -490,6 +498,98 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await _pumpShell(tester, harness.cubit, locale: locale);
     return harness;
+  }
+
+  for (final apply in [false, true]) {
+    testWidgets(
+      'Deeper Rearrange everyone previews before ${apply ? 'applying one batch' : 'cancelling without writes'}',
+      (tester) async {
+        final h = await openField(tester);
+        final copy = fieldLayoutCopy(tester);
+        final before = _nodePositions(h.cubit);
+        final history = h.placement.history;
+        final undo = history.canUndo;
+        final redo = history.canRedo;
+        final length = history.length;
+        await openAutomaticLayoutActions(tester);
+        await tapLayoutControl(
+          tester,
+          find.text(copy.constellationRearrangeEveryone),
+        );
+        await _settle(tester);
+        final bar = find.byType(ConstellationRearrangePreviewBar);
+        expect(bar, findsOneWidget);
+        final preview = _nodePositions(h.cubit);
+        final count = [
+          _p1,
+          _p2,
+          _p3,
+          _p4,
+        ].where((t) => _moved(before, preview, t.id)).length;
+        expect(count, greaterThan(0));
+        expect(
+          find.descendant(
+            of: bar,
+            matching: find.text(copy.constellationRearrangePreview(count)),
+          ),
+          findsOneWidget,
+        );
+        expect(h.server.events, isEmpty);
+        expect(h.server.anchors, originalAnchors);
+        expect(history.length, length);
+        await tapLayoutControl(
+          tester,
+          find.descendant(
+            of: bar,
+            matching: find.text(apply ? copy.planEditApply : copy.buttonCancel),
+          ),
+        );
+        await _settle(tester);
+        expect(bar, findsNothing);
+        final after = _nodePositions(h.cubit);
+        final expected = apply ? preview : before;
+        expect(after.keys, unorderedEquals(expected.keys));
+        for (final id in expected.keys) {
+          expect(
+            (after[id]! - expected[id]!).distance,
+            lessThan(0.5),
+            reason: id,
+          );
+        }
+        if (apply) {
+          expect(h.server.events, ['save:rebuild', 'apply']);
+          final batch = h.server.batches.single;
+          final movedPins = pinnedTargets
+              .where((target) => _moved(before, preview, target.id))
+              .toSet();
+          expect(
+            movedPins,
+            pinnedTargets,
+            reason: 'both fixture pins move in the preview',
+          );
+          expect(batch, hasLength(movedPins.length));
+          expect(batch.map((op) => op.target), unorderedEquals(movedPins));
+          for (final op in batch) {
+            expect(op.kind, ConstellationAnchorOpKind.upsert);
+            expect(op.position, isNotNull);
+            final written = constellationV1AnchorToPoint(op.position!);
+            final id = '${TenturaGraphNodeKind.fieldPerson}:${op.target.id}';
+            final destination = preview[id]!;
+            expect(written.x, closeTo(destination.dx, 0.01), reason: '$id x');
+            expect(written.y, closeTo(destination.dy, 0.01), reason: '$id y');
+            expect(h.server.anchors[op.target], op.position, reason: id);
+          }
+          expect(_shownAnchors(h.cubit), h.server.anchors);
+          expect(history.length, length + 1);
+        } else {
+          expect(h.server.events, isEmpty);
+          expect(h.server.anchors, originalAnchors);
+          expect(history.length, length);
+          expect(history.canUndo, undo);
+          expect(history.canRedo, redo);
+        }
+      },
+    );
   }
 
   group('Rearrange everyone including pinned', () {

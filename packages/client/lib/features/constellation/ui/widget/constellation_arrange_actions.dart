@@ -6,6 +6,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../bloc/constellation_cubit.dart';
 import 'constellation_layout_history_sheet.dart';
+import 'constellation_tidied_snack_bar.dart';
 
 /// Shared Arrange actions for the overflow menu (#938 toolbar ⋯).
 class ConstellationArrangeActions {
@@ -16,26 +17,57 @@ class ConstellationArrangeActions {
     required ConstellationCubit cubit,
   }) => showTenturaAdaptiveSheet<void>(
     context: context,
-    builder: (_) => _ConstellationArrangeOverflowMenu(cubit: cubit),
+    builder: (_) => _ConstellationArrangeOverflowMenu(
+      cubit: cubit,
+      onTidy: () async {
+        final count = await cubit.tidyUp();
+        if (count > 0 && context.mounted) {
+          showConstellationTidiedSnackBar(
+            context,
+            count: count,
+            onUndo: cubit.undoArrangement,
+          );
+        }
+      },
+    ),
   );
 }
 
-class _ConstellationArrangeOverflowMenu extends StatelessWidget {
-  const _ConstellationArrangeOverflowMenu({required this.cubit});
+class _ConstellationArrangeOverflowMenu extends StatefulWidget {
+  const _ConstellationArrangeOverflowMenu({
+    required this.cubit,
+    required this.onTidy,
+  });
 
   final ConstellationCubit cubit;
+  final VoidCallback onTidy;
 
   @override
-  Widget build(BuildContext context) {
+  State<_ConstellationArrangeOverflowMenu> createState() =>
+      _ConstellationArrangeOverflowMenuState();
+}
+
+class _ConstellationArrangeOverflowMenuState
+    extends State<_ConstellationArrangeOverflowMenu> {
+  bool _automatic = false;
+
+  @override
+  Widget build(BuildContext context) =>
+      BlocSelector<ConstellationCubit, ConstellationState, bool>(
+        bloc: widget.cubit,
+        selector: (state) =>
+            state.placementPhase == ConstellationPlacementPhase.idle,
+        builder: _buildMenu,
+      );
+
+  Widget _buildMenu(BuildContext context, bool enabled) {
+    final cubit = widget.cubit;
     final l10n = L10n.of(context)!;
     final tt = context.tt;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final navigator = Navigator.of(context);
-    final enabled =
-        cubit.state.placementPhase == ConstellationPlacementPhase.idle;
 
-    VoidCallback? close(bool available, VoidCallback action) =>
-        available && enabled
+    VoidCallback? close(VoidCallback action) => enabled
         ? () {
             navigator.pop();
             action();
@@ -51,61 +83,84 @@ class _ConstellationArrangeOverflowMenu extends StatelessWidget {
         ),
         child: SingleChildScrollView(
           child: TenturaMenuGroup(
-            title: l10n.constellationArrange,
-            children: [
-              TenturaMenuTile(
-                icon: Icons.favorite_outline,
-                title: l10n.constellationSaveFavourite,
-                opensPage: false,
-                onTap: close(true, cubit.saveFavouriteLayout),
-              ),
-              TenturaMenuTile(
-                icon: Icons.restore,
-                title: l10n.constellationRestoreFavourite,
-                opensPage: false,
-                onTap: close(true, cubit.restoreFavouriteLayout),
-              ),
-              TenturaMenuTile(
-                icon: Icons.history,
-                title: l10n.constellationLayoutHistory,
-                onTap: close(
-                  true,
-                  () => showConstellationLayoutHistorySheet(
-                    navigator.context,
-                    cubit: cubit,
-                  ),
-                ),
-              ),
-              TenturaMenuTile(
-                icon: Icons.auto_fix_high,
-                title: l10n.constellationRearrange,
-                opensPage: false,
-                onTap: close(true, cubit.rearrangeFreeNodes),
-              ),
-              TenturaMenuTile(
-                icon: Icons.shuffle,
-                title: l10n.constellationRearrangeEveryone,
-                opensPage: false,
-                onTap: close(true, cubit.previewRearrangeAll),
-              ),
-              TenturaMenuTile(
-                icon: Icons.restart_alt,
-                title: l10n.constellationResetPositions,
-                opensPage: false,
-                onTap: close(true, () async {
-                  final snackbarContext = messenger?.context;
-                  if (!await cubit.resetAllPositions(saveHistory: true) &&
-                      snackbarContext != null &&
-                      snackbarContext.mounted) {
-                    showSnackBar(
-                      snackbarContext,
-                      text: l10n.constellationResetPositionsFailed,
-                      isError: true,
-                    );
-                  }
-                }),
-              ),
-            ],
+            title: _automatic
+                ? l10n.constellationAutomaticLayout
+                : l10n.constellationArrange,
+            children: _automatic
+                ? [
+                    TenturaMenuTile(
+                      icon: Icons.arrow_back,
+                      title: l10n.buttonBack,
+                      opensPage: false,
+                      onTap: () => setState(() => _automatic = false),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.auto_fix_high,
+                      title: l10n.constellationTidyUp,
+                      opensPage: false,
+                      onTap: close(widget.onTidy),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.auto_fix_high,
+                      title: l10n.constellationRearrange,
+                      opensPage: false,
+                      onTap: close(cubit.rearrangeFreeNodes),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.shuffle,
+                      title: l10n.constellationRearrangeEveryone,
+                      opensPage: false,
+                      onTap: close(cubit.previewRearrangeAll),
+                    ),
+                  ]
+                : [
+                    TenturaMenuTile(
+                      icon: Icons.auto_fix_high,
+                      title: l10n.constellationAutomaticLayout,
+                      onTap: enabled
+                          ? () => setState(() => _automatic = true)
+                          : null,
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.favorite_outline,
+                      title: l10n.constellationSaveFavourite,
+                      opensPage: false,
+                      onTap: close(cubit.saveFavouriteLayout),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.restore,
+                      title: l10n.constellationRestoreFavourite,
+                      opensPage: false,
+                      onTap: close(cubit.restoreFavouriteLayout),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.history,
+                      title: l10n.constellationLayoutHistory,
+                      onTap: close(
+                        () => showConstellationLayoutHistorySheet(
+                          navigator.context,
+                          cubit: cubit,
+                        ),
+                      ),
+                    ),
+                    TenturaMenuTile(
+                      icon: Icons.restart_alt,
+                      title: l10n.constellationResetPositions,
+                      opensPage: false,
+                      onTap: close(() async {
+                        final snackbarContext = messenger?.context;
+                        if (!await cubit.resetAllPositions(saveHistory: true) &&
+                            snackbarContext != null &&
+                            snackbarContext.mounted) {
+                          showSnackBar(
+                            snackbarContext,
+                            text: l10n.constellationResetPositionsFailed,
+                            isError: true,
+                          );
+                        }
+                      }),
+                    ),
+                  ],
           ),
         ),
       ),

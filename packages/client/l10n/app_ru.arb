@@ -6812,6 +6812,7 @@
   "constellationResetPositions": "Сбросить позиции",
   "constellationResetPositionsTitle": "Сбросить все позиции?",
   "constellationResetPositionsBody": "Все люди, запросы и посты, которые вы переместили на поле, вернутся на свои автоматические места — в том числе скрытые фильтрами и те, что за краем экрана, — на всех ваших устройствах.",
+  "constellationAutomaticLayout": "Автоматическая расстановка",
   "constellationArrange": "Расставить",
   "constellationUndo": "Отменить",
   "constellationHideFromField": "Скрыть с «Поля»",

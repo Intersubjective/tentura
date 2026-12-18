@@ -1,3 +1,4 @@
+import 'fixtures/field_layout_recovery_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -99,11 +100,6 @@ Future<void> _arrange(WidgetTester tester, String action) async {
         .read<ConstellationSelectionCubit>(),
   );
   await tester.pumpAndSettle();
-  if (action == 'Tidy up') {
-    await tester.tap(find.byKey(const Key('constellation.arranging.tidy')));
-    await tester.pumpAndSettle();
-    return;
-  }
   await tapConstellationArrangeOverflowAction(tester, action);
 }
 
@@ -182,6 +178,107 @@ void _expectAnchorsAtPositions(
 }
 
 void main() {
+  testWidgets(
+    'No-selection recovery previews history before Cancel, dismissal or Restore',
+    (tester) async {
+      final server = LayoutHistoryServer();
+      final older = server.seed(
+        kind: 1,
+        createdAt: DateTime.utc(2026, 10, 23),
+        at: {arrangePersonTwo: arrangePosition(3, -4)},
+      );
+      final selected = server.seed(
+        kind: 1,
+        createdAt: DateTime.utc(2026, 10, 24),
+        at: {arrangePersonOne: arrangePosition(-5, -2)},
+      );
+      final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
+      final selection = await _mount(tester, h);
+      final copy = fieldLayoutCopy(tester);
+      final pins = Map.of(server.anchors);
+      final before = _positions(h.cubit);
+      final restore = find.widgetWithText(
+        FilledButton,
+        copy.constellationRestoreLayout,
+      );
+      final sheet = find.byType(ConstellationLayoutHistorySheet);
+      final beforeRevision = server.revision;
+      void expectNoMutation(String action) {
+        expect(server.mutationRequests, isEmpty, reason: action);
+        expect(server.snapshotSaves, 0, reason: action);
+        expect(server.batches, isEmpty, reason: action);
+        expect(server.revision, beforeRevision, reason: action);
+      }
+
+      final siblingEntryCounts = <int>[];
+      for (final exit in ['button', 'barrier', 'restore']) {
+        await openLayoutRecovery(tester);
+        siblingEntryCounts.add(automaticLayoutEntry(copy).evaluate().length);
+        await tapLayoutControl(
+          tester,
+          find.text(copy.constellationLayoutHistory),
+        );
+        expect(sheet, findsOneWidget);
+        expect(find.byType(ConstellationLayoutThumbnail), findsNWidgets(2));
+        expect(tester.widget<FilledButton>(restore).onPressed, isNull);
+        await tapLayoutControl(tester, _thumbnailFor(tester, server, selected));
+        expect(tester.widget<FilledButton>(restore).onPressed, isNotNull);
+        expect(_positions(h.cubit), isNot(before));
+        _expectAnchorsAtPositions(selected.anchors, _positions(h.cubit));
+        expectNoMutation('previewing a snapshot');
+        expect(server.events, isEmpty);
+        expect(h.placement.history.length, 0);
+        if (exit == 'barrier') {
+          final barrier = find
+              .byType(ModalBarrier)
+              .hitTestable(at: Alignment.topLeft)
+              .last;
+          await tester.tapAt(tester.getTopLeft(barrier) + const Offset(8, 8));
+          await tester.pumpAndSettle();
+        } else {
+          await tapLayoutControl(
+            tester,
+            exit == 'restore' ? restore : find.text(copy.buttonCancel),
+          );
+        }
+        if (exit == 'restore') {
+          await tester.runAsync(() async {
+            for (var i = 0; i < 80 && sheet.evaluate().isNotEmpty; i++) {
+              await tester.pump(const Duration(milliseconds: 50));
+              await Future<void>.delayed(Duration.zero);
+            }
+          });
+          await tester.pumpAndSettle();
+        }
+        expect(sheet, findsNothing, reason: '$exit closes history');
+        if (exit != 'restore') {
+          _expectSamePositions(_positions(h.cubit), before);
+          expect(server.anchors, pins);
+          expect(
+            server.snapshots.map((s) => s.id),
+            unorderedEquals([selected.id, older.id]),
+          );
+          expectNoMutation('closing history via $exit');
+          expect(server.events, isEmpty);
+          expect(h.placement.history.length, 0);
+        }
+      }
+      expect(server.snapshotSaves, 1);
+      expect(server.mutationRequests, ['ConstellationLayoutSnapshotRestore']);
+      expect(server.batches, isEmpty);
+      expect(server.events, ['save:1:1', 'restore:${selected.id}']);
+      expect(server.anchors, selected.anchors);
+      expect(h.placement.history.length, 1);
+      expect(selection.state.isEmpty, isTrue);
+      expect(selection.state.selecting, isFalse);
+      expect(
+        siblingEntryCounts,
+        everyElement(1),
+        reason: 'history stays alongside the automatic layout submenu',
+      );
+    },
+  );
+
   group('layout history sheet', () {
     for (final (index, description) in [
       (0, 'puts the favourite thumbnail above every history layout'),

@@ -10703,6 +10703,7 @@
   "@constellationResetPositionsBody": {
     "context": "Field map: body of the confirmation before resetting positions (#251)"
   },
+  "constellationAutomaticLayout": "Automatic layout",
   "constellationArrange": "Arrange",
   "@constellationArrange": {
     "description": "Tooltip and sheet title of the Field map menu that groups undo, redo, re-arrange and reset positions",
