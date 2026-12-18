@@ -15,6 +15,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_store_fixture.dart';
 import '../../support/people_tags_widget_harness.dart';
+import 'fixtures/constellation_list_surface_fixture.dart';
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 
@@ -109,11 +110,16 @@ void main() {
     expect(find.byKey(ConstellationNoContactsBanner.bannerKey), findsOneWidget);
     expect(find.text('No one is on your Field yet'), findsOneWidget);
     expect(find.text(_trustSentence), findsOneWidget);
+    final notices = tester
+        .widgetList<TenturaNotice>(noticeForKey('constellation.no_contacts'))
+        .toList();
     final add = find.text('Add person');
     expect(add.hitTestable(), findsOneWidget);
     await tester.tap(add);
     await tester.pumpAndSettle();
     expect(find.text('New person'), findsOneWidget);
+    expect(notices, hasLength(1));
+    expect(notices.single.tone, isNot(TenturaTone.attention));
   });
 
   testWidgets('map banner stays away once someone is on the field', (

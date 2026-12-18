@@ -146,30 +146,17 @@ class ConstellationEmptyFilterBanner extends StatelessWidget {
         }
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        final theme = Theme.of(context);
-        return Material(
-          color: theme.colorScheme.surfaceContainerHighest,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.tightGap,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.constellationEmptyFiltered,
-                    key: const Key('constellation.filter.empty'),
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                FilledButton.tonal(
-                  key: const Key('constellation.filter.clear'),
-                  onPressed: cubit.canClearFilters ? cubit.clearFilters : null,
-                  child: Text(l10n.constellationClearFilters),
-                ),
-              ],
-            ),
+        return TenturaNotice.inset(
+          message: l10n.constellationEmptyFiltered,
+          messageKey: const Key('constellation.filter.empty'),
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.tightGap,
+          ),
+          trailing: FilledButton.tonal(
+            key: const Key('constellation.filter.clear'),
+            onPressed: cubit.canClearFilters ? cubit.clearFilters : null,
+            child: Text(l10n.constellationClearFilters),
           ),
         );
       },
@@ -355,38 +342,18 @@ class _NoticeCard extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(tt.cardRadius),
+  Widget build(BuildContext context) => TenturaNotice.inset(
+    message: message,
+    padding: context.tt.cardPadding,
+    child: switch ((actionLabel, onAction)) {
+      (final label?, final action?) => TextButton(
+        key: const Key('constellation.notice.fallback_list'),
+        onPressed: action,
+        child: Text(label),
       ),
-      child: Padding(
-        padding: tt.cardPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (actionLabel != null && onAction != null) ...[
-              SizedBox(height: tt.tightGap),
-              TextButton(
-                key: const Key('constellation.notice.fallback_list'),
-                onPressed: onAction,
-                child: Text(actionLabel!),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+      _ => null,
+    },
+  );
 }
 
 class _MembershipFilters extends StatelessWidget {

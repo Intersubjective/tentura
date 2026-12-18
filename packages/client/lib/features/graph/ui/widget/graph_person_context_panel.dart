@@ -111,9 +111,7 @@ class GraphPersonContextPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
-    final theme = Theme.of(context);
     final tt = context.tt;
-    final scheme = theme.colorScheme;
     final contextCubit = context.read<GraphPersonContextCubit>();
     final contextState = context.watch<GraphPersonContextCubit>().state;
     // The cubit swaps in the server profile once loaded; the one passed in
@@ -272,7 +270,7 @@ class GraphPersonContextPanel extends StatelessWidget {
       policy: OrderedTraversalPolicy(),
       child: Material(
         key: TestIds.key(TestIds.graphPersonContextPanel),
-        color: scheme.surfaceContainerHigh,
+        color: tt.card,
         elevation: 4,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         clipBehavior: Clip.antiAlias,

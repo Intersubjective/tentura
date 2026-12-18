@@ -15,15 +15,18 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/constellation_list_surface_fixture.dart';
 import 'fixtures/floating_field_test_harness.dart';
 
 void main() {
   group(floatingFieldTestGroup, () {
-    for (final brightness in Brightness.values) {
+    for (final (size, brightness) in [
+      for (final size in [kPhoneSurface, const Size(390, 844)])
+        for (final brightness in Brightness.values) (size, brightness),
+    ]) {
       testWidgets(
-        'RU phone keeps the minimap and hold hint usable at 130% text (${brightness.name})',
+        'RU phone keeps the minimap and hold hint usable at 130% text (${brightness.name}, ${size.width.toInt()} px)',
         (tester) async {
-          await usePhoneSurface(tester);
           final sent = <WireSent>[];
           await withRemoteWire(
             {
@@ -56,7 +59,7 @@ void main() {
                 await pumpConstellationBody(
                   tester,
                   cubit,
-                  size: kPhoneSurface,
+                  size: size,
                   locale: const Locale('ru'),
                   textScaler: const TextScaler.linear(1.3),
                   theme: floatingFieldTheme(brightness),
@@ -71,7 +74,9 @@ void main() {
                       const Offset(2400, 1800),
                 );
                 await tester.pumpAndSettle();
-                final minimap = find.byKey(const Key('constellation.minimap'));
+                final minimap = find.byKey(
+                  const Key('constellation.minimap'),
+                );
                 await tester.tap(
                   find.byKey(const Key('constellation.minimap.toggle')),
                 );
@@ -81,8 +86,9 @@ void main() {
                 final hint = find.byKey(
                   const Key('constellation.field_hold_hint'),
                 );
+                final notice = noticeForKey('constellation.field_hold_hint');
                 final context = tester.element(hint);
-                expect(MediaQuery.sizeOf(context), kPhoneSurface);
+                expect(MediaQuery.sizeOf(context), size);
                 expect(MediaQuery.textScalerOf(context).scale(10), 13);
                 final l10n = L10n.of(context)!;
                 final text = find.descendant(
@@ -93,21 +99,26 @@ void main() {
                   of: hint,
                   matching: find.text(l10n.buttonOk),
                 );
-                final surfaces = floatingSurfaces(
-                  floatingControlSurfaces(hint),
-                );
-                final style = paintedFieldTextStyle(tester, text);
+                final noticeMessages = tester
+                    .widgetList<TenturaNotice>(notice)
+                    .map((widget) => widget.message)
+                    .toList();
+                final noticeActions = find
+                    .descendant(of: notice, matching: dismiss)
+                    .evaluate()
+                    .length;
+                final messageColor = paintedFieldTextStyle(tester, text).color;
                 final dismissColor = paintedFieldTextStyle(
                   tester,
                   dismiss,
                 ).color;
-                final tt = context.tt;
-                final bodyMedium = DefaultTextStyle.of(
-                  tester.element(text),
-                ).style.merge(TenturaText.bodyMedium(tt.textMuted));
+                final muted = context.tt.textMuted;
                 final primary = Theme.of(context).colorScheme.primary;
                 expect(tester.takeException(), isNull);
-                expect(cubit.state.visibility.fieldHoldHintDismissed, isFalse);
+                expect(
+                  cubit.state.visibility.fieldHoldHintDismissed,
+                  isFalse,
+                );
 
                 await tester.tap(dismiss);
                 await tester.pumpAndSettle();
@@ -115,17 +126,18 @@ void main() {
                 expect(hint, findsNothing);
                 expect(tester.takeException(), isNull);
 
+                expect(messageColor, muted);
+                expect(dismissColor, primary);
                 expect(
-                  [
-                    surfaces.map((s) => s.fill),
-                    style,
-                    dismissColor,
-                  ],
-                  [
-                    contains(tt.inset),
-                    bodyMedium,
-                    primary,
-                  ],
+                  noticeMessages,
+                  [l10n.constellationFieldHoldHint],
+                  reason:
+                      'TenturaNotice renders the hint copy, not just a wrapper around the old banner',
+                );
+                expect(
+                  noticeActions,
+                  1,
+                  reason: 'The notice contains the OK action',
                 );
               } finally {
                 await tester.pumpWidget(const SizedBox.shrink());

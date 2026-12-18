@@ -48,58 +48,38 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        final scheme = Theme.of(context).colorScheme;
-        return Material(
+        return TenturaNotice.inset(
           key: bannerKey,
-          color: scheme.surfaceContainerHighest,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.rowGap,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  hasPeopleWithoutAccounts
-                      ? l10n.constellationNoAccountsTitle
-                      : l10n.constellationNoContactsTitle,
-                  style: TenturaText.titleSmall(scheme.onSurface),
+          title: hasPeopleWithoutAccounts
+              ? l10n.constellationNoAccountsTitle
+              : l10n.constellationNoContactsTitle,
+          message: l10n.trustWidensReachHint,
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.rowGap,
+          ),
+          child: Wrap(
+            spacing: tt.rowGap,
+            children: [
+              if (hasPeopleWithoutAccounts)
+                FilledButton.tonal(
+                  onPressed: () => unawaited(
+                    GetIt.I<AppNavigator>().openPeopleWithoutAccounts(),
+                  ),
+                  child: Text(l10n.constellationInvitePeopleWithoutAccounts),
                 ),
-                SizedBox(height: tt.tightGap),
-                Text(
-                  l10n.trustWidensReachHint,
-                  style: TenturaText.bodySmall(scheme.onSurfaceVariant),
-                ),
-                SizedBox(height: tt.tightGap),
-                Wrap(
-                  spacing: tt.rowGap,
-                  children: [
-                    if (hasPeopleWithoutAccounts)
-                      FilledButton.tonal(
-                        onPressed: () => unawaited(
-                          GetIt.I<AppNavigator>().openPeopleWithoutAccounts(),
-                        ),
-                        child: Text(
-                          l10n.constellationInvitePeopleWithoutAccounts,
-                        ),
-                      ),
-                    if (cubit.phantomsEnabled)
-                      if (hasPeopleWithoutAccounts)
-                        TextButton(
-                          onPressed: addPerson,
-                          child: Text(l10n.personCreateEntry),
-                        )
-                      else
-                        FilledButton.tonal(
-                          onPressed: addPerson,
-                          child: Text(l10n.personCreateEntry),
-                        ),
-                  ],
-                ),
-              ],
-            ),
+              if (cubit.phantomsEnabled)
+                if (hasPeopleWithoutAccounts)
+                  TextButton(
+                    onPressed: addPerson,
+                    child: Text(l10n.personCreateEntry),
+                  )
+                else
+                  FilledButton.tonal(
+                    onPressed: addPerson,
+                    child: Text(l10n.personCreateEntry),
+                  ),
+            ],
           ),
         );
       },

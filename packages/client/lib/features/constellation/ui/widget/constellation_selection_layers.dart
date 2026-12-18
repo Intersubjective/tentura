@@ -1712,7 +1712,7 @@ class ConstellationSelectionBar extends StatelessWidget {
                     ),
                     child: Material(
                       key: const Key('constellation.selection.bar'),
-                      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                      color: tt.card,
                       elevation: 3,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(tt.cardRadius),

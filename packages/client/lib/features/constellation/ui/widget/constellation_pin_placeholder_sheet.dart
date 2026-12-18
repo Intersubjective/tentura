@@ -25,7 +25,7 @@ class ConstellationPinPlaceholderSheet extends StatelessWidget {
     final tt = context.tt;
     return Material(
       key: const Key('constellation.pin_placeholder'),
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: tt.card,
       borderRadius: BorderRadius.circular(tt.cardRadius),
       child: Padding(
         padding: tt.cardPadding,

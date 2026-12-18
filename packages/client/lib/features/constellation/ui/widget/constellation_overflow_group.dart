@@ -135,12 +135,16 @@ class ConstellationOverflowGroup extends StatefulWidget {
     required this.authorId,
     required this.authorName,
     required this.hiddenCount,
+    this.textOnly = false,
     super.key,
   });
 
   final String authorId;
   final String authorName;
   final int hiddenCount;
+
+  /// List rows use a text action; map overlays use the floating chip surface.
+  final bool textOnly;
 
   @override
   State<ConstellationOverflowGroup> createState() =>
@@ -204,6 +208,38 @@ class _ConstellationOverflowGroupState
     final semanticsLabel = copy.semanticsLabel;
     final chipSize = constellationOverflowChipSize(context, label);
 
+    final action = InkWell(
+      onTap: () => _toggle(context, cubit),
+      onSecondaryTap: () => _toggle(context, cubit),
+      customBorder: const StadiumBorder(),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tt.screenHPadding,
+          vertical: tt.tightGap,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              expanded ? Icons.expand_less : Icons.expand_more,
+              size: tt.iconSize,
+              color: theme.colorScheme.primary,
+            ),
+            SizedBox(width: tt.iconTextGap),
+            Flexible(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
     return Semantics(
       button: true,
       expanded: expanded,
@@ -213,40 +249,9 @@ class _ConstellationOverflowGroupState
         key: Key('constellation.overflow.$authorId'),
         width: chipSize.width,
         height: chipSize.height,
-        child: _overflowSurface(
-          context,
-          InkWell(
-            onTap: () => _toggle(context, cubit),
-            onSecondaryTap: () => _toggle(context, cubit),
-            customBorder: const StadiumBorder(),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tt.screenHPadding,
-                vertical: tt.tightGap,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    expanded ? Icons.expand_less : Icons.expand_more,
-                    size: tt.iconSize,
-                    color: theme.colorScheme.primary,
-                  ),
-                  SizedBox(width: tt.iconTextGap),
-                  Flexible(
-                    child: Text(
-                      label,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        child: widget.textOnly
+            ? Material(type: MaterialType.transparency, child: action)
+            : _overflowSurface(context, action),
       ),
     );
   }

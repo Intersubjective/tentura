@@ -156,9 +156,17 @@ void main() {
           findRichText: true,
         );
         expect(headline, findsOneWidget);
-        final card = find
-            .ancestor(of: headline, matching: find.byType(Card))
-            .first;
+        final techCards = find
+            .ancestor(of: headline, matching: find.byType(TenturaTechCard))
+            .evaluate()
+            .length;
+        final card = find.ancestor(
+          of: headline,
+          matching: find.byWidgetPredicate(
+            (w) => w is TenturaTechCard || w is Card,
+          ),
+        );
+        expect(card, findsOneWidget);
         final action = find.descendant(
           of: card,
           matching: find.text('Связать'),
@@ -169,6 +177,7 @@ void main() {
         expect(find.text(l10n.personPanelPickExisting), findsOneWidget);
         expect(field.writes, isEmpty);
         expect(tester.takeException(), isNull);
+        expect(techCards, 1, reason: 'The joined notice uses a TechCard');
       });
     },
   );
@@ -184,7 +193,27 @@ void main() {
         final mia = find.text(l10n.personLinkJoined(_otherPrivateName));
         expect(anna, findsOneWidget);
         expect(mia, findsOneWidget);
-        final card = find.ancestor(of: anna, matching: find.byType(Card)).first;
+        final techCards = [
+          for (final headline in [anna, mia])
+            ...find
+                .ancestor(of: headline, matching: find.byType(TenturaTechCard))
+                .evaluate(),
+        ];
+        final materialCardCounts = [
+          for (final headline in [anna, mia])
+            find
+                .ancestor(of: headline, matching: find.byType(Card))
+                .evaluate()
+                .length,
+        ];
+        final card = find
+            .ancestor(
+              of: anna,
+              matching: find.byWidgetPredicate(
+                (w) => w is TenturaTechCard || w is Card,
+              ),
+            )
+            .first;
         final dismiss = find.descendant(
           of: card,
           matching: find.byWidgetPredicate(
@@ -205,6 +234,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(anna, findsNothing);
         expect(mia, findsOneWidget);
+        expect(field.seenReceiptIds, {'Njoined000001'});
 
         await field.deliver(tester, _joined);
         expect(anna, findsNothing);
@@ -219,6 +249,9 @@ void main() {
         );
         expect(field.writes, isEmpty);
         expect(tester.takeException(), isNull);
+        expect(techCards, hasLength(2));
+        expect(techCards.toSet(), hasLength(2));
+        expect(materialCardCounts, [0, 0]);
       });
     },
   );
