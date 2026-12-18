@@ -245,21 +245,18 @@ class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
       _auto = null;
       return;
     }
-    final profile = widget.profile;
-    final trust = (
-      viewerTrusts: profile.viewerExplicitlyTrustsSubject,
-      trustsViewer: profile.subjectExplicitlyTrustsViewer,
-    );
-    (_auto ??= PersonAutoFacts(profile.id, trust)).update(profile.id, trust);
+    _auto ??= PersonAutoFacts(widget.profile.id);
   }
 
   @override
   Widget build(BuildContext context) {
     final profile = widget.profile;
     final cubit = context.read<ProfileViewCubit>();
-    final pending = context.select<ProfileViewCubit, bool>(
-      (cubit) => cubit.state.trustWritePending,
-    );
+    final (pending, preferLiveTrust) = context
+        .select<ProfileViewCubit, (bool, bool)>(
+          (cubit) =>
+              (cubit.state.trustWritePending, cubit.state.preferLiveTrust),
+        );
     final tt = context.tt;
     return TenturaTechCard(
       padding: EdgeInsets.symmetric(
@@ -286,7 +283,16 @@ class _ProfileTrustRelationState extends State<_ProfileTrustRelationLine> {
                         ),
           ),
           widget.reach,
-          if (_auto case final auto?) PersonAutoTagsRow.forFacts(auto),
+          if (_auto case final auto?)
+            PersonAutoTagsRow.forFacts(
+              auto,
+              trust: preferLiveTrust
+                  ? (
+                      viewerTrusts: profile.viewerExplicitlyTrustsSubject,
+                      trustsViewer: profile.subjectExplicitlyTrustsViewer,
+                    )
+                  : null,
+            ),
         ],
       ),
     );

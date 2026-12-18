@@ -13,6 +13,7 @@ abstract class ProfileViewState extends StateBase with _$ProfileViewState {
     @Default(Profile()) Profile profile,
     @Default(false) bool isPlaceholder,
     @Default(false) bool trustWritePending,
+    @Default(false) bool preferLiveTrust,
     @Default(StateIsSuccess()) StateStatus status,
     @Default(PersonCapabilityCues.empty) PersonCapabilityCues cues,
     @Default([]) List<TagProjection> subjectiveTags,

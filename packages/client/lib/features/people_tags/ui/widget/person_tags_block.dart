@@ -77,11 +77,9 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
       _auto = null;
       return;
     }
-    (_auto ??= PersonAutoFacts(
-      widget.personId,
-      widget.trust,
-      preferLiveTrust: true,
-    )).update(widget.personId, widget.trust);
+    if (_auto?._personId != widget.personId) {
+      _auto = PersonAutoFacts(widget.personId);
+    }
   }
 
   Future<void> _remove(PersonTag tag) async {
@@ -240,7 +238,11 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
               ],
             ),
             if (_auto case final auto?)
-              PersonAutoTagsRow.forFacts(auto, connectionDetails: false),
+              PersonAutoTagsRow.forFacts(
+                auto,
+                trust: widget.trust,
+                connectionDetails: false,
+              ),
           ],
         );
       },
@@ -251,38 +253,12 @@ class _PersonTagsBlockState extends State<PersonTagsBlock> {
 typedef PersonTrustFacts = ({bool viewerTrusts, bool trustsViewer});
 
 /// The current snapshot read for one person, shared by both tag placements.
-/// The graph already has live trust; the profile starts from the wire facts
-/// and only overrides that snapshot when its relationship changes on screen.
 final class PersonAutoFacts {
-  PersonAutoFacts(
-    String personId,
-    PersonTrustFacts? trust, {
-    bool preferLiveTrust = false,
-  }) : _personId = personId,
-       _trust = trust,
-       _preferLiveTrust = preferLiveTrust,
-       _initiallyPreferLiveTrust = preferLiveTrust,
-       _snapshot = _load(personId);
+  PersonAutoFacts(this._personId)
+    : _snapshot = GetIt.I<PeopleTagsCase>().autoTagsOf(_personId);
 
-  String _personId;
-  PersonTrustFacts? _trust;
-  bool _preferLiveTrust;
-  final bool _initiallyPreferLiveTrust;
-  Future<List<PersonAutoTagOf>> _snapshot;
-
-  static Future<List<PersonAutoTagOf>> _load(String personId) =>
-      GetIt.I<PeopleTagsCase>().autoTagsOf(personId);
-
-  void update(String personId, PersonTrustFacts? trust) {
-    if (personId != _personId) {
-      _personId = personId;
-      _preferLiveTrust = _initiallyPreferLiveTrust;
-      _snapshot = _load(personId);
-    } else if (trust != _trust) {
-      _preferLiveTrust = true;
-    }
-    _trust = trust;
-  }
+  final String _personId;
+  final Future<List<PersonAutoTagOf>> _snapshot;
 
   /// One chip per automatic tag kind: the source may emit a row per shared
   /// Request or event, the first row of a kind wins.
@@ -294,10 +270,11 @@ final class PersonAutoFacts {
     ];
   }
 
-  List<PersonAutoTagOf> _project(List<PersonAutoTagOf> tags) {
-    // The profile starts with the facts from the server. Once trust changes
-    // on screen, prefer that live relationship to the original snapshot.
-    final trust = _preferLiveTrust ? _trust : null;
+  /// When supplied, live trust takes precedence over the snapshot.
+  static List<PersonAutoTagOf> _project(
+    List<PersonAutoTagOf> tags,
+    PersonTrustFacts? trust,
+  ) {
     if (trust == null) return _onePerKind(tags);
     const trustKinds = {
       PersonAutoTagKind.mutualContact,
@@ -331,6 +308,7 @@ class PersonAutoTagsRow extends StatelessWidget {
 
   static Widget forFacts(
     PersonAutoFacts facts, {
+    PersonTrustFacts? trust,
     bool connectionDetails = true,
   }) => FutureBuilder<List<PersonAutoTagOf>>(
     key: ValueKey(facts._snapshot),
@@ -338,7 +316,7 @@ class PersonAutoTagsRow extends StatelessWidget {
     builder: (context, snapshot) {
       final tags = snapshot.data;
       if (connectionDetails && tags == null) return const SizedBox.shrink();
-      final auto = facts._project(tags ?? const []);
+      final auto = PersonAutoFacts._project(tags ?? const [], trust);
       return auto.isEmpty
           ? const SizedBox.shrink()
           : PersonAutoTagsRow._(

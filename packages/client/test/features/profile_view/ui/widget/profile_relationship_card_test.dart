@@ -347,6 +347,99 @@ void main() {
     },
   );
 
+  testWidgets(
+    'confirmed trust withdrawal clears mutual contact across profile layouts',
+    (tester) async {
+      await _ProfileScreen(
+        profile: _peer.copyWith(
+          displayName: 'Алиса',
+          myVote: 1,
+          subjectExplicitlyTrustsViewer: true,
+          isMutualFriend: true,
+        ),
+        autoKinds: const [
+          PersonAutoTagKind.mutualContact,
+          PersonAutoTagKind.helpedMe,
+        ],
+      ).open(
+        tester,
+        size: kPhoneSurface,
+        locale: const Locale('ru'),
+        acceptWithdrawal: true,
+        body: TenturaSupportingPaneScope(
+          builder: (_) => const TenturaSupportingPaneLayout(
+            header: ProfileViewBody(part: ProfileViewBodyPart.hero),
+            primarySlivers: [
+              ProfileViewBody(part: ProfileViewBodyPart.relationship),
+            ],
+            supportingSlivers: [],
+          ),
+        ),
+        verify: (screen) async {
+          final l10n = screen.l10n;
+          Finder chip(String label) => _inside(
+            find.byType(AutoTagChip),
+            find.text(label),
+          );
+          final mutual = chip(l10n.constellationAutoTagMutualContact);
+          final helped = chip(l10n.peopleTagsAutoHelpedMe);
+          expect(find.text(l10n.profileReachOpen), findsOneWidget);
+          expect(mutual, findsOneWidget);
+          expect(helped, findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(_switch);
+          await tester.pumpAndSettle();
+          final updated = screen.cubit.stream
+              .firstWhere(
+                (state) =>
+                    !state.trustWritePending &&
+                    !state.profile.viewerExplicitlyTrustsSubject,
+              )
+              .timeout(_wireTimeout);
+          await tester.tap(
+            _inside(
+              find.byType(TenturaConfirmDialog),
+              find.text(l10n.removeFromMyField),
+            ),
+          );
+          await tester.pump();
+          await updated;
+          await tester.pumpAndSettle();
+          expect(
+            screen.sent
+                .where((request) => request.operationName == 'UserVote')
+                .map((request) => request.variables),
+            [
+              {'objectId': _peer.id, 'amount': 0},
+            ],
+          );
+          expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
+          expect(find.text(l10n.profileReachSubjectOnly), findsOneWidget);
+          expect(helped, findsOneWidget);
+          expect(
+            mutual,
+            findsNothing,
+            reason: 'after confirming Stop trusting',
+          );
+          expect(tester.takeException(), isNull);
+
+          // A desktop window can expand while this same profile is still
+          // open. Don't let a stale facts snapshot contradict the switch.
+          tester.view.physicalSize = const Size(1440, 900);
+          await tester.pump();
+          await pumpEventQueue();
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.profileTrustNotYet), findsOneWidget);
+          expect(find.text(l10n.profileReachSubjectOnly), findsOneWidget);
+          expect(helped, findsOneWidget);
+          expect(tester.takeException(), isNull);
+          expect(mutual, findsNothing, reason: 'after expanding the window');
+        },
+      );
+    },
+  );
+
   for (final initiallyTrusted in [false, true]) {
     testWidgets(
       initiallyTrusted
@@ -498,6 +591,8 @@ final class _ProfileScreen {
     Brightness brightness = Brightness.light,
     Locale locale = const Locale('en'),
     double textScale = 1,
+    bool acceptWithdrawal = false,
+    Widget body = const CustomScrollView(slivers: [ProfileViewBody()]),
   }) async {
     l10n = lookupL10n(locale);
     navigator = registerFakeAppNavigator();
@@ -510,31 +605,33 @@ final class _ProfileScreen {
       effects = FakeUiEffectPort();
       voteRequested = Completer<void>();
       releaseVote = Completer<void>();
-      await withRemoteWire(
-        {
-          'UserFetchById': profileReachWire(profile),
-          'PersonTags': {'__typename': 'query_root', 'personTags': <Object>[]},
-          'PersonTagMemberships': {
-            '__typename': 'query_root',
-            'personTagMemberships': <Object>[],
-          },
-          'PersonTagsOf': {
-            '__typename': 'query_root',
-            'personTagsOf': {
-              '__typename': 'v2_PersonTagsOf',
-              'own': <String>[],
-              'auto': [
-                for (final kind in autoKinds)
-                  {
-                    '__typename': 'v2_PersonAutoTagOf',
-                    'kind': kind.smallintValue,
-                    'n': 1,
-                    'direction': 0,
-                  },
-              ],
-            },
+      var withdrewTrust = false;
+      final responses = <String, Map<String, dynamic>>{
+        'UserFetchById': profileReachWire(profile),
+        'PersonTags': {'__typename': 'query_root', 'personTags': <Object>[]},
+        'PersonTagMemberships': {
+          '__typename': 'query_root',
+          'personTagMemberships': <Object>[],
+        },
+        'PersonTagsOf': {
+          '__typename': 'query_root',
+          'personTagsOf': {
+            '__typename': 'v2_PersonTagsOf',
+            'own': <String>[],
+            'auto': [
+              for (final kind in autoKinds)
+                {
+                  '__typename': 'v2_PersonAutoTagOf',
+                  'kind': kind.smallintValue,
+                  'n': 1,
+                  'direction': 0,
+                },
+            ],
           },
         },
+      };
+      await withRemoteWire(
+        responses,
         sent,
         (remote) async {
           final realtime = buildTestRealtimeSync();
@@ -609,11 +706,7 @@ final class _ProfileScreen {
                         BlocProvider<ProfileCubit>.value(value: _ViewerCubit()),
                         BlocProvider<ScreenCubit>.value(value: screenCubit),
                       ],
-                      child: const Scaffold(
-                        body: CustomScrollView(
-                          slivers: [ProfileViewBody()],
-                        ),
-                      ),
+                      child: Scaffold(body: body),
                     ),
                   ),
                 ),
@@ -641,8 +734,25 @@ final class _ProfileScreen {
         },
         useSeedAuth: true,
         deferClose: addTearDown,
+        responseFor: !acceptWithdrawal
+            ? null
+            : (request) async {
+                switch (request.operationName) {
+                  case 'UserVote':
+                    withdrewTrust = true;
+                    return {'__typename': 'mutation_root', 'userVote': 0};
+                  case 'UserFetchById' when withdrewTrust:
+                    return profileReachWire(
+                      profile.copyWith(myVote: 0, isMutualFriend: false),
+                    );
+                  default:
+                    // The connection facts snapshot can still be stale while
+                    // the profile already reflects the successful vote.
+                    return responses[request.operationName]!;
+                }
+              },
         errorFor: (request) async {
-          if (request.operationName == 'UserVote') {
+          if (request.operationName == 'UserVote' && !acceptWithdrawal) {
             if (!voteRequested.isCompleted) voteRequested.complete();
             await releaseVote.future;
             return {'message': 'Trust update temporarily unavailable'};

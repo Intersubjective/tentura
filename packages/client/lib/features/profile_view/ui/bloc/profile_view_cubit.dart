@@ -116,6 +116,13 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
       emit(
         ProfileViewState(
           trustWritePending: state.trustWritePending,
+          preferLiveTrust:
+              state.preferLiveTrust ||
+              (state.hasLoadedIdentity &&
+                  (state.profile.viewerExplicitlyTrustsSubject !=
+                          snapshot.profile.viewerExplicitlyTrustsSubject ||
+                      state.profile.subjectExplicitlyTrustsViewer !=
+                          snapshot.profile.subjectExplicitlyTrustsViewer)),
           profile: snapshot.profile,
           cues: snapshot.cues,
           subjectiveTags: snapshot.subjectiveTags,
@@ -254,7 +261,8 @@ class ProfileViewCubit extends Cubit<ProfileViewState> {
           ? await _case.addFriend(state.profile)
           : await _case.removeFriend(state.profile);
       if (isClosed || sequence != _fetchSequence) return;
-      emit(state.copyWith(profile: profile));
+      // Connection facts are fetched separately and can lag this write.
+      emit(state.copyWith(profile: profile, preferLiveTrust: true));
     } catch (e) {
       if (!isClosed) _effects.emit(ShowError(e));
     } finally {
