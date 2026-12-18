@@ -1,0 +1,530 @@
+# MCP coverage inventory (A01)
+
+Audit baseline commit b5378bddaf8e6e3985b3ee8540e79ded1d3b6031. Plan: [mcp-community-parity.md](mcp-community-parity.md).
+Machine-readable rows: [mcp-coverage.json](mcp-coverage.json).
+
+This is an inventory only. It changes no feature, registry or CI code. A02 wires the same check into CI.
+
+## Reproduce
+
+From the repository root (needs the local test Postgres for the live tools/list probe):
+
+`scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart'`
+
+The audit parses every client `.graphql` operation, every root_router route and the developer registry, then runs the production `/mcp` tools/list (no developer puppet registry) through the real OAuth and HTTP fixtures under the full grant and under each single scope, for both protocol revisions. It fails and names the item when an operation, route or advertised tool has no row, when a row lacks a required field, or when a recorded tool set differs from tools/list. It prints `status <name>: N` and `unlisted <kind>: N` summary lines. Pass `--static-only` to skip the Postgres probe; `--manifest`, `--client-lib` and `--router` point the audit at copies.
+
+## Status totals
+
+| Status | Rows |
+|---|---|
+| full | 12 |
+| partial | 60 |
+| missing | 297 |
+| excluded | 112 |
+
+Total rows: 481.
+
+By surface:
+
+- GraphQL: full 9, partial 40, missing 269, excluded 15
+- REST/media: full 2, partial 2, missing 11, excluded 40
+- non-GQL: full 0, partial 18, missing 17, excluded 47
+- MCP-only: full 1, partial 0, missing 0, excluded 10
+
+## Row contract
+
+Each row records `action`, `surface` (GraphQL, non-GQL, REST/media, MCP-only), `uiEntry`, `transport`, `liveHandler` (`path#Symbol` declarations; Hasura-backed fields name the Drift table or the migration that defines the relation), `authorization`, `inputSchema`, `outputSchema`, `tools`, `visibleUnder` (grants whose tools/list advertises the row's tools), `status`, `testPath`, and `owner` (missing/partial) or `exclusion` (excluded). GraphQL rows carry `operation`, REST/media rows `route` (`METHOD /path`), screen rows `screen`, device rows `deviceCall`. Rows whose tools depend on a switch carry `flags` with the value in the checked environment.
+
+Grants checked: `full` (every scope the authorization server issues) and each single scope: `tentura.read`, `profile.write`, `discussions.read`, `discussions.write`, `people.write`, `field.write`, `requests.write`, `admission.write`, `trust.write`.
+
+Non-GQL rows list each routed screen once and each device call site (clipboard, share, link launch, file and image pickers, local and secure storage) one by one, never grouped.
+
+## Switches, generated names and aliases
+
+- `AGENT_API_ENABLED` registers `/mcp`, the OAuth routes and all production tools. Checked value: `true`.
+- `DEV_MCP_ENABLED` together with `ENVIRONMENT` = `dev` and a `DEV_MCP_TOKEN` of at least 32 characters registers `POST /_qa/mcp` and the developer tools. Checked values: `DEV_MCP_ENABLED` `false`, `ENVIRONMENT` `dev`. Developer tools are excluded as internal/dev and never count as parity.
+- QA routes (`/_qa/*`) depend on the QA switches and are excluded as internal/dev.
+- Generated names: `tentura_field_pin` and `tentura_field_unpin` are built from `FieldAction` (`tentura_field_${action.name}`); principal-bound tools are listed under their advertised names.
+- Legacy aliases: none. Protocol revisions 2025-11-25 and 2026-07-28 advertise the same tool names under every grant, so the `aliases` map is empty. The audit fails if a legacy-only name appears without an alias.
+
+## Exclusions
+
+- account deletion: 1 rows
+- complaints: 2 rows
+- credentials: 21 rows
+- device-only: 41 rows
+- grant management: 13 rows
+- internal/dev: 26 rows
+- sessions: 8 rows
+
+## Missing work
+
+Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
+
+### B01 Read actionable Request state
+
+- `gql.BeaconDisplayStatuses` missing: Beacon Display Statuses (query, beacon_view)
+- `gql.BeaconFetchById` partial: Beacon Fetch By Id (query, beacon)
+- `screen.BeaconViewHostScreen` partial: Open Beacon View Host Screen (navigation)
+- `screen.BeaconViewOperationalScreen` partial: Open Beacon View Operational Screen (navigation)
+
+### B02 Find existing work before drafting
+
+- `gql.BeaconsFetchByUserId` partial: Beacons Fetch By User Id (query, beacon)
+- `screen.BeaconScreen` partial: Open Beacon Screen (navigation)
+- `screen.InvolvedBeaconScreen` partial: Open Involved Beacon Screen (navigation)
+
+### B03 Explain reachability and batch people context
+
+- `gql.BeaconsInvolvedWithAuthor` missing: Beacons Involved With Author (query, beacon)
+- `gql.PersonFriendContextBatch` missing: Person Friend Context Batch (query, capability)
+- `gql.PersonSharedContexts` missing: Person Shared Contexts (query, profile_view)
+- `gql.PersonTopCapabilitiesBatch` missing: Person Top Capabilities Batch (query, capability)
+- `gql.ProfileCoCommitted` missing: Profile Co Committed (query, profile_view)
+- `gql.UserFetchById` partial: User Fetch By Id (query, profile)
+- `screen.ProfileViewScreen` partial: Open Profile View Screen (navigation)
+
+### B04 Choose eligible Request recipients
+
+- `gql.BeaconLineageForwardSuggestions` missing: Beacon Lineage Forward Suggestions (query, forward)
+- `gql.ForwardCandidateContextFetch` partial: Forward Candidate Context Fetch (query, forward_candidate_context)
+- `gql.ForwardCandidatesFetch` missing: Forward Candidates Fetch (query, forward)
+- `gql.ForwardContext` missing: Forward Context (query, capability)
+- `screen.ForwardBeaconScreen` partial: Open Forward Beacon Screen (navigation)
+- `screen.PersonForwardScreen` missing: Open Person Forward Screen (navigation)
+
+### B05 Prepare real Request drafts
+
+- `gql.BeaconCreate` partial: Beacon Create (mutation, beacon)
+- `gql.BeaconPublish` partial: Beacon Publish (mutation, beacon)
+- `gql.BeaconUpdateDraft` partial: Beacon Update Draft (mutation, beacon)
+- `screen.BeaconCreateScreen` partial: Open Beacon Create Screen (navigation)
+
+### B06 Prepare addressed Posts
+
+- `gql.MyPosts` missing: My Posts (query, inbox)
+- `gql.PostPublish` missing: Post Publish (mutation, beacon)
+- `gql.PostSummary` missing: Post Summary (query, inbox)
+- `gql.PostUpdateDraft` missing: Post Update Draft (mutation, beacon)
+- `screen.PostCreateScreen` missing: Open Post Create Screen (navigation)
+
+### B07 Resolve a selected circle safely
+
+- `gql.MyEffectiveLimits` missing: My Effective Limits (query, phantoms)
+- `gql.PhantomCreate` partial: Phantom Create (mutation, phantoms)
+- `gql.PhantomCreateBatch` partial: Phantom Create Batch (mutation, phantoms)
+
+### B08 Prepare personal invitations and resume delivery
+
+- `gql.PhantomInviteEnsure` partial: Phantom Invite Ensure (mutation, phantoms)
+
+### B11 Teach one-prompt community onboarding
+
+- `screen.IntroScreen` missing: Open Intro Screen (navigation)
+
+### B13 Preserve the invitee journey
+
+- `route.get.api-v2-invite-code-preview` missing: Preview an invitation before signing up
+- `route.post.api-v2-invite-code-accept-as-existing` missing: Accept an invitation as an existing account
+- `route.post.api-v2-invite-code-preview` missing: Preview an invitation as a signed-in user
+- `screen.AcceptInviteScreen` missing: Open Accept Invite Screen (navigation)
+
+### M01 Read structured conversations
+
+- `gql.BeaconLobby` missing: Beacon Lobby (query, beacon_lobby)
+- `gql.BeaconRoomStateGet` missing: Beacon Room State Get (query, beacon_threads)
+- `gql.BeaconThreadsList` missing: Beacon Threads List (query, beacon_threads)
+- `gql.RoomMessageList` partial: Room Message List (query, beacon_threads)
+- `gql.RoomMessageTarget` missing: Room Message Target (query, beacon_threads)
+- `screen.BeaconLobbyScreen` missing: Open Beacon Lobby Screen (navigation)
+- `screen.ConversationsScreen` partial: Open Conversations Screen (navigation)
+
+### M02 Transfer authorized media
+
+- `gql.PostDraftAttachmentAdd` missing: Post Draft Attachment Add (mutation, beacon)
+- `gql.PostDraftAttachmentRemove` missing: Post Draft Attachment Remove (mutation, beacon)
+- `gql.RoomMessageAttachmentAdd` missing: Room Message Attachment Add (mutation, beacon_threads)
+- `route.get.api-v2-images-authorid-filename` missing: Download an uploaded Request or Post image
+- `route.get.api-v2-images-placeholder-filename` missing: Download a placeholder image
+- `route.get.api-v2-room-attachments-attachmentid` missing: Download a discussion attachment
+
+### M03 Complete conversation actions
+
+- `gql.BeaconRoomReadWatermarks` missing: Beacon Room Read Watermarks (query, beacon_threads)
+- `gql.MarkThreadSeen` partial: Mark Thread Seen (mutation, beacon_threads)
+- `gql.RoomMessageCreate` partial: Room Message Create (mutation, beacon_threads)
+- `gql.RoomMessageEdit` missing: Room Message Edit (mutation, beacon_threads)
+- `gql.RoomMessageMarkSemanticDone` missing: Room Message Mark Semantic Done (mutation, beacon_threads)
+- `gql.RoomMessageReactionToggle` partial: Room Message Reaction Toggle (mutation, beacon_threads)
+- `gql.RoomNowLineUpdate` missing: Room Now Line Update (mutation, beacon_threads)
+
+### P01 Complete Post lifecycle
+
+- `gql.BeaconKindFetch` missing: Beacon Kind Fetch (query, post_view)
+- `gql.BeaconMuteClear` missing: Beacon Mute Clear (mutation, post_view)
+- `gql.BeaconMuteSet` missing: Beacon Mute Set (mutation, post_view)
+- `gql.PostClose` missing: Post Close (mutation, post_view)
+- `gql.PostFirstResponsesFetch` missing: Post First Responses Fetch (query, forward)
+- `gql.PostLeave` missing: Post Leave (mutation, post_view)
+- `gql.PostReturn` missing: Post Return (mutation, post_view)
+- `gql.PostShorten` missing: Post Shorten (mutation, post_view)
+- `screen.PostViewHostScreen` missing: Open Post View Host Screen (navigation)
+
+### R01 Complete participants and admission
+
+- `gql.BeaconAdmittedHelpersRoster` missing: Beacon Admitted Helpers Roster (query, beacon)
+- `gql.BeaconHelpOfferKeepStandby` missing: Beacon Help Offer Keep Standby (mutation, beacon_view)
+- `gql.BeaconHelpOfferRoleLabelSet` missing: Beacon Help Offer Role Label Set (mutation, beacon_view)
+- `gql.BeaconParticipantList` missing: Beacon Participant List (query, beacon_threads)
+- `gql.BeaconParticipantOfferHelp` missing: Beacon Participant Offer Help (mutation, beacon_threads)
+- `gql.BeaconReleaseCommitment` missing: Beacon Release Commitment (mutation, beacon_view)
+- `gql.DeclineRemainingHelpOffers` missing: Decline Remaining Help Offers (mutation, beacon_view)
+- `gql.HelpOffersFetch` missing: Help Offers Fetch (query, forward)
+- `gql.HelpOffersWithCoordination` missing: Help Offers With Coordination (query, beacon_view)
+- `gql.MyHelpOffer` missing: My Help Offer (query, beacon_view)
+- `gql.ParticipantRoomAccess` missing: Participant Room Access (query, beacon_threads)
+- `gql.SetCoordinationResponse` missing: Set Coordination Response (mutation, beacon_view)
+
+### R02 Complete delegated coordination
+
+- `gql.AuthorInviteAccept` missing: Author Invite Accept (mutation, beacon)
+- `gql.AuthorInviteCreate` missing: Author Invite Create (mutation, beacon)
+- `gql.AuthorInviteDecline` missing: Author Invite Decline (mutation, beacon)
+- `gql.AuthorInviteRevertDecline` missing: Author Invite Revert Decline (mutation, beacon)
+- `gql.AuthorInviteWithdraw` missing: Author Invite Withdraw (mutation, beacon)
+- `gql.BeaconAuthorInvites` missing: Beacon Author Invites (query, beacon)
+- `gql.BeaconLobbyAccess` missing: Beacon Lobby Access (query, beacon_lobby)
+- `gql.BeaconLobbyBan` missing: Beacon Lobby Ban (mutation, beacon_lobby)
+- `gql.BeaconLobbyUnban` missing: Beacon Lobby Unban (mutation, beacon_lobby)
+- `gql.BeaconStewardPromote` missing: Beacon Steward Promote (mutation, beacon_threads)
+- `gql.BeaconTeamAcquaintances` missing: Beacon Team Acquaintances (query, beacon)
+- `gql.MyPendingAuthorInvites` missing: My Pending Author Invites (query, beacon)
+
+### R03 Explain scoped forwarding
+
+- `gql.BeaconForwardGraph` missing: Beacon Forward Graph (query, forward)
+- `gql.BeaconHelpOffererForwardPath` missing: Beacon Help Offerer Forward Path (query, forward)
+- `gql.BeaconInvolvementData` missing: Beacon Involvement Data (query, forward)
+- `gql.BeaconInvolvementsData` missing: Beacon Involvements Data (query, forward)
+- `gql.ForwardEdgesFetch` missing: Forward Edges Fetch (query, forward)
+- `gql.ForwardInboundSources` missing: Forward Inbound Sources (query, forward)
+- `gql.ForwardReasonsFetch` missing: Forward Reasons Fetch (query, forward)
+- `gql.ProfileForwardedToUser` missing: Profile Forwarded To User (query, profile_view)
+- `screen.ForwardsGraphScreen` missing: Open Forwards Graph Screen (navigation)
+
+### R04 Complete manual forwarding controls
+
+- `gql.BeaconForwardMarkRead` missing: Beacon Forward Mark Read (mutation, forward)
+- `gql.BeaconForwardingOpen` missing: Beacon Forwarding Open (mutation, beacon)
+- `gql.ConfirmOfferedRequestForward` missing: Confirm Offered Request Forward (mutation, forward)
+- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
+- `gql.ForwardCancel` partial: Forward Cancel (mutation, forward)
+- `gql.ForwardPreapprovalRevoke` missing: Forward Preapproval Revoke (mutation, forward)
+- `gql.ForwardRequestToPlaceholder` missing: Forward Request To Placeholder (mutation, phantoms)
+- `gql.ForwardUpdate` missing: Forward Update (mutation, forward)
+- `gql.MyRoutingTags` missing: My Routing Tags (query, capability)
+- `gql.PhantomForwardCancel` missing: Phantom Forward Cancel (mutation, forward)
+- `gql.SetRoutingMute` missing: Set Routing Mute (mutation, capability)
+- `screen.RoutingMuteScreen` missing: Open Routing Mute Screen (navigation)
+
+### R05 Complete Request media and lifecycle
+
+- `gql.BeaconAddImage` missing: Beacon Add Image (mutation, beacon)
+- `gql.BeaconArchive` missing: Beacon Archive (mutation, my_work)
+- `gql.BeaconCancel` missing: Beacon Cancel (mutation, closure)
+- `gql.BeaconClose` partial: Beacon Close (mutation, closure)
+- `gql.BeaconCloseNow` missing: Beacon Close Now (mutation, closure)
+- `gql.BeaconDeleteById` missing: Beacon Delete By Id (mutation, beacon)
+- `gql.BeaconExtendClosure` missing: Beacon Extend Closure (mutation, closure)
+- `gql.BeaconRemoveImage` missing: Beacon Remove Image (mutation, beacon)
+- `gql.BeaconReopen` partial: Beacon Reopen (mutation, closure)
+- `gql.BeaconSetMedia` missing: Beacon Set Media (mutation, beacon)
+- `gql.BeaconStageImage` missing: Beacon Stage Image (mutation, beacon)
+- `gql.BeaconUnarchive` missing: Beacon Unarchive (mutation, my_work)
+- `gql.BeaconUpdate` partial: Beacon Update (mutation, beacon)
+- `gql.SetBeaconStatus` missing: Set Beacon Status (mutation, beacon_view)
+
+### R06 Recognize contribution and review
+
+- `gql.ClosureDone` missing: Closure Done (mutation, closure)
+- `gql.ClosureResultForViewer` missing: Closure Result For Viewer (query, closure)
+- `gql.ClosureSaveAcknowledgements` missing: Closure Save Acknowledgements (mutation, closure)
+- `gql.ClosureSaveAuthorSplit` missing: Closure Save Author Split (mutation, closure)
+- `gql.ClosureSaveOutcome` missing: Closure Save Outcome (mutation, closure)
+- `gql.ClosureSaveStory` missing: Closure Save Story (mutation, closure)
+- `gql.ClosureSetMark` missing: Closure Set Mark (mutation, closure)
+- `gql.ClosureSkip` missing: Closure Skip (mutation, closure)
+- `gql.ClosureState` missing: Closure State (query, closure)
+- `gql.ClosureToggleSupport` missing: Closure Toggle Support (mutation, closure)
+- `gql.RevokeAcknowledgement` missing: Revoke Acknowledgement (mutation, capability)
+
+### F01 Read scoped Fact Cards
+
+- `gql.BeaconFactCardList` missing: Beacon Fact Card List (query, beacon_threads)
+- `gql.BeaconFactCardOrigin` missing: Beacon Fact Card Origin (query, beacon_threads)
+- `gql.BeaconFactCardRevisions` missing: Beacon Fact Card Revisions (query, beacon_threads)
+- `gql.BeaconFactCardSearch` missing: Beacon Fact Card Search (query, beacon_threads)
+
+### F02 Author and maintain Facts
+
+- `gql.BeaconFactCardAttachmentUpload` missing: Beacon Fact Card Attachment Upload (mutation, beacon_threads)
+- `gql.BeaconFactCardCorrect` missing: Beacon Fact Card Correct (mutation, beacon_threads)
+- `gql.BeaconFactCardPin` missing: Beacon Fact Card Pin (mutation, beacon_threads)
+- `gql.BeaconFactCardRemove` missing: Beacon Fact Card Remove (mutation, beacon_threads)
+- `gql.BeaconFactCardRestore` missing: Beacon Fact Card Restore (mutation, beacon_threads)
+- `gql.BeaconFactCardSetVisibility` missing: Beacon Fact Card Set Visibility (mutation, beacon_threads)
+
+### F03 Copy and save Facts
+
+- `gql.BeaconFactCardCopy` missing: Beacon Fact Card Copy (mutation, beacon_threads)
+- `gql.BeaconFactCardSave` missing: Beacon Fact Card Save (mutation, beacon_threads)
+- `gql.BeaconFactCardSavedList` missing: Beacon Fact Card Saved List (query, beacon_threads)
+- `gql.BeaconFactCardUnsave` missing: Beacon Fact Card Unsave (mutation, beacon_threads)
+- `gql.BeaconFactCopyDestinations` missing: Beacon Fact Copy Destinations (query, beacon_threads)
+
+### L02 Edit and execute Plans
+
+- `gql.BeaconPlanAck` missing: Beacon Plan Ack (mutation, beacon_plan)
+- `gql.BeaconPlanGet` missing: Beacon Plan Get (query, beacon_plan)
+- `gql.BeaconPlanRestore` missing: Beacon Plan Restore (mutation, beacon_plan)
+- `gql.BeaconPlanRevision` missing: Beacon Plan Revision (query, beacon_plan)
+- `gql.BeaconPlanRevisions` missing: Beacon Plan Revisions (query, beacon_plan)
+- `gql.BeaconPlanSave` missing: Beacon Plan Save (mutation, beacon_plan)
+- `gql.BeaconPlanStepCantMake` missing: Beacon Plan Step Cant Make (mutation, beacon_plan)
+- `gql.BeaconPlanStepSetDone` missing: Beacon Plan Step Set Done (mutation, beacon_plan)
+- `route.get.api-v2-push-action` missing: Reject a push action fetched with GET
+- `route.post.api-v2-push-action` missing: Run a Plan push button action (done, cannot make it)
+
+### H01 Create and navigate child Requests
+
+- `gql.BeaconChildCreate` missing: Beacon Child Create (mutation, beacon)
+- `gql.BeaconChildPreview` missing: Beacon Child Preview (query, beacon)
+- `gql.BeaconChildren` missing: Beacon Children (query, beacon)
+- `gql.BeaconHierarchyCapabilities` missing: Beacon Hierarchy Capabilities (query, beacon)
+- `gql.BeaconParentReference` missing: Beacon Parent Reference (query, beacon)
+
+### H02 Fork work and grow Requests from Posts
+
+- `gql.BeaconBudObservers` missing: Beacon Bud Observers (query, beacon)
+- `gql.BeaconFork` missing: Beacon Fork (mutation, beacon)
+- `gql.BeaconPromotionSource` missing: Beacon Promotion Source (query, beacon)
+- `gql.PostBudFromPost` missing: Post Bud From Post (mutation, beacon)
+- `gql.PostBudInviteCandidates` missing: Post Bud Invite Candidates (query, beacon)
+
+### C01 Complete Polls
+
+- `gql.PollingAct` partial: Polling Act (mutation, polling)
+- `gql.RoomPollCreate` missing: Room Poll Create (mutation, beacon_threads)
+
+### C02 Complete Batons and Together
+
+- `gql.RoomBatonCancel` missing: Room Baton Cancel (mutation, beacon_threads)
+- `gql.RoomBatonCreate` missing: Room Baton Create (mutation, beacon_threads)
+- `gql.RoomBatonPartnerRespond` missing: Room Baton Partner Respond (mutation, beacon_threads)
+- `gql.RoomBatonRespond` partial: Room Baton Respond (mutation, beacon_threads)
+- `gql.RoomBatonSelect` missing: Room Baton Select (mutation, beacon_threads)
+- `gql.RoomBatonUpdate` missing: Room Baton Update (mutation, beacon_threads)
+
+### T01 Navigate Activity and obligations
+
+- `gql.ActivityAttention` missing: Activity Attention (query, attention)
+- `gql.ActivityOffers` missing: Activity Offers (query, inbox)
+- `gql.ActivityOffersCount` missing: Activity Offers Count (query, inbox)
+- `gql.ActivityOffersHydrate` missing: Activity Offers Hydrate (query, inbox)
+- `gql.ActivityOffersV2` missing: Activity Offers V2 (query, attention)
+- `gql.AttentionClearSnapshot` missing: Attention Clear Snapshot (query, attention)
+- `gql.AttentionFeed` partial: Attention Feed (query, attention)
+- `gql.AttentionLiveObligations` missing: Attention Live Obligations (query, attention)
+- `gql.AttentionMarkers` missing: Attention Markers (query, attention)
+- `gql.AttentionRequestHistory` missing: Attention Request History (query, attention)
+- `gql.AttentionSurfaceSummary` missing: Attention Surface Summary (query, attention)
+- `gql.BeaconActivityEventList` missing: Beacon Activity Event List (query, beacon_threads)
+- `gql.InboxFetch` missing: Inbox Fetch (query, inbox)
+- `gql.InboxItemStatusForBeacon` missing: Inbox Item Status For Beacon (query, inbox)
+- `gql.InboxRoomContextBatch` missing: Inbox Room Context Batch (query, inbox)
+- `gql.MyWorkArchived` missing: My Work Archived (query, my_work)
+- `gql.MyWorkAttention` partial: My Work Attention (query, attention)
+- `gql.MyWorkInit` partial: My Work Init (query, my_work)
+- `gql.MyWorkLastActivityEvent` missing: My Work Last Activity Event (query, my_work)
+- `gql.UserSubscribe` missing: User Subscribe (mutation, data)
+- `screen.HomeScreen` partial: Open Home Screen (navigation)
+- `screen.InboxRejectedScreen` missing: Open Inbox Rejected Screen (navigation)
+- `screen.InboxScreen` partial: Open Inbox Screen (navigation)
+- `screen.InboxWatchingScreen` missing: Open Inbox Watching Screen (navigation)
+- `screen.MyWorkScreen` partial: Open My Work Screen (navigation)
+- `screen.UpdatesScreen` partial: Open Updates Screen (navigation)
+
+### T02 Reconcile Activity
+
+- `gql.AttentionClear` missing: Attention Clear (mutation, attention)
+- `gql.AttentionDismissAll` missing: Attention Dismiss All (mutation, attention)
+- `gql.AttentionMarkAllSeen` missing: Attention Mark All Seen (mutation, attention)
+- `gql.AttentionMarkSeen` partial: Attention Mark Seen (mutation, attention)
+- `gql.AttentionMarkSeenForBeacon` missing: Attention Mark Seen For Beacon (mutation, attention)
+- `gql.AttentionMarkUnread` missing: Attention Mark Unread (mutation, attention)
+- `gql.AttentionMarkUnseen` missing: Attention Mark Unseen (mutation, attention)
+- `gql.AttentionReconcile` missing: Attention Reconcile (mutation, attention)
+- `gql.AttentionSettle` missing: Attention Settle (mutation, attention)
+- `gql.AttentionUndo` missing: Attention Undo (mutation, attention)
+- `gql.BeaconUpdateSeenBy` missing: Beacon Update Seen By (query, beacon_threads)
+- `gql.DismissOfferAccepted` missing: Dismiss Offer Accepted (mutation, attention)
+- `gql.InboxDismiss` missing: Inbox Dismiss (mutation, inbox)
+- `gql.InboxSetStatus` missing: Inbox Set Status (mutation, inbox)
+- `gql.InboxTombstoneDismiss` missing: Inbox Tombstone Dismiss (mutation, inbox)
+- `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
+- `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
+- `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
+
+### N01 Manage personal knowledge
+
+- `gql.CapabilityPrivateLabelSet` missing: Capability Private Label Set (mutation, capability)
+- `gql.CapabilitySetViewerVisible` missing: Capability Set Viewer Visible (mutation, capability)
+- `gql.CapabilityTagEvidence` partial: Capability Tag Evidence (query, capability)
+- `gql.ContactDelete` missing: Contact Delete (mutation, contacts)
+- `gql.ContactSet` missing: Contact Set (mutation, contacts)
+- `gql.ContextAdd` missing: Context Add (mutation, context)
+- `gql.ContextDelete` missing: Context Delete (mutation, context)
+- `gql.ContextFetch` missing: Context Fetch (query, context)
+- `gql.FriendsFetch` partial: Friends Fetch (query, friends)
+- `gql.MyContacts` missing: My Contacts (query, contacts)
+- `gql.MyPrivateLabelsForUser` missing: My Private Labels For User (query, capability)
+- `gql.PeopleListMetaFetch` missing: People List Meta Fetch (query, friends)
+- `gql.PersonCapabilityCues` missing: Person Capability Cues (query, capability)
+- `gql.PersonNote` missing: Person Note (query, phantoms)
+- `gql.PersonNoteDelete` missing: Person Note Delete (mutation, phantoms)
+- `gql.PersonNoteSearch` missing: Person Note Search (query, phantoms)
+- `gql.PersonNoteUpsert` missing: Person Note Upsert (mutation, phantoms)
+- `gql.PersonPrivateAvatarDelete` missing: Person Private Avatar Delete (mutation, phantoms)
+- `gql.PersonPrivateAvatarUpload` missing: Person Private Avatar Upload (mutation, phantoms)
+- `gql.PhantomCapabilityLabels` missing: Phantom Capability Labels (query, capability)
+- `gql.PhantomCapabilityLabelsSet` missing: Phantom Capability Labels Set (mutation, capability)
+- `gql.SeedRoutingAttestation` missing: Seed Routing Attestation (mutation, capability)
+- `gql.SubjectiveTags` missing: Subjective Tags (query, capability)
+- `gql.TagExplanation` missing: Tag Explanation (query, capability)
+- `gql.UsersFetchByIds` missing: Users Fetch By Ids (query, profile)
+- `route.get.api-v2-private-avatars` missing: Download a private avatar of a person in my Field
+- `screen.FriendsScreen` partial: Open Friends Screen (navigation)
+
+### N02 Manage invitations and phantom lifecycle
+
+- `gql.InvitationAccept` missing: Invitation Accept (mutation, invitation)
+- `gql.InvitationById` missing: Invitation By Id (query, invitation)
+- `gql.InvitationCreate` missing: Invitation Create (mutation, invitation)
+- `gql.InvitationDeleteById` missing: Invitation Delete By Id (mutation, invitation)
+- `gql.InvitationTtl` missing: Invitation Ttl (query, invitation)
+- `gql.InvitationUpdate` missing: Invitation Update (mutation, invitation)
+- `gql.InvitationsFetchByUserId` missing: Invitations Fetch By User Id (query, invitation)
+- `gql.InvitePromptStates` missing: Invite Prompt States (query, capability)
+- `gql.InviteSeedPromptAnswer` missing: Invite Seed Prompt Answer (mutation, capability)
+- `gql.InviteSeedPromptSkip` missing: Invite Seed Prompt Skip (mutation, capability)
+- `gql.InviteSeedPromptState` missing: Invite Seed Prompt State (query, capability)
+- `gql.JoinerReview` missing: Joiner Review (query, phantoms)
+- `gql.PhantomAddToMyMap` missing: Phantom Add To My Map (mutation, phantoms)
+- `gql.PhantomDelete` partial: Phantom Delete (mutation, phantoms)
+- `gql.PhantomHiddenEntries` missing: Phantom Hidden Entries (query, phantoms)
+- `gql.PhantomHide` missing: Phantom Hide (mutation, phantoms)
+- `gql.PhantomHintDismiss` missing: Phantom Hint Dismiss (mutation, phantoms)
+- `gql.PhantomInviteFromShared` missing: Phantom Invite From Shared (mutation, phantoms)
+- `gql.PhantomInviteRotate` missing: Phantom Invite Rotate (mutation, phantoms)
+- `gql.PhantomLink` missing: Phantom Link (mutation, phantoms)
+- `gql.PhantomLinkProposalAnswer` missing: Phantom Link Proposal Answer (mutation, phantoms)
+- `gql.PhantomLinkProposalRemoveMe` missing: Phantom Link Proposal Remove Me (mutation, phantoms)
+- `gql.PhantomRequestRemoval` missing: Phantom Request Removal (mutation, phantoms)
+- `gql.PhantomTieCreate` partial: Phantom Tie Create (mutation, phantoms)
+- `gql.PhantomUnhide` missing: Phantom Unhide (mutation, phantoms)
+- `gql.PhantomUnmerge` missing: Phantom Unmerge (mutation, phantoms)
+- `gql.PhantomUpdate` partial: Phantom Update (mutation, phantoms)
+
+### N03 Complete Field and tags
+
+- `gql.ConstellationAcknowledgeNew` missing: Constellation Acknowledge New (mutation, constellation)
+- `gql.ConstellationAnchorsApply` partial: Constellation Anchors Apply (mutation, constellation)
+- `gql.ConstellationAnchorsFetch` missing: Constellation Anchors Fetch (query, constellation)
+- `gql.ConstellationAnchorsReset` partial: Constellation Anchors Reset (mutation, constellation)
+- `gql.ConstellationFieldFetch` partial: Constellation Field Fetch (query, constellation)
+- `gql.ConstellationFieldRequestsFetch` missing: Constellation Field Requests Fetch (query, constellation)
+- `gql.ConstellationLayoutFavouriteRestore` missing: Constellation Layout Favourite Restore (mutation, constellation)
+- `gql.ConstellationLayoutSnapshotRestore` partial: Constellation Layout Snapshot Restore (mutation, constellation)
+- `gql.ConstellationLayoutSnapshotSave` missing: Constellation Layout Snapshot Save (mutation, constellation)
+- `gql.ConstellationLayoutSnapshots` missing: Constellation Layout Snapshots (query, constellation)
+- `gql.ConstellationTagMagnetRemove` missing: Constellation Tag Magnet Remove (mutation, constellation)
+- `gql.ConstellationTagMagnetUpsert` missing: Constellation Tag Magnet Upsert (mutation, constellation)
+- `gql.ConstellationTagMagnets` missing: Constellation Tag Magnets (query, constellation)
+- `gql.FieldHiddenItems` missing: Field Hidden Items (query, constellation)
+- `gql.FieldHide` missing: Field Hide (mutation, constellation)
+- `gql.FieldSearch` missing: Field Search (query, constellation)
+- `gql.FieldUnhide` missing: Field Unhide (mutation, constellation)
+- `gql.PersonAutoTagMembers` missing: Person Auto Tag Members (query, people_tags)
+- `gql.PersonAutoTagPrefSet` missing: Person Auto Tag Pref Set (mutation, people_tags)
+- `gql.PersonAutoTags` missing: Person Auto Tags (query, people_tags)
+- `gql.PersonFieldItems` missing: Person Field Items (query, constellation)
+- `gql.PersonTagCreate` partial: Person Tag Create (mutation, people_tags)
+- `gql.PersonTagDelete` missing: Person Tag Delete (mutation, people_tags)
+- `gql.PersonTagMembersApply` partial: Person Tag Members Apply (mutation, people_tags)
+- `gql.PersonTagMemberships` missing: Person Tag Memberships (query, people_tags)
+- `gql.PersonTagRestore` missing: Person Tag Restore (mutation, people_tags)
+- `gql.PersonTagSuggestionRecord` missing: Person Tag Suggestion Record (mutation, people_tags)
+- `gql.PersonTagSuggestionState` missing: Person Tag Suggestion State (query, people_tags)
+- `gql.PersonTagUpdate` partial: Person Tag Update (mutation, people_tags)
+- `gql.PersonTags` partial: Person Tags (query, people_tags)
+- `gql.PersonTagsOf` missing: Person Tags Of (query, people_tags)
+- `screen.ConstellationScreen` partial: Open Constellation Screen (navigation)
+- `screen.PeopleAutoTagScreen` missing: Open People Auto Tag Screen (navigation)
+- `screen.PeopleTagScreen` partial: Open People Tag Screen (navigation)
+- `screen.PeopleTagsScreen` partial: Open People Tags Screen (navigation)
+
+### N04 Summarize authorized network changes
+
+- `gql.BeaconMemberWebs` missing: Beacon Member Webs (query, constellation)
+- `gql.ConstellationMutualTrustFetch` missing: Constellation Mutual Trust Fetch (query, constellation)
+- `gql.ConstellationTrustChainFetch` missing: Constellation Trust Chain Fetch (query, constellation)
+- `gql.ConstellationViewerRelations` missing: Constellation Viewer Relations (query, constellation)
+- `gql.GraphEdgesBetween` missing: Graph Edges Between (query, graph)
+- `gql.GraphFetch` missing: Graph Fetch (query, graph)
+- `gql.GraphFetchWithExclude` missing: Graph Fetch With Exclude (query, graph)
+- `gql.InviteGenealogy` missing: Invite Genealogy (query, invite_genealogy)
+- `gql.InviteGenealogyBetween` missing: Invite Genealogy Between (query, invite_genealogy)
+- `gql.InviteGenealogyChildCounts` missing: Invite Genealogy Child Counts (query, invite_genealogy)
+- `gql.InviteGenealogyChildren` missing: Invite Genealogy Children (query, invite_genealogy)
+- `gql.MutualFriendsFetch` missing: Mutual Friends Fetch (query, profile_view)
+- `gql.RatingFetch` missing: Rating Fetch (query, rating)
+- `screen.GraphScreen` missing: Open Graph Screen (navigation)
+- `screen.InviteGenealogyScreen` missing: Open Invite Genealogy Screen (navigation)
+- `screen.RatingScreen` missing: Open Rating Screen (navigation)
+
+### N05 Complete personal cooperation controls
+
+- `gql.BeaconFetchPinned` missing: Beacon Fetch Pinned (query, favorites)
+- `gql.BeaconPinById` missing: Beacon Pin By Id (mutation, favorites)
+- `gql.BeaconUnpinById` missing: Beacon Unpin By Id (mutation, favorites)
+- `gql.BlockInherited` missing: Block Inherited (query, block)
+- `gql.BlockPreview` missing: Block Preview (query, block)
+- `gql.EmailDiscoverability` missing: Email Discoverability (query, settings)
+- `gql.EmailDiscoverabilitySet` missing: Email Discoverability Set (mutation, settings)
+- `gql.LikeBeaconById` missing: Like Beacon By Id (mutation, like)
+- `gql.MyBlocks` missing: My Blocks (query, block)
+- `gql.NoisyWallEnabled` missing: Noisy Wall Enabled (query, settings)
+- `gql.NotificationPreferencesFetch` missing: Notification Preferences Fetch (query, notification_settings)
+- `gql.NotificationPreferencesUpdate` missing: Notification Preferences Update (mutation, notification_settings)
+- `gql.ProfileUpdate` partial: Profile Update (mutation, profile)
+- `gql.SetNoisyWallEnabled` missing: Set Noisy Wall Enabled (mutation, settings)
+- `gql.UserAvailabilityPause` missing: User Availability Pause (mutation, profile)
+- `gql.UserAvailabilityResume` missing: User Availability Resume (mutation, profile)
+- `gql.UserAvailabilitySetLimited` missing: User Availability Set Limited (mutation, profile)
+- `gql.UserBlockPromote` missing: User Block Promote (mutation, block)
+- `gql.UserVote` partial: User Vote (mutation, like)
+- `route.get.api-v2-accounts-me-profile` partial: Read my profile
+- `route.get.email-unsubscribe` missing: Open the email unsubscribe page
+- `route.patch.api-v2-accounts-me-profile` partial: Update my profile
+- `route.post.email-unsubscribe` missing: Unsubscribe from email notifications
+- `screen.BlockedUsersScreen` missing: Open Blocked Users Screen (navigation)
+- `screen.NotificationSettingsScreen` missing: Open Notification Settings Screen (navigation)
+- `screen.ProfileEditScreen` partial: Open Profile Edit Screen (navigation)
+- `screen.ProfileScreen` partial: Open Profile Screen (navigation)
+- `screen.SettingsScreen` missing: Open Settings Screen (navigation)
+
+## Evidence
+
+- `packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart`: row contract, every client operation, route, screen and device call site listed, owners and exclusions valid, totals reconcile, omissions detected.
+- `packages/server/test/agent/mcp/mcp_coverage_inventory_pg_test.dart`: tools/list equality under the full and each single-scope grant, aliases, switches, baselines unchanged, omitted tool detected, documented command.
+- Baselines run unchanged: `mcp_tool_registry_test.dart`, `mcp_tools_list_pg_test.dart`, `agent_parity_scaffold_pg_test.dart`.
