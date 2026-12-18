@@ -51,6 +51,10 @@ class ConstellationVisibilityBar extends StatelessWidget {
             hint: hint,
             child: FilterChip(
               key: Key('constellation.show.$key'),
+              // Keep the 32 dp visual pill separate from the padded target.
+              padding: EdgeInsetsDirectional.symmetric(
+                horizontal: tt.iconTextGap,
+              ),
               label: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -59,8 +63,8 @@ class ConstellationVisibilityBar extends StatelessWidget {
                   Text(
                     '$count',
                     key: Key('constellation.show.$key.count'),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                    style: TenturaText.withTabular(
+                      TenturaText.labelMedium(tt.textMuted),
                     ),
                   ),
                 ],

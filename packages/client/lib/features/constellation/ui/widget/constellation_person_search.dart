@@ -605,6 +605,7 @@ class _ConstellationPersonSearchButtonState
           key: const Key('constellation.app_bar.search'),
           icon: Icon(
             Icons.person_search_outlined,
+            color: tt.icon,
             semanticLabel: l10n.constellationSearchPeople,
           ),
           constraints: BoxConstraints(

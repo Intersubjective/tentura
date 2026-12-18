@@ -10,6 +10,7 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../domain/entity/constellation_field.dart';
 import '../bloc/constellation_tag_lens_cubit.dart';
@@ -91,6 +92,12 @@ class ConstellationTagRow extends StatelessWidget {
   final ConstellationTagRowLayout layout;
   final VoidCallback? onShowAll;
 
+  // The wrapped row lives in the All tags sheet, not on the Field chrome.
+  PersonTagChipAppearance get _appearance =>
+      layout == ConstellationTagRowLayout.scroll
+      ? PersonTagChipAppearance.field
+      : PersonTagChipAppearance.standard;
+
   Widget _ownChip(
     PersonTag tag, {
     required bool selected,
@@ -103,6 +110,7 @@ class ConstellationTagRow extends StatelessWidget {
         glyph: tag.glyph,
         name: tag.name,
         colorIndex: tag.color,
+        appearance: _appearance,
         maxWidth: maxChipWidth,
         selected: selected,
       ),
@@ -115,6 +123,20 @@ class ConstellationTagRow extends StatelessWidget {
         onAction: () => place(tag),
         onDrop: (position) => onMagnetDrop?.call(tag, position),
         child: chip,
+      ),
+    );
+  }
+
+  Widget _autoChip(L10n l10n, ConstellationAutoTagKind kind) {
+    final selected = filter.selectedAuto.contains(kind);
+    return _Toggle(
+      selected: selected,
+      onTap: () => onToggleAuto(kind),
+      child: AutoTagChip(
+        name: constellationAutoTagName(l10n, kind),
+        selected: selected,
+        enabled: selected,
+        appearance: _appearance,
       ),
     );
   }
@@ -148,18 +170,7 @@ class ConstellationTagRow extends StatelessWidget {
       }
     }
     for (final kind in autoTags) {
-      final isSelected = filter.selectedAuto.contains(kind);
-      chips.add(
-        _Toggle(
-          selected: isSelected,
-          onTap: () => onToggleAuto(kind),
-          child: AutoTagChip(
-            name: constellationAutoTagName(l10n, kind),
-            selected: isSelected,
-            enabled: isSelected,
-          ),
-        ),
-      );
+      chips.add(_autoChip(l10n, kind));
     }
     return chips;
   }
@@ -195,20 +206,7 @@ class ConstellationTagRow extends StatelessWidget {
     }
     for (final kind in autoTags) {
       if (chips.isNotEmpty) chips.add(gap);
-      final isSelected = filter.selectedAuto.contains(kind);
-      chips.add(
-        _scrollFocusChip(
-          child: _Toggle(
-            selected: isSelected,
-            onTap: () => onToggleAuto(kind),
-            child: AutoTagChip(
-              name: constellationAutoTagName(l10n, kind),
-              selected: isSelected,
-              enabled: isSelected,
-            ),
-          ),
-        ),
-      );
+      chips.add(_scrollFocusChip(child: _autoChip(l10n, kind)));
     }
     return chips;
   }
@@ -243,23 +241,28 @@ class ConstellationTagRow extends StatelessWidget {
 
   Widget _allTagsButton(BuildContext context) {
     final l10n = L10n.of(context)!;
+    final tt = context.tt;
     final selectedCount =
         filter.selectedOwn.length + filter.selectedAuto.length;
     final semanticsLabel = selectedCount == 0
         ? l10n.constellationTagAllTags
         : l10n.constellationTagAllTagsSelected(selectedCount);
-    return Semantics(
-      button: true,
-      label: semanticsLabel,
-      child: Tooltip(
-        message: l10n.constellationTagAllTags,
-        child: IconButton(
-          key: allTagsButtonKey,
-          onPressed: onShowAll,
-          icon: Badge(
+    return SemanticsFreeTooltip(
+      message: l10n.constellationTagAllTags,
+      child: IconButton(
+        key: allTagsButtonKey,
+        onPressed: onShowAll,
+        icon: Semantics(
+          label: semanticsLabel,
+          excludeSemantics: true,
+          child: Badge(
             isLabelVisible: selectedCount > 0,
             label: Text('$selectedCount'),
-            child: const Icon(Icons.label_outline),
+            child: Icon(
+              Icons.label_outline,
+              size: tt.controlIconSize,
+              color: tt.icon,
+            ),
           ),
         ),
       ),

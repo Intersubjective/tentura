@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:tentura/design_system/components/person_tag_chip.dart';
-import 'package:tentura/design_system/tentura_theme.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_tag_filter.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_row.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/semantics_free_tooltip.dart';
 
 import '../../support/phone_surface.dart';
 
@@ -35,27 +37,218 @@ Future<void> _pump(
   ValueChanged<String>? onToggleOwn,
   ValueChanged<ConstellationTagFilterMode>? onModeChanged,
   VoidCallback? onAddTag,
+  VoidCallback? onShowAll,
+  Locale locale = const Locale('en'),
+  List<ConstellationAutoTagKind> autoTags = const [],
+  ValueChanged<ConstellationAutoTagKind>? onToggleAuto,
 }) => tester.pumpWidget(
   MaterialApp(
-    locale: const Locale('en'),
+    locale: locale,
     theme: TenturaTheme.light(),
     localizationsDelegates: L10n.localizationsDelegates,
     supportedLocales: L10n.supportedLocales,
     home: Scaffold(
       body: ConstellationTagRow(
         ownTags: ownTags,
-        autoTags: const [],
+        autoTags: autoTags,
         filter: filter,
         onToggleOwn: onToggleOwn ?? (_) {},
-        onToggleAuto: (_) {},
+        onToggleAuto: onToggleAuto ?? (_) {},
         onModeChanged: onModeChanged ?? (_) {},
         onAddTag: onAddTag ?? () {},
+        onShowAll: onShowAll ?? () {},
       ),
     ),
   ),
 );
 
 void main() {
+  group('Field chrome', () {
+    for (final (locale, title, selectedTitle) in [
+      (const Locale('en'), 'All tags', 'All tags, 2 selected'),
+      (const Locale('ru'), 'Все теги', 'Все теги, выбрано: 2'),
+    ]) {
+      testWidgets(
+        '$locale: the All tags button has one name and opens the tag list',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final semantics = tester.ensureSemantics();
+          try {
+            var opened = 0;
+            final button = find.byKey(ConstellationTagRow.allTagsButtonKey);
+            final glyph = find.descendant(
+              of: button,
+              matching: find.byIcon(Icons.label_outline),
+            );
+            final ttInfo = <(double?, Color?, Color)>[];
+            final accessibleNames = <(String, String, String)>[];
+            for (final selected in [false, true]) {
+              await _pump(
+                tester,
+                locale: locale,
+                onShowAll: () => opened++,
+                ownTags: selected ? [_neighbour, _helped] : const [],
+                filter: selected
+                    ? const ConstellationTagFilter(selectedOwn: {'T1', 'T2'})
+                    : const ConstellationTagFilter(),
+              );
+              if (!selected) {
+                expect(find.byType(PersonTagChip), findsNothing);
+                expect(
+                  find.text(lookupL10n(locale).constellationTagRowAdd),
+                  findsOneWidget,
+                );
+              }
+              expect(
+                find.bySemanticsLabel(selected ? selectedTitle : title),
+                findsOneWidget,
+              );
+              final tooltip = find.ancestor(
+                of: button,
+                matching: find.byType(SemanticsFreeTooltip),
+              );
+              expect(
+                tester.widget<SemanticsFreeTooltip>(tooltip).message,
+                title,
+              );
+              final data = tester.getSemantics(button).getSemanticsData();
+              final names = <String>[];
+              bool visit(SemanticsNode node) {
+                if (node.isMergedIntoParent) return true;
+                final data = node.getSemanticsData();
+                names.addAll(
+                  [
+                    data.label,
+                    data.tooltip,
+                  ].where((text) => text.contains(title)),
+                );
+                node.visitChildren(visit);
+                return true;
+              }
+
+              visit(
+                tester
+                    .binding
+                    .renderViews
+                    .single
+                    .owner!
+                    .semanticsOwner!
+                    .rootSemanticsNode!,
+              );
+              accessibleNames.add((
+                data.label,
+                data.tooltip,
+                names.join(' | '),
+              ));
+              final icon = tester.widget<Icon>(glyph);
+              final context = tester.element(glyph);
+              final inherited = IconTheme.of(context);
+              ttInfo.add((
+                icon.size ?? inherited.size,
+                icon.color ?? inherited.color,
+                context.tt.icon,
+              ));
+              await tester.tap(button);
+              await tester.pumpAndSettle();
+              expect(opened, selected ? 2 : 1);
+              expect(tester.takeException(), isNull);
+            }
+            expect(accessibleNames, [
+              (title, '', title),
+              (selectedTitle, '', selectedTitle),
+            ]);
+            for (final (size, color, neutral) in ttInfo) {
+              expect((size, color), (20, neutral));
+            }
+          } finally {
+            semantics.dispose();
+          }
+        },
+      );
+    }
+
+    for (final selected in [false, true]) {
+      testWidgets(
+        'automatic tag shows a solid inset pill inside a full tap target (selected: $selected)',
+        (tester) async {
+          await usePhoneSurface(tester);
+          const kind = ConstellationAutoTagKind.mutualContact;
+          final toggled = <ConstellationAutoTagKind>[];
+          const locale = Locale('ru');
+          await _pump(
+            tester,
+            locale: locale,
+            autoTags: [kind],
+            onToggleAuto: toggled.add,
+            filter: selected
+                ? const ConstellationTagFilter(selectedAuto: {kind})
+                : const ConstellationTagFilter(),
+          );
+          final chip = find.byType(AutoTagChip);
+          final target = find.ancestor(
+            of: chip,
+            matching: find.byType(InkWell),
+          );
+          await tester.ensureVisible(target);
+          final region = tester.getRect(target);
+          expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+          await tester.tapAt(region.topCenter + const Offset(0, 1));
+          await tester.pumpAndSettle();
+          expect(toggled, [kind]);
+          expect(tester.takeException(), isNull);
+
+          final label = find.text(
+            constellationAutoTagName(lookupL10n(locale), kind),
+          );
+          final paint = tester.renderObject<RenderParagraph>(label);
+          final tt = tester.element(chip).tt;
+          final shape = find.descendant(
+            of: chip,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox && widget.decoration is BoxDecoration,
+            ),
+          );
+          final decoration =
+              tester.widget<DecoratedBox>(shape).decoration as BoxDecoration;
+          final sparkle = find.descendant(
+            of: chip,
+            matching: find.text('✦', findRichText: true),
+          );
+          final customOutlines = find.descendant(
+            of: chip,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is CustomPaint &&
+                  (widget.painter != null || widget.foregroundPainter != null),
+            ),
+          );
+          expect(sparkle, findsOneWidget);
+          expect(
+            (
+              tester.getSize(shape).height,
+              decoration.borderRadius?.resolve(
+                Directionality.of(tester.element(chip)),
+              ),
+              decoration.color,
+              decoration.border,
+              paint.text.style?.color,
+              customOutlines.evaluate().length,
+            ),
+            (
+              24,
+              BorderRadius.circular(TenturaRadii.tag),
+              tt.inset,
+              null,
+              tt.textMuted,
+              0,
+            ),
+          );
+        },
+      );
+    }
+  });
+
   group('Component styling', () {
     for (final layout in ConstellationTagRowLayout.values) {
       testWidgets(

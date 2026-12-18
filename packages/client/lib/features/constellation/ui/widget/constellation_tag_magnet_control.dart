@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 /// One magnet action, reachable by button, touch hold or secondary click.
@@ -43,13 +44,18 @@ class _ConstellationTagMagnetControlState
 
   @override
   Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<TenturaTokens>();
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Flexible(child: widget.child),
         IconButton(
           tooltip: widget.actionLabel,
-          icon: const Icon(Icons.more_vert),
+          icon: Icon(
+            Icons.more_vert,
+            size: tokens?.inlineMetaIconSize,
+            color: tokens?.icon,
+          ),
           onPressed: () {
             final box = context.findRenderObject()! as RenderBox;
             unawaited(_menu(box.localToGlobal(box.size.center(Offset.zero))));
