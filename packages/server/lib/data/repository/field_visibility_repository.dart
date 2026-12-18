@@ -11,14 +11,27 @@ import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
 import 'field_search_reader.dart';
 
-// As in Field search, neither a stale hide nor a guessed id grants a
-// viewer access to a person outside their current Field population.
+// An outgoing block keeps the viewer's live person pin on the Field. Let
+// them hide that pin and keep the hide on the next read, without exposing
+// someone who blocked the viewer (including a mutual block).
 const _fieldPeople =
     '''
 $fieldPopulationCtesSql, people AS (
   SELECT u.id, u.display_name FROM public."user" u
-  WHERE u.id <> \$1 AND u.id IN (SELECT id FROM population)
-    AND NOT public.block_hides(\$1, u.id)
+  WHERE u.id <> \$1 AND (
+    (u.id IN (SELECT id FROM population) AND NOT public.block_hides(\$1, u.id))
+    OR (
+      EXISTS (
+        SELECT 1 FROM public.constellation_anchor a
+        JOIN public.user_block b ON b.blocker_id = a.viewer_id AND b.blocked_id = a.person_id
+        WHERE a.viewer_id = \$1 AND a.person_id = u.id AND a.tombstone_at IS NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM public.user_block b
+        WHERE b.blocker_id = u.id AND b.blocked_id = \$1
+      )
+    )
+  )
 )
 ''';
 
