@@ -292,7 +292,8 @@ error_body() {
 }
 
 inconsistent_metadata() {
-  run_case inconsistent 200 "$INCONSISTENT"
+  # Replacement succeeds; only the separate consistency probe finds the issue.
+  run_case inconsistent 200 "$CONSISTENT" CONSISTENCY_BODY="$INCONSISTENT"
   assert_rejected
   grep -Fq 'lineage_parent_beacon_id' "$OUT" "$ERR" \
     || fail "output must include the reason supplied for the inconsistent Hasura object"
