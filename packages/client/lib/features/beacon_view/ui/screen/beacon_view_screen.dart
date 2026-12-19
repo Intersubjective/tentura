@@ -840,6 +840,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required bool isSplit,
     required BeaconRoomLease roomLease,
     required BeaconSurface shownSurface,
+    Widget? overviewHeader,
   }) {
     final surface = isSplit && shownSurface == BeaconSurface.room
         ? BeaconSurface.now
@@ -856,6 +857,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
           onFocusCoordinationItem: (_) => _focusDiscussionGeneral(),
           onOpenGeneralThread: () => unawaited(_openGeneralThread()),
           onPlanCantMakeChat: (step) => _startPlanCantMakeChat(step, isSplit),
+          header: overviewHeader,
         );
       case BeaconSurface.plan:
         return BeaconPlanSurface(
@@ -901,61 +903,68 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required BeaconRoomLease roomLease,
     Widget? headerTrailing,
   }) {
+    final header = beaconState.beaconContentLoaded
+        ? SliverPadding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              context.tt.screenHPadding,
+              context.tt.tightGap,
+              context.tt.screenHPadding,
+              context.tt.rowGap,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: BeaconDetailHeader(
+                beacon: beaconState.beacon,
+                trailing: headerTrailing,
+                phaseStatus: beaconViewStatusSlots(
+                  L10n.of(context)!,
+                  beaconState,
+                ).presentation,
+              ),
+            ),
+          )
+        : null;
+
     Widget content(PlanState? planState) {
       final shownSurface = _shownSurface(planState);
       if (shownSurface != _selectedSurface) _leaveEmptyPlanSurface();
-      return TenturaContentColumn(
-        child: NestedScrollView(
-          headerSliverBuilder: (_, _) => [
-            if (beaconState.beaconContentLoaded)
-              SliverPadding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  context.tt.screenHPadding,
-                  context.tt.tightGap,
-                  context.tt.screenHPadding,
-                  context.tt.rowGap,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: BeaconDetailHeader(
-                    beacon: beaconState.beacon,
-                    trailing: headerTrailing,
-                    phaseStatus: beaconViewStatusSlots(
-                      L10n.of(context)!,
-                      beaconState,
-                    ).presentation,
-                  ),
-                ),
-              ),
-          ],
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildTabRow(
-                isSplit: isSplit,
-                tt: context.tt,
-                shownSurface: shownSurface,
-              ),
-              Expanded(
-                // The active body is remounted on a tab switch. Let its
-                // nested scroll position save and restore by Request and tab.
-                key: switch (shownSurface) {
-                  BeaconSurface.now || BeaconSurface.people => PageStorageKey(
-                    (beaconState.beacon.id, shownSurface),
-                  ),
-                  BeaconSurface.plan || BeaconSurface.room => null,
-                },
-                child: _buildSelectedSurface(
-                  beaconViewCubit: beaconViewCubit,
-                  screenCubit: screenCubit,
-                  beaconState: beaconState,
-                  isSplit: isSplit,
-                  roomLease: roomLease,
-                  shownSurface: shownSurface,
-                ),
-              ),
-            ],
+      final tabsAndBody = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildTabRow(
+            isSplit: isSplit,
+            tt: context.tt,
+            shownSurface: shownSurface,
           ),
-        ),
+          Expanded(
+            // The active body is remounted on a tab switch. Let its
+            // scroll position save and restore by Request and tab.
+            key: switch (shownSurface) {
+              BeaconSurface.now || BeaconSurface.people => PageStorageKey(
+                (beaconState.beacon.id, shownSurface),
+              ),
+              BeaconSurface.plan || BeaconSurface.room => null,
+            },
+            child: _buildSelectedSurface(
+              beaconViewCubit: beaconViewCubit,
+              screenCubit: screenCubit,
+              beaconState: beaconState,
+              isSplit: isSplit,
+              roomLease: roomLease,
+              shownSurface: shownSurface,
+              // Single pane: the toolbar carries the title, the tabs stay
+              // pinned under it and only Overview scrolls the full header.
+              overviewHeader: isSplit ? null : header,
+            ),
+          ),
+        ],
+      );
+      return TenturaContentColumn(
+        child: isSplit
+            ? NestedScrollView(
+                headerSliverBuilder: (_, _) => [?header],
+                body: tabsAndBody,
+              )
+            : tabsAndBody,
       );
     }
 
@@ -1401,7 +1410,16 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                           _leaveBeaconView(context),
                                         ),
                                       ),
-                                      title: const SizedBox.shrink(),
+                                      // The split keeps the title in its
+                                      // detail pane header.
+                                      title:
+                                          !isSplit &&
+                                              !showcase &&
+                                              showBeaconContent
+                                          ? BeaconViewToolbarTitle(
+                                              beacon: state.beacon,
+                                            )
+                                          : const SizedBox.shrink(),
                                       actions: [
                                         if (!isSplit && showBeaconContent)
                                           overflow(),

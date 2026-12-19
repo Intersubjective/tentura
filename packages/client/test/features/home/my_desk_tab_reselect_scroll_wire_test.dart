@@ -629,7 +629,12 @@ Future<void> _expectRegularRequestTitle(
     void expectTitleAt(double offset) {
       expect(position.pixels, offset);
       expect(tester.takeException(), isNull, reason: 'layout at $offset px');
-      expect(titleIn(bar, title), findsNothing);
+      // A phone Request keeps its title fixed in the single-pane toolbar
+      // at every offset; the split leaves the toolbar untitled.
+      expect(
+        titleIn(bar, title),
+        size.width < 600 ? findsOneWidget : findsNothing,
+      );
       expect(pageTitle, findsNothing);
     }
 

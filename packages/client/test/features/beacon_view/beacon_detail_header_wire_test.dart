@@ -8,15 +8,19 @@ import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_room_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
 import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/linear_pi_active.dart';
 
+import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
+import 'request_phone_fixtures.dart';
 
 const _requestId = 'Brequest00001';
 const _author = Profile(id: 'Uviewer000001', displayName: 'Alex');
@@ -40,13 +44,16 @@ const _helperRows = [
   },
 ];
 
-Map<String, dynamic> _response({required bool withHelper}) => {
+Map<String, dynamic> _response({
+  required bool withHelper,
+  String title = _title,
+}) => {
   '__typename': 'query_root',
   'blocked_request_author': <Object>[],
   'beacon_by_pk': {
     '__typename': 'beacon',
     'id': _requestId,
-    'title': _title,
+    'title': title,
     'description': '',
     'needs': '',
     'tags': '',
@@ -104,6 +111,7 @@ Map<String, dynamic> _response({required bool withHelper}) => {
 Future<BeaconViewCubit> _loadRequest(
   WidgetTester tester, {
   bool withHelper = false,
+  String title = _title,
 }) async {
   final sent = <WireSent>[];
   final realtime = buildTestRealtimeSync();
@@ -112,7 +120,7 @@ Future<BeaconViewCubit> _loadRequest(
   await tester.runAsync(() async {
     await withRemoteWire(
       {
-        'BeaconFetchById': _response(withHelper: withHelper),
+        'BeaconFetchById': _response(withHelper: withHelper, title: title),
         'BeaconAdmittedHelpersRoster': {
           '__typename': 'query_root',
           'beacon_by_pk': {
@@ -195,7 +203,11 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expectNoAppBarTitleText(tester);
+      expect(
+        inside(find.byType(TenturaTopBar), find.text(_title)),
+        findsOneWidget,
+        reason: 'The single-pane toolbar carries the Request title',
+      );
       expect(requestDetailHeader, findsOneWidget);
       expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
       final pill = inside(requestDetailHeader, find.byType(TenturaStatusPill));
@@ -243,4 +255,78 @@ void main() {
       );
     },
   );
+
+  for (final (name, phone) in [
+    ('the 362x659 reference phone', kRequestRuPhone),
+    ('the 375x667 QA phone', kPhoneSurface),
+  ]) {
+    testWidgets(
+      'A Request read from GraphQL opens on Discussion on $name with its '
+      'title in the toolbar and the tabs pinned under it',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final cubit = await _loadRequest(tester, title: kRequestLongRuTitle);
+        expect(cubit.state.beacon.title, kRequestLongRuTitle);
+        expect(cubit.state.beacon.displayImages.single.id, _imageId);
+        await pumpBeaconViewHarness(
+          tester,
+          size: phone,
+          locale: const Locale('ru'),
+          beaconState: cubit.state,
+          beaconViewCubit: cubit,
+          threadsState: beaconViewHarnessThreadsState(authorId: _author.id),
+          host: beaconViewHarnessHost(beaconId: _requestId),
+          viewTab: 'threads',
+        );
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        expect(tester.takeException(), isNull);
+        final bar = find.descendant(
+          of: find.byType(BeaconViewScreen),
+          matching: find.byType(TenturaTopBar),
+        );
+        expect(bar, findsOneWidget);
+        expect(
+          tester.getSize(inside(bar, find.byType(NavigationToolbar))).height,
+          closeTo(56, 0.5),
+          reason: 'The toolbar row is the compact 56px bar',
+        );
+        expect(
+          tester.getSize(bar).height,
+          lessThanOrEqualTo(56 + LinearPiActive.height + 0.5),
+          reason: 'Only the existing loading strip slot sits under the row',
+        );
+        final back = inside(bar, find.byIcon(Icons.arrow_back));
+        expect(back, findsOneWidget, reason: 'The toolbar keeps Back');
+        final barTitle = inside(bar, find.text(kRequestLongRuTitle));
+        expect(barTitle, findsOneWidget);
+        expect(
+          tester.getRect(back).right,
+          lessThanOrEqualTo(tester.getRect(barTitle).left),
+          reason: 'Back comes before the title',
+        );
+        final title = tester.widget<Text>(barTitle);
+        expect(title.maxLines, 1);
+        expect(title.overflow, TextOverflow.ellipsis);
+        expect(
+          tester.getSemantics(barTitle).label,
+          contains(kRequestLongRuTitle),
+          reason: 'The cut title is still read out in full',
+        );
+        final tabs = find.byType(BeaconSurfaceTabs);
+        expect(tabs, findsOneWidget);
+        expect(
+          tester.getTopLeft(tabs).dy,
+          closeTo(tester.getBottomLeft(bar).dy, 0.5),
+          reason: 'The tabs touch the toolbar from the first reveal',
+        );
+        expect(tester.getSize(tabs).height, closeTo(48, 0.5));
+        expect(requestDetailHeader, findsNothing);
+        expect(find.byType(BeaconImageGallery), findsNothing);
+        semantics.dispose();
+      },
+    );
+  }
 }

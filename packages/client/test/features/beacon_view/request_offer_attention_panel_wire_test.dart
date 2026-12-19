@@ -703,7 +703,11 @@ void main() {
                   await tester.pumpAndSettle();
                   final people = find.byType(BeaconPeopleTabBody);
                   expect(people, findsOneWidget);
-                  expect(requestDetailHeader, findsOneWidget);
+                  // Single pane: the header lives in Overview only.
+                  expect(
+                    requestDetailHeader,
+                    split ? findsOneWidget : findsNothing,
+                  );
                   expectRequestTabs(split: split);
                   expect(
                     inside(people, find.byType(HelpOfferTile)),

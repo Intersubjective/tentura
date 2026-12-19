@@ -121,7 +121,8 @@ Empty or blocked admission shows the admission placeholder. Item-participant uni
 | Window class | Behavior |
 |--------------|----------|
 | **Compact** / **regular** | Three tabs (NOW / Chat / People). **Chat** shows **General** inline — no pushed thread route. Child cards on NOW open normal beacon detail routes. |
-| **Expanded** (split, when General is accessible and the thread list has ever had rows) | Left: app bar + tab bar (**NOW** and **People** only — Chat is hidden because the conversation is permanently in the right pane); right: **General** (`BeaconRoomSurface`). Split latches once thread rows exist and does not collapse on a silent threads refresh. |
+| **Single pane** (not split) | A fixed top bar (compact 56 px) carries Back, the author's small avatar when they have a photo, the Request title on one ellipsized line (read out in full by screen readers) and the overflow menu. The tabs are **pinned** right under the top bar from the first paint; the active body fills the rest. The full detail header (status, title, metadata, gallery) lives **only** inside the Overview (NOW) scroll view, so it scrolls away with Overview while Discussion, Plan and People have no parent vertical scroll — the chat keeps its own list scroll and bottom composer. |
+| **Expanded** (split, when General is accessible and the thread list has ever had rows) | Left: app bar + tab bar (**NOW** and **People** only — Chat is hidden because the conversation is permanently in the right pane); right: **General** (`BeaconRoomSurface`). Split latches once thread rows exist and does not collapse on a silent threads refresh. Unchanged by the single-pane layout: the top bar title stays empty and the left pane keeps the full detail header above its tabs. |
 | **Embedded** (My Work pane) | Split follows **pane width**, not window class |
 
 **URL contract** (`kQueryBeaconViewTab` wire values are unchanged — `threads` still selects the conversation):

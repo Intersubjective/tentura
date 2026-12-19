@@ -42,7 +42,15 @@ void main() {
           );
 
           expect(tester.takeException(), isNull);
-          expectNoAppBarTitleText(tester);
+          if (size.width == 390) {
+            expect(
+              inside(find.byType(TenturaTopBar), find.text(_title)),
+              findsOneWidget,
+              reason: 'The single-pane toolbar carries the Request title',
+            );
+          } else {
+            expectNoAppBarTitleText(tester);
+          }
           expect(requestDetailHeader, findsOneWidget);
           final title = inside(requestDetailHeader, find.text(_title));
           final pill = inside(

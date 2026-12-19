@@ -176,3 +176,37 @@ class BeaconDetailHeader extends StatelessWidget {
     );
   }
 }
+
+/// Single-pane Request toolbar title: the author's photo when there is one,
+/// then the title on one ellipsized line (screen readers get it in full).
+class BeaconViewToolbarTitle extends StatelessWidget {
+  const BeaconViewToolbarTitle({required this.beacon, super.key});
+
+  final Beacon beacon;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    final title = beacon.title.isEmpty
+        ? L10n.of(context)!.beaconViewTitle
+        : beacon.title;
+    return Row(
+      children: [
+        if (beacon.author.hasAvatar) ...[
+          ExcludeSemantics(child: TenturaAvatar.small(profile: beacon.author)),
+          SizedBox(width: tt.avatarTextGap),
+        ],
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

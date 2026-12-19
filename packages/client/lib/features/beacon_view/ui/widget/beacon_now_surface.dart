@@ -54,6 +54,7 @@ class BeaconNowSurface extends StatefulWidget {
     required this.onFocusCoordinationItem,
     required this.onOpenGeneralThread,
     this.onPlanCantMakeChat,
+    this.header,
     super.key,
   });
 
@@ -67,6 +68,10 @@ class BeaconNowSurface extends StatefulWidget {
 
   /// «Не успеваю → написать в обсуждении».
   final PlanCantMakeChatCallback? onPlanCantMakeChat;
+
+  /// Single pane: the full Request header, scrolled away with Overview only
+  /// so the tabs stay pinned under the toolbar.
+  final Widget? header;
 
   @override
   State<BeaconNowSurface> createState() => _BeaconNowSurfaceState();
@@ -520,6 +525,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
         return CustomScrollView(
           physics: const ClampingScrollPhysics(),
           slivers: [
+            ?widget.header,
             if (reviewPanel != null)
               SliverPadding(
                 padding: EdgeInsetsDirectional.fromSTEB(
