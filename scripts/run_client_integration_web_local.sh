@@ -405,7 +405,11 @@ for target in "${TARGETS[@]}"; do
         browser_dimension="390x844" ;;
       # Pin the content viewport, not the outer window: browser chrome
       # height varies and affects the sheet bounds through MediaQuery.
-      integration_test/constellation_sheet_frames_web_test.dart)
+      # The Field journeys below reuse that suite's fixture, whose
+      # _initializeBrowserTests requires the same 375x667 viewport.
+      integration_test/constellation_sheet_frames_web_test.dart | \
+      integration_test/constellation_preview_actions_web_test.dart | \
+      integration_test/constellation_person_panel_shared_work_web_test.dart)
         browser_dimension="375x667@1" ;;
       # These journeys need a 375x667 app viewport. Local headless Chrome
       # uses 143 px of the outer window for browser chrome.
