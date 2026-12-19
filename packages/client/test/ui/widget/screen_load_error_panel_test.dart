@@ -71,8 +71,11 @@ void main() {
           l10n.screenLoadErrorSupportRef(details.supportRef),
         );
         expect(reference, findsOneWidget);
+        final scheme = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).colorScheme;
         final foreground = tester.widget<Text>(reference).style?.color;
-        expect(foreground, tester.element(reference).tt.textFaint);
+        expect(foreground, scheme.onSurfaceVariant);
         final fg = foreground!.computeLuminance();
         final bg = Theme.of(
           tester.element(find.byType(Scaffold)),
