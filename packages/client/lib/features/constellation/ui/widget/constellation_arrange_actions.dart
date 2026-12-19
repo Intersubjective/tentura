@@ -4,6 +4,7 @@ import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../domain/entity/constellation_layout_snapshot.dart';
 import '../bloc/constellation_cubit.dart';
 import 'constellation_layout_history_sheet.dart';
 import 'constellation_tidied_snack_bar.dart';
@@ -125,7 +126,13 @@ class _ConstellationArrangeOverflowMenuState
                       icon: Icons.favorite_outline,
                       title: l10n.constellationSaveFavourite,
                       opensPage: false,
-                      onTap: close(cubit.saveFavouriteLayout),
+                      onTap: close(
+                        () => _saveFavourite(
+                          navigator.context,
+                          cubit: cubit,
+                          messenger: messenger,
+                        ),
+                      ),
                     ),
                     TenturaMenuTile(
                       icon: Icons.restore,
@@ -165,6 +172,45 @@ class _ConstellationArrangeOverflowMenuState
         ),
       ),
     );
+  }
+}
+
+/// A first save writes at once. Replacing a favourite asks first, and asks
+/// again whenever the favourite changed before the viewer answered.
+Future<void> _saveFavourite(
+  BuildContext context, {
+  required ConstellationCubit cubit,
+  required ScaffoldMessengerState? messenger,
+}) async {
+  final l10n = L10n.of(context)!;
+  var expectedId = '';
+  while (true) {
+    final outcome = await cubit.saveFavouriteLayout(expectedId: expectedId);
+    if (outcome case FavouriteChanged(:final currentId)) {
+      expectedId = currentId;
+      if (currentId.isEmpty) continue;
+      if (!context.mounted) return;
+      final replace = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.constellationReplaceFavouriteTitle,
+        confirmLabel: l10n.constellationReplaceFavouriteConfirm,
+        cancelLabel: l10n.buttonCancel,
+      );
+      if (replace != true) return;
+      continue;
+    }
+    switch (outcome) {
+      case FavouriteSaveUncertain():
+        showSnackBarOn(
+          messenger,
+          text: l10n.constellationFavouriteSaveUncertain,
+        );
+      case FavouriteSaveFailed():
+        // The cubit has already logged the error.
+        showSnackBarOn(messenger, text: l10n.constellationFavouriteSaveFailed);
+      case null || FavouriteSaved() || FavouriteChanged():
+    }
+    return;
   }
 }
 

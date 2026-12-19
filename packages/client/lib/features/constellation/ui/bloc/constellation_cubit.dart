@@ -3884,6 +3884,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     Map<String, Offset> fittedTags = const {},
   }) {
     _fieldInitialFrameCompleted = true;
+    _cameraHeldByLayoutRestore = false;
     _userInputRevisionAtLastProgrammaticFrame =
         graphController.userCameraInputRevision.value;
     _fieldPeerIdsAtLastProgrammaticFrame = _fieldPeerIdsExceptViewer();
@@ -3922,7 +3923,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
   }
 
+  /// A layout restore leaves the camera to the viewer, as a camera move does,
+  /// so the reloads it causes never re-fit it.
+  bool _cameraHeldByLayoutRestore = false;
+
   bool get _userMovedCameraSinceProgrammaticFrame {
+    if (_cameraHeldByLayoutRestore) return true;
     final atFrame = _userInputRevisionAtLastProgrammaticFrame;
     return atFrame != null &&
         graphController.userCameraInputRevision.value != atFrame;
@@ -3930,6 +3936,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _resetFieldAutomaticFramingState() {
     _fieldInitialFrameCompleted = false;
+    _cameraHeldByLayoutRestore = false;
     _userInputRevisionAtLastProgrammaticFrame = null;
     _fieldPeerIdsAtLastProgrammaticFrame = null;
     _lastFieldFit.value = null;
@@ -4381,11 +4388,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   Future<List<ConstellationLayoutSnapshot>> listLayoutSnapshots() =>
       _placementCase?.listLayoutSnapshots() ?? Future.value(const []);
 
-  Future<void> saveFavouriteLayout() async {
+  /// See [ConstellationPlacementCase.saveFavourite]; null when there is
+  /// nothing to report.
+  Future<FavouriteSaveOutcome?> saveFavouriteLayout({
+    String expectedId = '',
+  }) async {
     try {
-      await _placementCase?.saveFavourite();
+      return await _placementCase?.saveFavourite(expectedId: expectedId);
     } on Object catch (error, stackTrace) {
       if (!isClosed) addError(error, stackTrace);
+      return const FavouriteSaveFailed();
     }
   }
 
@@ -4544,6 +4556,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _positionsBeforeLayoutPreview = null;
     _layoutPreviewAlgorithm = null;
     _clearArrangementPriors();
+    // A restore moves anchors only; the camera stays where the viewer has it.
+    _cameraHeldByLayoutRestore = true;
     await _case.requestRefresh(ConstellationRefreshReason.catchUp);
     if (isClosed) return false;
     _reconcileLayout(immediateHandoff: true);

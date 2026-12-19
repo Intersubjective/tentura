@@ -134,8 +134,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     flushPlacementOutbox: flushPendingPlacements,
     saveSnapshot: _saveSnapshot,
     newOpId: _uuid.v4,
-    restoreFavourite: (id) =>
-        _snapshots.restoreFavourite(snapshotId: id, clientOpId: _uuid.v4()),
+    restoreFavourite: _restoreFavouriteIfCurrent,
     applyTagMagnets: (positions) async {
       await tagMagnetUndo?.call(positions);
     },
@@ -147,19 +146,44 @@ final class ConstellationPlacementCase extends UseCaseBase {
   Future<List<ConstellationLayoutSnapshot>> listLayoutSnapshots() =>
       _snapshots.listLayoutSnapshots();
 
-  Future<void> saveFavourite() async {
+  /// The current favourite's id, or '' when there is none.
+  Future<String> _favouriteId() async =>
+      (await listLayoutSnapshots()).where((s) => s.kind == 0).firstOrNull?.id ??
+      '';
+
+  /// Saves the current layout as the favourite only while [expectedId] ('' for
+  /// none) is still the favourite; null when the viewer changed meanwhile.
+  /// Throws when nothing was saved.
+  Future<FavouriteSaveOutcome?> saveFavourite({String expectedId = ''}) async {
     final generation = _store.current.generation;
     await flushPendingPlacements();
-    if (!_isCurrent(generation)) return;
-    final previous = (await listLayoutSnapshots())
-        .where((s) => s.kind == 0)
-        .firstOrNull;
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return null;
+    final previous = await _favouriteId();
+    if (!_isCurrent(generation)) return null;
+    if (previous != expectedId) return FavouriteChanged(previous);
     final saved = await _snapshots.saveFavourite(clientOpId: _uuid.v4());
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrent(generation)) return null;
     history.record(
-      FavouriteSnapshotEntry(beforeId: previous?.id ?? '', afterId: saved),
+      FavouriteSnapshotEntry(beforeId: previous, afterId: saved),
     );
+    try {
+      if (await _favouriteId() == saved) return const FavouriteSaved();
+    } on Object {
+      // The save was acknowledged; only its read-back failed.
+    }
+    return const FavouriteSaveUncertain();
+  }
+
+  Future<String?> _restoreFavouriteIfCurrent({
+    required String expectedId,
+    required String snapshotId,
+  }) async {
+    if (await _favouriteId() != expectedId) return null;
+    await _snapshots.restoreFavourite(
+      snapshotId: snapshotId,
+      clientOpId: _uuid.v4(),
+    );
+    return _favouriteId();
   }
 
   Future<bool> restoreLayoutSnapshot(String id) async {

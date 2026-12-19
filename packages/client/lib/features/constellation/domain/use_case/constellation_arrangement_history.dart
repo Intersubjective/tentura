@@ -96,7 +96,10 @@ final class SnapshotRestoreEntry extends ArrangementEntry {
   final String snapshotId;
 }
 
-/// Replacing a favourite changes no live anchors.
+/// Replacing a favourite changes no live anchors. [beforeId] and [afterId]
+/// are the favourite before and after the step ('' when there was none);
+/// each is also the snapshot that brings that favourite back, because the
+/// server keeps a replaced favourite's id when it moves it to history.
 final class FavouriteSnapshotEntry extends ArrangementEntry {
   const FavouriteSnapshotEntry({required this.beforeId, required this.afterId});
   final String beforeId;
@@ -138,7 +141,14 @@ final class ConstellationArrangementHistory {
   final String Function() newOpId;
   Future<void> Function(Map<String, LPoint> offsets)? applyTidyOffsets;
 
-  final Future<void> Function(String snapshotId)? restoreFavourite;
+  /// Makes `snapshotId` the favourite ('' clears it) only while `expectedId`
+  /// is still the favourite. Returns the favourite afterwards, or null when
+  /// the favourite changed, so another session's favourite is never replaced.
+  final Future<String?> Function({
+    required String expectedId,
+    required String snapshotId,
+  })?
+  restoreFavourite;
 
   /// Applies local tag-magnet positions for undo/redo of [AnchorBatchEntry].
   final Future<void> Function(Map<String, LPoint> positions)? applyTagMagnets;
@@ -195,7 +205,8 @@ final class ConstellationArrangementHistory {
   }
 
   /// Flushes the placement outbox so the snapshot sees every pending write.
-  Future<String?> saveSnapshotBeforeBulkAction(String reason, {
+  Future<String?> saveSnapshotBeforeBulkAction(
+    String reason, {
     Future<String> Function(String reason)? prepare,
   }) async {
     final generation = _generation;
@@ -287,8 +298,17 @@ final class ConstellationArrangementHistory {
         await applyTidyOffsets?.call(undo ? e.before : e.after);
         return e;
       case final FavouriteSnapshotEntry e:
-        await restoreFavourite?.call(undo ? e.beforeId : e.afterId);
-        return e;
+        final restore = restoreFavourite;
+        if (restore == null) return e;
+        final current = await restore(
+          expectedId: undo ? e.afterId : e.beforeId,
+          snapshotId: undo ? e.beforeId : e.afterId,
+        );
+        if (current == null) return null;
+        // A restored favourite is a new copy with its own id.
+        return undo
+            ? FavouriteSnapshotEntry(beforeId: current, afterId: e.afterId)
+            : FavouriteSnapshotEntry(beforeId: e.beforeId, afterId: current);
       case final SnapshotRestoreEntry e:
         final written = await restoreSnapshot(e.snapshotId);
         return written == null

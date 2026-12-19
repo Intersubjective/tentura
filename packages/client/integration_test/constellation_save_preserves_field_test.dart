@@ -7,11 +7,14 @@ import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/domain/constellation_filters.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
@@ -183,7 +186,197 @@ Future<void> main() async {
   );
 
   registerGroupPlacementUndo();
+  ShapeViewport.values.forEach(registerFavouriteRestoreAfterFreshLogin);
   ShapeViewport.values.forEach(registerShapeApplyReload);
+}
+
+/// Opens the Arrange overflow menu and taps the row labelled [label].
+Future<void> _arrangeMenuAction(WidgetTester tester, String label) async {
+  final body = find.byType(ConstellationBody);
+  final selection = maybeConstellationSelection(tester.element(body))!;
+  if (!selection.state.arranging) {
+    await tapConstellationControl(
+      tester,
+      find.byKey(const Key('constellation.camera.arrange')),
+    );
+    await pumpSettleBounded(tester);
+  }
+  await tapConstellationControl(
+    tester,
+    find.byKey(const Key('constellation.arranging.more')),
+  );
+  await pumpSettleBounded(tester);
+  final row = find.text(label);
+  await pumpUntilVisible(tester, row, label: 'Arrange menu row $label');
+  await tester.ensureVisible(row);
+  await pumpSettleBounded(tester);
+  await tester.tap(row, warnIfMissed: false);
+  await pumpSettleBounded(tester);
+}
+
+/// A favourite saved in one session and restored after a fresh login brings
+/// back only the anchors: the camera, the people tags and the tag magnets of
+/// the new session stay as they were. Another viewer sees no favourite.
+void registerFavouriteRestoreAfterFreshLogin(ShapeViewport viewport) {
+  final ShapeViewport(:size, :locale) = viewport;
+  testWidgets(
+    'Restore favourite after a fresh login moves only anchors and is '
+    'invisible to another viewer at $size $locale',
+    (tester) async {
+      e2eDrainExceptions = false;
+      await launchApp(app.main);
+      final fixture = await bootstrapFixture(
+        runId: uniqueRunId('favourite-fresh'),
+      );
+      await loginAs(tester, fixture.authorEmail);
+      final settings = GetIt.I<SettingsCubit>();
+      final previous = settings.state.localePreference;
+      addTearDown(() => GetIt.I<SettingsCubit>().setLocalePreference(previous));
+      await settings.setLocalePreference(locale);
+      final target = ConstellationAnchorTarget.person(fixture.helperUserId);
+      await upsertConstellationAnchor(
+        targetKind: 'PERSON',
+        targetId: target.id,
+        xUnits: 1,
+        yUnits: 1,
+      );
+      final tagId = await createPersonTagWithMembers(
+        name: uniqueRunId('Fav'),
+        personIds: [fixture.helperUserId],
+      );
+      await GetIt.I<ConstellationTagMagnetCase>().save(
+        tagId: tagId,
+        xUnits: -2,
+        yUnits: 2,
+      );
+      addTearDown(tester.view.resetPhysicalSize);
+
+      Future<ConstellationCubit> freshSession(String email) async {
+        await logout(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpBounded(tester, frames: 8);
+        tester.view.physicalSize = size * tester.view.devicePixelRatio;
+        await launchApp(app.main);
+        await pumpBounded(tester, frames: 12);
+        await loginAs(tester, email);
+        await GetIt.I<PeopleTagsCase>().load();
+        await openConstellation(tester);
+        final context = tester.element(find.byType(ConstellationBody));
+        expect(MediaQuery.sizeOf(context), size);
+        expect(Localizations.localeOf(context).languageCode, locale);
+        final field = readConstellationCubit(tester);
+        await pumpUntil(
+          tester,
+          () =>
+              field.fieldInitialFrameCompletedForTest &&
+              !field.graphController.isLayoutSettling,
+          label: 'framed Field',
+        );
+        field.dismissFieldHoldHint();
+        await pumpSettleBounded(tester);
+        return field;
+      }
+
+      ConstellationAnchorPosition? anchorOf(ConstellationCubit field) => field
+          .state
+          .confirmedProjection
+          ?.anchors
+          .where((a) => a.target == target)
+          .firstOrNull
+          ?.position;
+      L10n l10n() => L10n.of(tester.element(find.byType(ConstellationBody)))!;
+      Matrix4 camera() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+          .transformationController!
+          .value
+          .clone();
+      ({Map<String, String> tags, Set<String> tagged}) tags() {
+        final people = GetIt.I<PeopleTagsCase>();
+        return (
+          tags: {for (final t in people.tags) t.id: t.name},
+          tagged: people.taggedIds,
+        );
+      }
+
+      Future<Map<String, (double, double)>> savedMagnets() async => {
+        for (final m in await GetIt.I<ConstellationTagMagnetCase>().list())
+          m.tagId: (m.xUnits, m.yUnits),
+      };
+
+      // Session one: save the favourite through the Arrange menu.
+      var cubit = await freshSession(fixture.authorEmail);
+      final favourite = anchorOf(cubit);
+      expect(favourite, isNotNull);
+      await _arrangeMenuAction(tester, l10n().constellationSaveFavourite);
+      await pumpUntil(tester, () {
+        return cubit.canUndoArrangement;
+      }, label: 'favourite save acknowledged');
+      final listed = await cubit.listLayoutSnapshots();
+      expect(listed.where((s) => s.kind == 0), hasLength(1));
+
+      // The contact moves after the save, as from another device.
+      await upsertConstellationAnchor(
+        targetKind: 'PERSON',
+        targetId: target.id,
+        xUnits: -3,
+        yUnits: 2.5,
+      );
+
+      // Session two: reload, log in again and restore the favourite.
+      cubit = await freshSession(fixture.authorEmail);
+      expect(anchorOf(cubit), isNot(favourite));
+      final cameraBefore = camera();
+      final tagsBefore = tags();
+      final magnetsBefore = Map.of(cubit.tagMagnets);
+      final savedMagnetsBefore = await savedMagnets();
+      expect(tagsBefore.tags, contains(tagId));
+      expect(tagsBefore.tagged, contains(fixture.helperUserId));
+      expect(magnetsBefore, contains(tagId));
+      final revision = cubit.state.confirmedProjection!.revision;
+
+      await _arrangeMenuAction(tester, l10n().constellationRestoreFavourite);
+      await pumpUntil(
+        tester,
+        () =>
+            cubit.state.confirmedProjection?.revision != revision &&
+            !cubit.state.hasPendingPlacementWrite,
+        label: 'favourite restore acknowledged',
+      );
+      await pumpSettleBounded(tester);
+
+      expect(anchorOf(cubit), favourite, reason: 'the anchor comes back');
+      expect(camera(), cameraBefore, reason: 'the camera is not reset');
+      final tagsAfter = tags();
+      expect(tagsAfter.tags, tagsBefore.tags, reason: 'tags are kept');
+      expect(tagsAfter.tagged, tagsBefore.tagged);
+      expect(cubit.tagMagnets, magnetsBefore, reason: 'magnets stay put');
+      expect(await savedMagnets(), savedMagnetsBefore);
+
+      // Another viewer: no favourite, no Favourite row, Restore does nothing.
+      final other = await freshSession(fixture.helperEmail);
+      expect(
+        (await other.listLayoutSnapshots()).where((s) => s.kind == 0),
+        isEmpty,
+      );
+      final otherAnchors = other.state.confirmedProjection?.anchors.toList();
+      final otherRevision = other.state.confirmedProjection?.revision;
+      await _arrangeMenuAction(tester, l10n().constellationLayoutHistory);
+      expect(find.text(l10n().constellationFavouriteLayout), findsNothing);
+      // Close the sheet as the browser Back button does.
+      await tester.binding.handlePopRoute();
+      await pumpSettleBounded(tester);
+      await _arrangeMenuAction(tester, l10n().constellationRestoreFavourite);
+      await pumpBounded(tester, frames: 60);
+      expect(other.state.confirmedProjection?.revision, otherRevision);
+      expect(other.state.confirmedProjection?.anchors.toList(), otherAnchors);
+      expect(
+        (await other.listLayoutSnapshots()).where((s) => s.kind == 0),
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 }
 
 /// The wire test owns the 400+1 boundary. Here two mutually trusted contacts
@@ -323,6 +516,13 @@ Future<void> runShapeApplyOnly(ShapeViewport viewport) async {
   if (isFieldInspection) return launchFieldInspection();
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   registerShapeApplyReload(viewport);
+}
+
+/// Focused runner for the favourite restore journey at one window size.
+Future<void> runFavouriteRestoreOnly(ShapeViewport viewport) async {
+  if (isFieldInspection) return launchFieldInspection();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerFavouriteRestoreAfterFreshLogin(viewport);
 }
 
 void registerShapeApplyReload(ShapeViewport viewport) {

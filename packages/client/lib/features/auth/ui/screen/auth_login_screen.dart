@@ -37,90 +37,100 @@ class AuthLoginScreen extends StatelessWidget implements AutoRouteWrapper {
           ),
           body: SafeArea(
             child: TenturaContentColumn(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: tt.cardPadding,
-                        child: Center(
-                          child: Text(
-                            l10n.alreadyHaveAccount,
-                            textAlign: TextAlign.center,
-                            style: TenturaText.bodyMedium(
-                              Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    // Recover from seed (QR)
-                    Padding(
-                      padding: tt.cardPadding,
-                      child: OutlinedButton(
-                        onPressed: () async => authCubit.addAccount(
-                          await QRScanDialog.show(context),
-                        ),
-                        child: Text(l10n.recoverFromQR),
-                      ),
-                    ),
-
-                    // Recover from seed (clipboard)
-                    Padding(
+              // Fills a tall window and scrolls in a short one (320×568).
+              child: CustomScrollView(
+                slivers: [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: tt.screenHPadding,
                       ),
-                      child: OutlinedButton(
-                        onPressed: authCubit.getSeedFromClipboard,
-                        child: Text(l10n.recoverFromClipboard),
-                      ),
-                    ),
-
-                    // Info for new users
-                    Padding(
-                      padding: tt.cardPadding,
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            l10n.firstTimeHerePrefix,
-                            textAlign: TextAlign.center,
-                            style: TenturaText.bodyMedium(
-                              Theme.of(context).colorScheme.onSurface,
+                          Expanded(
+                            child: Padding(
+                              padding: tt.cardPadding,
+                              child: Center(
+                                child: Text(
+                                  l10n.alreadyHaveAccount,
+                                  textAlign: TextAlign.center,
+                                  style: TenturaText.bodyMedium(
+                                    Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                          TextButton(
-                            onPressed: authCubit.openInviteEmailUrl,
-                            child: Text(authCubit.inviteEmail),
+
+                          // Recover from seed (QR)
+                          Padding(
+                            padding: tt.cardPadding,
+                            child: OutlinedButton(
+                              onPressed: () async => authCubit.addAccount(
+                                await QRScanDialog.show(context),
+                              ),
+                              child: Text(l10n.recoverFromQR),
+                            ),
                           ),
-                          Text(
-                            l10n.firstTimeHereSuffix,
-                            textAlign: TextAlign.center,
-                            style: TenturaText.bodyMedium(
-                              Theme.of(context).colorScheme.onSurface,
+
+                          // Recover from seed (clipboard)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: tt.screenHPadding,
+                            ),
+                            child: OutlinedButton(
+                              onPressed: authCubit.getSeedFromClipboard,
+                              child: Text(l10n.recoverFromClipboard),
+                            ),
+                          ),
+
+                          // Info for new users
+                          Padding(
+                            padding: tt.cardPadding,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  l10n.firstTimeHerePrefix,
+                                  textAlign: TextAlign.center,
+                                  style: TenturaText.bodyMedium(
+                                    Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: authCubit.openInviteEmailUrl,
+                                  child: Text(authCubit.inviteEmail),
+                                ),
+                                Text(
+                                  l10n.firstTimeHereSuffix,
+                                  textAlign: TextAlign.center,
+                                  style: TenturaText.bodyMedium(
+                                    Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // Create new account
+                          Padding(
+                            padding: EdgeInsets.all(tt.screenHPadding),
+                            child: FilledButton(
+                              onPressed: context
+                                  .read<ScreenCubit>()
+                                  .showProfileCreator,
+                              child: Text(l10n.createNewAccount),
                             ),
                           ),
                         ],
                       ),
                     ),
-
-                    // Create new account
-                    Padding(
-                      padding: EdgeInsets.all(tt.screenHPadding),
-                      child: FilledButton(
-                        onPressed: context
-                            .read<ScreenCubit>()
-                            .showProfileCreator,
-                        child: Text(l10n.createNewAccount),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

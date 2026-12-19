@@ -12230,6 +12230,19 @@
   "constellationZoomOut": "Zoom out",
   "constellationLayoutHistory": "Layout history",
   "constellationFavouriteLayout": "Favourite",
+  "constellationReplaceFavouriteTitle": "Replace your favourite layout with the current one?",
+  "@constellationReplaceFavouriteTitle": {
+    "description": "Field Arrange: confirmation before Save as favourite overwrites an existing favourite layout"
+  },
+  "constellationReplaceFavouriteConfirm": "Replace",
+  "constellationFavouriteSaveFailed": "Couldn't save the favourite layout. Try again.",
+  "@constellationFavouriteSaveFailed": {
+    "description": "Field Arrange: Save as favourite was not saved"
+  },
+  "constellationFavouriteSaveUncertain": "The favourite layout may have been saved, but it couldn't be checked. Open Layout history to see.",
+  "@constellationFavouriteSaveUncertain": {
+    "description": "Field Arrange: the server accepted Save as favourite but the check after it failed; must differ from constellationFavouriteSaveFailed"
+  },
   "constellationRestoreLayout": "Restore this",
   "constellationGather": "Gather",
   "updatesAuthorInviteReceived": "Invitation to help",

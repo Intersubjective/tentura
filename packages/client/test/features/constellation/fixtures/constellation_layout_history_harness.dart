@@ -81,6 +81,30 @@ class LayoutHistoryServer {
   /// How many FULL Field reads reached the server, failed ones included.
   int fetchAttempts = 0;
 
+  /// Every GraphQL operation in arrival order, and `<name>:done` when its
+  /// response is returned, so tests can tell a read after an acknowledgement
+  /// from one sent before it.
+  final operationLog = <String>[];
+
+  /// The variables each GraphQL operation was sent with, in arrival order.
+  final operationVariables =
+      <({String name, Map<String, dynamic> variables})>[];
+
+  /// Consulted on every ConstellationLayoutSnapshots read: while it returns
+  /// true the read answers with a GraphQL error, as a server that acknowledged
+  /// a write but cannot answer the read that follows it.
+  bool Function(LayoutHistoryServer server)? rejectSnapshotList;
+
+  /// Another session of the same account saves its current layout [at] as the
+  /// favourite, demoting the previous favourite to history like the server.
+  LayoutHistorySnapshot saveFavouriteElsewhere(
+    Map<ConstellationAnchorTarget, ConstellationAnchorPosition> at,
+  ) => seed(
+    kind: 0,
+    createdAt: DateTime.utc(2026, 10, 25, 13).add(Duration(seconds: _sequence)),
+    at: at,
+  );
+
   LayoutHistorySnapshot? get favourite =>
       snapshots.where((s) => s.kind == 0).firstOrNull;
 
@@ -165,6 +189,20 @@ class LayoutHistoryServer {
       });
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
+    final name = body['operationName'] as String;
+    operationLog.add(name);
+    operationVariables.add((
+      name: name,
+      variables: Map.of(
+        (body['variables'] as Map<String, dynamic>?) ?? const {},
+      ),
+    ));
+    final response = await _handle(body);
+    operationLog.add('$name:done');
+    return response;
+  });
+
+  Future<http.Response> _handle(Map<String, dynamic> body) async {
     if ((body['query'] as String).trimLeft().startsWith('mutation')) {
       mutationRequests.add(body['operationName'] as String);
     }
@@ -174,6 +212,13 @@ class LayoutHistoryServer {
     final before = revision;
     switch (body['operationName']) {
       case 'ConstellationLayoutSnapshots':
+        if (rejectSnapshotList?.call(this) ?? false) {
+          return _response({
+            'errors': [
+              {'message': 'Snapshots unavailable'},
+            ],
+          });
+        }
         final ordered = [...snapshots]
           ..sort((a, b) {
             final kind = a.kind.compareTo(b.kind);
@@ -198,16 +243,34 @@ class LayoutHistoryServer {
         final id = vars['snapshotId'] as String;
         _save(1, 1);
         if (id.isEmpty) {
-          snapshots.removeWhere((s) => s.kind == 0);
+          // As the server: clearing demotes the favourite to history.
+          final previous = favourite;
+          if (previous != null) {
+            snapshots
+              ..remove(previous)
+              ..add(
+                LayoutHistorySnapshot(
+                  id: previous.id,
+                  kind: 1,
+                  reason: previous.reason,
+                  createdAt: previous.createdAt,
+                  anchors: previous.anchors,
+                  magnets: previous.magnets,
+                ),
+              );
+          }
         } else {
           final source = snapshots.singleWhere((s) => s.id == id);
-          seed(
-            kind: 0,
-            createdAt: DateTime.utc(2026, 10, 25, 12),
-            at: source.anchors,
-            magnets: source.magnets,
-            reason: 1,
-          );
+          // Restoring the current favourite is a no-op on the server.
+          if (source.kind != 0) {
+            seed(
+              kind: 0,
+              createdAt: DateTime.utc(2026, 10, 25, 12),
+              at: source.anchors,
+              magnets: source.magnets,
+              reason: 1,
+            );
+          }
         }
         return _data('constellationLayoutFavouriteRestore', true);
       case 'ConstellationLayoutSnapshotRestore':
@@ -314,7 +377,7 @@ class LayoutHistoryServer {
       default:
         throw StateError('Unexpected operation: ${body['operationName']}');
     }
-  });
+  }
 
   http.Response _data(String field, Object value) => _response({
     'data': {field: value},
