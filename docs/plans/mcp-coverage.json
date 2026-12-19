@@ -522,6 +522,18 @@
         "operation_in_progress"
       ]
     },
+    "tentura_people_context": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
     "tentura_people_list": {
       "kind": "read",
       "scopes": [
@@ -531,6 +543,18 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_person_explain_reachability": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
     },
     "tentura_person_get": {
       "kind": "read",
@@ -2933,15 +2957,23 @@
       "operation": "BeaconsInvolvedWithAuthor",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query BeaconsInvolvedWithAuthor in packages/client/lib/features/beacon/data/gql/beacons_involved_with_author.graphql",
-      "outputSchema": "selection set of BeaconsInvolvedWithAuthor (beacon) in packages/client/lib/features/beacon/data/gql/beacons_involved_with_author.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconsInvolvedWithAuthor in packages/client/lib/features/beacon/data/gql/beacons_involved_with_author.graphql; tools/list inputSchema of tentura_people_context",
+      "outputSchema": "selection set of BeaconsInvolvedWithAuthor (beacon) in packages/client/lib/features/beacon/data/gql/beacons_involved_with_author.graphql; tools/list outputSchema of tentura_people_context",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
       "owner": "B03",
-      "testPath": "packages/client/test/features/profile_view/profile_requests_kind_filter_wire_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.BlockInherited",
@@ -5114,15 +5146,23 @@
       "operation": "PersonFriendContextBatch",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personFriendContextBatch",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonFriendContextBatch in packages/client/lib/features/capability/data/gql/person_friend_context_batch_fetch.graphql",
-      "outputSchema": "selection set of PersonFriendContextBatch (personFriendContextBatch) in packages/client/lib/features/capability/data/gql/person_friend_context_batch_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personFriendContextBatch; MCP tentura_person_explain_reachability (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonFriendContextBatch in packages/client/lib/features/capability/data/gql/person_friend_context_batch_fetch.graphql; tools/list inputSchema of tentura_person_explain_reachability",
+      "outputSchema": "selection set of PersonFriendContextBatch (personFriendContextBatch) in packages/client/lib/features/capability/data/gql/person_friend_context_batch_fetch.graphql; tools/list outputSchema of tentura_person_explain_reachability",
+      "tools": [
+        "tentura_person_explain_reachability"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.PersonNote",
@@ -5233,15 +5273,23 @@
       "operation": "PersonSharedContexts",
       "uiEntry": "packages/client/lib/features/profile_view/data/repository/person_shared_context_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_person_shared_contexts.dart#QueryPersonSharedContexts.personSharedContexts",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonSharedContexts in packages/client/lib/features/profile_view/data/gql/person_shared_contexts.graphql",
-      "outputSchema": "selection set of PersonSharedContexts (personSharedContexts) in packages/client/lib/features/profile_view/data/gql/person_shared_contexts.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_person_shared_contexts.dart#QueryPersonSharedContexts.personSharedContexts; MCP tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonSharedContexts in packages/client/lib/features/profile_view/data/gql/person_shared_contexts.graphql; tools/list inputSchema of tentura_people_context",
+      "outputSchema": "selection set of PersonSharedContexts (personSharedContexts) in packages/client/lib/features/profile_view/data/gql/person_shared_contexts.graphql; tools/list outputSchema of tentura_people_context",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/api/person_shared_contexts_graphql_contract_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.PersonTagCreate",
@@ -5452,15 +5500,23 @@
       "operation": "PersonTopCapabilitiesBatch",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personTopCapabilitiesBatch",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonTopCapabilitiesBatch in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql",
-      "outputSchema": "selection set of PersonTopCapabilitiesBatch (personTopCapabilitiesBatch) in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability.dart#QueryCapability.personTopCapabilitiesBatch; MCP tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonTopCapabilitiesBatch in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql; tools/list inputSchema of tentura_people_context",
+      "outputSchema": "selection set of PersonTopCapabilitiesBatch (personTopCapabilitiesBatch) in packages/client/lib/features/capability/data/gql/person_top_capabilities_batch_fetch.graphql; tools/list outputSchema of tentura_people_context",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.PhantomAddToMyMap",
@@ -6101,15 +6157,23 @@
       "operation": "ProfileCoCommitted",
       "uiEntry": "packages/client/lib/features/profile_view/data/repository/profile_shared_beacons_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query ProfileCoCommitted in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql",
-      "outputSchema": "selection set of ProfileCoCommitted (beacon) in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ProfileCoCommitted in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql; tools/list inputSchema of tentura_people_context",
+      "outputSchema": "selection set of ProfileCoCommitted (beacon) in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql; tools/list outputSchema of tentura_people_context",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
       "owner": "B03",
-      "testPath": "packages/client/test/features/profile_view/profile_shared_requests_see_all_wire_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.ProfileDelete",
@@ -6812,12 +6876,14 @@
       "operation": "UserFetchById",
       "uiEntry": "packages/client/lib/features/profile/data/repository/profile_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `user_by_pk` over packages/server/lib/data/database/table/users.dart#Users; MCP tentura_person_get (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "Hasura `user_by_pk` over packages/server/lib/data/database/table/users.dart#Users; MCP tentura_person_get and tentura_people_context and tentura_person_explain_reachability (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query UserFetchById in packages/client/lib/features/profile/data/gql/user_fetch_by_id.graphql; tools/list inputSchema of tentura_person_get",
-      "outputSchema": "selection set of UserFetchById (user_by_pk) in packages/client/lib/features/profile/data/gql/user_fetch_by_id.graphql; tools/list outputSchema of tentura_person_get",
+      "inputSchema": "variables of query UserFetchById in packages/client/lib/features/profile/data/gql/user_fetch_by_id.graphql; tools/list inputSchema of tentura_person_get and tentura_people_context and tentura_person_explain_reachability",
+      "outputSchema": "selection set of UserFetchById (user_by_pk) in packages/client/lib/features/profile/data/gql/user_fetch_by_id.graphql; tools/list outputSchema of tentura_person_get and tentura_people_context and tentura_person_explain_reachability",
       "tools": [
-        "tentura_person_get"
+        "tentura_person_get",
+        "tentura_people_context",
+        "tentura_person_explain_reachability"
       ],
       "visibleUnder": [
         "full",
@@ -6828,7 +6894,7 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "gql.UserRecalculateBookkeeping",
@@ -8732,12 +8798,14 @@
       "screen": "ProfileViewScreen",
       "uiEntry": "packages/client/lib/features/profile_view/ui/screen/profile_view_screen.dart#ProfileViewScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/profile_view/ui/screen/profile_view_screen.dart#ProfileViewScreen; MCP tentura_person_get (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "packages/client/lib/features/profile_view/ui/screen/profile_view_screen.dart#ProfileViewScreen; MCP tentura_person_get and tentura_people_context and tentura_person_explain_reachability (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_person_get",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_person_get",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_person_get and tentura_people_context and tentura_person_explain_reachability",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_person_get and tentura_people_context and tentura_person_explain_reachability",
       "tools": [
-        "tentura_person_get"
+        "tentura_person_get",
+        "tentura_people_context",
+        "tentura_person_explain_reachability"
       ],
       "visibleUnder": [
         "full",
@@ -8748,7 +8816,7 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
     {
       "id": "screen.RatingScreen",

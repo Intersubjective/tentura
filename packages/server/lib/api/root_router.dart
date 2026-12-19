@@ -581,7 +581,7 @@ class RootRouter {
       limits: GetIt.I<EffectiveLimitsService>(),
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
-      voteToward: peopleReadRepository.voteToward,
+      votesToward: peopleReadRepository.votesToward,
       candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),

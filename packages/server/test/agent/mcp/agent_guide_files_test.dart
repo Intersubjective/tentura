@@ -74,6 +74,58 @@ void main() {
     );
   }
 
+  group('Reachability and batch people guidance', () {
+    for (final lang in languages) {
+      test(
+        '$lang documents reachability explanations and batch people context',
+        () {
+          final pages = Directory('assets/agent_guide/$lang')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((file) => file.path.endsWith('.md'))
+              .map((file) => file.readAsStringSync())
+              .toList();
+          for (final tool in [
+            'tentura_person_explain_reachability',
+            'tentura_people_context',
+          ]) {
+            final paragraphs = [
+              for (final page in pages)
+                ...page
+                    .split(RegExp(r'\n\s*\n'))
+                    .where((text) => text.contains(tool)),
+            ];
+            expect(
+              paragraphs,
+              isNotEmpty,
+              reason: 'No $lang guide paragraph documents $tool',
+            );
+            if (lang == 'ru') {
+              // The Russian guide explains the tool in Russian, not only by
+              // its English identifier (code examples may stay in English).
+              expect(
+                paragraphs,
+                contains(matches(RegExp('[а-яА-ЯёЁ]{4,}'))),
+                reason: 'RU text for $tool must be in Russian',
+              );
+            } else {
+              // The English guide describes what the tool returns, not only
+              // its name.
+              final behaviour = tool == 'tentura_people_context'
+                  ? RegExp(r'\bstatus\b')
+                  : RegExp(r'\b(reachable|unavailable)\b');
+              expect(
+                paragraphs,
+                contains(matches(behaviour)),
+                reason: 'EN guide must describe what $tool returns',
+              );
+            }
+          }
+        },
+      );
+    }
+  });
+
   group('Selected circle guidance', () {
     for (final lang in languages) {
       test(

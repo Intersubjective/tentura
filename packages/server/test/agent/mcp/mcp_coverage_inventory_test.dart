@@ -129,6 +129,159 @@ void main() {
     expect(coverageArtifact('md'), contains(name));
   });
 
+  group('People reachability and batch context evidence', () {
+    const reachability = 'tentura_person_explain_reachability';
+    const context = 'tentura_people_context';
+    const b03 = 'packages/server/test/agent/parity/b03_pg_test.dart';
+
+    test('both people reads have read-only action descriptors', () {
+      final actions = actionDescriptors(readInventory());
+      for (final name in [reachability, context]) {
+        expect(actions, contains(name), reason: 'Missing $name descriptor');
+        final descriptor = actions[name]!;
+        expect(descriptor['kind'], 'read', reason: name);
+        expect(descriptor['scopes'], ['tentura.read'], reason: name);
+        expect(descriptor['restrictions'], contains('scope'), reason: name);
+        expect(
+          descriptor['reasonCodes'],
+          allOf(isA<List<Object?>>(), contains('person_unavailable')),
+          reason: name,
+        );
+      }
+    });
+
+    test('the profile and people-context rows trace the new reads', () {
+      final rows = {
+        for (final row in inventoryRows(readInventory())) row['id']: row,
+      };
+      // Each row names the read that covers it: mutual-connection context is
+      // what the reachability explanation reports; capabilities and shared
+      // work are what the batch summary carries; the profile names either.
+      const covering = {
+        'gql.PersonFriendContextBatch': [reachability],
+        'gql.PersonTopCapabilitiesBatch': [context],
+        'gql.PersonSharedContexts': [context],
+        'gql.ProfileCoCommitted': [context],
+        'gql.BeaconsInvolvedWithAuthor': [context],
+        'gql.UserFetchById': <String>[],
+        'screen.ProfileViewScreen': <String>[],
+      };
+      final cited = <String>{};
+      for (final MapEntry(key: id, value: required) in covering.entries) {
+        final row = rows[id];
+        expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+        final tools = names(row!, 'tools');
+        for (final tool in required) {
+          expect(tools, contains(tool), reason: '$id is covered by $tool');
+        }
+        expect(
+          tools.where({reachability, context}.contains),
+          isNotEmpty,
+          reason: '$id names no B03 read',
+        );
+        cited.addAll(tools.where({reachability, context}.contains));
+        for (final tool in tools.where({reachability, context}.contains)) {
+          expect(row['liveHandler'], contains(tool), reason: id);
+          expect(row['inputSchema'], contains(tool), reason: id);
+          expect(row['outputSchema'], contains(tool), reason: id);
+        }
+        expect(names(row, 'visibleUnder'), contains('tentura.read'));
+        expect(row['status'], isIn(['full', 'partial']), reason: id);
+        expect(row['testPath'], contains(b03), reason: id);
+      }
+      expect(cited, {reachability, context});
+      // The dossier stays traced beside the new reads.
+      for (final id in ['gql.UserFetchById', 'screen.ProfileViewScreen']) {
+        expect(names(rows[id]!, 'tools'), contains('tentura_person_get'));
+      }
+    });
+
+    test('the B03 section names both reads and their evidence', () {
+      final markdown = coverageArtifact('md');
+      final start = markdown.indexOf('### B03 ');
+      expect(start, isNonNegative, reason: 'No B03 section');
+      final end = markdown.indexOf('\n### ', start + 1);
+      final section = markdown.substring(start, end < 0 ? null : end);
+      expect(section, contains(reachability));
+      expect(section, contains(context));
+      expect(section, contains(b03));
+      // Like the B02 section: an Evidence line pointing at the parity test,
+      // and an explicit statement of what is still partial.
+      expect(section, matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b03)}')));
+      expect(section, matches(RegExp(r'Still partial:\s*\S')));
+    });
+
+    test('existing people reads keep their frozen schemas', () {
+      final snapshot =
+          jsonDecode(
+                File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+              )
+              as InventoryJson;
+      final tools = snapshot['tools']! as InventoryJson;
+      expect(tools['tentura_person_get'], {
+        'inputSchema': {
+          'type': 'object',
+          'properties': {
+            'person_id': {'type': 'string'},
+          },
+          'required': ['person_id'],
+        },
+        'outputSchema': {
+          'type': 'object',
+          'required': ['id', 'displayName', 'ties', 'help_tags'],
+        },
+        'legacyCalls': [
+          {'person_id': 'U0a1b2c3d4e5f'},
+        ],
+      });
+      expect(tools['tentura_people_list'], {
+        'inputSchema': {
+          'type': 'object',
+          'properties': {
+            'tag': {'type': 'string'},
+            'kind': {
+              'enum': ['user', 'phantom'],
+            },
+            'status': {
+              'enum': ['none', 'live', 'merged'],
+            },
+            'query': {'type': 'string'},
+            'cursor': {'type': 'string'},
+            'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+          },
+        },
+        'outputSchema': {
+          'type': 'object',
+          'required': ['people', 'nextCursor'],
+        },
+        'legacyCalls': [<String, Object?>{}],
+      });
+      expect(tools['tentura_candidate_assess'], {
+        'inputSchema': {
+          'type': 'object',
+          'properties': {
+            'request_id': {'type': 'string'},
+            'user_id': {'type': 'string'},
+          },
+          'required': ['request_id', 'user_id'],
+        },
+        'outputSchema': {
+          'type': 'object',
+          'required': [
+            'familiarity',
+            'reasons',
+            'flags',
+            'offer',
+            'preapproved',
+          ],
+        },
+        'legacyCalls': [
+          {'request_id': 'B0a1b2c3d4e5f', 'user_id': 'U0a1b2c3d4e5f'},
+        ],
+      });
+    });
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

@@ -46,15 +46,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 15 |
-| partial | 58 |
-| missing | 296 |
+| partial | 63 |
+| missing | 291 |
 | excluded | 112 |
 
 Total rows: 481.
 
 By surface:
 
-- GraphQL: full 9, partial 40, missing 269, excluded 15
+- GraphQL: full 12, partial 43, missing 263, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 18, missing 17, excluded 47
 - MCP-only: full 1, partial 0, missing 0, excluded 10
@@ -110,13 +110,15 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 ### B03 Explain reachability and batch people context
 
-- `gql.BeaconsInvolvedWithAuthor` missing: Beacons Involved With Author (query, beacon)
-- `gql.PersonFriendContextBatch` missing: Person Friend Context Batch (query, capability)
-- `gql.PersonSharedContexts` missing: Person Shared Contexts (query, profile_view)
-- `gql.PersonTopCapabilitiesBatch` missing: Person Top Capabilities Batch (query, capability)
-- `gql.ProfileCoCommitted` missing: Profile Co Committed (query, profile_view)
+- `gql.BeaconsInvolvedWithAuthor` partial: Beacons Involved With Author (query, beacon)
+- `gql.PersonFriendContextBatch` partial: Person Friend Context Batch (query, capability)
+- `gql.PersonSharedContexts` partial: Person Shared Contexts (query, profile_view)
+- `gql.PersonTopCapabilitiesBatch` partial: Person Top Capabilities Batch (query, capability)
+- `gql.ProfileCoCommitted` partial: Profile Co Committed (query, profile_view)
 - `gql.UserFetchById` partial: User Fetch By Id (query, profile)
 - `screen.ProfileViewScreen` partial: Open Profile View Screen (navigation)
+
+`tentura_person_explain_reachability` applies the forwarding predicate and reports mutual visibility, shared active Requests and up to 20 visible reciprocal connections. The connection count covers only the IDs shown. `tentura_people_context` returns the viewer's vote, subjective help tags and up to 20 shared active Requests per readable person for 1–100 supplied IDs. Both require `tentura.read`. Evidence: `packages/server/test/agent/parity/b03_pg_test.dart` compares the domain decision, blocked and hidden peers, dossier fields and SQL statement counts for 1 and 50 people. Still partial: the summaries do not reproduce the full profile, historical co-commitments, author filtering, friend activity statistics or capability ranking.
 
 ### B04 Choose eligible Request recipients
 

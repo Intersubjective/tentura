@@ -446,6 +446,14 @@ final class McpStubController {
   }) => {
     'name': name,
     'title': tool.title,
+    'kind': tool.readOnlyHint
+        ? 'read'
+        : tool.destructiveHint
+        ? 'destructive'
+        : tool.openWorldHint
+        ? 'outward'
+        : 'private',
+    'scopes': tool.requiredScopes,
     'inputSchema': requiresActor
         ? _withActor(tool.inputSchema)
         : tool.inputSchema,

@@ -1,3 +1,5 @@
+import 'package:drift_postgres/drift_postgres.dart';
+
 import 'package:tentura_server/consts/constellation_consts.dart';
 
 import '../database/tentura_db.dart';
@@ -43,18 +45,23 @@ SELECT EXISTS (
     return row.read<bool>('visible');
   }
 
-  Future<int> voteToward(String ownerId, String personId) async {
-    final row = await _db
+  Future<Map<String, int>> votesToward(
+    String ownerId,
+    List<String> personIds,
+  ) async {
+    if (personIds.isEmpty) return const {};
+    final rows = await _db
         .customSelect(
-          r'''
-SELECT amount FROM public.vote_user WHERE subject = $1 AND object = $2
-''',
+          r'SELECT object, amount FROM public.vote_user WHERE subject = $1 AND object = ANY($2::text[])',
           variables: [
             Variable.withString(ownerId),
-            Variable.withString(personId),
+            Variable<List<String>>(personIds, PgTypes.textArray),
           ],
         )
-        .getSingleOrNull();
-    return row?.read<int>('amount') ?? 0;
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('object'): row.read<int>('amount'),
+    };
   }
 }
