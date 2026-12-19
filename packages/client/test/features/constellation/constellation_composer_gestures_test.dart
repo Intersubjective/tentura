@@ -39,6 +39,7 @@ const _ego = Profile(id: 'ego', displayName: 'Ego');
 const _kindMenuRequest = Key('constellation.canvas.create_menu.request');
 const _kindMenuPost = Key('constellation.canvas.create_menu.post');
 const _createHereButton = Key('constellation.app_bar.create_here');
+const _addPersonButton = Key('constellation.composer.add_person');
 
 final class _StubRepository implements ConstellationRepositoryPort {
   _StubRepository(this.field);
@@ -122,8 +123,10 @@ void main() {
         },
       );
 
-  Future<void> pumpTree(WidgetTester tester) async {
-    const size = Size(1200, 900);
+  Future<void> pumpTree(
+    WidgetTester tester, {
+    Size size = const Size(1200, 900),
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('en'),
@@ -131,7 +134,7 @@ void main() {
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MediaQuery(
-          data: const MediaQueryData(size: size),
+          data: MediaQueryData(size: size),
           child: TenturaResponsiveScope(
             child: MultiBlocProvider(
               providers: [
@@ -147,20 +150,44 @@ void main() {
                   value: composer,
                 ),
               ],
-              child: Column(
-                children: [
-                  const ConstellationAppBarRow(
-                    legendExpanded: false,
-                    onToggleLegend: _noop,
-                  ),
-                  Expanded(
-                    child: ConstellationBody(
-                      legendExpanded: false,
-                      onToggleLegend: _noop,
+              child:
+                  BlocListener<
+                    ConstellationComposerCubit,
+                    ConstellationComposerState
+                  >(
+                    bloc: composer,
+                    // The screen's own wiring: the Field recomposes for the session.
+                    listenWhen: (prev, curr) =>
+                        cubit.state.isComposing !=
+                            (composer.createCubit != null) ||
+                        !setEquals(prev.eligible, curr.eligible),
+                    listener: (context, selection) {
+                      if (composer.createCubit == null) {
+                        cubit.exitComposing();
+                      } else {
+                        cubit.enterComposing(
+                          draftCentre: selection.center.offset,
+                          candidateIds: selection.eligible,
+                          selectedIds: selection.selected,
+                          onToggle: composer.toggleMapRecipient,
+                        );
+                      }
+                    },
+                    child: const Column(
+                      children: [
+                        ConstellationAppBarRow(
+                          legendExpanded: false,
+                          onToggleLegend: _noop,
+                        ),
+                        Expanded(
+                          child: ConstellationBody(
+                            legendExpanded: false,
+                            onToggleLegend: _noop,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
             ),
           ),
         ),
@@ -173,10 +200,21 @@ void main() {
   /// Settles the layout first, then swaps in a composer whose people sit at
   /// fixed scene distances from the empty-canvas entry point, so selection
   /// counts do not depend on the layout algorithm.
-  Future<void> pump(WidgetTester tester) async {
-    const size = Size(1200, 900);
-    await tester.binding.setSurfaceSize(size);
-    addTearDown(() => tester.binding.setSurfaceSize(null));
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(1200, 900),
+  }) async {
+    if (size == const Size(1200, 900)) {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+    } else {
+      // A phone: the real view must be this big, or taps below the default
+      // 800x600 test surface miss the widgets.
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
+    }
     await tester.runAsync(() async {
       cubit = ConstellationCubit(
         case_: ConstellationStoreFixture(
@@ -187,11 +225,13 @@ void main() {
       );
       await cubit.stream.firstWhere((s) => s.status is StateIsSuccess);
     });
+    // The first-visit hint would sit over the composer sheet on a phone.
+    cubit.dismissFieldHoldHint();
     effects = FakeUiEffectPort();
     forwards = [];
     composer = makeComposer(const {});
-    await pumpTree(tester);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    await pumpTree(tester, size: size);
+    await tester.pumpAndSettle();
     final entry = cubit.graphController.viewportLocalToScene(
       tester
               .getSize(find.byType(GraphView<NodeDetails, EdgeDetails>))
@@ -203,7 +243,7 @@ void main() {
       for (var i = 0; i < _peerIds.length; i++)
         _peerIds[i]: entry + Offset(distances[i], 0),
     });
-    await pumpTree(tester);
+    await pumpTree(tester, size: size);
     await tester.pump(const Duration(milliseconds: 400));
   }
 
@@ -444,6 +484,204 @@ void main() {
           );
         }
       }
+    });
+
+    Future<void> enterManualSelection(WidgetTester tester) async {
+      await startViaSecondaryTap(tester);
+      await tester.tap(find.byKey(_addPersonButton));
+      await tester.pump();
+      expect(composer.state.manualSelectionEnabled, isTrue);
+      expect(composer.state.selected, isEmpty);
+    }
+
+    Offset personGlobal(WidgetTester tester, String id) {
+      final scene = cubit.graphController.getPositionOrNullForId('fp:$id')!;
+      return canvas(tester).topLeft +
+          cubit.graphController.sceneToViewportLocal(scene);
+    }
+
+    Future<void> tapPerson(
+      WidgetTester tester,
+      String id,
+      PointerDeviceKind kind,
+    ) async {
+      await tester.tapAt(personGlobal(tester, id), kind: kind);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    /// The part of the map the composer does not cover.
+    Rect uncoveredMap(WidgetTester tester) {
+      final map = canvas(tester);
+      final sheet = find.byKey(const Key('constellation.composer.sheet'));
+      return sheet.evaluate().isEmpty
+          ? map
+          : Rect.fromLTRB(
+              map.left,
+              map.top,
+              map.right,
+              tester.getRect(sheet).top,
+            );
+    }
+
+    /// A point in [area] with no person within a node's reach.
+    Offset blankPoint(WidgetTester tester, Rect area) {
+      final centres = [
+        for (final id in _peerIds) personGlobal(tester, id),
+      ];
+      for (final y in [0.2, 0.35, 0.5, 0.65, 0.8]) {
+        for (final x in [0.15, 0.3, 0.5, 0.7, 0.85]) {
+          final p = area.topLeft + Offset(area.width * x, area.height * y);
+          if (centres.every((c) => (c - p).distance > 80)) return p;
+        }
+      }
+      fail('no blank point in $area; people at $centres');
+    }
+
+    final chipA = find.byKey(const Key('constellation.composer.chip.a'));
+    final chipB = find.byKey(const Key('constellation.composer.chip.b'));
+    const kinds = [PointerDeviceKind.touch, PointerDeviceKind.mouse];
+
+    group('manual selection of people the composer placed on the map', () {
+      for (final kind in kinds) {
+        testWidgets(
+          'a ${kind.name} tap on a placed person selects them and shows '
+          'their recipient chip',
+          (tester) async {
+            await pump(tester);
+            await enterManualSelection(tester);
+            expect(chipA, findsNothing);
+
+            await tapPerson(tester, 'a', kind);
+
+            expect(composer.state.selected, contains('a'));
+            expect(chipA, findsOneWidget);
+          },
+        );
+
+        testWidgets(
+          'a ${kind.name} tap on a placed person on a phone-sized screen, '
+          'after panning them into the map above the composer sheet, shows '
+          'their recipient chip',
+          (tester) async {
+            await pump(tester, size: const Size(375, 667));
+            await enterManualSelection(tester);
+
+            final map = canvas(tester);
+            final visible = uncoveredMap(tester);
+            expect(
+              visible.height,
+              lessThan(map.height),
+              reason: 'the composer sheet must cover part of the phone map',
+            );
+            // Pan from a blank spot, so the press cannot grab a person.
+            final from = blankPoint(tester, visible);
+            final toVisibleCentre = visible.center - personGlobal(tester, 'a');
+            final pan = await tester.startGesture(from, kind: kind);
+            await pan.moveBy(toVisibleCentre / 2);
+            await pan.moveBy(toVisibleCentre / 2);
+            await pan.up();
+            await tester.pumpAndSettle();
+            expect(composer.state.selected, isEmpty);
+
+            final at = personGlobal(tester, 'a');
+            expect(
+              visible.deflate(20).contains(at),
+              isTrue,
+              reason: 'the person must be panned into the uncovered map',
+            );
+            await tester.tapAt(at, kind: kind);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 400));
+
+            expect(composer.state.selected, contains('a'));
+            expect(chipA, findsOneWidget);
+          },
+        );
+
+        testWidgets(
+          'a second ${kind.name} tap on a selected placed person removes '
+          'their recipient chip',
+          (tester) async {
+            await pump(tester);
+            await enterManualSelection(tester);
+
+            await tapPerson(tester, 'a', kind);
+            expect(chipA, findsOneWidget);
+            await tapPerson(tester, 'a', kind);
+
+            expect(composer.state.selected, isEmpty);
+            expect(chipA, findsNothing);
+          },
+        );
+
+        testWidgets(
+          'a ${kind.name} tap selects only the tapped placed person',
+          (tester) async {
+            await pump(tester);
+            await enterManualSelection(tester);
+
+            await tapPerson(tester, 'b', kind);
+
+            expect(composer.state.selected, {'b'});
+            expect(chipB, findsOneWidget);
+            expect(chipA, findsNothing);
+          },
+        );
+
+        testWidgets(
+          'a ${kind.name} drag that moves a placed person and is released '
+          'on them does not select them, and a later tap still does',
+          (tester) async {
+            await pump(tester);
+            await enterManualSelection(tester);
+            final before = personGlobal(tester, 'a');
+
+            final drag = await tester.startGesture(before, kind: kind);
+            if (kind == PointerDeviceKind.touch) {
+              // Touch lifts a person with a hold first.
+              await tester.pump(
+                kLongPressTimeout + const Duration(milliseconds: 50),
+              );
+            }
+            await drag.moveBy(const Offset(0, 40));
+            await drag.moveBy(const Offset(0, 40));
+            await tester.pump(const Duration(milliseconds: 50));
+            await drag.up();
+            await tester.pump(const Duration(milliseconds: 400));
+
+            expect(
+              (personGlobal(tester, 'a') - before).distance,
+              greaterThan(30),
+              reason: 'the drag must really have moved the person',
+            );
+            expect(composer.state.selected, isEmpty);
+            expect(chipA, findsNothing);
+
+            await tapPerson(tester, 'a', kind);
+            expect(composer.state.selected, {'a'});
+            expect(chipA, findsOneWidget);
+          },
+        );
+      }
+
+      testWidgets(
+        'a tap on blank canvas selects nobody, while a tap on a person does',
+        (tester) async {
+          await pump(tester);
+          await enterManualSelection(tester);
+
+          final blank = blankPoint(tester, uncoveredMap(tester));
+          await tester.tapAt(blank);
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(composer.state.selected, isEmpty);
+          expect(chipA, findsNothing);
+
+          // Positive control: taps are not simply dropped.
+          await tapPerson(tester, 'a', PointerDeviceKind.touch);
+          expect(composer.state.selected, {'a'});
+        },
+      );
     });
 
     testWidgets(
