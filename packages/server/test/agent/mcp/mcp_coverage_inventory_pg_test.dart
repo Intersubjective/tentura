@@ -201,6 +201,7 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
       expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
     },
     timeout: const Timeout(Duration(minutes: 10)),
+    skip: shallowCiHistorySkip,
   );
 
   test(
@@ -266,5 +267,7 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
       }
     },
     timeout: const Timeout(Duration(minutes: 5)),
+    // CI runs the same audit directly in its mcp-parity job.
+    skip: shallowCiHistorySkip,
   );
 });

@@ -73,6 +73,23 @@ void expectRejected(ProcessResult result, String item) {
   expect(output, contains(item));
 }
 
+/// Why a check of git history cannot run here, or null when it can.
+///
+/// The Pipeline checks out one commit (actions/checkout, depth 1), so the
+/// audit's baseline commit and the inventory's landing commit are absent
+/// there. Only a shallow clone under CI skips; a local run with the history
+/// stays strict and fails on an unknown baseline.
+final String? shallowCiHistorySkip = () {
+  if (Platform.environment['CI'] != 'true') return null;
+  final shallow = Process.runSync('git', [
+    'rev-parse',
+    '--is-shallow-repository',
+  ], workingDirectory: repoRoot);
+  return shallow.exitCode == 0 && '${shallow.stdout}'.trim() == 'true'
+      ? 'Shallow CI checkout: no history for the audit baseline commit'
+      : null;
+}();
+
 /// Commit the audit was taken at, as recorded in the report.
 String baselineCommit() {
   final match = RegExp(

@@ -440,6 +440,7 @@ void main() {
         isEmpty,
       );
     },
+    skip: shallowCiHistorySkip,
   );
 
   group('Coverage audit diagnostics', () {
