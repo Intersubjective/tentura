@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -10,11 +11,13 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_selection_c
 import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_selection_layers.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import 'constellation_interactive_flows_test.dart'
     show reloadFieldWithTwoContacts;
@@ -362,6 +365,359 @@ void main() {
             reason: '${contact.id} is drawn where it was',
           );
         }
+      },
+    );
+  }
+
+  // Row, Grid and Circle in the real browser after a cold reload at each
+  // viewport: each formation is picked by touch and by keyboard (focus moves
+  // into the editor, Tab reaches the choice, Enter picks it, Escape closes),
+  // rotates and moves from the bar, warns when a place falls off the Field,
+  // and Cancel writes nothing; reopening starts on Sector with the first
+  // draft. Every run prints its sibling-matrix row with the actual outcome.
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'Row, Grid and Circle are picked by touch and keyboard, rotate, move, '
+      'warn off the Field, cancel without writing and reopen on Sector at '
+      '$window $locale',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final (first, second) = await reloadFieldWithTwoContacts(
+          tester,
+          window,
+          locale,
+        );
+        final body = find.byType(ConstellationBody);
+        final selection = tester
+            .element(body)
+            .read<ConstellationSelectionCubit>();
+        readConstellationCubit(tester).dismissFieldHoldHint();
+        await pumpSettleBounded(tester);
+        // Called only after the assertions of its row have passed, so a
+        // row is never recorded for an outcome that was not verified.
+        void record(String formation, String input, String outcome) {
+          final row =
+              'SIBLING_MATRIX ${window.width.toInt()}x'
+              '${window.height.toInt()} $locale $formation $input: $outcome';
+          // The run log keeps the sibling matrix with its actual outcomes.
+          // ignore: avoid_print
+          print(row);
+        }
+
+        Finder node(ConstellationAnchorTarget contact) =>
+            find.byKey(TestIds.key(TestIds.graphNode(contact.graphNodeId)));
+
+        Future<void> tapControl(Key key) async {
+          final control = find.byKey(key);
+          await pumpUntilVisible(tester, control.hitTestable());
+          await tester.tap(control);
+          await pumpSettleBounded(tester);
+        }
+
+        bool focusedIn(Finder control) {
+          final context = FocusManager.instance.primaryFocus?.context;
+          if (context == null || control.evaluate().isEmpty) return false;
+          final element = control.evaluate().single;
+          if (context == element) return true;
+          var inside = false;
+          context.visitAncestorElements((ancestor) {
+            if (ancestor == element) {
+              inside = true;
+              return false;
+            }
+            return true;
+          });
+          return inside;
+        }
+
+        Future<void> tabTo(Key key) async {
+          final control = find.byKey(key);
+          expect(control, findsOneWidget, reason: '$key is in the editor');
+          for (var i = 0; i < 80 && !focusedIn(control); i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+          }
+          expect(focusedIn(control), isTrue, reason: '$key is reachable');
+          await pumpSettleBounded(tester);
+        }
+
+        // Every control of the open editor's bar.
+        final editorControls = <Key>[
+          for (final name in ['sector', 'row', 'grid', 'circle'])
+            Key('constellation.selection.formation.$name'),
+          _sizeUp,
+          _sizeDown,
+          _rotateLeft,
+          _rotateRight,
+          for (final (key, _, _) in _moves) key,
+          const Key('constellation.selection.sector_cancel'),
+          const Key('constellation.selection.sector_apply'),
+        ];
+
+        /// Opens the editor from the keyboard alone: Tab to Arrange, Enter.
+        /// Focus must then sit on an editor control without another Tab.
+        Future<String> openByKeyboard() async {
+          expect(selection.state.sector, isNull, reason: 'editor closed');
+          await tabTo(const Key('constellation.selection.arrange'));
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await pumpSettleBounded(tester);
+          expect(
+            selection.state.sector,
+            isNotNull,
+            reason: 'Enter on Arrange opens the editor',
+          );
+          final holder = editorControls.where(
+            (key) => focusedIn(find.byKey(key)),
+          );
+          expect(
+            holder,
+            hasLength(1),
+            reason:
+                'focus moved into the editor on open; it is on '
+                '${FocusManager.instance.primaryFocus}',
+          );
+          return holder.single.toString();
+        }
+
+        ConstellationSectorDraft draft() {
+          final sector = selection.state.sector;
+          expect(sector, isNotNull, reason: 'the preview is open');
+          return sector!;
+        }
+
+        late final ConstellationSectorDraft opened;
+        late final Map<String, Offset> sectorTargets;
+
+        Key formationKey(String name) =>
+            Key('constellation.selection.formation.$name');
+
+        // On the web a chosen chip is announced as checked (aria-checked),
+        // not selected: Flutter's chip maps one to the other there.
+        void expectChosen(String name) => expect(
+          tester.getSemantics(find.byKey(formationKey(name))),
+          isSemantics(hasCheckedState: true, isChecked: true),
+          reason: '$name is chosen',
+        );
+
+        // The ghost place the preview paints for each selected contact, in
+        // scene coordinates: each ghost is a line from its node. Read from
+        // the painting so the check does not depend on which function
+        // computes a formation.
+        Map<String, Offset> previewTargets() {
+          final cubit = readConstellationCubit(tester);
+          final shape = tester.renderObject<RenderCustomPaint>(
+            find.byKey(const Key('constellation.sector.shape')),
+          );
+          final canvas = TestRecordingCanvas();
+          shape.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+          final lines = [
+            for (final call in canvas.invocations)
+              if (call.invocation.memberName == #drawLine)
+                (
+                  call.invocation.positionalArguments[0] as Offset,
+                  call.invocation.positionalArguments[1] as Offset,
+                ),
+          ];
+          final controller = cubit.graphController;
+          return {
+            for (final contact in [first, second])
+              contact.id: () {
+                final from = controller.sceneToViewportLocal(
+                  _sceneOf(cubit, contact),
+                );
+                final joined = lines.where(
+                  (line) => (line.$1 - from).distance < 1,
+                );
+                expect(
+                  joined,
+                  hasLength(1),
+                  reason: '${contact.id} has one ghost; painted $lines',
+                );
+                return controller.viewportLocalToScene(joined.single.$2);
+              }(),
+          };
+        }
+
+        void expectSameTargets(
+          Map<String, Offset> actual,
+          Map<String, Offset> expected,
+          String reason,
+        ) {
+          expect(actual.keys.toSet(), expected.keys.toSet(), reason: reason);
+          for (final MapEntry(key: id, value: point) in expected.entries) {
+            expect(
+              (actual[id]! - point).distance,
+              lessThan(1e-6),
+              reason: '$reason: $id',
+            );
+          }
+        }
+
+        void expectFirstDraft(String reason) {
+          final again = draft();
+          expectChosen('sector');
+          expect(again.centre, opened.centre, reason: '$reason: centre');
+          expect(again.direction, opened.direction, reason: '$reason: turn');
+          expect(again.radius, opened.radius, reason: '$reason: radius');
+          expect(
+            again.outerRadius,
+            opened.outerRadius,
+            reason: '$reason: outer radius',
+          );
+          expect(again.span, opened.span, reason: '$reason: span');
+          expectSameTargets(previewTargets(), sectorTargets, reason);
+        }
+
+        await tapControl(const Key('constellation.camera.arrange'));
+        await tapControl(const Key('constellation.arranging.select'));
+        for (final contact in [second, first]) {
+          await pumpUntilVisible(tester, node(contact).hitTestable());
+          await tester.tap(node(contact));
+          await pumpSettleBounded(tester);
+        }
+        final cubit = readConstellationCubit(tester);
+        final revisionBefore = cubit.state.field?.anchorProjection?.revision;
+        expect(revisionBefore, isNotNull, reason: 'the Field has loaded');
+        final nodesBefore = {
+          for (final contact in [first, second])
+            contact: _sceneOf(cubit, contact),
+        };
+
+        await tapControl(const Key('constellation.selection.arrange'));
+        opened = draft();
+        expectChosen('sector');
+        sectorTargets = previewTargets();
+
+        for (final formation in ['row', 'grid', 'circle']) {
+          // Touch.
+          await tapControl(formationKey(formation));
+          expectChosen(formation);
+          expect(
+            find.byKey(const Key('constellation.sector.shape')),
+            findsOneWidget,
+          );
+          final before = draft();
+          final targets = previewTargets();
+          await tapControl(_rotateRight);
+          await tapControl(_moves[1].$1);
+          final shift = draft().centre.offset - before.centre.offset;
+          expect(shift.dx, greaterThan(0), reason: 'moved right by touch');
+          for (final MapEntry(key: id, value: point)
+              in previewTargets().entries) {
+            final from = targets[id]! - before.centre.offset;
+            const step = ConstellationSelectionBar.rotateStep;
+            final want =
+                before.centre.offset +
+                Offset(
+                  from.dx * math.cos(step) - from.dy * math.sin(step),
+                  from.dx * math.sin(step) + from.dy * math.cos(step),
+                ) +
+                shift;
+            expect((point - want).distance, lessThan(1e-6), reason: id);
+          }
+          record(
+            formation,
+            'touch pick+rotate+move',
+            'targets turned by the rotate step about the old centre and '
+                'shifted by ${shift.dx.toStringAsFixed(1)} px',
+          );
+
+          // Off the Field and back.
+          const envelopeLeft =
+              kConstellationCanvasCentre +
+              kConstellationCoordinateMinUnits * kConstellationRingUnitPixels;
+          final inside = draft();
+          selection.editSector(
+            inside.copyWith(
+              centre: (x: envelopeLeft + 1, y: kConstellationCanvasCentre),
+            ),
+          );
+          await pumpSettleBounded(tester);
+          expect(
+            find.byKey(const Key('constellation.selection.sector_off_field')),
+            findsOneWidget,
+            reason: '$formation warns off the Field',
+          );
+          selection.editSector(draft().copyWith(centre: inside.centre));
+          await pumpSettleBounded(tester);
+          expect(
+            find.byKey(const Key('constellation.selection.sector_off_field')),
+            findsNothing,
+          );
+          record(formation, 'off-field warning', 'shown then cleared');
+
+          // Cancel by touch; reopen from the keyboard on Sector with the
+          // first draft.
+          await tapControl(const Key('constellation.selection.sector_cancel'));
+          expect(selection.state.sector, isNull, reason: 'Cancel closes');
+          final focusOnOpen = await openByKeyboard();
+          expectFirstDraft('$formation keyboard open after Cancel');
+          record(
+            formation,
+            'touch cancel, keyboard Tab+Enter on Arrange',
+            'editor open with focus on $focusOnOpen; Sector, first draft',
+          );
+
+          // Keyboard: Tab within the editor, Enter picks, Escape closes.
+          await tabTo(formationKey(formation));
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await pumpSettleBounded(tester);
+          expectChosen(formation);
+          final keyed = draft();
+          final keyedTargets = previewTargets();
+          expect(
+            keyedTargets.keys.every(
+              (id) => (keyedTargets[id]! - sectorTargets[id]!).distance > 1,
+            ),
+            isTrue,
+            reason: 'Enter on $formation repaints the ghosts',
+          );
+          await tabTo(_rotateRight);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await pumpSettleBounded(tester);
+          expect(
+            _turn(keyed.direction, draft().direction),
+            closeTo(ConstellationSelectionBar.rotateStep, 1e-9),
+          );
+          await tabTo(_moves[1].$1);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await pumpSettleBounded(tester);
+          _expectMovedAlong(keyed, draft(), 1, 0, 'move right by keyboard');
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await pumpSettleBounded(tester);
+          expect(selection.state.sector, isNull, reason: 'Escape closes');
+          expect(selection.state.arranging, isTrue);
+          final focusOnReopen = await openByKeyboard();
+          expectFirstDraft('$formation keyboard reopen');
+          record(
+            formation,
+            'keyboard pick+rotate+move+Escape+reopen',
+            'Escape closed only the editor; Tab+Enter reopened it with focus '
+                'on $focusOnReopen, Sector, first draft',
+          );
+        }
+        await tapControl(const Key('constellation.selection.sector_cancel'));
+
+        await cubit.load();
+        await pumpSettleBounded(tester);
+        expect(
+          cubit.state.field?.anchorProjection?.revision,
+          revisionBefore,
+          reason: 'no anchor write reached the server',
+        );
+        for (final MapEntry(key: contact, value: centre)
+            in nodesBefore.entries) {
+          expect(
+            (_sceneOf(cubit, contact) - centre).distance,
+            lessThan(2),
+            reason: '${contact.id} is drawn where it was',
+          );
+        }
+        semantics.dispose();
       },
     );
   }

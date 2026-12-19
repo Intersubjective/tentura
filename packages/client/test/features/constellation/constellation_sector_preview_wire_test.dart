@@ -268,4 +268,187 @@ void main() {
       );
     });
   }
+
+  // Row, Grid and Circle go through the same validated placement path as
+  // the sector: Apply sends exactly the previewed targets, the server's
+  // acknowledged anchors are those targets, and a refusal keeps the
+  // all-or-nothing behaviour. The previewed targets are read from what the
+  // editor paints (each ghost joined to its node), so the test does not
+  // depend on which function computes a formation.
+  for (final formation in ['row', 'grid', 'circle']) {
+    /// The ghost place the preview paints for each selected node, in scene
+    /// coordinates.
+    Map<ConstellationAnchorTarget, Offset> paintedTargets(
+      WidgetTester tester,
+      LayoutHistoryHarness h,
+    ) {
+      final lines = _paintedLines(tester);
+      final controller = h.cubit.graphController;
+      return {
+        for (final target in [arrangePersonOne, arrangePersonTwo])
+          target: () {
+            final from = controller.sceneToViewportLocal(
+              _scene(h.cubit, target.id),
+            );
+            final joined = lines.where((line) => (line.$1 - from).distance < 1);
+            expect(
+              joined,
+              hasLength(1),
+              reason: '${target.id} has one ghost; painted $lines',
+            );
+            return controller.viewportLocalToScene(joined.single.$2);
+          }(),
+      };
+    }
+
+    Future<Map<ConstellationAnchorTarget, Offset>> pickFormation(
+      WidgetTester tester,
+      LayoutHistoryHarness h,
+      ConstellationSelectionCubit selection,
+    ) async {
+      final chip = find.byKey(
+        Key('constellation.selection.formation.$formation'),
+      );
+      expect(chip, findsOneWidget, reason: '$formation is offered');
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(selection.state.sector, isNotNull, reason: 'still previewing');
+      return paintedTargets(tester, h);
+    }
+
+    Future<void> applyOverTheWire(
+      WidgetTester tester,
+      LayoutHistoryHarness h,
+    ) async {
+      final apply = find.byKey(
+        const Key('constellation.selection.sector_apply'),
+      );
+      await tester.ensureVisible(apply);
+      await tester.pumpAndSettle();
+      await tester.tap(apply);
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.runAsync(h.cubit.load);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('$formation: Apply sends the previewed targets over the wire '
+        'and the acknowledged anchors are exactly those targets', (
+      tester,
+    ) async {
+      final (:server, :h, :selection) = await _openPreview(tester);
+      final sectorTargets = paintedTargets(tester, h);
+      final previewed = await pickFormation(tester, h, selection);
+      expect(
+        previewed.values.every(
+          (p) => sectorTargets.values.every((q) => (p - q).distance > 1),
+        ),
+        isTrue,
+        reason: '$formation places differ from the sector places',
+      );
+      expect(
+        (previewed[arrangePersonOne]! - previewed[arrangePersonTwo]!).distance,
+        closeTo(selection.state.sector!.inputs.minSpacing, 1),
+        reason: 'two $formation places are one footprint apart',
+      );
+      expect(server.mutationRequests, isEmpty, reason: 'nothing sent yet');
+
+      await applyOverTheWire(tester, h);
+
+      expect(server.batches, hasLength(1), reason: 'one batch for the group');
+      expect(
+        server.batches.single.map((op) => op['targetId']),
+        unorderedEquals(['p1', 'p2']),
+      );
+      for (final MapEntry(key: target, value: point) in previewed.entries) {
+        final stored = server.anchors[target];
+        expect(stored, isNotNull, reason: '${target.id} was acknowledged');
+        expect(
+          (_anchorScene(stored!) - point).distance,
+          lessThan(1),
+          reason: '${target.id} is stored where the preview showed',
+        );
+        expect(
+          (_scene(h.cubit, target.id) - point).distance,
+          lessThan(1),
+          reason: '${target.id} is drawn where the preview showed',
+        );
+      }
+      expect(selection.state.sector, isNull, reason: 'the editor closes');
+    });
+
+    testWidgets('$formation: adjusting the preview with Size, rotation and '
+        'centre moves sends nothing over the wire', (tester) async {
+      final (:server, :h, :selection) = await _openPreview(tester);
+      await pickFormation(tester, h, selection);
+      final start = selection.state.sector;
+      for (final key in const [
+        Key('constellation.selection.size_up'),
+        Key('constellation.selection.rotate_right'),
+        Key('constellation.selection.move_right'),
+        Key('constellation.selection.size_down'),
+      ]) {
+        final control = find.byKey(key);
+        expect(control, findsOneWidget, reason: '$key is on the bar');
+        await tester.ensureVisible(control);
+        await tester.pumpAndSettle();
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+      }
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      expect(selection.state.sector, isNot(start), reason: 'it was adjusted');
+      expect(server.mutationRequests, isEmpty, reason: 'nothing sent');
+      expect(server.batches, isEmpty);
+    });
+
+    // Mirrors the sector: another device moves p2 while Apply is on its
+    // way and the server refuses p2's op with [reason].
+    for (final reason in ['conflict', 'reset']) {
+      testWidgets('$formation: Apply answered with $reason for one target '
+          'over the wire leaves no half-applied group, keeps the remote move '
+          'and adds no Undo entry', (tester) async {
+        final (:server, :h, :selection) = await _openPreview(tester);
+        final oneBefore = _scene(h.cubit, 'p1');
+        await pickFormation(tester, h, selection);
+        final remote = arrangePosition(5, -5);
+        expect(h.cubit.canUndoArrangement, isFalse, reason: 'fresh start');
+        server.onApply = () {
+          server
+            ..moveRemotely(arrangePersonTwo, remote)
+            ..refusals[arrangePersonTwo] = reason;
+        };
+
+        await applyOverTheWire(tester, h);
+
+        expect(server.batches, isNotEmpty, reason: 'Apply was sent');
+        expect(
+          server.batches.first.map((op) => op['targetId']),
+          containsAll(['p1', 'p2']),
+          reason: 'one batch for the group',
+        );
+        expect(
+          (_scene(h.cubit, 'p1') - oneBefore).distance,
+          lessThan(1),
+          reason: 'no half-applied group: p1 is drawn where it was',
+        );
+        expect(
+          (_scene(h.cubit, 'p2') - _anchorScene(remote)).distance,
+          lessThan(1),
+          reason: 'the remote move of p2 is shown, not overwritten',
+        );
+        expect(
+          h.cubit.canUndoArrangement,
+          isFalse,
+          reason: 'no Undo entry for an arrangement that did not happen',
+        );
+      });
+    }
+  }
 }

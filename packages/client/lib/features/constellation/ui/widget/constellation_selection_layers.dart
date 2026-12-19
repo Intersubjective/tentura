@@ -20,6 +20,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/constellation/constellation_formation_arrangement.dart';
 import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
 import '../bloc/constellation_cubit.dart';
@@ -858,31 +859,79 @@ double constellationSectorSpacing(
   return extent + tt.rowGap;
 }
 
-/// Where the arranged nodes would go for the sector being edited, from where
-/// they are drawn now (keyed by graph node id); null when there is no sector
-/// or nothing to place.
-ConstellationSectorLayout? constellationSectorPreview({
+/// Where the arranged nodes would go, by graph node id, and which of them
+/// fall off the field; with the band and rings when the formation is a
+/// sector.
+typedef ConstellationShapePreview = ({
+  Map<String, LPoint> targets,
+  Set<String> outside,
+  ConstellationSectorLayout? sector,
+});
+
+/// Where the arranged nodes would go for the arrangement being edited, in
+/// its formation, from where they are drawn now (keyed by graph node id);
+/// null when there is no arrangement or nothing to place.
+ConstellationShapePreview? constellationSectorPreview({
   required ConstellationMultiSelection selection,
   required ConstellationSectorItems items,
   required double minSpacing,
 }) {
   final sector = selection.sector;
   if (sector == null || items.members.isEmpty) return null;
-  return arrangeConstellationSector(
-    centre: sector.centre,
-    members: items.members,
-    direction: sector.direction,
-    span: sector.span,
-    innerRadius: sector.radius,
-    outerRadius: sector.outerRadius,
-    minSpacing: minSpacing,
-    bounds: _envelope,
+  final spacing = minSpacing * sector.spread;
+  final ConstellationFormationLayout formation;
+  switch (sector.formation) {
+    case ConstellationFormation.sector:
+      final layout = arrangeConstellationSector(
+        centre: sector.centre,
+        members: items.members,
+        direction: sector.direction,
+        span: sector.span,
+        innerRadius: sector.radius,
+        outerRadius: sector.outerRadius,
+        minSpacing: minSpacing,
+        bounds: _envelope,
+      );
+      return (
+        targets: layout.targets,
+        outside: layout.outside,
+        sector: layout,
+      );
+    case ConstellationFormation.row:
+      formation = arrangeConstellationRow(
+        centre: sector.centre,
+        members: items.members,
+        direction: sector.direction,
+        spacing: spacing,
+        bounds: _envelope,
+      );
+    case ConstellationFormation.grid:
+      formation = arrangeConstellationGrid(
+        centre: sector.centre,
+        members: items.members,
+        direction: sector.direction,
+        spacing: spacing,
+        bounds: _envelope,
+      );
+    case ConstellationFormation.circle:
+      formation = arrangeConstellationCircle(
+        centre: sector.centre,
+        members: items.members,
+        direction: sector.direction,
+        spacing: spacing,
+        bounds: _envelope,
+      );
+  }
+  return (
+    targets: formation.targets,
+    outside: formation.outside,
+    sector: null,
   );
 }
 
 /// The preview of the sector being edited, from the nodes and spacing frozen
 /// when it opened ([ConstellationSectorDraft.inputs]).
-ConstellationSectorLayout? _frozenSectorPreview(
+ConstellationShapePreview? _frozenSectorPreview(
   ConstellationMultiSelection selection,
 ) {
   final inputs = selection.sector?.inputs;
@@ -982,8 +1031,9 @@ ConstellationSectorDraft _initialSector({
 
 Offset _unit(double angle) => Offset(math.cos(angle), math.sin(angle));
 
-/// The sector as drawn now, in viewport coordinates: the shape follows the
-/// scene (it grows and shrinks with the zoom).
+/// The arrangement as drawn now, in viewport coordinates: the shape follows
+/// the scene (it grows and shrinks with the zoom). A row, grid or circle has
+/// no band: a press anywhere within its farthest place grabs it.
 final class _SectorGeometry {
   _SectorGeometry({
     required GraphController<NodeDetails, EdgeDetails> controller,
@@ -992,14 +1042,27 @@ final class _SectorGeometry {
     required this.hit,
   }) : centre = controller.sceneToViewportLocal(draft.centre.offset),
        scale = controller.cameraScale {
-    inner = (preview?.inner ?? draft.radius) * scale;
-    outer = (preview?.outer ?? draft.outerRadius) * scale;
+    final band = preview?.sector;
+    if (draft.formation == ConstellationFormation.sector) {
+      inner = (band?.inner ?? draft.radius) * scale;
+      outer = (band?.outer ?? draft.outerRadius) * scale;
+    } else {
+      var farthest = 0.0;
+      for (final target in preview?.targets.values ?? const <LPoint>[]) {
+        farthest = math.max(
+          farthest,
+          (target.offset - draft.centre.offset).distance,
+        );
+      }
+      inner = 0;
+      outer = farthest * scale;
+    }
     // A press on a node of the outer ring still grabs the sector.
     reach = outer + draft.inputs.minSpacing * scale / 2;
   }
 
   final ConstellationSectorDraft draft;
-  final ConstellationSectorLayout? preview;
+  final ConstellationShapePreview? preview;
   final Offset centre;
   final double scale;
 
@@ -1015,13 +1078,16 @@ final class _SectorGeometry {
   /// How far from the centre a press still grabs the sector.
   late final double reach;
 
+  /// Whether the shape is a sector band (and not a row, grid or circle).
+  bool get isSector => draft.formation == ConstellationFormation.sector;
+
   /// Whether a press at [local] grabs the sector: on its centre or inside
   /// its shape.
   bool grabs(Offset local) {
     final offset = local - centre;
     if (offset.distance <= hit / 2) return true;
     if (offset.distance > reach) return false;
-    if (draft.isFullCircle) return true;
+    if (!isSector || draft.isFullCircle) return true;
     final along =
         (math.atan2(offset.dy, offset.dx) - draft.start) % (2 * math.pi);
     return along <= draft.span;
@@ -1151,27 +1217,84 @@ class _SectorEditorState extends State<_SectorEditor> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.cubit.graphController;
-    return Listener(
+    final sector = widget.selection.state.sector;
+    final tt = context.tt;
+    final editor = GestureDetector(
+      key: const Key('constellation.selection.sector_editor'),
+      behavior: HitTestBehavior.opaque,
+      onScaleStart: _onStart,
+      onScaleUpdate: _onUpdate,
+      onScaleEnd: _onEnd,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([controller, controller.cameraRevision]),
+        builder: (context, _) {
+          final geometry = _geometry();
+          if (geometry == null) return const SizedBox.expand();
+          return _SectorView(cubit: widget.cubit, geometry: geometry);
+        },
+      ),
+    );
+    // Every finger on the editor counts for the session, the formations'
+    // panel included: a second finger there still hands the gesture to the
+    // camera.
+    Widget session(Widget child) => Listener(
       onPointerDown: _down,
       onPointerUp: _session.up,
       onPointerCancel: _session.up,
       onPointerPanZoomStart: _down,
       onPointerPanZoomEnd: _session.up,
       onPointerSignal: _camera.wheel,
-      child: GestureDetector(
-        key: const Key('constellation.selection.sector_editor'),
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: _onStart,
-        onScaleUpdate: _onUpdate,
-        onScaleEnd: _onEnd,
-        child: ListenableBuilder(
-          listenable: Listenable.merge([controller, controller.cameraRevision]),
-          builder: (context, _) {
-            final geometry = _geometry();
-            if (geometry == null) return const SizedBox.expand();
-            return _SectorView(cubit: widget.cubit, geometry: geometry);
-          },
+      child: child,
+    );
+    if (sector == null) return session(editor);
+    // The formations float on the map, at its left edge clear of the camera
+    // buttons on the right, and on the half away from the hub so the hub
+    // stays free to drag: the capped top chrome has no room left for them
+    // on a phone, nor the shared row on a wide screen.
+    final panel = Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      elevation: 3,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(tt.cardRadius),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(tt.tightGap),
+        child: _FormationChoice(
+          selected: sector.formation,
+          onSelected: widget.selection.formSector,
         ),
+      ),
+    );
+    return session(
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          editor,
+          ListenableBuilder(
+            listenable: Listenable.merge([
+              controller,
+              controller.cameraRevision,
+            ]),
+            builder: (context, child) {
+              final height = controller.viewportSize?.height;
+              final hub = controller.sceneToViewportLocal(sector.centre.offset);
+              final atTop = height == null || hub.dy > height / 2;
+              return Positioned(
+                top: atTop ? tt.rowGap : null,
+                bottom: atTop ? null : tt.rowGap,
+                left: tt.rowGap,
+                right: tt.rowGap * 2 + tt.buttonHeight,
+                child: Align(
+                  alignment: atTop
+                      ? AlignmentDirectional.topStart
+                      : AlignmentDirectional.bottomStart,
+                  child: child,
+                ),
+              );
+            },
+            child: panel,
+          ),
+        ],
       ),
     );
   }
@@ -1242,6 +1365,32 @@ class _SectorPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (geometry.isSector) _paintBand(canvas);
+    final line = Paint()
+      ..color = guide
+      ..strokeWidth = stroke;
+    for (final ghost in ghosts) {
+      final tint = ghost.outside ? error : color;
+      canvas
+        ..drawLine(ghost.from, ghost.to, line)
+        ..drawCircle(
+          ghost.to,
+          ghost.radius,
+          Paint()..color = tint.withValues(alpha: 0.16),
+        )
+        ..drawCircle(
+          ghost.to,
+          ghost.radius,
+          Paint()
+            ..color = tint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke * 2,
+        );
+    }
+  }
+
+  /// The sector's band, its edges and the rings the nodes go on.
+  void _paintBand(Canvas canvas) {
     final draft = geometry.draft;
     final centre = geometry.centre;
     final full = draft.isFullCircle;
@@ -1278,7 +1427,7 @@ class _SectorPainter extends CustomPainter {
       }
     }
     // The rings the nodes go on, faintly; the inner and outer edge in full.
-    for (final radius in geometry.preview?.rings ?? const <double>[]) {
+    for (final radius in geometry.preview?.sector?.rings ?? const <double>[]) {
       _arc(canvas, centre, radius * geometry.scale, draft, faint);
     }
     final edge = Paint()
@@ -1287,27 +1436,6 @@ class _SectorPainter extends CustomPainter {
       ..strokeWidth = stroke * 2;
     _arc(canvas, centre, inner, draft, edge);
     _arc(canvas, centre, outer, draft, edge);
-    final line = Paint()
-      ..color = guide
-      ..strokeWidth = stroke;
-    for (final ghost in ghosts) {
-      final tint = ghost.outside ? error : color;
-      canvas
-        ..drawLine(ghost.from, ghost.to, line)
-        ..drawCircle(
-          ghost.to,
-          ghost.radius,
-          Paint()..color = tint.withValues(alpha: 0.16),
-        )
-        ..drawCircle(
-          ghost.to,
-          ghost.radius,
-          Paint()
-            ..color = tint
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = stroke * 2,
-        );
-    }
   }
 
   static void _arc(
@@ -1742,22 +1870,35 @@ class ConstellationSelectionBar extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
         ),
-        if (offField)
-          Padding(
-            padding: EdgeInsets.only(top: context.tt.tightGap),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                l10n.constellationArrangeOffField,
-                key: const Key('constellation.selection.sector_off_field'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.error,
+        for (final (shown, text, key) in [
+          (
+            offField,
+            l10n.constellationArrangeOffField,
+            'constellation.selection.sector_off_field',
+          ),
+          (
+            sector.crowded,
+            l10n.constellationArrangeCollision,
+            'constellation.selection.formation_collision',
+          ),
+        ])
+          if (shown)
+            Padding(
+              padding: EdgeInsets.only(top: context.tt.tightGap),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  text,
+                  key: Key(key),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
                 ),
               ),
             ),
-          ),
       ],
     );
+
     final angles = Row(
       children: [
         IconButton(
@@ -1771,21 +1912,25 @@ class ConstellationSelectionBar extends StatelessWidget {
           ),
           icon: const Icon(Icons.rotate_left),
         ),
-        Expanded(
-          child: Slider(
-            key: const Key('constellation.selection.width'),
-            value: sector.span,
-            min: kConstellationSectorMinSpan,
-            max: kConstellationSectorMaxSpan,
-            divisions: 23,
-            label: '$degrees°',
-            semanticFormatterCallback: (_) =>
-                '${l10n.constellationArrangeWidth}: $degrees°',
-            onChanged: (value) {
-              if (_isCurrent(context)) selection.aimSector(span: value);
-            },
+        // Only a sector has a width.
+        if (sector.formation != ConstellationFormation.sector)
+          const Spacer()
+        else
+          Expanded(
+            child: Slider(
+              key: const Key('constellation.selection.width'),
+              value: sector.span,
+              min: kConstellationSectorMinSpan,
+              max: kConstellationSectorMaxSpan,
+              divisions: 23,
+              label: '$degrees°',
+              semanticFormatterCallback: (_) =>
+                  '${l10n.constellationArrangeWidth}: $degrees°',
+              onChanged: (value) {
+                if (_isCurrent(context)) selection.aimSector(span: value);
+              },
+            ),
           ),
-        ),
         IconButton(
           key: const Key('constellation.selection.rotate_right'),
           tooltip: l10n.constellationArrangeRotateRight,
@@ -1891,6 +2036,73 @@ class ConstellationSelectionBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [angles, adjustments, buttons, hints],
+    );
+  }
+}
+
+/// The formations the arrangement editor offers, the chosen one selected.
+/// Opening the editor moves keyboard focus onto the chosen formation, so the
+/// control that opened it (now gone) does not leave focus nowhere.
+class _FormationChoice extends StatefulWidget {
+  const _FormationChoice({required this.selected, required this.onSelected});
+
+  final ConstellationFormation selected;
+  final ValueChanged<ConstellationFormation> onSelected;
+
+  @override
+  State<_FormationChoice> createState() => _FormationChoiceState();
+}
+
+class _FormationChoiceState extends State<_FormationChoice> {
+  final _focus = [
+    for (final formation in ConstellationFormation.values)
+      FocusNode(debugLabel: 'formation ${formation.name}'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus[widget.selected.index].requestFocus();
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final node in _focus) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = L10n.of(context)!;
+    final tt = context.tt;
+    return Wrap(
+      spacing: tt.tightGap,
+      runSpacing: tt.tightGap,
+      children: [
+        for (final formation in ConstellationFormation.values)
+          ChoiceChip(
+            key: Key('constellation.selection.formation.${formation.name}'),
+            focusNode: _focus[formation.index],
+            label: Text(switch (formation) {
+              ConstellationFormation.sector =>
+                l10n.constellationArrangeFormationSector,
+              ConstellationFormation.row =>
+                l10n.constellationArrangeFormationRow,
+              ConstellationFormation.grid =>
+                l10n.constellationArrangeFormationGrid,
+              ConstellationFormation.circle =>
+                l10n.constellationArrangeFormationCircle,
+            }),
+            selected: formation == widget.selected,
+            // Choosing does not change the chips' widths.
+            showCheckmark: false,
+            onSelected: (_) => widget.onSelected(formation),
+          ),
+      ],
     );
   }
 }

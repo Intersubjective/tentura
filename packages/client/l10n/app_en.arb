@@ -11318,6 +11318,26 @@
   "@constellationArrangeOffField": {
     "context": "Field map: warning in «Arrange in a sector»: some target places are beyond the edge of the field, so Apply puts those nodes at the edge instead (#644)"
   },
+  "constellationArrangeFormationSector": "Sector",
+  "@constellationArrangeFormationSector": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out in a sector band"
+  },
+  "constellationArrangeFormationRow": "Row",
+  "@constellationArrangeFormationRow": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out on one straight line"
+  },
+  "constellationArrangeFormationGrid": "Grid",
+  "@constellationArrangeFormationGrid": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out in a near-square grid"
+  },
+  "constellationArrangeFormationCircle": "Circle",
+  "@constellationArrangeFormationCircle": {
+    "context": "Field map: arrangement editor choice that lays the selected nodes out on one circle"
+  },
+  "constellationArrangeCollision": "Some places are closer together than an item needs: those items will overlap.",
+  "@constellationArrangeCollision": {
+    "context": "Field map: warning in the arrangement editor: Size down put row, grid or circle places closer than the room one item takes, so items will overlap"
+  },
   "constellationArrangeSizeUp": "Make the sector larger",
   "@constellationArrangeSizeUp": {
     "context": "Field map: bar button of «Arrange in a sector» that scales the inner and outer radius up by the same step"

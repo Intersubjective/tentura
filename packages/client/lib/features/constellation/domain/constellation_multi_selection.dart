@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_formation_arrangement.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
@@ -61,10 +62,11 @@ final class ConstellationShapeInputs {
   final double minSpacing;
 }
 
-/// The sector the user is editing before the arrangement is written (#644):
-/// a centre anywhere on the field, the inner and outer radius of the band the
-/// nodes go in, the sector's direction and width, and the [inputs] it
-/// arranges, frozen when it opened.
+/// The arrangement the user is editing before it is written (#644): its
+/// [formation], a centre anywhere on the field, the inner and outer radius of
+/// the band a sector fills, the direction it faces, the sector's width, the
+/// [spread] of a row, grid or circle, and the [inputs] it arranges, frozen
+/// when it opened.
 @immutable
 final class ConstellationSectorDraft {
   const ConstellationSectorDraft({
@@ -73,12 +75,31 @@ final class ConstellationSectorDraft {
     required this.direction,
     this.span = kConstellationSectorDefaultSpan,
     this.inputs = ConstellationShapeInputs.none,
+    this.formation = ConstellationFormation.sector,
+    this.spread = 1,
     double outerRadius = 0,
     // A private field cannot be a named initializing formal.
     // ignore: prefer_initializing_formals
   }) : _outerRadius = outerRadius;
 
   final ConstellationShapeInputs inputs;
+
+  final ConstellationFormation formation;
+
+  /// Neighbour spacing of a row, grid or circle in footprints
+  /// ([ConstellationShapeInputs.minSpacing]): 1 when it opens, scaled by
+  /// Size.
+  final double spread;
+
+  /// Neighbour spacing of a row, grid or circle, in scene units.
+  double get spacing => inputs.minSpacing * spread;
+
+  /// A row, grid or circle sized down so far that neighbours are closer
+  /// than the room a node takes.
+  bool get crowded =>
+      formation != ConstellationFormation.sector &&
+      inputs.items.members.length >= 2 &&
+      spread < 1 - 1e-9;
 
   /// Scene coordinates.
   final LPoint centre;
@@ -109,6 +130,8 @@ final class ConstellationSectorDraft {
 
   ConstellationSectorDraft copyWith({
     ConstellationShapeInputs? inputs,
+    ConstellationFormation? formation,
+    double? spread,
     LPoint? centre,
     double? radius,
     double? outerRadius,
@@ -119,6 +142,8 @@ final class ConstellationSectorDraft {
     return ConstellationSectorDraft(
       centre: centre ?? this.centre,
       inputs: inputs ?? this.inputs,
+      formation: formation ?? this.formation,
+      spread: spread ?? this.spread,
       radius: inner,
       // An inner radius dragged past the outer one pushes it along.
       outerRadius: math.max(outerRadius ?? this.outerRadius, inner),
@@ -130,10 +155,13 @@ final class ConstellationSectorDraft {
     );
   }
 
-  /// Size: the inner and outer radius both scaled by [factor]; the centre,
-  /// heading and width stay.
-  ConstellationSectorDraft scaled(double factor) =>
-      copyWith(radius: radius * factor, outerRadius: outerRadius * factor);
+  /// Size: the inner and outer radius and the [spread] all scaled by
+  /// [factor]; the centre, heading and width stay.
+  ConstellationSectorDraft scaled(double factor) => copyWith(
+    radius: radius * factor,
+    outerRadius: outerRadius * factor,
+    spread: spread * factor,
+  );
 
   /// [edge] turned by [delta] radians while the other edge stays put, as
   /// when dragging one side of a pie slice. The width stops at its limits.
@@ -155,6 +183,8 @@ final class ConstellationSectorDraft {
   bool operator ==(Object other) =>
       other is ConstellationSectorDraft &&
       other.inputs == inputs &&
+      other.formation == formation &&
+      other.spread == spread &&
       other.centre == centre &&
       other.radius == radius &&
       other.outerRadius == outerRadius &&
@@ -162,8 +192,16 @@ final class ConstellationSectorDraft {
       other.span == span;
 
   @override
-  int get hashCode =>
-      Object.hash(inputs, centre, radius, outerRadius, direction, span);
+  int get hashCode => Object.hash(
+    inputs,
+    formation,
+    spread,
+    centre,
+    radius,
+    outerRadius,
+    direction,
+    span,
+  );
 }
 
 double _clampSpan(double span) =>

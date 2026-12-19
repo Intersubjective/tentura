@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_formation_arrangement.dart';
 
 import '../util/field_arranging_browser_back.dart';
 import '../../domain/constellation_multi_selection.dart';
@@ -150,6 +151,14 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     final sector = state.sector;
     if (isClosed || sector == null) return;
     emit(state.withSector(sector.copyWith(direction: direction, span: span)));
+  }
+
+  /// Lays the arrangement being edited out as [formation]; the centre,
+  /// direction and size stay.
+  void formSector(ConstellationFormation formation) {
+    final sector = state.sector;
+    if (isClosed || sector == null) return;
+    emit(state.withSector(sector.copyWith(formation: formation)));
   }
 
   /// Size: scales both radii of the sector being edited by [factor].

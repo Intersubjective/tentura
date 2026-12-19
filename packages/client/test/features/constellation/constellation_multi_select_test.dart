@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
+import 'dart:io' show File;
 import 'dart:math' as math;
 import 'dart:ui' show Tristate;
 
@@ -2963,6 +2965,673 @@ void main() {
           );
         });
       }
+
+      // Row, Grid and Circle formations beside the sector: the same frozen
+      // preview and bar controls, deterministic targets, overflow and
+      // collision warnings, and Cancel that writes nothing.
+      group('Row, Grid and Circle formations', () {
+        const formationKeys = <String, Key>{
+          'sector': Key('constellation.selection.formation.sector'),
+          'row': Key('constellation.selection.formation.row'),
+          'grid': Key('constellation.selection.formation.grid'),
+          'circle': Key('constellation.selection.formation.circle'),
+        };
+        const labels = <String, (String, String)>{
+          'sector': ('Sector', 'Сектор'),
+          'row': ('Row', 'Ряд'),
+          'grid': ('Grid', 'Сетка'),
+          'circle': ('Circle', 'Круг'),
+        };
+        const formations = ['row', 'grid', 'circle'];
+        const offFieldKey = Key('constellation.selection.sector_off_field');
+        const cancelKey = Key('constellation.selection.sector_cancel');
+        const arrangeKey = Key('constellation.selection.arrange');
+        // One press of the rotate buttons, shared with the sector.
+        const rotateStep = ConstellationSelectionBar.rotateStep;
+
+        /// Adds people until the Field holds [total] of them.
+        void seedPeople(_Server server, int total) {
+          for (var i = server.people.length; i < total; i++) {
+            server.people.add(
+              ConstellationPerson(id: 'p$i', displayName: 'Person $i'),
+            );
+          }
+        }
+
+        List<ConstellationAnchorTarget> everyone(_Harness h) => [
+          for (final person in h.server.people)
+            ConstellationAnchorTarget.person(person.id),
+        ];
+
+        Future<void> pick(WidgetTester tester, String formation) =>
+            tapControl(tester, formationKeys[formation]!);
+
+        /// The warning [key] is itself announced: its nearest Semantics
+        /// wrapper is a live region (not merely some region further up).
+        void expectOwnLiveRegion(WidgetTester tester, Key key) {
+          final wrappers = find.ancestor(
+            of: find.byKey(key),
+            matching: find.byType(Semantics),
+          );
+          expect(wrappers, findsWidgets, reason: '$key has a Semantics');
+          expect(
+            tester.widget<Semantics>(wrappers.first).properties.liveRegion,
+            isTrue,
+            reason: '$key is wrapped in its own live region',
+          );
+        }
+
+        /// The new copy the collision warning must show, from the ARB files
+        /// (read at run time so a missing entry fails as an assertion).
+        String collisionCopy({required bool ru}) {
+          final arb =
+              jsonDecode(
+                    File('l10n/app_${ru ? 'ru' : 'en'}.arb').readAsStringSync(),
+                  )
+                  as Map<String, dynamic>;
+          final copy = arb['constellationArrangeCollision'];
+          expect(
+            copy,
+            isA<String>().having((c) => c.trim(), 'text', isNotEmpty),
+            reason:
+                'app_${ru ? 'ru' : 'en'}.arb has the collision warning copy '
+                'constellationArrangeCollision',
+          );
+          expect(
+            copy,
+            isNot(arb['constellationArrangeOffField']),
+            reason: 'the collision copy is not the off-field copy',
+          );
+          return copy as String;
+        }
+
+        Offset rotated(Offset point, Offset centre, double radians) =>
+            turned(point, centre, radians);
+
+        void expectSameTargets(
+          Map<ConstellationAnchorTarget, Offset> actual,
+          Map<ConstellationAnchorTarget, Offset> expected,
+          String reason,
+        ) {
+          expect(actual.keys.toSet(), expected.keys.toSet(), reason: reason);
+          for (final MapEntry(key: target, value: point) in expected.entries) {
+            expect(
+              actual[target]!.dx,
+              closeTo(point.dx, 1e-6),
+              reason: '$reason: ${target.id} x',
+            );
+            expect(
+              actual[target]!.dy,
+              closeTo(point.dy, 1e-6),
+              reason: '$reason: ${target.id} y',
+            );
+          }
+        }
+
+        const collisionKey = Key(
+          'constellation.selection.formation_collision',
+        );
+
+        /// String keys of every widget on screen whose key names a
+        /// constellation selection or sector control.
+        Set<String> editorKeys(WidgetTester tester) => {
+          for (final element
+              in find
+                  .byWidgetPredicate(
+                    (widget) =>
+                        widget.key is ValueKey<String> &&
+                        ((widget.key! as ValueKey<String>).value.startsWith(
+                              'constellation.selection.',
+                            ) ||
+                            (widget.key! as ValueKey<String>).value.startsWith(
+                              'constellation.sector.',
+                            )),
+                  )
+                  .evaluate())
+            (element.widget.key! as ValueKey<String>).value,
+        };
+
+        /// The closest two targets of [targets].
+        double nearestPair(Iterable<Offset> targets) {
+          final points = targets.toList();
+          var nearest = double.infinity;
+          for (var i = 0; i < points.length; i++) {
+            for (var j = i + 1; j < points.length; j++) {
+              nearest = math.min(nearest, (points[i] - points[j]).distance);
+            }
+          }
+          return nearest;
+        }
+
+        for (final ru in [false, true]) {
+          final language = ru ? 'Russian phone' : 'English';
+          testWidgets('$language: the editor offers Sector, Row, Grid and '
+              'Circle, opens on Sector, keeps the shared bar controls for '
+              'each and shows no audience radius', (tester) async {
+            final semantics = tester.ensureSemantics();
+            final h = await _mount(tester, phoneRu: ru);
+            await openPreview(tester, h);
+            final sectorTargets = preview(tester, h);
+            final sectorDraft = draft(h);
+            final sectorControls = editorKeys(tester);
+            expect(sectorControls, isNotEmpty);
+
+            for (final MapEntry(key: name, value: key)
+                in formationKeys.entries) {
+              final chip = find.byKey(key);
+              expect(chip, findsOneWidget, reason: '$name is offered');
+              final (en, rus) = labels[name]!;
+              expect(
+                find.descendant(of: chip, matching: find.text(ru ? rus : en)),
+                findsOneWidget,
+                reason: '$name is labelled in ${ru ? 'Russian' : 'English'}',
+              );
+              expect(
+                tester.getSemantics(chip),
+                isSemantics(isSelected: name == 'sector'),
+                reason: 'the editor opens on Sector',
+              );
+            }
+
+            for (final name in [...formations, 'sector']) {
+              await pick(tester, name);
+              expect(
+                tester.getSemantics(find.byKey(formationKeys[name]!)),
+                isSemantics(isSelected: true),
+                reason: '$name is now chosen',
+              );
+              expect(
+                find.byKey(const Key('constellation.sector.shape')),
+                findsOne,
+                reason: '$name shows the same frozen preview',
+              );
+              for (final key in [
+                sizeUp,
+                sizeDown,
+                rotateLeft,
+                rotateRight,
+                for (final (key, _, _) in moves) key,
+                cancelKey,
+                const Key('constellation.selection.sector_apply'),
+              ]) {
+                expect(find.byKey(key), findsOneWidget, reason: '$name: $key');
+              }
+              final audience = RegExp(
+                'audience|аудитор|radius|радиус',
+                caseSensitive: false,
+              );
+              expect(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      (widget is Text &&
+                          audience.hasMatch(
+                            widget.data ?? widget.textSpan?.toPlainText() ?? '',
+                          )) ||
+                      (widget is Tooltip &&
+                          audience.hasMatch(widget.message ?? '')) ||
+                      (widget is Semantics &&
+                          audience.hasMatch(widget.properties.label ?? '')),
+                ),
+                findsNothing,
+                reason: '$name shows no audience radius text or label',
+              );
+              final controls = editorKeys(tester);
+              expect(
+                controls.where(
+                  (k) => k.contains('audience') || k.contains('radius'),
+                ),
+                isEmpty,
+                reason: '$name has no audience or radius control',
+              );
+              expect(
+                controls.difference(sectorControls),
+                isEmpty,
+                reason:
+                    '$name adds no control, ring or label the Sector '
+                    'editor lacks',
+              );
+              expect(
+                find.descendant(
+                  of: find.byKey(const Key('constellation.sector.shape')),
+                  matching: find.byType(CustomPaint),
+                ),
+                findsNothing,
+                reason:
+                    '$name paints in the one shared preview, no extra '
+                    'ring layer',
+              );
+              final targets = preview(tester, h);
+              expect(targets.keys, unorderedEquals([_ann, _bob]));
+              expectGhostsAt(tester, h, targets);
+            }
+            expect(tester.takeException(), isNull, reason: 'no overflow');
+            expect(
+              draft(h).centre,
+              sectorDraft.centre,
+              reason: 'switching formation keeps the centre',
+            );
+            expectSameTargets(
+              preview(tester, h),
+              sectorTargets,
+              'Sector keeps its targets after a round trip',
+            );
+            expect(h.server.applies, isEmpty);
+            semantics.dispose();
+          });
+        }
+
+        for (final formation in formations) {
+          for (final count in [2, 256]) {
+            testWidgets('$formation with $count selected: one rotate-right '
+                'and one move-right step turn the opened targets about the '
+                'old centre and shift them by the move, the same every time', (
+              tester,
+            ) async {
+              final h = await _mount(
+                tester,
+                includePosts: false,
+                seed: (server) => seedPeople(server, count),
+              );
+              final targets = count == 2 ? [_ann, _bob] : everyone(h);
+              expect(targets, hasLength(count));
+
+              Future<Map<ConstellationAnchorTarget, Offset>> run() async {
+                await open(tester, h, targets);
+                await pick(tester, formation);
+                final opened = preview(tester, h);
+                final centre = draft(h).centre.offset;
+                expect(opened, hasLength(count), reason: 'all are arranged');
+                expect(
+                  nearestPair(opened.values),
+                  closeTo(draft(h).inputs.minSpacing, 1e-6),
+                  reason: 'neighbours are one footprint apart when opened',
+                );
+
+                await tapControl(tester, rotateRight);
+                await tapControl(tester, moves[1].$1);
+                final shift = draft(h).centre.offset - centre;
+                expect(shift.dx, greaterThan(0), reason: 'moved right');
+                final adjusted = preview(tester, h);
+                expectSameTargets(adjusted, {
+                  for (final MapEntry(key: target, value: point)
+                      in opened.entries)
+                    target: rotated(point, centre, rotateStep) + shift,
+                }, 'rotated about the old centre, then moved');
+                expectGhostsAt(tester, h, adjusted);
+
+                await tapControl(tester, cancelKey);
+                expect(h.selection.state.sector, isNull);
+                return adjusted;
+              }
+
+              final first = await run();
+              final second = await run();
+              expectSameTargets(second, first, 'the same steps repeat');
+              expect(h.server.applies, isEmpty);
+            });
+          }
+
+          for (final count in [2, 256]) {
+            testWidgets('$formation with $count selected: the preview lays '
+                'the places out as a $formation centred on the preview '
+                'centre, turned to its direction, neighbours one footprint '
+                'apart', (tester) async {
+              final h = await _mount(
+                tester,
+                includePosts: false,
+                seed: (server) => seedPeople(server, count),
+              );
+              final targets = count == 2 ? [_ann, _bob] : everyone(h);
+              await open(tester, h, targets);
+              await pick(tester, formation);
+              final d = draft(h);
+              final spacing = d.inputs.minSpacing;
+              final centre = d.centre.offset;
+              final u = Offset(math.cos(d.direction), math.sin(d.direction));
+              final v = Offset(-u.dy, u.dx);
+              final places = preview(tester, h).values.toList();
+              expect(places, hasLength(count), reason: 'all are placed');
+              // Coordinates along and across the preview direction.
+              final along = [
+                for (final p in places)
+                  (p - centre).dx * u.dx + (p - centre).dy * u.dy,
+              ];
+              final across = [
+                for (final p in places)
+                  (p - centre).dx * v.dx + (p - centre).dy * v.dy,
+              ];
+              const eps = 1e-6;
+              List<double> distinct(List<double> values) {
+                final sorted = [...values]..sort();
+                final out = <double>[];
+                for (final x in sorted) {
+                  if (out.isEmpty || x - out.last > 1e-3) out.add(x);
+                }
+                return out;
+              }
+
+              void expectEvenlySpaced(List<double> levels, String what) {
+                for (var i = 1; i < levels.length; i++) {
+                  expect(
+                    levels[i] - levels[i - 1],
+                    closeTo(spacing, eps),
+                    reason: '$what are one footprint apart',
+                  );
+                }
+                expect(
+                  (levels.first + levels.last) / 2,
+                  closeTo(0, eps),
+                  reason: '$what are centred on the preview centre',
+                );
+              }
+
+              switch (formation) {
+                case 'row':
+                  for (final a in across) {
+                    expect(a, closeTo(0, eps), reason: 'on one line');
+                  }
+                  final levels = distinct(along);
+                  expect(levels, hasLength(count), reason: 'no two share');
+                  expectEvenlySpaced(levels, 'row neighbours');
+                case 'grid':
+                  final columns = math.sqrt(count).ceil();
+                  final rows = (count / columns).ceil();
+                  final xs = distinct(along);
+                  final ys = distinct(across);
+                  expect(xs, hasLength(columns), reason: 'columns');
+                  expect(ys, hasLength(rows), reason: 'rows');
+                  expectEvenlySpaced(xs, 'columns');
+                  if (rows > 1) expectEvenlySpaced(ys, 'rows');
+                  expect(
+                    places
+                        .map((p) => '${p.dx.round()},${p.dy.round()}')
+                        .toSet(),
+                    hasLength(count),
+                    reason: 'every grid cell holds one place',
+                  );
+                default:
+                  final radius = spacing / (2 * math.sin(math.pi / count));
+                  final angles = <double>[];
+                  for (var i = 0; i < count; i++) {
+                    expect(
+                      math.sqrt(along[i] * along[i] + across[i] * across[i]),
+                      closeTo(radius, eps),
+                      reason:
+                          'on the smallest circle that keeps '
+                          'neighbours one footprint apart',
+                    );
+                    angles.add(math.atan2(across[i], along[i]));
+                  }
+                  angles.sort();
+                  for (var i = 1; i < count; i++) {
+                    expect(
+                      angles[i] - angles[i - 1],
+                      closeTo(2 * math.pi / count, eps),
+                      reason: 'equal steps round the circle',
+                    );
+                  }
+              }
+              expect(h.server.applies, isEmpty);
+            });
+          }
+
+          testWidgets('$formation: a target past the Field bounds shows the '
+              'off-field warning as a live region until the preview is moved '
+              'back inside', (tester) async {
+            final h = await _mount(tester);
+            await openPreview(tester, h);
+            await pick(tester, formation);
+            final inside = draft(h);
+            expect(find.byKey(offFieldKey), findsNothing);
+
+            const envelopeLeft =
+                kConstellationCanvasCentre +
+                kConstellationCoordinateMinUnits * kConstellationRingUnitPixels;
+            // With the centre at the left edge, a facing that lays the two
+            // places across x puts one past it; which facing does depends
+            // on the formation, so the first one that does is kept.
+            for (final direction in [inside.direction, 0.0]) {
+              h.selection.editSector(
+                inside.copyWith(
+                  centre: (x: envelopeLeft + 1, y: kConstellationCanvasCentre),
+                  direction: direction,
+                ),
+              );
+              await _frames(tester);
+              if (preview(tester, h).values.any((p) => p.dx < envelopeLeft)) {
+                break;
+              }
+            }
+            expect(
+              preview(tester, h).values.any((p) => p.dx < envelopeLeft),
+              isTrue,
+              reason: 'the test needs a place off the field',
+            );
+            expect(find.byKey(offFieldKey), findsOneWidget);
+            expect(
+              find.text(
+                'Some places fall outside the field: those items will be '
+                'placed at the edge of the field.',
+              ),
+              findsOneWidget,
+            );
+            expectOwnLiveRegion(tester, offFieldKey);
+
+            h.selection.editSector(
+              draft(h).copyWith(
+                centre: inside.centre,
+                direction: inside.direction,
+              ),
+            );
+            await _frames(tester);
+            expect(find.byKey(offFieldKey), findsNothing);
+            expect(h.server.applies, isEmpty);
+          });
+
+          for (final ru in [false, true]) {
+            final language = ru ? 'Russian phone' : 'English';
+            testWidgets('$language: $formation warns of a collision when '
+                'Size down puts two places closer than one footprint, and '
+                'stops once Size up restores the spacing', (tester) async {
+              final h = await _mount(tester, phoneRu: ru);
+              await openPreview(tester, h);
+              await pick(tester, formation);
+              final copy = collisionCopy(ru: ru);
+              expect(
+                find.byKey(collisionKey),
+                findsNothing,
+                reason: 'no collision at the opened size',
+              );
+              expect(find.text(copy), findsNothing);
+              expect(find.byKey(offFieldKey), findsNothing);
+
+              // Size down, a bounded number of steps, until two places are
+              // closer than one footprint: the step size is not pinned.
+              var downs = 0;
+              while (nearestPair(preview(tester, h).values) >=
+                      draft(h).inputs.minSpacing - 1e-6 &&
+                  downs < 12) {
+                await tapControl(tester, sizeDown);
+                downs++;
+              }
+              expect(
+                nearestPair(preview(tester, h).values),
+                lessThan(draft(h).inputs.minSpacing - 1e-6),
+                reason: 'Size down brought two places together',
+              );
+              final warning = find.byKey(collisionKey);
+              expect(warning, findsOneWidget, reason: 'collision warned');
+              final text = tester.widget<Text>(warning);
+              expect(
+                text.data ?? text.textSpan!.toPlainText(),
+                copy,
+                reason:
+                    'the warning shows the new '
+                    '${ru ? 'Russian' : 'English'} collision copy',
+              );
+              expect(
+                text.style?.color,
+                Theme.of(tester.element(warning)).colorScheme.error,
+                reason: 'the warning is in the error colour',
+              );
+              expectOwnLiveRegion(tester, collisionKey);
+              expect(tester.takeException(), isNull, reason: 'no overflow');
+
+              for (var i = 0; i < downs; i++) {
+                await tapControl(tester, sizeUp);
+              }
+              expect(
+                nearestPair(preview(tester, h).values),
+                greaterThanOrEqualTo(draft(h).inputs.minSpacing - 1e-6),
+                reason: 'Size up restored the spacing',
+              );
+              expect(find.byKey(collisionKey), findsNothing);
+              expect(find.text(copy), findsNothing);
+              expect(h.server.applies, isEmpty);
+            });
+          }
+        }
+
+        for (final how in ['Cancel', 'Escape', 'Back']) {
+          testWidgets('$how after changing formation, rotating, moving and '
+              'resizing writes nothing, leaves every anchor, and reopening '
+              'starts from the same Sector draft', (tester) async {
+            final semantics = tester.ensureSemantics();
+            final h = await _mount(tester, withScreen: how == 'Back');
+            FieldArrangingBrowserBackSync? history;
+            if (how == 'Back') {
+              history = FieldArrangingBrowserBackSync(
+                pushState: () {},
+                back: () {},
+                replaceState: () {},
+              );
+              bindFieldHistory(
+                h.selection,
+                history,
+                onPop: Navigator.of(
+                  tester.element(find.byType(ConstellationBody)),
+                ).maybePop,
+              );
+            }
+            enterConstellationArrangingForTests(h.selection);
+            h.selection.addAll([_ann, _bob]);
+            await _frames(tester);
+            final nodes = {
+              for (final id in ['a', 'b', 'ego'])
+                id: tester.getCenter(_node(id)),
+            };
+            final anchors = {...h.server.anchors};
+
+            await tapChromeButton(tester, arrangeKey);
+            final first = draft(h);
+            final firstTargets = preview(tester, h);
+
+            await pick(tester, 'grid');
+            await tapControl(tester, rotateRight);
+            await tapControl(tester, moves[1].$1);
+            await tapControl(tester, sizeUp);
+            await pick(tester, 'circle');
+            expect(draft(h).centre, isNot(first.centre), reason: 'adjusted');
+
+            switch (how) {
+              case 'Cancel':
+                await tapControl(tester, cancelKey);
+              case 'Escape':
+                await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+              default:
+                expect(history!.sentinelPushed, isTrue);
+                expect(history.onPopState(), isTrue);
+            }
+            await _settle(tester);
+            // Leaving the screen at teardown drops the sentinel with its own
+            // traversal, so this is checked here rather than in the fake.
+            expect(
+              history?.backInvocationCount ?? 0,
+              0,
+              reason: 'a user Back must not trigger a second traversal',
+            );
+            expect(
+              h.selection.state.arranging,
+              isTrue,
+              reason: '$how closes only the editor, not Arrange',
+            );
+            expect(h.selected, {_ann, _bob}, reason: 'selection kept');
+
+            expect(h.selection.state.sector, isNull, reason: 'closed');
+            expect(h.server.applies, isEmpty, reason: 'nothing written');
+            expect(h.server.anchors, anchors, reason: 'anchors unchanged');
+            for (final MapEntry(key: id, value: centre) in nodes.entries) {
+              expect(tester.getCenter(_node(id)), centre, reason: '$id stays');
+            }
+
+            await tapChromeButton(tester, arrangeKey);
+            final again = draft(h);
+            expect(again.centre, first.centre, reason: 'centre');
+            expect(again.radius, first.radius, reason: 'inner radius');
+            expect(again.outerRadius, first.outerRadius, reason: 'outer');
+            expect(again.direction, first.direction, reason: 'direction');
+            expect(again.span, first.span, reason: 'span');
+            expect(
+              tester.getSemantics(find.byKey(formationKeys['sector']!)),
+              isSemantics(isSelected: true),
+              reason: 'reopens on Sector',
+            );
+            expectSameTargets(preview(tester, h), firstTargets, 'reopened');
+            expect(h.server.applies, isEmpty);
+            semantics.dispose();
+          });
+        }
+
+        for (final (count, reason) in const [
+          (0, 'Select at least two people, Requests or Posts'),
+          (1, 'Select at least two people, Requests or Posts'),
+          (257, 'You can arrange up to 256 at a time'),
+        ]) {
+          testWidgets('with $count selected there is no arrange action and no '
+              'formation editor', (tester) async {
+            final h = await _mount(
+              tester,
+              includePosts: false,
+              seed: (server) => seedPeople(server, math.max(count, 2)),
+            );
+            enterConstellationArrangingForTests(h.selection);
+            h.selection.addAll(everyone(h).take(count));
+            await _frames(tester);
+            expect(h.selected, hasLength(count));
+
+            final button = find.byKey(arrangeKey);
+            if (count == 0 && button.evaluate().isEmpty) {
+              // An empty selection hides the bar's actions while arranging:
+              // there is no action to take.
+              expect(find.byKey(arrangeKey).hitTestable(), findsNothing);
+            } else {
+              expect(
+                button,
+                findsOneWidget,
+                reason: 'the arrange action is shown, disabled',
+              );
+              expect(tester.widget<FilledButton>(button).onPressed, isNull);
+              final tooltip = tester.widget<Tooltip>(
+                find.ancestor(of: button, matching: find.byType(Tooltip)).first,
+              );
+              expect(tooltip.message, reason);
+            }
+            if (button.evaluate().isNotEmpty) {
+              await tester.tap(button, warnIfMissed: false);
+            }
+            await _frames(tester);
+            expect(h.selection.state.sector, isNull);
+            expect(
+              find.byKey(const Key('constellation.selection.sector_editor')),
+              findsNothing,
+            );
+            for (final key in formationKeys.values) {
+              expect(find.byKey(key), findsNothing);
+            }
+            expect(h.server.applies, isEmpty, reason: 'no placement written');
+          });
+        }
+      });
     });
   });
 }

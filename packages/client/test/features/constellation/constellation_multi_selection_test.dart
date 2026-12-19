@@ -322,6 +322,48 @@ void main() {
       );
     });
 
+    // The arrangement editor offers Sector, Row, Grid and Circle and always
+    // opens on Sector. The formation is read by name so that this cubit
+    // suite does not pin where the formation type is declared; choosing
+    // another formation and Cancel through the bar are covered by
+    // constellation_multi_select_test.dart.
+    String formationOf(ConstellationSectorDraft sector) =>
+        ((sector as dynamic).formation as Enum).name;
+
+    test('a fresh draft opens on the Sector formation', () {
+      cubit.beginSector(draft);
+      expect(formationOf(cubit.state.sector!), 'sector');
+    });
+
+    test('after turning, moving and resizing, Escape leaves the selection '
+        'and reopening from the same draft gives the first draft back, on '
+        'Sector, every time', () {
+      cubit.beginSector(draft);
+      final first = cubit.state.sector!;
+      expect(formationOf(first), 'sector');
+
+      for (var round = 0; round < 2; round++) {
+        cubit
+          ..aimSector(direction: first.direction + math.pi / 12)
+          ..editSector(
+            cubit.state.sector!.copyWith(
+              centre: (x: first.centre.x + 48, y: first.centre.y),
+            ),
+          );
+        cubit.scaleSector(1.25);
+        expect(cubit.state.sector, isNot(first), reason: 'adjusted');
+
+        expect(cubit.escape(), isTrue);
+        expect(cubit.state.sector, isNull, reason: 'the editor closes');
+        expect(cubit.state.targets, {_ann, _bob}, reason: 'selection kept');
+
+        cubit.beginSector(draft);
+        final again = cubit.state.sector!;
+        expect(again, first, reason: 'round $round reopens the first draft');
+        expect(formationOf(again), 'sector');
+      }
+    });
+
     test('Escape backs out of the sector first, then the selection', () {
       cubit.beginSector(draft);
 
