@@ -513,6 +513,199 @@ void main() {
     });
   });
 
+  group('Personal invitation evidence', () {
+    const b08 = 'packages/server/test/agent/parity/b08_pg_test.dart';
+    const prepare = 'tentura_invites_prepare';
+    const share = 'tentura_request_share';
+    const rowTools = {
+      'gql.PhantomInviteEnsure': (tool: prepare, scope: 'people.write'),
+      'gql.ForwardBeacon': (tool: share, scope: 'requests.write'),
+    };
+
+    test(
+      'the invite link and share actions trace to their tools and the B08 entrypoint',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final MapEntry(key: id, value: (:tool, :scope))
+            in rowTools.entries) {
+          final row = rows[id];
+          expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+          expect(row!['owner'], 'B08', reason: id);
+          expect(row['status'], isIn(['full', 'partial']), reason: id);
+          expect(names(row, 'tools'), contains(tool), reason: id);
+          expect(names(row, 'visibleUnder'), contains(scope), reason: id);
+          for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
+            expect(row[field], contains(tool), reason: '$id $field');
+          }
+          expect(row['testPath'], contains(b08), reason: id);
+        }
+      },
+    );
+
+    test(
+      'the B08 section names both invitation tools, their scopes and evidence',
+      () {
+        final markdown = coverageArtifact('md');
+        final start = markdown.indexOf('### B08 ');
+        expect(start, isNonNegative, reason: 'No B08 section');
+        final end = markdown.indexOf('\n### ', start + 1);
+        final section = markdown.substring(start, end < 0 ? null : end);
+        for (final tool in [prepare, share]) {
+          expect(section, contains('`$tool`'), reason: tool);
+        }
+        expect(section, contains('people.write'));
+        expect(section, contains('requests.write'));
+        expect(
+          section,
+          matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b08)}')),
+        );
+      },
+    );
+
+    test(
+      'the schema snapshot describes link binding, pending shares, redemption and replay',
+      () {
+        final tools =
+            (jsonDecode(
+                      File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+                    )
+                    as InventoryJson)['tools']!
+                as InventoryJson;
+        InventoryJson at(Object? node, List<String> path) {
+          var value = node;
+          for (final key in path) {
+            value = (value! as InventoryJson)[key];
+          }
+          return value! as InventoryJson;
+        }
+
+        String describe(Object? property) =>
+            ((property! as InventoryJson)['description'] as String?) ?? '';
+
+        final prepared = tools[prepare]! as InventoryJson;
+        final item = at(prepared, [
+          'outputSchema',
+          'properties',
+          'results',
+          'items',
+          'properties',
+        ]);
+        final reason = describe(item['reason']);
+        for (final outcome in ['joining', 'merged', 'not_found']) {
+          expect(reason, contains(outcome), reason: '$prepare reason');
+        }
+        expect(
+          describe(item['link']),
+          contains(share),
+          reason: '$prepare link: say it is the link a pending share returned',
+        );
+
+        final shared = tools[share]! as InventoryJson;
+        final pending = at(shared, [
+          'outputSchema',
+          'properties',
+          'pending',
+          'items',
+          'properties',
+        ]);
+        expect(
+          describe(pending['invite_link']),
+          allOf(contains('?r='), contains(prepare)),
+          reason:
+              '$share invite_link: say it carries the Request and is the '
+              'same personal link $prepare returns',
+        );
+
+        for (final (name, tool) in [(prepare, prepared), (share, shared)]) {
+          final key = describe(
+            at(tool, ['inputSchema', 'properties'])['operation_id'],
+          ).toLowerCase();
+          expect(
+            key,
+            allOf(contains('replay'), contains('current')),
+            reason: '$name operation_id: say a replay returns the current link',
+          );
+        }
+      },
+    );
+
+    List<String> paragraphs(String language) => File(
+      'assets/agent_guide/$language/people-not-on-tentura.md',
+    ).readAsStringSync().split(RegExp(r'\n\s*\n'));
+
+    // Words each guide must use to explain the outcome, not only name it.
+    final explain = {
+      'en': (
+        accepted: RegExp('accept', caseSensitive: false),
+        current: RegExp('current link', caseSensitive: false),
+        same: RegExp('same link', caseSensitive: false),
+      ),
+      'ru': (
+        accepted: RegExp('принял|принят', caseSensitive: false),
+        current: RegExp('текущ[а-я]* ссылк', caseSensitive: false),
+        same: RegExp(
+          'т(у|а|ой) же (персональн[а-я]* )?ссылк',
+          caseSensitive: false,
+        ),
+      ),
+    };
+
+    for (final language in ['en', 'ru']) {
+      final words = explain[language]!;
+      test(
+        'the $language guide for people not on Tentura explains that an accepted link reports joining then merged and that a replay returns the current link',
+        () {
+          final outcomes = paragraphs(language).where(
+            (p) =>
+                [
+                  '`$prepare`',
+                  '`joining`',
+                  '`merged`',
+                  'operation_id',
+                ].every(p.contains) &&
+                p.contains(words.accepted) &&
+                p.contains(words.current),
+          );
+          expect(
+            outcomes,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must say that after the link '
+                'is accepted `$prepare` reports `joining` and then `merged`, '
+                'and that an operation_id replay returns the current link',
+          );
+        },
+      );
+
+      test(
+        'the $language guide for people not on Tentura explains that a pending share link carries the Request and is the same personal link',
+        () {
+          final binding = paragraphs(language).where(
+            (p) =>
+                [
+                  '`$share`',
+                  '`pending`',
+                  '`invite_link`',
+                  '`$prepare`',
+                  '?r=',
+                ].every(p.contains) &&
+                p.contains(words.same),
+          );
+          expect(
+            binding,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must explain that a pending '
+                'share link from `$share` carries the Request (?r=) and is '
+                'the same personal link `$prepare` returns',
+          );
+        },
+      );
+    }
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

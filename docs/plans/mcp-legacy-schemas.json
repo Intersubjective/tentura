@@ -973,7 +973,8 @@
         "type": "object",
         "properties": {
           "operation_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
           },
           "confirm": {
             "type": "boolean"
@@ -1011,13 +1012,15 @@
                   "type": "string"
                 },
                 "reason": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Why no link was returned: not_found (unknown or not your person), joining (the link was accepted and the account is being linked) or merged (the person is now on Tentura)."
                 },
                 "created": {
                   "type": "boolean"
                 },
                 "link": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The person's personal link. While a Request share to them is pending it is the same invite_link tentura_request_share returned, with request_title."
                 },
                 "inviter_name": {
                   "type": "object"
@@ -2277,7 +2280,8 @@
             "type": "boolean"
           },
           "operation_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
           },
           "confirm": {
             "type": "boolean"
@@ -2307,7 +2311,8 @@
                   "type": "string"
                 },
                 "invite_link": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "The person's personal link with ?r=<request_id>; tentura_invites_prepare returns this same link while the share is pending."
                 }
               }
             }

@@ -3944,8 +3944,8 @@
         "AGENT_API_ENABLED": true
       },
       "status": "partial",
-      "owner": "R04",
-      "testPath": "packages/server/test/agent/requests/mcp_request_share_pg_test.dart"
+      "owner": "B08",
+      "testPath": "packages/server/test/agent/parity/b08_pg_test.dart"
     },
     {
       "id": "gql.ForwardCancel",
@@ -5769,7 +5769,7 @@
       },
       "status": "partial",
       "owner": "B08",
-      "testPath": "packages/server/test/agent/people/mcp_invites_prepare_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b08_pg_test.dart"
     },
     {
       "id": "gql.PhantomInviteFromShared",

@@ -8,6 +8,15 @@ import 'mcp_registry.dart';
 
 const mcpInvitesPrepareName = 'tentura_invites_prepare';
 const _string = {'type': 'string'};
+
+/// Replaying an operation_id reports the first call's outcome with each
+/// person's current link, so a link rotated since then is never resurrected.
+const inviteReplayKey = {
+  'type': 'string',
+  'description':
+      'Replay with the same operation_id to repeat the first outcome without '
+      'new effects; it returns the current link, even after a rotation.',
+};
 final _phantomId = RegExp(r'^PH[0-9a-f]{12}$');
 final inviteRequestId = RegExp(r'^B[0-9a-f]{12}$');
 
@@ -20,7 +29,7 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
   inputSchema: const {
     'type': 'object',
     'properties': {
-      'operation_id': _string,
+      'operation_id': inviteReplayKey,
       'confirm': {'type': 'boolean'},
       'person_ids': {
         'type': 'array',
@@ -44,9 +53,22 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
           'type': 'object',
           'properties': {
             'person_id': _string,
-            'reason': _string,
+            'reason': {
+              'type': 'string',
+              'description':
+                  'Why no link was returned: not_found (unknown or not your '
+                  'person), joining (the link was accepted and the account '
+                  'is being linked) or merged (the person is now on '
+                  'Tentura).',
+            },
             'created': {'type': 'boolean'},
-            'link': _string,
+            'link': {
+              'type': 'string',
+              'description':
+                  "The person's personal link. While a Request share to them "
+                  'is pending it is the same invite_link '
+                  'tentura_request_share returned, with request_title.',
+            },
             'inviter_name': {'type': 'object'},
             'request_title': {'type': 'object'},
             'what_happens_on_signup': _string,

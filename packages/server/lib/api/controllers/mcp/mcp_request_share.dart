@@ -49,7 +49,7 @@ McpPrincipalTool mcpRequestShare(
     'type': 'object',
     'properties': {
       ..._fields,
-      'operation_id': _string,
+      'operation_id': inviteReplayKey,
       'confirm': {'type': 'boolean'},
     },
     'required': ['request_id', 'recipients'],
@@ -63,7 +63,16 @@ McpPrincipalTool mcpRequestShare(
         'type': 'array',
         'items': {
           'type': 'object',
-          'properties': {'phantom_id': _string, 'invite_link': _string},
+          'properties': {
+            'phantom_id': _string,
+            'invite_link': {
+              'type': 'string',
+              'description':
+                  "The person's personal link with ?r=<request_id>; "
+                  'tentura_invites_prepare returns this same link while the '
+                  'share is pending.',
+            },
+          },
         },
       },
       'skipped': {

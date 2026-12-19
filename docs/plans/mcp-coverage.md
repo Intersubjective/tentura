@@ -150,7 +150,10 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 ### B08 Prepare personal invitations and resume delivery
 
+- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
 - `gql.PhantomInviteEnsure` partial: Phantom Invite Ensure (mutation, phantoms)
+
+`tentura_invites_prepare` (`people.write`) returns each selected person's single reusable personal link through `PhantomCase.phantomInviteEnsureBatch`, creating it only when none is live. Person-linked links do not expire, so an old link is returned unchanged; after the owner deletes it, the next call issues a new code. While a `tentura_request_share` (`requests.write`) to that person is pending, the link is the share's `invite_link` with `?r=<request_id>` and the item carries `request_title`; a draft `request_id` yields the plain link. Accounts in a share go to `delivered`; people not on Tentura go only to `pending` and receive the Request when they accept. After acceptance the person reports `joining`, then `merged`, with no link. Another owner's person is `not_found` in `tentura_invites_prepare` and refused as `request_unavailable` by `tentura_request_share`, as is an unpublished draft, which queues nothing for later delivery. Replaying an `operation_id` repeats the first outcome with each person's current link, even after a rotation, without new rows, notifications or budget. Evidence: `packages/server/test/agent/parity/b08_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL rotation, deletion and `beaconPendingForwards` reads). Still partial: rotating or deleting a link stays in the UI, and the other forwarding controls stay with R04.
 
 ### B11 Teach one-prompt community onboarding
 
@@ -251,7 +254,6 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.BeaconForwardMarkRead` missing: Beacon Forward Mark Read (mutation, forward)
 - `gql.BeaconForwardingOpen` missing: Beacon Forwarding Open (mutation, beacon)
 - `gql.ConfirmOfferedRequestForward` missing: Confirm Offered Request Forward (mutation, forward)
-- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
 - `gql.ForwardCancel` partial: Forward Cancel (mutation, forward)
 - `gql.ForwardPreapprovalRevoke` missing: Forward Preapproval Revoke (mutation, forward)
 - `gql.ForwardRequestToPlaceholder` missing: Forward Request To Placeholder (mutation, phantoms)
