@@ -859,24 +859,34 @@ select_live_analyzer_paths() {
   command_args[2]="${command_args[2]/"$changes"/"$changes | $live"}"
 }
 
-# Dart loads unrelated suites to discover tags when no test paths are given.
-# Give the serial server check the same candidates as CI, keeping Dart's filters.
+# Dart loads unrelated suites to discover tags when it is given no test paths
+# or a directory, and keeps every compiled kernel until it exits. Give the
+# serial server check the same candidates as CI, keeping Dart's filters: the
+# files under test/ (or under each directory named after the flags) that
+# mention the tag.
 select_multi_connection_pg_tests() {
   local -n command_args="$1"
-  local files script_dir="${SELF%/*}"
+  local files directory script_dir="${SELF%/*}"
   [[ "$PWD" -ef "$script_dir/../packages/server" &&
-     "${#command_args[@]}" -eq 8 &&
+     "${#command_args[@]}" -ge 8 &&
      "${command_args[0]##*/}" == dart &&
-     "${command_args[*]:1}" == "test --tags multi-connection --exclude-tags mr -j 1" ]] || return 0
+     "${command_args[*]:1:7}" == "test --tags multi-connection --exclude-tags mr -j 1" ]] || return 0
+  local -a directories=("${command_args[@]:8}")
+  (( ${#directories[@]} )) || directories=(test)
+  for directory in "${directories[@]}"; do
+    [[ -d "$directory" ]] || return 0
+  done
 
-  files="$(python3 "$script_dir/ci_select_tests.py" test --tag multi-connection)" || return
-  if [[ -z "$files" ]]; then
+  local -a selected=()
+  for directory in "${directories[@]}"; do
+    files="$(python3 "$script_dir/ci_select_tests.py" "$directory" --tag multi-connection)" || return
+    [[ -z "$files" ]] || mapfile -t -O "${#selected[@]}" selected <<< "$files"
+  done
+  if (( ! ${#selected[@]} )); then
     log "No server test files mention the multi-connection tag."
     return 79
   fi
-  local -a selected
-  mapfile -t selected <<< "$files"
-  command_args+=("${selected[@]}")
+  command_args=("${command_args[@]:0:8}" "${selected[@]}")
 }
 
 # Timing-sensitive tests (tag `timing`) run only in scripts/run_tests.sh

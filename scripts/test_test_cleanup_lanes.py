@@ -82,6 +82,33 @@ class TestCleanupLanes(unittest.TestCase):
                         cwd=self.repo.root / "packages/server",
                     )
 
+    def test_multi_connection_run_over_a_directory_compiles_only_tagged_files(self):
+        server = self.repo.root / "packages/server"
+        (server / "test/nested").mkdir()
+        (server / "test/nested/other_multi_test.dart").write_text(
+            "@Tags(['pg', 'multi-connection'])\nlibrary;\n"
+        )
+        (server / "test/nested/plain_test.dart").write_text("library;\n")
+        argv = self.repo.root / "dart-argv"
+        self.repo.write_command(
+            "dart", f'#!/bin/sh\nprintf "%s\\n" "$@" > {argv}\n'
+        )
+        for paths, expected in (
+            (["test/nested"], ["test/nested/other_multi_test.dart"]),
+            (["test"], ["test/multi_test.dart", "test/nested/other_multi_test.dart"]),
+            ([], ["test/multi_test.dart", "test/nested/other_multi_test.dart"]),
+        ):
+            with self.subTest(paths=paths):
+                worker, log = self.repo.start(
+                    "multi-select", "bash", str(self.repo.root / WRAPPER),
+                    "--timeout", "8s", "--", "dart", "test", "--tags",
+                    "multi-connection", "--exclude-tags", "mr", "-j", "1", *paths,
+                    cwd=server,
+                )
+                self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+                files = [a for a in argv.read_text().split() if a.endswith(".dart")]
+                self.assertEqual(sorted(files), expected)
+
     def test_cleanup_reaps_only_orphans_from_its_own_lane(self):
         executable = self.repo.root / "process-fixture"
         subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror",

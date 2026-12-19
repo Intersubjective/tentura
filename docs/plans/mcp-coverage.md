@@ -57,6 +57,10 @@ Grants checked: `full` (every scope the authorization server issues) and each si
 
 Non-GQL rows list each routed screen once and each device call site (clipboard, share, link launch, file and image pickers, local and secure storage) one by one, never grouped.
 
+## Action descriptors and reason codes
+
+`actions` maps every production tool to one bounded descriptor: `kind` (`read`, `private`, `destructive` or `outward`, from the tools/list annotations), `scopes` (its tools/list security scopes), `restrictions` (from the closed `restrictions` set: grant scope, confirmation, outward budget, outward-text privacy check, admission policy, operation replay) and `reasonCodes` (the refusal codes it may return, from the closed `reasonCodes` set). The audit rejects a production tool without a descriptor and any entry outside the closed sets, and the live probe checks each kind and scope list against tools/list. Each reason code has one explanation line in the en and ru `assistant-rules.md` guides. Legacy numeric domain error codes (people import, person edit validation and photos) and the people-tag codes stay outside the set for compatibility.
+
 ## Switches, generated names and aliases
 
 - `AGENT_API_ENABLED` registers `/mcp`, the OAuth routes and all production tools. Checked value: `true`.

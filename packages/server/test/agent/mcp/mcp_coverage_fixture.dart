@@ -140,3 +140,95 @@ List<String> requiredTextFields(InventoryJson row) => [
 
 /// List fields every row must carry: tool names and the grants that see them.
 const requiredListFields = ['tools', 'visibleUnder'];
+
+// Action and restriction descriptors live in docs/plans/mcp-coverage.json
+// beside the rows, so the audit, the tests and the guides read one source:
+//
+//   "reasonCodes":  ["confirmation_required", ...]  closed set of refusal codes
+//   "restrictions": ["scope", "confirmation", ...]   closed set of restrictions
+//   "actions": {
+//     "<production tool>": {
+//       "kind": "read" | "private" | "destructive" | "outward",
+//       "scopes": [<grant scopes from "grants">],
+//       "restrictions": [<names from "restrictions">],
+//       "reasonCodes": [<codes from "reasonCodes">]
+//     }
+//   }
+//
+// A restriction names a guard the shared call path enforces before an
+// effect: the grant scope, confirmation, the outward budget, recipient
+// admission or operation replay.
+
+/// Action kinds a production tool may declare. Each matches one combination
+/// of the MCP annotations advertised in tools/list.
+const actionKinds = {'read', 'private', 'destructive', 'outward'};
+
+/// Restrictions the shared tool-call path enforces, whichever tool is called.
+/// The documented "restrictions" set must hold at least these.
+const sharedRestrictions = {
+  'scope',
+  'confirmation',
+  'outward_budget',
+  'replay',
+};
+
+/// The refusal codes the shared MCP tool-call path itself returns, whichever
+/// tool is called.
+const toolCallReasonCodes = {
+  'confirmation_required',
+  'confirmation_refused',
+  'operation_id_reused',
+  'operation_in_progress',
+  'rate_limited',
+  'credential_conflict',
+  'invalid_withdraw_reason',
+};
+
+/// The action kind implied by a tool's annotations.
+String actionKindFor({
+  required bool readOnlyHint,
+  required bool openWorldHint,
+  required bool destructiveHint,
+}) {
+  if (readOnlyHint) return 'read';
+  if (destructiveHint) return 'destructive';
+  if (openWorldHint) return 'outward';
+  return 'private';
+}
+
+/// One bounded descriptor per production tool, keyed by tool name.
+Map<String, InventoryJson> actionDescriptors(InventoryJson inventory) {
+  final actions = inventory['actions'];
+  expect(
+    actions,
+    isA<Map<String, Object?>>(),
+    reason:
+        'mcp-coverage.json has no "actions" object mapping each production '
+        'tool to its action descriptor',
+  );
+  return (actions! as Map<String, Object?>).map(
+    (name, descriptor) => MapEntry(name, descriptor! as InventoryJson),
+  );
+}
+
+Set<String> _documentedSet(InventoryJson inventory, String key) {
+  final values = inventory[key];
+  expect(
+    values,
+    isA<List<Object?>>(),
+    reason: 'mcp-coverage.json has no "$key" list',
+  );
+  return (values! as List<Object?>).cast<String>().toSet();
+}
+
+/// The documented closed set of refusal reason codes.
+Set<String> documentedReasonCodes(InventoryJson inventory) =>
+    _documentedSet(inventory, 'reasonCodes');
+
+/// The documented closed set of restriction names.
+Set<String> documentedRestrictions(InventoryJson inventory) =>
+    _documentedSet(inventory, 'restrictions');
+
+/// The grant scopes the inventory knows.
+Set<String> inventoryGrants(InventoryJson inventory) =>
+    _documentedSet(inventory, 'grants');

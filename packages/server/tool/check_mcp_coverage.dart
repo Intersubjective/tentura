@@ -9,7 +9,10 @@
 /// tools/list under the full grant or any single scope differs from the
 /// manifest, an excluded row hides an advertised tool, or the legacy
 /// tools/list differs from the frozen schema snapshot (a frozen tool may only
-/// disappear through a reviewed `removals` entry). Prints one `label: N`
+/// disappear through a reviewed `removals` entry), or a production tool has
+/// no bounded action descriptor (`actions`: kind, scopes, restrictions and
+/// reason codes from the closed `restrictions` and `reasonCodes` sets) that
+/// agrees with its tools/list annotations and scopes. Prints one `label: N`
 /// summary line per count.
 ///
 /// Usage (see docs/plans/mcp-coverage.md):
@@ -42,6 +45,7 @@ import 'mcp_conformance/probe.dart';
 
 const _statuses = ['full', 'partial', 'missing', 'excluded'];
 const _surfaces = {'GraphQL', 'non-GQL', 'REST/media', 'MCP-only'};
+const _actionKinds = {'read', 'private', 'destructive', 'outward'};
 const _exclusions = {
   'credentials',
   'sessions',
@@ -96,13 +100,15 @@ Future<void> main(List<String> args) async {
           repo,
         )
         ..checkRows()
+        ..checkActions()
         ..checkOperations(Directory(clientLib))
         ..checkRoutes(File(router).readAsStringSync())
         ..checkDeveloperTools(
           Directory('${server.path}/lib/api/controllers/mcp'),
         )
         ..checkMachineOnlyDocs(File(coverageDoc).readAsStringSync())
-        ..checkLiveTools(live?.listed);
+        ..checkLiveTools(live?.listed)
+        ..checkLiveActions(live?.advertised);
   final client = Directory(clientLib);
   final sources = _clientSources(client, repo).toList();
   audit
@@ -222,6 +228,94 @@ final class _Audit {
               File('${repo.path}/$testPath').existsSync()) &&
           !_hasText(row['reviewedReason'])) {
         problems.add('row $label: no evidence or reviewed reason');
+      }
+    }
+  }
+
+  Set<String> _closedSet(String key) {
+    final values = manifest[key];
+    if (values is! List || values.any((v) => v is! String)) {
+      problems.add('manifest records no $key list');
+      return {};
+    }
+    return values.cast<String>().toSet();
+  }
+
+  Map<String, Map<String, Object?>> get _actions => {
+    if (manifest['actions'] case final Map<String, Object?> actions)
+      for (final MapEntry(:key, :value) in actions.entries)
+        key: value is Map<String, Object?> ? value : const {},
+  };
+
+  /// One bounded action descriptor per production tool (every tool a
+  /// non-excluded row lists), drawn from the closed sets.
+  void checkActions() {
+    if (manifest['actions'] is! Map) {
+      problems.add('manifest records no actions map');
+    }
+    final grants = _closedSet('grants');
+    final codes = _closedSet('reasonCodes');
+    final restrictions = _closedSet('restrictions');
+    final production = {
+      for (final row in rows)
+        if (row['status'] != 'excluded') ..._tools(row),
+    };
+    final actions = _actions;
+    for (final tool in production.difference(actions.keys.toSet())) {
+      problems.add('production tool $tool has no action descriptor');
+    }
+    for (final MapEntry(key: tool, value: action) in actions.entries) {
+      if (!production.contains(tool)) {
+        problems.add('action $tool is not a production tool');
+      }
+      if (!_actionKinds.contains(action['kind'])) {
+        problems.add('action $tool: unknown kind ${action['kind']}');
+      }
+      for (final (field, allowed) in [
+        ('scopes', grants),
+        ('restrictions', restrictions),
+        ('reasonCodes', codes),
+      ]) {
+        final values = action[field];
+        if (values is! List) {
+          problems.add('action $tool: missing $field');
+          continue;
+        }
+        for (final value in values.where((v) => !allowed.contains(v))) {
+          problems.add('action $tool: undocumented $field entry $value');
+        }
+      }
+    }
+  }
+
+  /// Each descriptor's kind follows the advertised annotations and its scopes
+  /// are the advertised security scopes; null when the probe was skipped.
+  void checkLiveActions(Map<String, Map<String, Object?>>? advertised) {
+    if (advertised == null) return;
+    final actions = _actions;
+    for (final MapEntry(key: tool, value: listed) in advertised.entries) {
+      final action = actions[tool];
+      if (action == null) continue; // Reported by checkActions/checkLiveTools.
+      final hints = listed['annotations'];
+      bool hint(String name) => hints is Map && hints[name] == true;
+      final kind = hint('readOnlyHint')
+          ? 'read'
+          : hint('destructiveHint')
+          ? 'destructive'
+          : hint('openWorldHint')
+          ? 'outward'
+          : 'private';
+      if (action['kind'] != kind) {
+        problems.add(
+          'action $tool: kind ${action['kind']} but tools/list says $kind',
+        );
+      }
+      final scopes = {...?(listed['scopes'] as List?)};
+      final recorded = {...?(action['scopes'] as List?)};
+      if (!const SetEquality<Object?>().equals(scopes, recorded)) {
+        problems.add(
+          'action $tool: scopes $recorded but tools/list says $scopes',
+        );
       }
     }
   }
@@ -494,10 +588,12 @@ final class _Audit {
 }
 
 /// What the production tools/list advertises: grant -> protocol revision ->
-/// tool names, and the full grant's legacy-revision schemas per tool.
+/// tool names, the full grant's legacy-revision schemas per tool, and its
+/// current-revision annotations and security scopes per tool.
 typedef _LiveTools = ({
   Map<String, Map<String, List<String>>> listed,
   Map<String, Map<String, Object?>> legacySchemas,
+  Map<String, Map<String, Object?>> advertised,
 });
 
 /// Runs the production tools/list probe against a disposable database.
@@ -528,6 +624,11 @@ Future<_LiveTools> _liveToolsList(Directory server) async {
       legacySchemas: {
         for (final MapEntry(:key, :value)
             in (probed['legacySchemas'] as Map).entries)
+          key as String: (value as Map).cast<String, Object?>(),
+      },
+      advertised: {
+        for (final MapEntry(:key, :value)
+            in (probed['advertised'] as Map).entries)
           key as String: (value as Map).cast<String, Object?>(),
       },
     );

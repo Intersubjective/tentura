@@ -1,3 +1,4 @@
+import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
@@ -84,4 +85,23 @@ final class McpPgFixture {
       ),
     );
   }
+}
+
+/// Asserts the shared insufficient-scope denial: HTTP 403 with a Bearer
+/// challenge that names the missing [scope], and no JSON-RPC result.
+void expectMcpScopeDenial(http.Response response, String scope) {
+  expect(response.statusCode, 403, reason: response.body);
+  final challenge = response.headers['www-authenticate'];
+  expect(challenge, isNotNull, reason: 'A denial must carry a challenge');
+  expect(challenge, startsWith('Bearer '));
+  expect(challenge, contains('error="insufficient_scope"'));
+  expect(challenge, contains(scope));
+  expect(response.body, isNot(contains('"result"')));
+}
+
+/// Asserts the shared unauthenticated denial for a revoked or unknown token.
+void expectMcpUnauthenticated(http.Response response) {
+  expect(response.statusCode, 401, reason: response.body);
+  expect(response.headers['www-authenticate'], startsWith('Bearer '));
+  expect(response.body, isNot(contains('"result"')));
 }

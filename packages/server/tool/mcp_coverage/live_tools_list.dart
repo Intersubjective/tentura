@@ -4,9 +4,11 @@
 /// Run by `tool/check_mcp_coverage.dart` through `dart test`, because the
 /// disposable Postgres and OAuth fixtures need a test zone. Writes
 /// `{"listed": {grant: {revision: [tool names]}}, "legacySchemas": {name:
-/// {"inputSchema": .., "outputSchema": ..}}}` as JSON to
+/// {"inputSchema": .., "outputSchema": ..}}, "advertised": {name:
+/// {"annotations": .., "scopes": [..]}}}` as JSON to
 /// `$MCP_COVERAGE_TOOLS_OUT`; the schemas are the full grant's tools/list at
-/// the legacy protocol revision.
+/// the legacy protocol revision, the annotations and security scopes its
+/// tools/list at the current revision.
 @Tags(['pg'])
 library;
 
@@ -29,6 +31,7 @@ Future<void> main() {
       final harness = fixture();
       final listed = <String, Map<String, List<String>>>{};
       final legacySchemas = <String, Map<String, Object?>>{};
+      final advertised = <String, Map<String, Object?>>{};
       for (final grant in ['full', ...authorizeScopes]) {
         final scopes = grant == 'full' ? authorizeScopes : [grant];
         final token = (await harness.issue(scopes: scopes)).access;
@@ -40,6 +43,17 @@ Future<void> main() {
           listed[grant]![revision] = [
             for (final tool in tools) tool['name']! as String,
           ]..sort();
+          if (grant == 'full' && revision == currentRevision) {
+            for (final tool in tools) {
+              advertised[tool['name']! as String] = {
+                'annotations': tool['annotations'],
+                'scopes': switch (tool['securitySchemes']) {
+                  [{'scopes': final List<Object?> scopes}] => scopes,
+                  _ => const <Object?>[],
+                },
+              };
+            }
+          }
           if (grant == 'full' && revision == legacyRevision) {
             for (final tool in tools) {
               legacySchemas[tool['name']! as String] = {
@@ -51,7 +65,11 @@ Future<void> main() {
         }
       }
       File(out!).writeAsStringSync(
-        jsonEncode({'listed': listed, 'legacySchemas': legacySchemas}),
+        jsonEncode({
+          'listed': listed,
+          'legacySchemas': legacySchemas,
+          'advertised': advertised,
+        }),
       );
     });
   });

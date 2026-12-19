@@ -102,9 +102,8 @@ FOR UPDATE
       final storedPath = current.readNullable<String>('confirmation_path');
       switch (current.read<String>('state')) {
         case 'done':
-          if (confirmation?.proof != null) {
-            return const AgentOperationAwaitingConfirmation();
-          }
+          // Resending the confirming call replays the stored result; the
+          // matching hash already bound it to these business arguments.
           return AgentOperationDone(_readResult(current));
         case 'awaiting_confirmation':
           return _resumeConfirmation(key, hash, current, confirmation);

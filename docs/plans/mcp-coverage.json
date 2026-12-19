@@ -24,6 +24,826 @@
   },
   "aliases": {},
   "aliasProbes": {},
+  "reasonCodes": [
+    "confirmation_required",
+    "confirmation_refused",
+    "operation_id_reused",
+    "operation_in_progress",
+    "rate_limited",
+    "credential_conflict",
+    "invalid_withdraw_reason",
+    "stale_fence",
+    "admission_not_allowed",
+    "preapproval_not_allowed",
+    "request_unavailable",
+    "request_not_found",
+    "draft_changed",
+    "invalid_request",
+    "invalid_request_title",
+    "invalid_request_update",
+    "discussion_unavailable",
+    "invalid_discussion_action",
+    "person_unavailable",
+    "phantom_unavailable",
+    "phantom_joining",
+    "empty_profile_update",
+    "invalid_display_name",
+    "invalid_handle",
+    "invalid_tie_endpoints",
+    "tie_unavailable",
+    "conflict",
+    "layout_write_failed",
+    "not_on_field",
+    "too_many_ids",
+    "invalid_window_cursor",
+    "invalid_receipt_id",
+    "window_not_complete"
+  ],
+  "restrictions": [
+    "scope",
+    "confirmation",
+    "outward_budget",
+    "outward_text",
+    "admission",
+    "replay"
+  ],
+  "actions": {
+    "tentura_attention": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "invalid_window_cursor"
+      ]
+    },
+    "tentura_attention_ack": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "invalid_receipt_id",
+        "window_not_complete",
+        "stale_fence"
+      ]
+    },
+    "tentura_block": {
+      "kind": "destructive",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    },
+    "tentura_candidate_assess": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_cant_help": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found"
+      ]
+    },
+    "tentura_connect": {
+      "kind": "outward",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    },
+    "tentura_contacts_check": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_disconnect": {
+      "kind": "destructive",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    },
+    "tentura_discussion_act": {
+      "kind": "outward",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "discussion_unavailable",
+        "invalid_discussion_action"
+      ]
+    },
+    "tentura_discussion_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "discussion_unavailable"
+      ]
+    },
+    "tentura_discussion_post": {
+      "kind": "outward",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "discussion_unavailable"
+      ]
+    },
+    "tentura_discussion_read": {
+      "kind": "read",
+      "scopes": [
+        "discussions.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_arrange": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "conflict",
+        "layout_write_failed",
+        "not_on_field",
+        "too_many_ids",
+        "stale_fence"
+      ]
+    },
+    "tentura_field_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_pin": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "conflict",
+        "layout_write_failed",
+        "not_on_field",
+        "too_many_ids",
+        "stale_fence"
+      ]
+    },
+    "tentura_field_restore": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "conflict",
+        "layout_write_failed",
+        "not_on_field",
+        "too_many_ids",
+        "stale_fence"
+      ]
+    },
+    "tentura_field_unpin": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "conflict",
+        "layout_write_failed",
+        "not_on_field",
+        "too_many_ids",
+        "stale_fence"
+      ]
+    },
+    "tentura_guide": {
+      "kind": "read",
+      "scopes": [],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_invites_prepare": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited"
+      ]
+    },
+    "tentura_member_remove": {
+      "kind": "destructive",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
+    "tentura_offer_accept": {
+      "kind": "outward",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
+    "tentura_offer_decline": {
+      "kind": "destructive",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
+    "tentura_offer_help": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found"
+      ]
+    },
+    "tentura_offer_withdraw": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found",
+        "invalid_withdraw_reason"
+      ]
+    },
+    "tentura_overview": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_people_add": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress"
+      ]
+    },
+    "tentura_people_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_remove": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "phantom_unavailable",
+        "phantom_joining"
+      ]
+    },
+    "tentura_person_tag_evidence": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_update": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "person_unavailable",
+        "stale_fence"
+      ]
+    },
+    "tentura_profile_update": {
+      "kind": "outward",
+      "scopes": [
+        "profile.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "empty_profile_update",
+        "invalid_display_name",
+        "invalid_handle"
+      ]
+    },
+    "tentura_request_close": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found"
+      ]
+    },
+    "tentura_request_draft": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "request_unavailable",
+        "invalid_request",
+        "invalid_request_title"
+      ]
+    },
+    "tentura_request_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_request_publish": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "draft_changed"
+      ]
+    },
+    "tentura_request_reopen": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found"
+      ]
+    },
+    "tentura_request_share": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "preapproval_not_allowed"
+      ]
+    },
+    "tentura_request_update": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_request_update"
+      ]
+    },
+    "tentura_requests_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_share_cancel": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "request_not_found"
+      ]
+    },
+    "tentura_tags_apply": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence"
+      ]
+    },
+    "tentura_tags_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_ties_set": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "invalid_tie_endpoints",
+        "tie_unavailable"
+      ]
+    },
+    "tentura_unblock": {
+      "kind": "outward",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    }
+  },
   "rows": [
     {
       "id": "gql.AcceptHelpOffer",
