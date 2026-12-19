@@ -134,6 +134,28 @@ void main() {
     },
   );
 
+  testWidgets(
+    'RU connection error shows one localized message, no English (#1503)',
+    (
+      tester,
+    ) async {
+      final ru = await L10n.delegate.load(const Locale('ru'));
+      final details = describeScreenLoadError(
+        error: const ConnectionUplinkException(),
+        l10n: ru,
+      );
+      expect(details.detail, isNull);
+      await _pumpPanel(tester, ru, details, () {});
+      expect(find.text(ru.screenLoadErrorNetworkTitle), findsOneWidget);
+      expect(find.text(details.message), findsOneWidget);
+      expect(find.text('No Internet connection'), findsNothing);
+      expect(
+        find.textContaining('No Internet', findRichText: true),
+        findsNothing,
+      );
+    },
+  );
+
   test('classifies network errors', () {
     final details = describeScreenLoadError(
       error: const ConnectionUplinkException(),

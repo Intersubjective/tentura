@@ -300,14 +300,16 @@ String? _errorDetail(Object error) {
   if (error is ServerStatusException) {
     return 'HTTP ${error.statusCode}';
   }
+  if (error is Localizable) {
+    // Localized copy already fills [ScreenLoadErrorDetails.message]; English
+    // [toEn] must not surface as a second line in RU (#1503).
+    return null;
+  }
   if (parallelWaitCauses(error) case final causes? when causes.isNotEmpty) {
     return [
       error.toString(),
       for (final cause in causes) ?_errorDetail(cause),
     ].join('\n');
-  }
-  if (error is Localizable) {
-    return error.toEn;
   }
   final raw = error.toString().trim();
   return raw.isEmpty ? null : raw;
