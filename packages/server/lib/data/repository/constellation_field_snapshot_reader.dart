@@ -402,8 +402,8 @@ SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
        kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL
 '''
           'FROM (${phantomTieRowsSql(forField: true)}) AS ties\n'
-          r'''
-WHERE author_id = $1 OR NOT EXISTS (
+          '''
+WHERE NOT EXISTS (
   SELECT 1 FROM blocked_people WHERE id IN (ties.from_id, ties.to_id)
 )
 ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
