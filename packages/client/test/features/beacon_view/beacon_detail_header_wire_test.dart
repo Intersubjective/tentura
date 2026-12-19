@@ -20,6 +20,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
+import 'request_overview_fixtures.dart' show overviewGallery, overviewSituation;
 import 'request_phone_fixtures.dart';
 
 const _requestId = 'Brequest00001';
@@ -212,9 +213,14 @@ void main() {
       expect(inside(requestDetailHeader, find.text(_title)), findsOneWidget);
       final pill = inside(requestDetailHeader, find.byType(TenturaStatusPill));
       expect(inside(pill, find.text('Looking for helpers')), findsOneWidget);
-      final gallery = inside(
-        requestDetailHeader,
-        find.byType(BeaconImageGallery),
+      final gallery = overviewGallery;
+      expect(
+        inside(requestDetailHeader, find.byType(BeaconImageGallery)),
+        findsNothing,
+      );
+      expect(
+        tester.getRect(overviewSituation).bottom,
+        lessThanOrEqualTo(tester.getTopLeft(gallery).dy),
       );
       expect(inside(gallery, find.byType(TenturaPhotoCollage)), findsOneWidget);
     },

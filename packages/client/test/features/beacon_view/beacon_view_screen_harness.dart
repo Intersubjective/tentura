@@ -35,6 +35,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_page.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
 import '../../support/beacon_create_case_factory.dart';
@@ -56,6 +59,7 @@ const kBeaconViewHarnessExpanded = Size(1280, 900);
 /// Mirrors the app route scope: start hierarchy reads with the screen.
 BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(
   String beaconId, {
+  List<BeaconHierarchySummary> activeChildren = const [],
   BeaconHierarchyCapabilities capabilities = const BeaconHierarchyCapabilities(
     canListChildren: false,
     canCreateChild: false,
@@ -64,7 +68,14 @@ BeaconHierarchyCubit createBeaconViewHarnessHierarchyCubit(
   final cubit = BeaconHierarchyCubit(
     beaconId: beaconId,
     hierarchyCase: buildBeaconHierarchyCaseForTest(
-      FakeBeaconHierarchyRepositoryPort(capabilities: capabilities),
+      FakeBeaconHierarchyRepositoryPort(
+        capabilities: capabilities,
+        childrenByGroup: {
+          BeaconHierarchyChildGroup.active: BeaconHierarchyPage(
+            summaries: activeChildren,
+          ),
+        },
+      ),
       createCase: buildBeaconCreateCase(
         beacons: _NoopBeaconWritePort(),
         images: _NoopImageRepository(),

@@ -426,6 +426,7 @@ for target in "${TARGETS[@]}"; do
       integration_test/fact_pick_from_available_test.dart | \
       integration_test/fact_quote_photo_album_test.dart | \
       integration_test/post_bud_invite_phone_web_test.dart | \
+      integration_test/request_overview_order_phone_web_test.dart | \
       integration_test/post_chat_message_link_test.dart)
         browser_dimension="375x810" ;;
     esac

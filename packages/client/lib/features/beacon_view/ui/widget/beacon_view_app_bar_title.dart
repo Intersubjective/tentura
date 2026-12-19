@@ -20,6 +20,7 @@ class BeaconDetailHeader extends StatelessWidget {
   const BeaconDetailHeader({
     required this.beacon,
     required this.phaseStatus,
+    this.singlePaneOverview = false,
     this.showAuthor = false,
     this.onAuthorTap,
     this.trailing,
@@ -28,9 +29,27 @@ class BeaconDetailHeader extends StatelessWidget {
 
   final Beacon beacon;
   final BeaconPhaseStatusPresentation phaseStatus;
+
+  /// In member Overview the title expands and the gallery follows the HUD.
+  final bool singlePaneOverview;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
   final Widget? trailing;
+
+  BeaconImageGallery? get gallery => beacon.hasPicture
+      ? BeaconImageGallery(beacon: beacon, collage: true)
+      : null;
+
+  Widget asSliver(BuildContext context) => SliverPadding(
+    padding: EdgeInsetsDirectional.fromSTEB(
+      context.tt.screenHPadding,
+      context.tt.tightGap,
+      context.tt.screenHPadding,
+      // The following review panel or action card already has a top gap.
+      singlePaneOverview ? 0 : context.tt.rowGap,
+    ),
+    sliver: SliverToBoxAdapter(child: this),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +57,7 @@ class BeaconDetailHeader extends StatelessWidget {
     final tt = context.tt;
     final metaStyle = TenturaText.bodySmall(tt.textMuted);
     final tags = resolveCapabilityRequirementTags(beacon.needs);
+    final identity = beacon.identity;
     final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
     final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
     final status = Wrap(
@@ -77,7 +97,8 @@ class BeaconDetailHeader extends StatelessWidget {
         SizedBox(height: tt.tightGap),
         Row(
           children: [
-            if (beacon.identity is! BeaconIdentityNeutral) ...[
+            if (identity is BeaconIdentitySymbol ||
+                (!singlePaneOverview && identity is BeaconIdentityPhoto)) ...[
               ExcludeSemantics(
                 child: BeaconIdentityTile(
                   beacon: beacon,
@@ -92,8 +113,10 @@ class BeaconDetailHeader extends StatelessWidget {
                 child: Text(
                   title,
                   style: TenturaText.detailTitle(context),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: singlePaneOverview ? null : 3,
+                  overflow: singlePaneOverview
+                      ? TextOverflow.clip
+                      : TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -168,10 +191,11 @@ class BeaconDetailHeader extends StatelessWidget {
             ],
           ),
         ],
-        if (beacon.hasPicture) ...[
-          SizedBox(height: tt.rowGap),
-          BeaconImageGallery(beacon: beacon, collage: true),
-        ],
+        if (!singlePaneOverview)
+          if (gallery case final photos?) ...[
+            SizedBox(height: tt.rowGap),
+            photos,
+          ],
       ],
     );
   }

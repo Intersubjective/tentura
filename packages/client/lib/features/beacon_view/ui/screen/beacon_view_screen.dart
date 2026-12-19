@@ -840,7 +840,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required bool isSplit,
     required BeaconRoomLease roomLease,
     required BeaconSurface shownSurface,
-    Widget? overviewHeader,
+    BeaconDetailHeader? overviewHeader,
   }) {
     final surface = isSplit && shownSurface == BeaconSurface.room
         ? BeaconSurface.now
@@ -903,24 +903,19 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     required BeaconRoomLease roomLease,
     Widget? headerTrailing,
   }) {
+    final singlePaneRequest = !isSplit && beaconState.beacon.isRequest;
     final header = beaconState.beaconContentLoaded
-        ? SliverPadding(
-            padding: EdgeInsetsDirectional.fromSTEB(
-              context.tt.screenHPadding,
-              context.tt.tightGap,
-              context.tt.screenHPadding,
-              context.tt.rowGap,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: BeaconDetailHeader(
-                beacon: beaconState.beacon,
-                trailing: headerTrailing,
-                phaseStatus: beaconViewStatusSlots(
-                  L10n.of(context)!,
-                  beaconState,
-                ).presentation,
-              ),
-            ),
+        ? BeaconDetailHeader(
+            beacon: beaconState.beacon,
+            trailing: headerTrailing,
+            singlePaneOverview: singlePaneRequest,
+            showAuthor: singlePaneRequest && !beaconState.isBeaconMine,
+            onAuthorTap: () =>
+                screenCubit.showProfile(beaconState.beacon.author.id),
+            phaseStatus: beaconViewStatusSlots(
+              L10n.of(context)!,
+              beaconState,
+            ).presentation,
           )
         : null;
 
@@ -961,7 +956,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       return TenturaContentColumn(
         child: isSplit
             ? NestedScrollView(
-                headerSliverBuilder: (_, _) => [?header],
+                headerSliverBuilder: (_, _) => [?header?.asSliver(context)],
                 body: tabsAndBody,
               )
             : tabsAndBody,

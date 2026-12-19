@@ -15,6 +15,7 @@ import 'package:tentura/ui/widget/beacon_image_gallery.dart';
 
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
+import 'request_overview_fixtures.dart' show overviewGallery, overviewSituation;
 
 const _title = 'Help carry the raised garden beds into the school courtyard';
 const _address = 'School courtyard, 42 Orchard Road';
@@ -71,7 +72,7 @@ void main() {
           final context = tester.element(title);
           expect(Theme.of(context).brightness, brightness);
           expect(text.style, TenturaText.detailTitle(context));
-          expect(text.maxLines, 3);
+          expect(text.maxLines, size.width == 390 ? isNull : equals(3));
           expect(text.softWrap, isNot(false));
           if (size.width == 390) {
             final paragraph = tester.renderObject<RenderParagraph>(title);
@@ -133,9 +134,14 @@ void main() {
         find.textContaining('May 6', findRichText: true),
       );
       final capability = inside(tags, find.text('Money'));
-      final gallery = inside(
-        requestDetailHeader,
-        find.byType(BeaconImageGallery),
+      final gallery = overviewGallery;
+      expect(
+        inside(requestDetailHeader, find.byType(BeaconImageGallery)),
+        findsNothing,
+      );
+      expect(
+        tester.getRect(overviewSituation).bottom,
+        lessThanOrEqualTo(tester.getTopLeft(gallery).dy),
       );
       final collage = inside(gallery, find.byType(TenturaPhotoCollage));
       expect(requestDetailHeader, findsOneWidget);
@@ -237,7 +243,7 @@ void main() {
   );
 
   testWidgets(
-    'The Request header and definition use the same picture gallery',
+    'The Request Overview and definition use the same picture gallery',
     (tester) async {
       final author = beaconViewHarnessAuthorState();
       final beacon = author.beacon.copyWith(
@@ -277,9 +283,10 @@ void main() {
         threadsState: beaconViewHarnessThreadsState(),
       );
       expect(requestDetailHeader, findsOneWidget);
+      expect(overviewGallery, findsOneWidget);
       expect(
         inside(requestDetailHeader, find.byType(BeaconImageGallery)),
-        findsOneWidget,
+        findsNothing,
       );
     },
   );
