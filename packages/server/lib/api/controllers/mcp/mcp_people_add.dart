@@ -5,6 +5,7 @@ import 'package:tentura_server/domain/use_case/agent_people_import.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 
 import '../phantom_import_input.dart';
+import 'mcp_client_key.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
@@ -13,18 +14,20 @@ const _string = {'type': 'string'};
 const _strings = {'type': 'array', 'items': _string};
 const _fields = {
   'name': _string,
+  'client_key': clientKeySchema,
   'emails': _strings,
   'emoji': _string,
   'note': _string,
   'tagIds': _strings,
   'capabilities': _strings,
 };
+const _count = {'type': 'integer', 'minimum': 0};
 const _people = {
   'type': 'array',
   'items': {
     'type': 'object',
     'properties': {
-      'rowIndex': {'type': 'integer'},
+      'rowIndex': _count,
       'id': _string,
     },
     'required': ['rowIndex', 'id'],
@@ -44,6 +47,7 @@ McpPrincipalTool mcpPeopleAdd(
     'type': 'object',
     'properties': {
       'operation_id': _string,
+      'dry_run': {'type': 'boolean'},
       'rows': {
         'type': 'array',
         'minItems': 1,
@@ -61,22 +65,80 @@ McpPrincipalTool mcpPeopleAdd(
   },
   outputSchema: const {
     'type': 'object',
-    'properties': {'created': _people, 'existing': _people},
-    'required': ['created', 'existing'],
+    'properties': {
+      'created': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {'rowIndex': _count, 'id': _string},
+          'required': ['rowIndex'],
+        },
+      },
+      'existing': _people,
+      'conflicts': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'rowIndex': _count,
+            'id': _string,
+            'reason': {
+              'enum': ['changed_email', 'shared_address'],
+            },
+          },
+          'required': ['rowIndex', 'reason'],
+        },
+      },
+      'refused': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'rowIndex': _count,
+            'reason': {
+              'enum': ['cap_reached'],
+            },
+          },
+          'required': ['rowIndex', 'reason'],
+        },
+      },
+      'limits': {
+        'type': 'object',
+        'properties': {
+          'active_phantom_cap': _count,
+          'active_phantom_remaining': _count,
+          'contact_check_daily': _count,
+        },
+        'required': [
+          'active_phantom_cap',
+          'active_phantom_remaining',
+          'contact_check_daily',
+        ],
+      },
+    },
+    'required': ['created', 'existing', 'conflicts', 'refused', 'limits'],
   },
   invoke: (agent, arguments) async {
     final id = arguments['operation_id'];
     final rows = arguments['rows'];
-    if (arguments.length != 2 ||
+    final preview = arguments['dry_run'];
+    if (arguments.length != (arguments.containsKey('dry_run') ? 3 : 2) ||
+        (arguments.containsKey('dry_run') && preview is! bool) ||
         id is! String ||
         rows is! List<Object?> ||
         rows.isEmpty ||
-        rows.any(
-          (row) =>
-              row is! Map<String, Object?> ||
-              row.keys.any((name) => !_fields.containsKey(name)),
-        )) {
+        rows.length > kContactImportMaxRows) {
       throw const FormatException('Invalid people import');
+    }
+    final keys = <int, String>{};
+    for (final (index, row) in rows.indexed) {
+      if (row is! Map<String, Object?> ||
+          row.keys.any((name) => !_fields.containsKey(name))) {
+        throw const FormatException('Invalid import row');
+      }
+      if (row.containsKey('client_key')) {
+        keys[index] = readClientKey(row['client_key']);
+      }
     }
     final key = AgentOperationKey(
       grantId: agent.principal.grantId,
@@ -85,30 +147,82 @@ McpPrincipalTool mcpPeopleAdd(
     );
     try {
       final contacts = readPhantomImportRows(rows);
-      await runMcpPrivateWrite(operations, key, arguments, (claim) async {
-        await people.importRows(
-          ownerId: agent.user.id,
-          contacts: contacts,
-          keepContacts: true,
-          agent: AgentPeopleImport(operations, key, claim),
-        );
-        return AgentOperationResult({'count': contacts.length});
-      });
-      // Effect order preserves the original indexes even after import receipts expire.
-      final effects = await operations.effects(key);
-      return {
-        for (final (name, outcome) in const [
-          ('created', AgentEffectOutcome.created),
-          ('existing', AgentEffectOutcome.skipped),
-        ])
-          name: [
-            for (final (index, effect) in effects.indexed)
-              if (effect.outcome == outcome)
-                {'rowIndex': index, 'id': effect.entityId},
-          ],
-      };
+      Future<AgentPeopleImport> resolve(AgentOperationAcquired? claim) =>
+          people.resolvePeople(
+            ownerId: agent.user.id,
+            contacts: contacts,
+            clientKeys: keys,
+            operations: operations,
+            key: key,
+            claim: claim,
+          );
+      if (preview == true) return _output(await resolve(null), preview: true);
+      AgentPeopleImport? written;
+      final receipt = await runMcpPrivateWrite(operations, key, arguments, (
+        claim,
+      ) async {
+        try {
+          final imported = await resolve(claim);
+          written = imported;
+          return imported.receipt;
+        } on ExceptionBase {
+          await operations.releaseForRetry(key, claim.fence);
+          rethrow;
+        }
+      }, completesInTransaction: true);
+      return _output(
+        written ??
+            await people.replayPeople(
+              agent.user.id,
+              receipt,
+              await operations.effects(key),
+            ),
+      );
+    } on AgentOperationStaleFence catch (error) {
+      throw McpPrivateWriteRefusal({'code': error.code});
     } on ExceptionBase catch (error) {
       throw McpPrivateWriteRefusal({'code': '${error.code.codeNumber}'});
     }
   },
 );
+
+Map<String, Object?> _output(AgentPeopleImport result, {bool preview = false}) {
+  final created = <Map<String, Object>>[];
+  final existing = <Map<String, Object>>[];
+  final conflicts = <Map<String, Object>>[];
+  final refused = <Map<String, Object>>[];
+  final provisional = <String>{};
+  for (final (index, row) in result.rows.indexed) {
+    switch (row) {
+      case NewPerson(:final id):
+        if (preview) provisional.add(id);
+        created.add({'rowIndex': index, if (!preview) 'id': id});
+      case ExistingPerson(:final id):
+        existing.add({
+          'rowIndex': index,
+          if (!provisional.contains(id)) 'id': id,
+        });
+      case ChangedEmail(:final id):
+        conflicts.add({
+          'rowIndex': index,
+          if (!provisional.contains(id)) 'id': id,
+          'reason': 'changed_email',
+        });
+      case SharedAddress():
+        conflicts.add({'rowIndex': index, 'reason': 'shared_address'});
+      case CapReached():
+        refused.add({'rowIndex': index, 'reason': 'cap_reached'});
+    }
+  }
+  return {
+    'created': created,
+    'existing': existing,
+    'conflicts': conflicts,
+    'refused': refused,
+    'limits': {
+      'active_phantom_cap': result.limits.cap,
+      'active_phantom_remaining': result.limits.remaining,
+      'contact_check_daily': result.limits.daily,
+    },
+  };
+}

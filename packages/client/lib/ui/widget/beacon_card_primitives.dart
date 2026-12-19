@@ -7,7 +7,6 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
-import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_identity_tile.dart';
 import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
@@ -15,8 +14,8 @@ import 'package:tentura/ui/widget/self_user_highlight.dart';
 /// List-card layout tokens (inbox + My Work).
 const double kBeaconCardBodyMinHeight = 104;
 const double kBeaconCardHeaderIconSize = 40;
-const double kBeaconCardMenuSlotWidth = 32;
-const double kBeaconCardMenuSlotHeight = 40;
+const double kBeaconCardMenuSlotWidth = kMinInteractiveDimension;
+const double kBeaconCardMenuSlotHeight = kMinInteractiveDimension;
 const double _kBeaconCardMinInlineTextWidth = 24;
 
 /// Visual tie-in under the small metadata avatar; matches forwarder note bars.
@@ -336,7 +335,8 @@ class BeaconCardMetadataBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final metaAvatar = context.tt.metadataAvatarSize;
+    final tt = context.tt;
+    final metaAvatar = tt.metadataAvatarSize;
     final updated = updatedLine?.trim() ?? '';
 
     Widget authorLine() {
@@ -370,7 +370,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
         final omitFixedChrome =
             constraints.maxWidth.isFinite &&
             constraints.maxWidth <
-                metaAvatar + 6 + _kBeaconCardMinInlineTextWidth;
+                metaAvatar + tt.iconTextGap + _kBeaconCardMinInlineTextWidth;
 
         if (omitFixedChrome) {
           return Column(
@@ -379,7 +379,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
             children: [
               authorLine(),
               if (updated.isNotEmpty) ...[
-                const SizedBox(height: 4),
+                SizedBox(height: tt.tightGap),
                 updatedText(),
               ],
             ],
@@ -395,14 +395,14 @@ class BeaconCardMetadataBlock extends StatelessWidget {
                 SelfAwareAvatar.small(
                   profile: author,
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: tt.iconTextGap),
                 Expanded(
                   child: authorLine(),
                 ),
               ],
             ),
             if (updated.isNotEmpty) ...[
-              const SizedBox(height: 4),
+              SizedBox(height: tt.tightGap),
               Row(
                 children: [
                   SizedBox(
@@ -420,7 +420,7 @@ class BeaconCardMetadataBlock extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: tt.iconTextGap),
                   Expanded(
                     child: updatedText(),
                   ),
@@ -567,7 +567,6 @@ class BeaconCardHeaderRow extends StatelessWidget {
         slot2: status.slot2,
         slot1Tone: status.slot1Tone,
         slot2Tone: status.slot2Tone,
-        maxLines: null,
         overflow: TextOverflow.visible,
       );
       final statusIdentifier = statusSemanticsIdentifier;
@@ -594,7 +593,7 @@ class BeaconCardHeaderRow extends StatelessWidget {
             constraints.maxWidth.isFinite &&
             constraints.maxWidth <
                 identitySize +
-                    kSpacingSmall +
+                    TenturaSpacing.iconTextGap +
                     kBeaconCardMenuSlotWidth +
                     _kBeaconCardMinInlineTextWidth;
 
@@ -603,7 +602,7 @@ class BeaconCardHeaderRow extends StatelessWidget {
               constraints.maxWidth.isFinite &&
               constraints.maxWidth >=
                   kBeaconCardMenuSlotWidth +
-                      kSpacingSmall +
+                      TenturaSpacing.iconTextGap +
                       _kBeaconCardMinInlineTextWidth;
 
           return Row(
@@ -611,12 +610,12 @@ class BeaconCardHeaderRow extends StatelessWidget {
             children: [
               Expanded(child: titleColumn),
               if (showMenu) ...[
-                const SizedBox(width: kSpacingSmall),
+                const SizedBox(width: TenturaSpacing.iconTextGap),
                 SizedBox(
                   width: kBeaconCardMenuSlotWidth,
                   height: kBeaconCardMenuSlotHeight,
                   child: Align(
-                    alignment: Alignment.topRight,
+                    alignment: AlignmentDirectional.topEnd,
                     child: menu,
                   ),
                 ),
@@ -634,13 +633,13 @@ class BeaconCardHeaderRow extends StatelessWidget {
                   size: identitySize,
                   semanticsIncludeTitle: false,
                 ),
-            const SizedBox(width: kSpacingSmall),
+            const SizedBox(width: TenturaSpacing.iconTextGap),
             Expanded(child: titleColumn),
             SizedBox(
               width: kBeaconCardMenuSlotWidth,
               height: kBeaconCardMenuSlotHeight,
               child: Align(
-                alignment: Alignment.topRight,
+                alignment: AlignmentDirectional.topEnd,
                 child: menu,
               ),
             ),
@@ -680,7 +679,7 @@ class BeaconCardMetaItem extends StatelessWidget {
           size: wrapText ? context.tt.inlineMetaIconSize : 16,
           color: scheme.onSurfaceVariant,
         ),
-        SizedBox(width: wrapText ? context.tt.iconTextGap : 4),
+        SizedBox(width: context.tt.iconTextGap),
         if (wrapText || mainAxisSize == MainAxisSize.max)
           Flexible(child: child)
         else

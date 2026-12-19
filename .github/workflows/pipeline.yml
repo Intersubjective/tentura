@@ -578,9 +578,100 @@ jobs:
   # The required status for merging into main. One stable name whatever the
   # PR touched: the shard matrix differs per PR, and a required check that a
   # run never creates would block the merge forever.
+  # MCP parity (docs/plans/mcp-coverage.md, "Parity in CI"): the full
+  # coverage audit, with the live production tools/list probe on a migrated
+  # Postgres, on every push and PR whatever paths changed, then the committed
+  # negative fixture, which the audit must reject. No `changes` gate: a client
+  # or docs change can break parity as easily as a server one.
+  mcp-parity:
+    name: MCP parity audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          token: ${{ github.token }}
+
+      # Same images and wiring as the pg shards in test-shards.
+      - name: Start Postgres and MeritRank
+        run: |
+          set -euo pipefail
+          docker network create tentura-ci
+          docker run -d --name meritrank --network tentura-ci \
+            --hostname meritrank \
+            -e MERITRANK_SERVER_ADDRESS=0.0.0.0 \
+            -e MERITRANK_SERVER_PORT=8080 \
+            -e MERITRANK_NUM_WALKS=1000 \
+            -e MERITRANK_ZERO_OPINION_FACTOR=0.02 \
+            -e MERITRANK_ALPHA=0.85 \
+            -e MERITRANK_WALKS_CACHE_SIZE=300 \
+            -e MERITRANK_ON_DEMAND_NUM_WALKS=10000 \
+            -e MERITRANK_SNAPSHOT_STALENESS=2 \
+            vbulavintsev/meritrank-service:v0.12.0
+          docker run -d --name tentura-pg --network tentura-ci -e POSTGRES_PASSWORD=password \
+            -e MERITRANK_SERVICE_URL=tcp://meritrank:8080 \
+            -e MERITRANK_RECV_TIMEOUT_MSEC=10000 \
+            -p 5432:5432 \
+            vbulavintsev/postgres-tentura:v0.9.1
+          for _ in $(seq 1 60); do
+            if docker exec tentura-pg pg_isready -U postgres >/dev/null 2>&1; then
+              echo "postgres ready"; exit 0
+            fi
+            sleep 2
+          done
+          echo "postgres did not become ready" >&2
+          docker logs tentura-pg >&2 || true
+          exit 1
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v5
+        with:
+          path: .pub-cache
+          key: pub-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-
+
+      # Reads the server codegen cache test-shards saves; never writes it.
+      - name: Restore codegen cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            packages/server/.dart_tool/build
+            packages/server/.dart_tool/ci-codegen-outputs.tar
+          key: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-${{ hashFiles('packages/server/pubspec.yaml', 'packages/server/build.yaml', 'packages/server/lib/**', 'packages/server/test/**') }}
+          restore-keys: codegen-v2-server-${{ hashFiles('pubspec.lock') }}-
+
+      - name: Pull the builder image
+        run: docker pull -q "${{ env.BUILDER_IMAGE }}:latest"
+
+      - name: Generate server code in builder container
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "${{ github.workspace }}":/app -w /app \
+            -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
+            --env CODEGEN_SAVE=false \
+            ${{ env.BUILDER_IMAGE }}:latest \
+            bash scripts/ci_codegen.sh server
+
+      # --network host: 127.0.0.1:5432 reaches the Postgres started above.
+      - name: Migrate and run the MCP parity audit
+        run: |
+          set -euo pipefail
+          docker run --rm --network host \
+            -v "${{ github.workspace }}":/app -w /app \
+            -v "${{ github.workspace }}/.pub-cache":/root/.pub-cache \
+            ${{ env.BUILDER_IMAGE }}:latest \
+            bash -c '
+              set -euo pipefail
+              git config --global --add safe.directory "*"
+              cd packages/server
+              dart run bin/utils/run_migrations_once.dart
+              dart tool/check_mcp_coverage.dart
+              ! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json || exit 1
+            '
+
   pr-checks:
     name: PR checks
-    needs: [changes, test-shards]
+    needs: [changes, test-shards, mcp-parity]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -590,12 +681,14 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           SHARDS: ${{ needs.test-shards.result }}
+          PARITY: ${{ needs.mcp-parity.result }}
         run: |
-          echo "changes: $CHANGES, test shards: $SHARDS"
-          if [ "$CHANGES" = "success" ] && [ "$SHARDS" = "success" ]; then
+          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY"
+          if [ "$CHANGES" = "success" ] && [ "$SHARDS" = "success" ] &&
+            [ "$PARITY" = "success" ]; then
             exit 0
           fi
-          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS)"
+          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY)"
           exit 1
 
   coverage:

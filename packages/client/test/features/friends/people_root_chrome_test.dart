@@ -29,6 +29,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/enums.dart';
 
+import '../../support/alignment_expectations.dart';
 import '../../support/count_badge_expectations.dart';
 import '../../support/fake_block_case.dart';
 import '../../support/phone_surface.dart';
@@ -61,7 +62,89 @@ Future<void> _advanceFrames(WidgetTester tester) async {
   }
 }
 
+/// Provide the same viewer and live presence inputs as the People pane when
+/// measuring a person in another host (e.g. a sheet).
+Widget withPeopleRowProviders(Widget child) => MultiBlocProvider(
+  providers: [
+    BlocProvider(create: (_) => ScreenCubit.local(FakeUiEffectPort())),
+    BlocProvider<ProfileCubit>.value(value: _Viewer()),
+    BlocProvider(create: (_) => PresenceCubit(_PresenceRepository())),
+  ],
+  child: child,
+);
+
 void main() {
+  for (final locale in [_en, _ru]) {
+    testWidgets(
+      'People groups share pane gutters and align label and count baselines in ${locale.languageCode}',
+      (tester) async {
+        final errors = <String>[];
+        for (final size in [
+          kPhoneSurface,
+          const Size(390, 844),
+          const Size(768, 1024),
+          const Size(1440, 900),
+        ]) {
+          await _withPeople(
+            tester,
+            size: size,
+            locale: locale,
+            scale: 1.3,
+            pending: 2,
+            (sent) async {
+              expect(
+                sent.map((call) => call.operationName),
+                contains('InvitationsFetchByUserId'),
+              );
+              final pane = find.byType(PeopleListPane);
+              final header = _in(pane, find.byType(TenturaSectionHeader)).first;
+              final group = find.ancestor(
+                of: find.text('Ada 0'),
+                matching: find.byType(TenturaTechCard),
+              );
+              final bounds = tester.getRect(pane);
+              final title = _in(header, find.byType(Text)).first;
+              final count = _in(header, find.text('1'));
+              final offset =
+                  firstBaseline(tester, title) - firstBaseline(tester, count);
+              if (offset.abs() > .5) {
+                errors.add(
+                  '${size.width}: section count baseline off by $offset dp',
+                );
+              }
+              final gutter = tester.element(header).tt.screenHPadding;
+              final rows = _in(pane, find.byType(NetworkPersonCard));
+              expect(_in(rows, find.text('Ada 0')), findsOneWidget);
+              for (final item in [
+                header,
+                group,
+                _tabs,
+                ...rows.evaluate().map((row) => find.byWidget(row.widget)),
+              ]) {
+                final rect = tester.getRect(item);
+                if ((rect.left - bounds.left - gutter).abs() > .01 ||
+                    (bounds.right - rect.right - gutter).abs() > .01) {
+                  errors.add(
+                    '${size.width}: $item gutters ${rect.left - bounds.left}/${bounds.right - rect.right} expected $gutter',
+                  );
+                }
+              }
+              await tester.tap(
+                _in(
+                  _tabs,
+                  find.textContaining(lookupL10n(locale).invitationScreenTitle),
+                ),
+              );
+              await _advanceFrames(tester);
+              expect(find.text('Clara').hitTestable(), findsWidgets);
+              expect(tester.takeException(), isNull);
+            },
+          );
+        }
+        expect(errors, isEmpty);
+      },
+    );
+  }
   group('People adapts from phone to desktop', () {
     for (final (size, locale, scale, dark) in [
       (const Size(390, 844), _en, 1.0, false),

@@ -39,7 +39,7 @@ class ConstellationTagLensPanel extends StatelessWidget {
             maxWidth: TenturaSpacing.listPaneWidth,
           ),
           child: Material(
-            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            color: tt.card,
             elevation: 3,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(tt.cardRadius),

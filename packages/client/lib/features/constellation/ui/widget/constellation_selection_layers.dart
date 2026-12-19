@@ -1640,7 +1640,7 @@ class ConstellationSelectionBar extends StatelessWidget {
     if (arrangingEmbedded) return inner;
     final bar = Material(
       key: const Key('constellation.selection.bar'),
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      color: tt.card,
       elevation: 3,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(tt.cardRadius),

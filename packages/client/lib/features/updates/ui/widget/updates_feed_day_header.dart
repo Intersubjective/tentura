@@ -10,9 +10,10 @@ import 'updates_day_groups.dart';
 /// [TenturaSectionHeader] owns layout and semantics. This adapter supplies the
 /// day label shared by the two receipt feeds.
 class UpdatesFeedDayHeader extends StatelessWidget {
-  const UpdatesFeedDayHeader({required this.day, super.key});
+  const UpdatesFeedDayHeader({required this.day, this.inset = true, super.key});
 
   final DateTime day;
+  final bool inset;
 
   @override
   Widget build(BuildContext context) => TenturaSectionHeader(
@@ -22,7 +23,7 @@ class UpdatesFeedDayHeader extends StatelessWidget {
       l10n: L10n.of(context)!,
       locale: Localizations.localeOf(context),
     ),
-    inset: true,
+    inset: inset,
     uppercase: false,
   );
 }

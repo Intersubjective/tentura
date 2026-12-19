@@ -341,8 +341,18 @@ VALUES ('a5-ev-1', '$a', '$b', 2, 2, 'a5:ledger:1', now())
     () async {
       await insertHelpedEvidence();
       await markPublished();
-      final fold = (await edge())!['target_w']! as double;
-      expect(fold, greaterThan(0.5));
+      expect((await edge())!['target_w'], greaterThan(0.5));
+      Future<Map<String, Object?>> helpedEvidence() async {
+        final row = await db
+            .customSelect(
+              'SELECT kind, count, occurred_at, retracted_at '
+              "FROM public.trust_evidence WHERE id = 'a5-ev-1'",
+            )
+            .getSingle();
+        return row.data;
+      }
+
+      final originalEvidence = await helpedEvidence();
       await resetCalls();
 
       await blockRepo.block(blockerId: a, blockedId: b, cascadeMode: 0);
@@ -352,15 +362,27 @@ VALUES ('a5-ev-1', '$a', '$b', 2, 2, 'a5:ledger:1', now())
       expect((await edge())!['target_w'], closeTo(-1, 1e-9));
       expect(await queued(), 1);
       expect(await evidenceRows(), 1, reason: 'block never touches evidence');
+      expect(await helpedEvidence(), originalEvidence);
 
       await ack(-1);
       await resetCalls();
-      await blockRepo.unblock(blockerId: a, blockedId: b);
+      // The reference fold and unblock must use the same PostgreSQL now(),
+      // because helped evidence decays even while the pair is blocked.
+      final fold = await db.withTransaction(() async {
+        final row = await db
+            .customSelect(
+              "SELECT trust_w FROM public.trust_fold_pair('$a', '$b')",
+            )
+            .getSingle();
+        await blockRepo.unblock(blockerId: a, blockedId: b);
+        return row.read<double>('trust_w');
+      });
 
       expect(await calls(), contains('$a>$b'));
       expect((await edge())!['target_w'], closeTo(fold, 1e-9));
       expect(await queued(), 1);
       expect(await evidenceRows(), 1);
+      expect(await helpedEvidence(), originalEvidence);
     },
     skip: skipReason,
   );

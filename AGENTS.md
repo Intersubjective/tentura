@@ -64,6 +64,15 @@ pushing.
 
 Widget reuse review: run `python3 scripts/new_widgets_report.py <base-ref>` to see added and removed Widget subclasses and same-role matches.
 
+MCP parity is a CI requirement (`mcp-parity` job, `docs/ci.md`). Run it with
+`scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart'`
+(add `--static-only` without Postgres). A new row in `docs/plans/mcp-coverage.json`
+needs an existing `testPath` or a `reviewedReason`. An excluded row needs an
+`exclusionReason`. A reviewed removal of a tool is a manifest `removals` entry
+with its `reviewedReason`. After a reviewed schema change, refresh the frozen
+`docs/plans/mcp-legacy-schemas.json` with `check_mcp_coverage.dart --write-schema-snapshot`.
+See `docs/plans/mcp-coverage.md`, "Parity in CI".
+
 Local/agent test runs **must** go through `scripts/run_with_test_cleanup.sh`.
 It time-bounds the command, SIGKILLs hung descendants, and deletes
 unreferenced `/tmp/flutter_tools.*` + `/tmp/dart_test.kernel.*` (those live

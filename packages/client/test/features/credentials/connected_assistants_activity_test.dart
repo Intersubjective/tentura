@@ -177,6 +177,135 @@ void main() {
       );
     }
 
+    for (final locale in [_en, _ru]) {
+      accessWidgetTest(
+        'Same-minute drafts with the same title are distinguishable in '
+        'activity and Undo (${locale.languageCode})',
+        (tester, app) async {
+          const seconds = [36, 12]; // Newest first, as returned by the API.
+          final drafts = [
+            for (final (index, second) in seconds.indexed)
+              _operation(2 - index, name: _draft)
+                ..['createdAt'] = DateTime(
+                  2026,
+                  1,
+                  1,
+                  10,
+                  42,
+                  second,
+                ).toUtc().toIso8601String(),
+          ];
+          await _startWithActivity(
+            tester,
+            app,
+            locale: locale,
+            operations: drafts,
+          );
+          final rows = find.ancestor(
+            of: _inSheet(find.textContaining(_draft, findRichText: true)),
+            matching: _activityRows,
+          );
+          expect(rows, findsNWidgets(2));
+          expectDiscoveryPhone(tester, rows.first);
+          expect(Localizations.localeOf(tester.element(rows.first)), locale);
+
+          final l10n = lookupL10n(locale);
+          final dialog = find.byType(TenturaConfirmDialog);
+          Finder undoIn(Finder surface) =>
+              _within(surface, _buttons(l10n.assistantActivityUndo));
+
+          String readableCopy(Finder surface) =>
+              _within(
+                    surface,
+                    find.byType(RichText),
+                  )
+                  .evaluate()
+                  .map((element) => element.renderObject)
+                  .whereType<RenderParagraph>()
+                  .where((paragraph) => !paragraph.didExceedMaxLines)
+                  .map(
+                    (paragraph) => paragraph.text.toPlainText(
+                      includeSemanticsLabels: false,
+                      includePlaceholders: false,
+                    ),
+                  )
+                  .join(' ')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim();
+
+          // Compare the rows while both operations are still undoable, so a
+          // status change from this test cannot count as a distinguishing cue.
+          final rowCopy = <String>[];
+          for (final row in [rows.first, rows.last]) {
+            await tester.ensureVisible(row);
+            await settleAccessScreen(tester);
+            expect(undoIn(row), findsOneWidget);
+            final copy = readableCopy(row);
+            expect(copy, contains(_draft));
+            rowCopy.add(copy);
+          }
+
+          // Capture both confirmations before performing either mutation.
+          final confirmationCopy = <String>[];
+          const undoOrder = [1, 0];
+          for (final index in undoOrder) {
+            await tapAccessControl(tester, undoIn(rows.at(index)));
+            expect(dialog, findsOneWidget);
+            final copy = readableCopy(dialog);
+            expect(copy, isNotEmpty);
+            confirmationCopy.add(copy);
+            await tapAccessControl(
+              tester,
+              _within(dialog, _buttons(l10n.buttonCancel)),
+            );
+            expect(dialog, findsNothing);
+            expect(app.server.undoRequests, isEmpty);
+          }
+
+          final expectedVariables = <Map<String, Object?>>[];
+          for (final index in undoOrder) {
+            final row = rows.at(index);
+            await tapAccessControl(tester, undoIn(row));
+            expect(dialog, findsOneWidget);
+            expect(
+              app.server.undoRequests,
+              hasLength(expectedVariables.length),
+            );
+            await tapAccessControl(tester, undoIn(dialog));
+            expect(dialog, findsNothing);
+
+            expectedVariables.add({'id': drafts[index]['id']});
+            expect(
+              app.server.undoRequests.map((payload) => payload['variables']),
+              expectedVariables,
+            );
+            expect(undoIn(row), findsNothing);
+            expect(
+              _within(
+                row,
+                find.text(l10n.assistantActivityUndone, findRichText: true),
+              ),
+              findsOneWidget,
+            );
+            if (index == 1) expect(undoIn(rows.first), findsOneWidget);
+          }
+
+          final duplicateCopy = {
+            if (rowCopy.first == rowCopy.last) 'activity rows': rowCopy.first,
+            if (confirmationCopy.first == confirmationCopy.last)
+              'Undo confirmations': confirmationCopy.first,
+          };
+          expect(
+            duplicateCopy,
+            isEmpty,
+            reason:
+                'The owner must be able to tell the two drafts apart from '
+                'the displayed copy on each surface.',
+          );
+        },
+      );
+    }
+
     accessWidgetTest(
       'Show more appends the oldest row and lets the owner undo it',
       (tester, app) async {

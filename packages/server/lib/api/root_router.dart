@@ -30,6 +30,7 @@ import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
+import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
@@ -583,6 +584,7 @@ class RootRouter {
       voteToward: peopleReadRepository.voteToward,
       candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
+      hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),
       room: GetIt.I<BeaconRoomCase>(),
       coordination: GetIt.I<CoordinationCase>(),
       settings: publicOrigin.resolve('/#/settings/sign-in-methods'),

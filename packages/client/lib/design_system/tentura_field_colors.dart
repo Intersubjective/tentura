@@ -22,6 +22,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     required this.labelPlateHairline,
     required this.minimapViewport,
     required this.minimapDot,
+    required this.minimapViewer,
   });
 
   factory TenturaFieldColors.fromScheme(
@@ -52,6 +53,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
       labelPlateHairline: photoHairline ?? palette.photoHairline,
       minimapViewport: scheme.primary,
       minimapDot: scheme.primary,
+      minimapViewer: scheme.primary,
     );
   }
 
@@ -74,6 +76,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
   final Color labelPlateHairline;
   final Color minimapViewport;
   final Color minimapDot;
+  final Color minimapViewer;
 
   @override
   TenturaFieldColors copyWith({
@@ -90,6 +93,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     Color? labelPlateHairline,
     Color? minimapViewport,
     Color? minimapDot,
+    Color? minimapViewer,
   }) => TenturaFieldColors(
     line: line ?? this.line,
     selectionRing: selectionRing ?? this.selectionRing,
@@ -104,6 +108,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     labelPlateHairline: labelPlateHairline ?? this.labelPlateHairline,
     minimapViewport: minimapViewport ?? this.minimapViewport,
     minimapDot: minimapDot ?? this.minimapDot,
+    minimapViewer: minimapViewer ?? this.minimapViewer,
   );
 
   @override
@@ -131,6 +136,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
       ),
       minimapViewport: _blend(minimapViewport, other.minimapViewport, t),
       minimapDot: _blend(minimapDot, other.minimapDot, t),
+      minimapViewer: _blend(minimapViewer, other.minimapViewer, t),
     );
   }
 
@@ -151,6 +157,7 @@ class TenturaFieldColors extends ThemeExtension<TenturaFieldColors> {
     labelPlateHairline,
     minimapViewport,
     minimapDot,
+    minimapViewer,
   );
 
   @override

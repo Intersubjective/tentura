@@ -302,7 +302,6 @@ class RequestAttentionCard extends StatelessWidget {
                   ),
                 ),
               const TenturaHairlineDivider(),
-              SizedBox(height: tt.tightGap),
               _actionRow(context, l10n, tt),
             ] else
               _footer(

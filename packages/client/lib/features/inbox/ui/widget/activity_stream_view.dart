@@ -529,36 +529,28 @@ class _ActivityStreamScrollBody extends StatelessWidget {
           : placement.pinnedReceipts.length,
       collapsedInvitePrompt: !offersState.pageLoadFailed && hasCollapsedPrompt,
     );
-    final headingInset = EdgeInsetsDirectional.symmetric(
-      horizontal: tt.listRowPadding.left,
-    );
+    // InboxScreen already insets the entire content column.
     final slivers = <Widget>[
       if (pageTitleKey case final key?)
-        SliverPadding(
-          padding: headingInset,
-          sliver: TenturaPageTitle.sliver(
-            key: key,
-            title: l10n.inbox,
-            subtitle: switch ([
-              if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
-              if (entries.isNotEmpty)
-                l10n.activitySubtitleUpdates(entries.length),
-            ]) {
-              [] => null,
-              final parts => parts.join(' · '),
-            },
-          ),
+        TenturaPageTitle.sliver(
+          key: key,
+          title: l10n.inbox,
+          subtitle: switch ([
+            if (forYouCount != null) l10n.activitySubtitleForYou(forYouCount),
+            if (entries.isNotEmpty)
+              l10n.activitySubtitleUpdates(entries.length),
+          ]) {
+            [] => null,
+            final parts => parts.join(' · '),
+          },
         ),
       if (pinnedZoneHasRows)
         SliverToBoxAdapter(
-          child: Padding(
-            padding: headingInset,
-            child: TenturaSectionHeader(
-              label: l10n.activityForYouTitle,
-              count: forYouCount,
-              uppercase: false,
-              semanticsIdentifier: TestIds.activityForYouHeader,
-            ),
+          child: TenturaSectionHeader(
+            label: l10n.activityForYouTitle,
+            count: forYouCount,
+            uppercase: false,
+            semanticsIdentifier: TestIds.activityForYouHeader,
           ),
         ),
       if (offersState.pageLoadFailed)
@@ -595,8 +587,9 @@ class _ActivityStreamScrollBody extends StatelessWidget {
               ),
             ),
           ),
-        SliverList.builder(
+        SliverList.separated(
           itemCount: offersState.items.length + exitingOffers.length,
+          separatorBuilder: (_, _) => SizedBox(height: tt.cardGap),
           itemBuilder: (context, index) {
             if (index < offersState.items.length) {
               final item = offersState.items[index];
@@ -709,7 +702,9 @@ class _ActivityStreamScrollBody extends StatelessWidget {
         SliverMainAxisGroup(
           key: ValueKey(day),
           slivers: [
-            SliverToBoxAdapter(child: UpdatesFeedDayHeader(day: day)),
+            SliverToBoxAdapter(
+              child: UpdatesFeedDayHeader(day: day, inset: false),
+            ),
             TenturaTechCard.sliver(
               sliver: SliverList.builder(
                 itemCount: receipts.length,
@@ -783,27 +778,21 @@ class _PinnedInviteCard extends StatelessWidget {
       await offers.declineInvite(beaconId, message: message);
     }
 
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.tt.listRowPadding.left,
-        vertical: context.tt.tightGap,
-      ),
-      child: ActivityInviteCard(
-        beaconId: beaconId,
-        requestTitle: beaconTitle.isNotEmpty
-            ? beaconTitle
-            : invite?.beaconTitle ?? '',
-        inviter: inviter,
-        note: invite?.note ?? '',
-        onOpen: () => unawaited(
-          GetIt.I<AppNavigator>().openBeacon(
-            beaconId,
-            entry: kBeaconEntryInbox,
-          ),
+    return ActivityInviteCard(
+      beaconId: beaconId,
+      requestTitle: beaconTitle.isNotEmpty
+          ? beaconTitle
+          : invite?.beaconTitle ?? '',
+      inviter: inviter,
+      note: invite?.note ?? '',
+      onOpen: () => unawaited(
+        GetIt.I<AppNavigator>().openBeacon(
+          beaconId,
+          entry: kBeaconEntryInbox,
         ),
-        onAccept: () => unawaited(offers.acceptInvite(beaconId)),
-        onDecline: () => unawaited(decline()),
       ),
+      onAccept: () => unawaited(offers.acceptInvite(beaconId)),
+      onDecline: () => unawaited(decline()),
     );
   }
 }
@@ -862,42 +851,34 @@ class _PinnedRequestCard extends StatelessWidget {
 
     return Semantics(
       identifier: TestIds.activityOffer(beaconId),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.tt.listRowPadding.left,
-          vertical: context.tt.tightGap,
+      child: RequestAttentionCard(
+        beacon: model.beacon,
+        facts: model.facts,
+        variant: model.variant,
+        provenance: model.provenance,
+        latestForwardAt: item.latestForwardAt,
+        eventTotal: model.eventTotal,
+        eventsPreview: model.eventsPreview,
+        actors: actors,
+        viewerUserId: GetIt.I.isRegistered<ProfileCubit>()
+            ? GetIt.I<ProfileCubit>().state.profile.id
+            : null,
+        onClearEvent: (id) => unawaited(
+          GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
         ),
-        child: RequestAttentionCard(
-          beacon: model.beacon,
-          facts: model.facts,
-          variant: model.variant,
-          provenance: model.provenance,
-          latestForwardAt: item.latestForwardAt,
-          eventTotal: model.eventTotal,
-          eventsPreview: model.eventsPreview,
-          actors: actors,
-          viewerUserId: GetIt.I.isRegistered<ProfileCubit>()
-              ? GetIt.I<ProfileCubit>().state.profile.id
-              : null,
-          onClearEvent: (id) => unawaited(
-            GetIt.I<AttentionCase>().clearReceipt(receiptId: id),
-          ),
-          onOpenBeacon: () => unawaited(openBeacon()),
-          onOpenTimeline: () => unawaited(
-            showRequestAttentionTimelineSheet(context, beaconId: beaconId),
-          ),
-          onOfferHelp: () => unawaited(inboxOfferHelp(context, model.beacon)),
-          onForward: model.allowsForward
-              ? () => unawaited(inboxForwardItem(context, item))
-              : null,
-          onFollow: model.beacon.isRequest
-              ? () => unawaited(inboxCubit.setWatching(beaconId))
-              : null,
-          onCantHelp: cantHelp,
-          cantHelpLabel: declinedInvite
-              ? L10n.of(context)!.inviteDecline
-              : null,
+        onOpenBeacon: () => unawaited(openBeacon()),
+        onOpenTimeline: () => unawaited(
+          showRequestAttentionTimelineSheet(context, beaconId: beaconId),
         ),
+        onOfferHelp: () => unawaited(inboxOfferHelp(context, model.beacon)),
+        onForward: model.allowsForward
+            ? () => unawaited(inboxForwardItem(context, item))
+            : null,
+        onFollow: model.beacon.isRequest
+            ? () => unawaited(inboxCubit.setWatching(beaconId))
+            : null,
+        onCantHelp: cantHelp,
+        cantHelpLabel: declinedInvite ? L10n.of(context)!.inviteDecline : null,
       ),
     );
   }

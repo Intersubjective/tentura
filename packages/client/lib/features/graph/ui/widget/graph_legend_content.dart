@@ -293,7 +293,7 @@ class GraphLegendContent extends StatelessWidget {
             TenturaIdentityTileFrame(
               size: tt.avatarSize * 0.75,
               child: ColoredBox(
-                color: scheme.surfaceContainerHighest,
+                color: tt.inset,
                 child: Center(
                   child: Icon(
                     Icons.campaign_outlined,
@@ -365,7 +365,7 @@ class GraphLegendContent extends StatelessWidget {
             TenturaIdentityTileFrame(
               size: tt.avatarSize * 0.75,
               child: ColoredBox(
-                color: scheme.surfaceContainerHighest,
+                color: tt.inset,
                 child: Center(
                   child: Icon(
                     Icons.campaign_outlined,
@@ -504,14 +504,7 @@ class _NegativeEdgeToggleRow extends StatelessWidget {
                       child: Center(
                         child: GraphLegendEdgeSwatch(
                           style: style,
-                          color: layerVisible
-                              ? style.color
-                              : Color.alphaBlend(
-                                  scheme.surfaceContainerHigh.withValues(
-                                    alpha: 0.65,
-                                  ),
-                                  style.color,
-                                ),
+                          color: layerVisible ? style.color : tt.textFaint,
                         ),
                       ),
                     ),

@@ -11,10 +11,21 @@ import 'package:tentura/ui/widget/linear_pi_active.dart';
 
 import '../bloc/profile_shared_beacons_cubit.dart';
 
-class ProfileSharedBeaconsSliver extends StatelessWidget {
+enum _SharedSection { together, forwarded }
+
+class ProfileSharedBeaconsSliver extends StatefulWidget {
   const ProfileSharedBeaconsSliver({super.key});
 
+  @override
+  State<ProfileSharedBeaconsSliver> createState() =>
+      _ProfileSharedBeaconsSliverState();
+}
+
+class _ProfileSharedBeaconsSliverState
+    extends State<ProfileSharedBeaconsSliver> {
   static const _previewCount = 3;
+
+  final _expanded = <_SharedSection>{};
 
   @override
   Widget build(BuildContext context) =>
@@ -41,42 +52,43 @@ class ProfileSharedBeaconsSliver extends StatelessWidget {
           final forwarded = data.forwarded;
           return SliverToBoxAdapter(
             child: Padding(
-              padding: tt.cardPadding,
+              padding: EdgeInsets.symmetric(
+                horizontal: tt.screenHPadding,
+                vertical: tt.sectionGap / 2,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (together.isNotEmpty)
                     _section(
                       context,
+                      _SharedSection.together,
                       l10n.profileSharedBeaconsCoHelpOfferedSection,
                       together.length,
-                      _activeFirst(together, (entry) => entry.beacon)
-                          .take(_previewCount)
-                          .map(
-                            (entry) => _ForwardedBeaconCard(
-                              beacon: entry.beacon,
-                              reaction: TargetBeaconReaction.helpOffered,
-                              note: entry.targetOfferHelpMessage,
-                            ),
-                          ),
+                      _activeFirst(together, (entry) => entry.beacon).map(
+                        (entry) => _ForwardedBeaconCard(
+                          beacon: entry.beacon,
+                          reaction: TargetBeaconReaction.helpOffered,
+                          note: entry.targetOfferHelpMessage,
+                        ),
+                      ),
                     ),
                   if (together.isNotEmpty && forwarded.isNotEmpty)
                     SizedBox(height: tt.sectionGap),
                   if (forwarded.isNotEmpty)
                     _section(
                       context,
+                      _SharedSection.forwarded,
                       l10n.profileSharedBeaconsForwardedSection,
                       forwarded.length,
-                      _activeFirst(forwarded, (entry) => entry.beacon)
-                          .take(_previewCount)
-                          .map(
-                            (entry) => _ForwardedBeaconCard(
-                              beacon: entry.beacon,
-                              reaction: entry.reaction,
-                              note: entry.note,
-                              rejectionMessage: entry.recipientRejectionMessage,
-                            ),
-                          ),
+                      _activeFirst(forwarded, (entry) => entry.beacon).map(
+                        (entry) => _ForwardedBeaconCard(
+                          beacon: entry.beacon,
+                          reaction: entry.reaction,
+                          note: entry.note,
+                          rejectionMessage: entry.recipientRejectionMessage,
+                        ),
+                      ),
                     ),
                 ],
               ),
@@ -95,30 +107,35 @@ class ProfileSharedBeaconsSliver extends StatelessWidget {
 
   Widget _section(
     BuildContext context,
+    _SharedSection section,
     String label,
     int count,
     Iterable<Widget> cards,
-  ) => TenturaTechCardStatic(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TenturaSectionHeader(
-          label: label,
-          count: count,
-          trailing: count > _previewCount
-              ? TenturaTextAction(
-                  label: L10n.of(context)!.profileSharedSeeAll,
-                  onPressed: () =>
-                      context.read<ScreenCubit>().showInvolvedBeaconsOf(
-                        context.read<ProfileSharedBeaconsCubit>().targetId,
-                      ),
-                )
-              : null,
-        ),
-        ...cards,
-      ],
-    ),
-  );
+  ) {
+    final isExpanded = _expanded.contains(section);
+    return TenturaTechCardStatic(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TenturaSectionHeader(
+            label: label,
+            count: count,
+            trailing: count > _previewCount && !isExpanded
+                ? TenturaTextAction(
+                    label: L10n.of(context)!.profileSharedSeeAll,
+                    onPressed: () => setState(() => _expanded.add(section)),
+                  )
+                : null,
+          ),
+          for (final (index, card)
+              in (isExpanded ? cards : cards.take(_previewCount)).indexed) ...[
+            if (index > 0) SizedBox(height: context.tt.cardGap),
+            card,
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ForwardedBeaconCard extends StatelessWidget {
@@ -138,40 +155,37 @@ class _ForwardedBeaconCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final quote = note.trim();
-    return Padding(
-      padding: EdgeInsets.only(top: tt.cardGap),
-      child: BeaconCardShell(
-        muted: !beacon.status.isActiveSection,
-        onTap: () => context.read<ScreenCubit>().showBeacon(beacon.id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            BeaconCardHeaderRow(
-              beacon: beacon,
-              titleStyle: TenturaText.cardTitle(tt.text),
-              identitySize: beacon.hasPicture
-                  ? tt.thumbnailSize
-                  : tt.categoryTileSize,
-              leading: beacon.hasPicture
-                  ? SizedBox.square(
-                      dimension: tt.thumbnailSize,
-                      child: BeaconImage(beacon: beacon),
-                    )
-                  : null,
-              menu: const SizedBox.shrink(),
-            ),
-            SizedBox(height: tt.tightGap),
-            _ReactionRow(
-              beacon: beacon,
-              reaction: reaction,
-              rejectionMessage: rejectionMessage,
-            ),
-            if (quote.isNotEmpty) ...[
-              SizedBox(height: tt.cardGap),
-              _ForwardNote(note: quote),
-            ],
+    return BeaconCardShell(
+      muted: !beacon.status.isActiveSection,
+      onTap: () => context.read<ScreenCubit>().showBeacon(beacon.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BeaconCardHeaderRow(
+            beacon: beacon,
+            titleStyle: TenturaText.cardTitle(tt.text),
+            identitySize: beacon.hasPicture
+                ? tt.thumbnailSize
+                : tt.categoryTileSize,
+            leading: beacon.hasPicture
+                ? SizedBox.square(
+                    dimension: tt.thumbnailSize,
+                    child: BeaconImage(beacon: beacon),
+                  )
+                : null,
+            menu: const SizedBox.shrink(),
+          ),
+          SizedBox(height: tt.tightGap),
+          _ReactionRow(
+            beacon: beacon,
+            reaction: reaction,
+            rejectionMessage: rejectionMessage,
+          ),
+          if (quote.isNotEmpty) ...[
+            SizedBox(height: tt.cardGap),
+            _ForwardNote(note: quote),
           ],
-        ),
+        ],
       ),
     );
   }

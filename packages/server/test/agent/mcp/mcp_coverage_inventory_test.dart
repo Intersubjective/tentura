@@ -1,0 +1,734 @@
+@Tags(['repo-files'])
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:graphql_parser2/graphql_parser2.dart' as gql;
+import 'package:test/test.dart';
+
+import 'package:tentura_server/api/controllers/agent_client_registration_controller.dart';
+import 'package:tentura_server/api/controllers/oauth/oauth_authorize_page.dart';
+import 'package:tentura_server/api/controllers/oauth/oauth_discovery_controller.dart';
+import 'package:tentura_server/api/controllers/private_avatar_download_controller.dart';
+import 'package:tentura_server/api/controllers/push_action_controller.dart';
+import 'package:tentura_server/api/http/dev_login_path.dart';
+import 'package:tentura_server/api/http/oauth_google_sign_in.dart';
+import 'package:tentura_server/consts.dart';
+
+import 'mcp_coverage_fixture.dart';
+
+const _router = 'lib/api/root_router.dart';
+const _client = 'packages/client/lib';
+
+void main() {
+  test('Request state traces the read alongside frozen Request details', () {
+    final snapshot =
+        jsonDecode(
+              File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+            )
+            as InventoryJson;
+    final tools = snapshot['tools']! as InventoryJson;
+    expect(tools['tentura_request_get'], {
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'request_id': {'type': 'string'},
+        },
+        'required': ['request_id'],
+      },
+      'outputSchema': {
+        'type': 'object',
+        'required': ['id', 'title', 'description'],
+      },
+      'legacyCalls': [
+        {'request_id': 'B0a1b2c3d4e5f'},
+      ],
+    });
+    const name = 'tentura_request_state';
+    final rows = inventoryRows(readInventory()).where(
+      (row) => names(row, 'tools').contains(name),
+    );
+    expect(rows, isNotEmpty, reason: 'Missing $name in the action inventory');
+    expect(
+      rows,
+      contains(
+        allOf(
+          containsPair('owner', 'B01'),
+          containsPair('visibleUnder', contains('tentura.read')),
+          containsPair('inputSchema', contains(name)),
+          containsPair('outputSchema', contains(name)),
+          containsPair(
+            'testPath',
+            anyOf(
+              'packages/server/test/agent/mcp/mcp_request_state_pg_test.dart',
+              'packages/server/test/agent/parity/b01_pg_test.dart',
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+
+  test('Request search is traced on the Request list and screen rows', () {
+    const name = 'tentura_request_search';
+    const b02 = 'packages/server/test/agent/parity/b02_pg_test.dart';
+    final rows = {
+      for (final row in inventoryRows(readInventory())) row['id']: row,
+    };
+    for (final id in [
+      'gql.BeaconsFetchByUserId',
+      'screen.BeaconScreen',
+      'screen.InvolvedBeaconScreen',
+    ]) {
+      final row = rows[id];
+      expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+      expect(names(row!, 'tools'), contains(name), reason: id);
+      // The existing list stays traced beside the search.
+      expect(names(row, 'tools'), contains('tentura_requests_list'));
+      // The row may list the B02 entrypoint beside earlier evidence.
+      expect(row['testPath'], contains(b02), reason: id);
+      expect(row['status'], isIn(statuses), reason: id);
+      expect(row['inputSchema'], contains(name), reason: id);
+      expect(row['outputSchema'], contains(name), reason: id);
+      expect(row['liveHandler'], contains(name), reason: id);
+    }
+    final snapshot =
+        jsonDecode(
+              File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+            )
+            as InventoryJson;
+    final tools = snapshot['tools']! as InventoryJson;
+    expect(tools, contains(name), reason: 'Freeze the $name schema');
+    final frozen = tools[name]! as InventoryJson;
+    expect(
+      ((frozen['inputSchema']! as InventoryJson)['properties']!
+              as InventoryJson)
+          .keys,
+      containsAll(['query', 'status', 'relation', 'limit', 'cursor']),
+    );
+    expect(
+      (frozen['outputSchema']! as InventoryJson)['required'],
+      containsAll(['items', 'nextCursor']),
+    );
+    // The existing list contract stays frozen as it was.
+    expect(tools['tentura_requests_list'], {
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'cursor': {'type': 'string'},
+          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+        },
+      },
+      'outputSchema': {
+        'type': 'object',
+        'required': ['items', 'nextCursor'],
+      },
+      'legacyCalls': [<String, Object?>{}],
+    });
+    expect(coverageArtifact('md'), contains(name));
+  });
+
+  group('Selected circle evidence', () {
+    for (final operation in [
+      'PhantomCreate',
+      'PhantomCreateBatch',
+      'MyEffectiveLimits',
+    ]) {
+      test(
+        '$operation traces the authorized import tool to its resolution checks',
+        () {
+          final row = inventoryRows(readInventory()).singleWhere(
+            (entry) => entry['id'] == 'gql.$operation',
+          );
+          expect(names(row, 'tools'), contains('tentura_people_add'));
+          expect(names(row, 'visibleUnder'), contains('people.write'));
+          expect(row['testPath'], endsWith('/mcp_circle_resolve_pg_test.dart'));
+        },
+      );
+    }
+  });
+
+  test(
+    'each action traces UI, transport, live handler, rights, schemas and test evidence',
+    () {
+      final rows = inventoryRows(readInventory());
+      final ids = <String>{};
+      for (final row in rows) {
+        final label = '${row['id']}: ${row['action']}';
+        final status = row['status'];
+        for (final field in requiredTextFields(row)) {
+          expect(
+            row[field],
+            isA<String>().having((s) => s.trim(), field, isNotEmpty),
+            reason: '$label lacks $field',
+          );
+        }
+        expect(
+          ids.add(row['id']! as String),
+          isTrue,
+          reason: 'Duplicate $label',
+        );
+        expect(row['surface'], isIn(surfaces), reason: label);
+        expect(status, isIn(statuses), reason: label);
+        for (final field in requiredListFields) {
+          expect(row[field], isA<List<Object?>>(), reason: '$label $field');
+          expect(
+            names(row, field),
+            everyElement(isNotEmpty),
+            reason: '$label $field',
+          );
+        }
+        if (row['surface'] == 'REST/media') {
+          expect(
+            row['route'],
+            matches(RegExp('^(GET|POST|PATCH|PUT|DELETE|HEAD|OPTIONS) /')),
+            reason: '$label route is not "METHOD /path"',
+          );
+        }
+        if (status == 'full' || status == 'partial') {
+          expect(names(row, 'tools'), isNotEmpty, reason: label);
+          expect(names(row, 'visibleUnder'), contains('full'), reason: label);
+        }
+        final path = row['testPath']! as String;
+        expect(
+          File('$repoRoot/$path').existsSync(),
+          isTrue,
+          reason: '$label: $path',
+        );
+      }
+    },
+  );
+
+  test('every live handler resolves to a declaration in its source file', () {
+    final ref = RegExp(r'([\w./-]+\.dart)#([\w.]+)');
+    for (final row in inventoryRows(readInventory())) {
+      final label = '${row['id']}: ${row['liveHandler']}';
+      final refs = ref.allMatches(row['liveHandler']! as String).toList();
+      expect(refs, isNotEmpty, reason: '$label is not path#Symbol');
+      for (final m in refs) {
+        final file = File('$repoRoot/${m[1]}');
+        expect(file.existsSync(), isTrue, reason: label);
+        expect(
+          _declares(_stripComments(file.readAsStringSync()), m[2]!),
+          isTrue,
+          reason: '$label: ${m[2]} is not declared in ${m[1]}',
+        );
+      }
+    }
+  });
+
+  test(
+    'every named client query, mutation and subscription has a row under its exact name',
+    () {
+      final operations = <String>{};
+      for (final file in Directory(
+        '$repoRoot/$_client',
+      ).listSync(recursive: true).whereType<File>()) {
+        if (!file.path.endsWith('.graphql')) continue;
+        final source = file.readAsStringSync();
+        if (!RegExp(
+          r'\b(query|mutation|subscription)\s+\w+',
+        ).hasMatch(source)) {
+          continue;
+        }
+        final parser = gql.Parser(gql.scan(source));
+        final doc = parser.parseDocument();
+        expect(parser.errors, isEmpty, reason: file.path);
+        for (final op
+            in doc.definitions.whereType<gql.OperationDefinitionContext>()) {
+          final name = op.name;
+          expect(
+            name,
+            isNotNull,
+            reason: 'Anonymous operation in ${file.path} cannot be inventoried',
+          );
+          operations.add(name!);
+        }
+      }
+      expect(operations, isNotEmpty);
+      final listed = _surface(
+        'GraphQL',
+      ).map((row) => row['operation']).whereType<String>().toSet();
+      expect(operations.difference(listed), isEmpty);
+    },
+  );
+
+  test(
+    'every non-GraphQL router registration has a row under its method and path',
+    () {
+      final routes = _registeredRoutes(File(_router).readAsStringSync());
+      expect(routes, isNotEmpty);
+      final listed = _surface(
+        'REST/media',
+      ).map((row) => row['route']).whereType<String>().toSet();
+      expect(routes.difference(listed), isEmpty);
+    },
+  );
+
+  test('every routed client screen has exactly one navigation row', () {
+    final local = _surface('non-GQL').toList();
+    final screens = _clientScreens();
+    expect(screens, isNotEmpty);
+    for (final (:path, :screen) in screens) {
+      final rows = local.where((r) => r['screen'] == screen).toList();
+      expect(
+        rows,
+        hasLength(1),
+        reason: 'Screen $screen ($path) needs exactly one non-GQL row',
+      );
+      if (rows.length == 1) {
+        expect(_entryFile(rows.single), path, reason: screen);
+      }
+    }
+    final known = screens.map((s) => s.screen).toSet();
+    for (final row in _withKey(local, 'screen')) {
+      expect(known, contains(row['screen']), reason: '${row['id']}');
+    }
+  });
+
+  test(
+    'every device or local-storage call site has its own non-GQL row',
+    () {
+      final local = _surface('non-GQL').toList();
+      for (final row in local) {
+        final entry = _entryFile(row);
+        expect(entry, startsWith('$_client/'), reason: '${row['id']}');
+        expect(entry, endsWith('.dart'), reason: '${row['id']}');
+        expect(File('$repoRoot/$entry').existsSync(), isTrue, reason: entry);
+      }
+      for (final row in inventoryRows(readInventory())) {
+        if (row['exclusion'] == 'device-only') {
+          expect(
+            row['deviceCall'],
+            isA<String>(),
+            reason: '${row['id']} is device-only but names no single call',
+          );
+        }
+        if (row.containsKey('deviceCall')) {
+          expect(row['surface'], 'non-GQL', reason: '${row['id']}');
+          expect(row['deviceCall'], isA<String>(), reason: '${row['id']}');
+        }
+      }
+      final sites = _deviceCallSites();
+      expect(sites, isNotEmpty);
+      final recorded = <String, int>{};
+      for (final row in _withKey(local, 'deviceCall')) {
+        final key = '${_entryFile(row)} ${row['deviceCall']}';
+        recorded[key] = (recorded[key] ?? 0) + 1;
+      }
+      expect(
+        recorded,
+        equals(sites),
+        reason:
+            'Rows per "file call" must equal the call sites in that file: '
+            'one row per device action, never grouped',
+      );
+    },
+  );
+
+  test(
+    'gaps belong to delivery steps and exclusions never count developer tools as parity',
+    () {
+      final delivery = File(
+        '$plans/mcp-community-parity.md',
+      ).readAsStringSync().split('## Delivery order').last.split('\n## ').first;
+      final ids = RegExp(
+        r'^\|\s*([A-Z]\d\d)\s*\|',
+        multiLine: true,
+      ).allMatches(delivery).map((m) => m[1]!).toSet()..remove('A01');
+      expect(ids, isNotEmpty);
+      final rows = inventoryRows(readInventory());
+      for (final row in rows) {
+        final status = row['status'];
+        if (status == 'missing' || status == 'partial') {
+          expect(row['owner'], isIn(ids), reason: '${row['id']}');
+        }
+        if (status == 'excluded') {
+          expect(
+            row['exclusion'],
+            isIn([
+              'credentials',
+              'sessions',
+              'account deletion',
+              'grant management',
+              'complaints',
+              'internal/dev',
+              'dormant feature',
+              'device-only',
+            ]),
+            reason: '${row['id']}',
+          );
+        }
+        if (row['exclusion'] == 'device-only') {
+          expect(row['surface'], 'non-GQL');
+        }
+        for (final name in names(
+          row,
+          'tools',
+        ).where(RegExp('^(mcp_)?dev_').hasMatch)) {
+          expect(status, 'excluded', reason: name);
+          expect(row['exclusion'], 'internal/dev', reason: name);
+          expect(names(row, 'visibleUnder'), isEmpty, reason: name);
+        }
+      }
+      final registered = _developerToolNames();
+      expect(registered, isNotEmpty);
+      expect(
+        registered.difference(rows.expand((r) => names(r, 'tools')).toSet()),
+        isEmpty,
+        reason: 'Developer tools registered in code but not inventoried',
+      );
+    },
+  );
+
+  test(
+    'report totals and missing work by owner reconcile with the action rows',
+    () {
+      final report = coverageArtifact('md');
+      final rows = inventoryRows(readInventory());
+      final counts = RegExp(
+        r'^\|\s*(full|partial|missing|excluded)\s*\|\s*(\d+)\s*\|',
+        multiLine: true,
+      ).allMatches(report);
+      expect(counts, hasLength(statuses.length));
+      expect({
+        for (final m in counts) m[1]!: int.parse(m[2]!),
+      }, statusCounts(rows));
+      expect(report, contains('## Missing work'));
+      final section = report.split('## Missing work').last.split('\n## ').first;
+      final listed = <String>[];
+      String? owner;
+      for (final line in section.split('\n')) {
+        if (line.startsWith('### ')) {
+          owner = RegExp(r'^### ([A-Z]\d\d)\b').firstMatch(line)?[1];
+        }
+        if (line.startsWith('- ')) {
+          final id = RegExp('^- `([^`]+)`').firstMatch(line)?[1];
+          listed.add('$owner:$id');
+        }
+      }
+      final gaps = rows.where(
+        (r) => r['status'] == 'missing' || r['status'] == 'partial',
+      );
+      expect(
+        listed,
+        unorderedEquals(gaps.map((r) => '${r['owner']}:${r['id']}')),
+      );
+    },
+  );
+
+  test(
+    'the inventory change itself left feature code, CI and the registry and parity baselines untouched',
+    () {
+      expect(
+        _inventoryChange(['docs/plans']),
+        containsAll([
+          'docs/plans/mcp-coverage.json',
+          'docs/plans/mcp-coverage.md',
+        ]),
+      );
+      expect(
+        _inventoryChange([
+          'packages/server/lib',
+          'packages/client/lib',
+          '.github',
+          'packages/server/test/agent/mcp/mcp_tool_registry_test.dart',
+          'packages/server/test/agent/mcp/mcp_tools_list_pg_test.dart',
+          'packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart',
+        ]),
+        isEmpty,
+      );
+    },
+    skip: shallowCiHistorySkip,
+  );
+
+  group('Coverage audit diagnostics', () {
+    for (final (field, pick) in <(String, bool Function(InventoryJson))>[
+      for (final f in [
+        'id',
+        'action',
+        'surface',
+        'status',
+        'uiEntry',
+        'transport',
+        'liveHandler',
+        'authorization',
+        'inputSchema',
+        'outputSchema',
+        'testPath',
+        ...requiredListFields,
+      ])
+        (f, (_) => true),
+      ('operation', (r) => r['surface'] == 'GraphQL'),
+      ('route', (r) => r['surface'] == 'REST/media'),
+      ('exclusion', (r) => r['status'] == 'excluded'),
+      ('owner', (r) => r['status'] == 'missing' || r['status'] == 'partial'),
+    ]) {
+      test('rejects a row without $field and identifies the action', () async {
+        final manifest = readInventory();
+        final row = inventoryRows(manifest).firstWhere(
+          // A row without an id is identified by its action instead.
+          (r) => pick(r) && r['id'] != null,
+        );
+        final id = row['id']! as String;
+        final action = row['action']! as String;
+        row.remove(field);
+        final result = await checkCoverage(
+          staticOnly: true,
+          manifest: manifest,
+        );
+        expectRejected(result, field == 'id' ? action : id);
+        expect('${result.stdout}${result.stderr}', contains(field));
+      });
+    }
+    test('names an unlisted operation in a client GraphQL document', () async {
+      final file = scratchFile('events.graphql')
+        ..writeAsStringSync('subscription InventoryEvents { __typename }');
+      final result = await checkCoverage(
+        staticOnly: true,
+        clientLib: file.parent.path,
+      );
+      expectRejected(result, 'InventoryEvents');
+    });
+
+    test('names an unlisted method and path in a router copy', () async {
+      final source = File(_router).readAsStringSync();
+      const anchor = 'Router().plus';
+      expect(source, contains(anchor), reason: 'Router fixture anchor moved');
+      final patched = source.replaceFirst(
+        anchor,
+        "$anchor\n      ..post('/audit/example', _healthController.handler)",
+      );
+      expect(patched, contains("..post('/audit/example'"));
+      final copy = scratchFile('root_router.dart')..writeAsStringSync(patched);
+      final result = await checkCoverage(staticOnly: true, router: copy.path);
+      expectRejected(result, 'POST /audit/example');
+    });
+  });
+}
+
+/// Files under [paths] that the inventory change touched: the diff of its own
+/// landing commit, so later deliveries (A02 wires CI) do not count. Before it
+/// lands there is no such commit, and the change is everything since the
+/// baseline commit recorded in the report.
+List<String> _inventoryChange(List<String> paths) {
+  final landing = Process.runSync('git', [
+    'log',
+    '--grep',
+    r'^tentura-6jzj3\.1:',
+    '-1',
+    '--format=%H',
+  ], workingDirectory: repoRoot);
+  expect(landing.exitCode, 0, reason: '${landing.stderr}');
+  final commit = '${landing.stdout}'.trim();
+  if (commit.isEmpty) return changedSinceBaseline(paths);
+  final diff = Process.runSync('git', [
+    'diff-tree',
+    '--no-commit-id',
+    '--name-only',
+    '-r',
+    commit,
+    '--',
+    ...paths,
+  ], workingDirectory: repoRoot);
+  expect(diff.exitCode, 0, reason: '${diff.stderr}');
+  return '${diff.stdout}'
+      .split('\n')
+      .where((line) => line.trim().isNotEmpty)
+      .toList();
+}
+
+Iterable<InventoryJson> _surface(String surface) =>
+    inventoryRows(readInventory()).where((r) => r['surface'] == surface);
+
+// Tool names the developer registry builds, read from its source.
+Set<String> _developerToolNames() => {
+  for (final file
+      in Directory('lib/api/controllers/mcp')
+          .listSync()
+          .whereType<File>()
+          .where((f) => RegExp(r'mcp_dev_\w+\.dart$').hasMatch(f.path)))
+    for (final m in RegExp(
+      r"'((?:mcp_)?dev_\w+)'\s*:",
+    ).allMatches(file.readAsStringSync()))
+      m[1]!,
+};
+
+Iterable<InventoryJson> _withKey(Iterable<InventoryJson> rows, String key) =>
+    rows.where((r) => r.containsKey(key));
+
+/// Client file named by a row's UI entry (`path` or `path#Symbol`).
+String _entryFile(InventoryJson row) =>
+    (row['uiEntry']! as String).split('#').first;
+
+Iterable<(String, String)> _clientSources() sync* {
+  for (final file in Directory(
+    '$repoRoot/$_client',
+  ).listSync(recursive: true).whereType<File>()) {
+    final path = file.path.substring('$repoRoot/'.length);
+    if (!path.endsWith('.dart') ||
+        RegExp(r'\.(g|freezed|gr|config)\.dart$').hasMatch(path)) {
+      continue;
+    }
+    yield (path, _stripComments(file.readAsStringSync()));
+  }
+}
+
+/// Routed screens: each class annotated with `@RoutePage`.
+List<({String path, String screen})> _clientScreens() => [
+  for (final (path, source) in _clientSources())
+    for (final m in RegExp(
+      r'@RoutePage\b(?:\([^)]*\))?\s*(?:@\w+(?:\([^)]*\))?\s*)*'
+      r'(?:final\s+|base\s+|sealed\s+|abstract\s+)*class\s+(\w+)',
+    ).allMatches(source))
+      (path: path, screen: m[1]!),
+];
+
+const _helpers =
+    'copyTextToClipboard|copyShareLink|shareLink|copyShareLinkWithOutcome|'
+    'shareLinkWithOutcome|getStringFromClipboard|launchUri|launchUserLink';
+
+// A file that declares one of the wrappers is the wrapper, not an action.
+final _helperDeclaration = RegExp(
+  '^\\s*(static\\s+)?(Future<[^>]*>|void|bool|String)\\s+($_helpers)\\(',
+  multiLine: true,
+);
+
+// Each invocation is one device action: clipboard, share, URL launch and
+// file/image pickers, through the platform API or the in-repo wrappers.
+final _deviceInvocation = RegExp(
+  '(?<![\\w\$])($_helpers)\\(|(Clipboard)\\.(?:set|get)Data\\('
+  r'|(SharePlus)\.instance\.share\(|(FilePicker)\.(?:platform\.)?pick\w*\('
+  r'|\.(pick(?:Image|MultiImage|Video|Media|MultipleMedia))\(',
+);
+
+// A local-storage store is one action per file that opens it.
+final _storage = RegExp(
+  r'\b(SharedPreferences(?:Async)?|FlutterSecureStorage)\b',
+);
+
+/// "file call" -> number of call sites in that file.
+Map<String, int> _deviceCallSites() {
+  final sites = <String, int>{};
+  for (final (path, source) in _clientSources()) {
+    if (_helperDeclaration.hasMatch(source)) continue;
+    for (final m in _deviceInvocation.allMatches(source)) {
+      final call = [
+        for (var i = 1; i <= m.groupCount; i++) m[i],
+      ].whereType<String>().first;
+      final key = '$path $call';
+      sites[key] = (sites[key] ?? 0) + 1;
+    }
+    final store = _storage.firstMatch(source);
+    if (store != null) {
+      sites['$path ${store[1]!.replaceAll('Async', '')}'] = 1;
+    }
+  }
+  return sites;
+}
+
+String _stripComments(String source) => source
+    .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
+    .replaceAll(RegExp(r'(?<![:\x27"])//[^\n]*'), '');
+
+const _notDeclarations = {
+  'await',
+  'return',
+  'yield',
+  'throw',
+  'new',
+  'else',
+  'case',
+  'in',
+  'is',
+  'as',
+};
+
+/// Whether [symbol] (`Type`, `Type.member` or `function`) is declared in
+/// [source], not merely mentioned or called.
+bool _declares(String source, String symbol) {
+  final parts = symbol.split('.');
+  final head = RegExp.escape(parts.first);
+  final typeDecl = RegExp(
+    r'^\s*(?:abstract\s+|final\s+|base\s+|sealed\s+|interface\s+|mixin\s+)*'
+    '(?:class|mixin|enum|extension|extension type|typedef)\\s+$head\\b',
+    multiLine: true,
+  ).firstMatch(source);
+  if (parts.length == 1) {
+    return typeDecl != null || _declaresMember(source, parts.first);
+  }
+  if (typeDecl == null) return false;
+  var body = source.substring(typeDecl.end);
+  final next = RegExp(
+    r'^(?:abstract\s+|final\s+|base\s+|sealed\s+|interface\s+|mixin\s+)*'
+    r'(?:class|mixin|enum|extension)\s+\w+',
+    multiLine: true,
+  ).firstMatch(body);
+  if (next != null) body = body.substring(0, next.start);
+  for (final member in parts.skip(1)) {
+    if (!_declaresMember(body, member)) return false;
+  }
+  return true;
+}
+
+// A method, getter, constructor, field or top-level function declaration:
+// preceded by a return/field type or `get`/`set`, never by `.` or a keyword.
+bool _declaresMember(String source, String name) {
+  final decl = RegExp(
+    '(?:^|[\\s;{}])([\\w\$<>?,\\]\\[]+)\\s+${RegExp.escape(name)}'
+    r'\b\s*(?:[(<]|=>|=|;)',
+    multiLine: true,
+  );
+  return decl
+      .allMatches(source)
+      .any((m) => !_notDeclarations.contains(m[1]) && !m[1]!.endsWith('.'));
+}
+
+// Resolve the router's public path constants independently of the checker.
+// Unknown expressions must fail rather than silently lower coverage.
+Set<String> _registeredRoutes(String source) {
+  final paths = {
+    'kPathFirebaseSwJs': kPathFirebaseSwJs,
+    'kPathWebSocketEndpoint': kPathWebSocketEndpoint,
+    'kPathRoomAttachmentDownload': kPathRoomAttachmentDownload,
+    'kPathImageDownload': kPathImageDownload,
+    'PrivateAvatarDownloadController.path':
+        PrivateAvatarDownloadController.path,
+    'PushActionController.path': PushActionController.path,
+    'AgentClientRegistrationController.path':
+        AgentClientRegistrationController.path,
+    'oauthGoogleStartPath': oauthGoogleStartPath,
+    'oauthEmailStartPath': oauthEmailStartPath,
+    'oauthEmailCodePath': oauthEmailCodePath,
+    'oauthProfilePath': oauthProfilePath,
+    'devLoginPath': devLoginPath,
+    'protectedResource': OAuthDiscoveryController.protectedResourcePath,
+    'OAuthDiscoveryController.authorizationServerPath':
+        OAuthDiscoveryController.authorizationServerPath,
+    'OAuthDiscoveryController.authorizePath':
+        OAuthDiscoveryController.authorizePath,
+    'OAuthDiscoveryController.tokenPath': OAuthDiscoveryController.tokenPath,
+    'OAuthDiscoveryController.revokePath': OAuthDiscoveryController.revokePath,
+    for (final m in RegExp(
+      r"static const (\w+) = '(/[^']*)';",
+    ).allMatches(source))
+      m[1]!: m[2]!,
+  };
+  final routes = <String>{};
+  final registrations = RegExp(
+    r'\.\.(get|post|patch|put|delete|head|options)\(\s*([^,]+),',
+  );
+  for (final match in registrations.allMatches(source)) {
+    final expression = match[2]!.trim();
+    if (expression == 'kPathGraphQLEndpointV2') continue;
+    final path =
+        paths[expression] ??
+        expression
+            .replaceAll("'", '')
+            .replaceAllMapped(RegExp(r'\$\{?([\w.]+)\}?'), (m) => paths[m[1]]!);
+    expect(path, startsWith('/'), reason: expression);
+    routes.add('${match[1]!.toUpperCase()} $path');
+  }
+  return routes;
+}

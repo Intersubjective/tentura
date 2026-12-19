@@ -310,6 +310,7 @@ Future<void> withHullDragField(
   Map<ConstellationAnchorTarget, ConstellationAnchorPosition>? initialAnchors,
   Map<String, dynamic> extraFieldData = const {},
   Locale locale = const Locale('ru'),
+  Brightness brightness = Brightness.light,
   // The test surface; the phone by default, a desktop window on request.
   Size surface = kPhoneSurface,
 }) async {
@@ -480,7 +481,9 @@ Future<void> withHullDragField(
     await tester.pumpWidget(
       MaterialApp(
         locale: locale,
-        theme: TenturaTheme.light(),
+        theme: brightness == Brightness.light
+            ? TenturaTheme.light()
+            : TenturaTheme.dark(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: TenturaResponsiveScope(

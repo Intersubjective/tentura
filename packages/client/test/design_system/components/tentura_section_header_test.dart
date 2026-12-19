@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
+import 'package:tentura/ui/l10n/l10n.dart';
+
+import '../../support/alignment_expectations.dart';
+import '../../support/typography_expectations.dart';
 import '../../support/count_badge_expectations.dart';
 import '../support/surface_widget_harness.dart';
 
@@ -84,6 +88,92 @@ Future<void> _pumpHeading(
 }
 
 void main() {
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    final ru = locale.languageCode == 'ru';
+    final headingLabel = ru ? _label : 'Participants';
+    testWidgets(
+      'Populated sections keep 24/12 dp gaps and align counts with wrapped text in ${locale.languageCode}',
+      (tester) async {
+        await tester.runAsync(loadBundledBodyFont);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final offsets = <String>[];
+        for (final width in [375, 390, 768, 1440]) {
+          tester.view.physicalSize = Size(width.toDouble(), 900);
+          for (final wrapped in [false, true]) {
+            final detail = wrapped
+                ? (ru
+                      ? 'Взаимопомощь и достопримечательности\nСписок участников'
+                      : 'Neighbourhood support and landmarks\nList of participants')
+                : (ru ? 'Контакты' : 'Contacts');
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: _theme,
+                locale: locale,
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: TenturaResponsiveScope(
+                  child: Scaffold(
+                    body: MediaQuery(
+                      data: MediaQueryData(
+                        size: tester.view.physicalSize,
+                        textScaler: const TextScaler.linear(1.3),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TenturaTechCard(child: Text(ru ? 'Алиса' : 'Alice')),
+                          TenturaSectionHeader(
+                            label: headingLabel,
+                            uppercase: false,
+                            count: 2,
+                            subtitle: detail,
+                            inset: true,
+                          ),
+                          TenturaTechCard(child: Text(ru ? 'Борис' : 'Boris')),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            expect(tester.takeException(), isNull);
+            final cards = find.byType(TenturaTechCard);
+            final title = find.text(headingLabel);
+            final count = find.text('2');
+            final subtitle = find.text(detail);
+            expect(
+              baselines(tester, subtitle).length,
+              wrapped ? greaterThan(1) : equals(1),
+            );
+            final heading = tester
+                .getRect(title)
+                .expandToInclude(
+                  tester.getRect(find.byType(TenturaCountBadge)),
+                );
+            expect(
+              heading.top - tester.getRect(cards.first).bottom,
+              closeTo(24, .01),
+            );
+            expect(
+              tester.getRect(cards.last).top - tester.getRect(subtitle).bottom,
+              closeTo(12, .01),
+            );
+            final offset =
+                firstBaseline(tester, title) - firstBaseline(tester, count);
+            if (offset.abs() > .5) {
+              offsets.add(
+                '$width dp, wrapped=$wrapped: count off by $offset dp',
+              );
+            }
+          }
+        }
+        expect(offsets, isEmpty);
+      },
+    );
+  }
   for (final direction in TextDirection.values) {
     final rtl = direction == TextDirection.rtl;
     testWidgets(

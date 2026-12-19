@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -74,7 +75,7 @@ fi
             ["bash", str(self.repo / "scripts/run_tests.sh"), profile, *files],
             cwd=self.repo,
             env={
-                **os.environ,
+                **{k: v for k, v in os.environ.items() if k != "ALLOY_REFUSE_BROWSER"},
                 "PATH": f"{self.repo / 'bin'}:{os.environ['PATH']}",
                 "CALLS": str(self.calls_path),
                 **environment,
@@ -227,6 +228,136 @@ fi
         self.assertEqual(flutter[:2], ["flutter", "test"])
         self.assertEqual(flutter[4], "--no-pub")
         self.assertEqual(flutter[ARGS:], [VM])
+
+    # --- ALLOY_REFUSE_BROWSER: browser/native runs are refused for bead gates ---
+
+    REFUSED = f"BROWSER-REFUSED: {NATIVE}"
+
+    def refused_lines(self, result):
+        return [l for l in result.stderr.splitlines() if l.startswith("BROWSER-REFUSED")]
+
+    def test_refusing_run_drops_native_test_from_client_files_without_arguments(self):
+        result, calls = self.invoke("client-files", ALLOY_REFUSE_BROWSER="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[0] for c in calls], ["flutter"], calls)
+        self.assertNotIn(NATIVE, calls[0])
+        self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_run_drops_native_test_after_directory_expansion(self):
+        for directory in (
+            "test/features/constellation/.",
+            "packages/client/test/features/constellation/.",
+        ):
+            with self.subTest(directory=directory):
+                self.calls_path.write_text("")
+                result, calls = self.invoke(
+                    "client-files", directory, ALLOY_REFUSE_BROWSER="1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([c[0] for c in calls], ["flutter"], calls)
+                self.assertEqual(calls[0][ARGS:], [VM])
+                self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_run_keeps_evidence_line_when_other_files_remain(self):
+        result, _ = self.invoke(
+            "client-files", "test/features/constellation/.", ALLOY_REFUSE_BROWSER="1")
+        evidence = [
+            l for l in result.stderr.splitlines()
+            if re.fullmatch(r"ALLOY_EVIDENCE component=client-files executed=[0-9]+", l)
+        ]
+        self.assertEqual(len(evidence), 1, result.stderr)
+        self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_run_drops_native_test_from_explicit_mixed_selection(self):
+        for vm, native in ((VM, NATIVE), (f"packages/client/{VM}", f"packages/client/{NATIVE}")):
+            with self.subTest(vm=vm):
+                self.calls_path.write_text("")
+                result, calls = self.invoke(
+                    "client-files", vm, native, ALLOY_REFUSE_BROWSER="1")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([c[0] for c in calls], ["flutter"], calls)
+                self.assertEqual(calls[0][ARGS:], [VM])
+                self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_run_fails_when_only_the_native_test_is_selected(self):
+        result, calls = self.invoke("client-files", NATIVE, ALLOY_REFUSE_BROWSER="1")
+        self.assertEqual(calls, [])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(self.REFUSED, result.stderr.splitlines())
+        self.assertIn("no test", result.stderr.lower())
+
+    def test_refusing_affected_run_fails_when_only_the_native_test_is_selected(self):
+        result, calls = self.invoke("client-affected", ALLOY_REFUSE_BROWSER="1")
+        self.assertEqual(calls, [])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(self.REFUSED, result.stderr.splitlines())
+
+    def test_refusing_affected_run_keeps_the_vm_test_of_a_mixed_selection(self):
+        self.write("bin/git", f"""#!/bin/sh
+if [ "$1" = diff ]; then
+  printf '%s\\n' 'packages/client/{NATIVE}' 'packages/client/{VM}'
+fi
+""")
+        result, calls = self.invoke("client-affected", ALLOY_REFUSE_BROWSER="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[0] for c in calls], ["flutter"], calls)
+        self.assertEqual(calls[0][ARGS:], [VM])
+        self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_complete_client_profile_skips_native_test(self):
+        result, calls = self.invoke("client-all", ALLOY_REFUSE_BROWSER="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([c[0] for c in calls], ["flutter"], calls)
+        self.assertEqual(self.refused_lines(result), [self.REFUSED], result.stderr)
+
+    def test_refusing_run_rejects_a_caller_supplied_chrome_platform(self):
+        for option in (["--platform", "chrome"], ["-p", "chrome"]):
+            with self.subTest(option=option):
+                self.calls_path.write_text("")
+                result, calls = self.invoke(
+                    "client-files", *option, VM, ALLOY_REFUSE_BROWSER="1")
+                self.assertEqual(calls, [])
+                self.assertNotEqual(result.returncode, 0)
+                refusal = [l for l in result.stderr.splitlines()
+                           if "refus" in l.lower() and option[0] in l]
+                self.assertTrue(refusal, result.stderr)
+
+    def test_refusing_timing_sweep_skips_the_chrome_batch_and_runs_vm_suites(self):
+        self.write("packages/client/test/t/a_test.dart", "@Tags(['timing'])\nlibrary;\n")
+        self.write("packages/client/test/t/b_test.dart",
+                   "@TestOn('browser')\n@Tags(['timing'])\nlibrary;\n")
+        result, calls = self.invoke(
+            "timing-sweep", "packages/client/test/t", ALLOY_REFUSE_BROWSER="1")
+        flutter = [c for c in calls if c[0] == "flutter"]
+        self.assertTrue(flutter, result.stderr)
+        for call in calls:
+            self.assertNotIn("--platform", call)
+        self.assertTrue(any("test/t/a_test.dart" in c for c in flutter), calls)
+        self.assertFalse(any("test/t/b_test.dart" in c for c in calls), calls)
+        self.assertIn("BROWSER-REFUSED: test/t/b_test.dart", result.stderr.splitlines())
+
+    def test_unset_or_empty_refusal_variable_still_runs_native_test(self):
+        for environment in ({}, {"ALLOY_REFUSE_BROWSER": ""}):
+            with self.subTest(environment=environment):
+                self.calls_path.write_text("")
+                result, calls = self.invoke("client-files", **environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([c[0] for c in calls], ["flutter", "node"], calls)
+                self.assertNotIn("BROWSER-REFUSED", result.stderr)
+
+    def test_unset_refusal_variable_keeps_native_runner_for_affected_and_all(self):
+        for profile in ("client-affected", "client-all"):
+            with self.subTest(profile=profile):
+                self.calls_path.write_text("")
+                result, calls = self.invoke(profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(["node", RUNNER], calls)
+                self.assertNotIn("BROWSER-REFUSED", result.stderr)
+
+    def test_unset_refusal_variable_keeps_native_runner_for_directory_selection(self):
+        result, calls = self.invoke("client-files", "test/features/constellation/.")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(["node", RUNNER], calls)
+        self.assertNotIn("BROWSER-REFUSED", result.stderr)
 
 
 if __name__ == "__main__":

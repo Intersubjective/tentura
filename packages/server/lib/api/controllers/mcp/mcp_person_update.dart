@@ -94,6 +94,9 @@ McpPrincipalTool mcpPersonUpdate(
       return result.fields;
     } on AgentOperationStaleFence catch (error) {
       throw McpPrivateWriteRefusal({'code': error.code});
+    } on IdNotFoundException {
+      // Another user's person and a missing ID are refused alike.
+      throw const McpPrivateWriteRefusal({'code': 'person_unavailable'});
     } on ExceptionBase catch (error) {
       throw McpPrivateWriteRefusal({'code': '${error.code.codeNumber}'});
     }

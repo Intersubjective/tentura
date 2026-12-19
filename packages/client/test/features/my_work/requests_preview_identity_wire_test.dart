@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -5,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/attention/entity/attention_feed.dart';
 import 'package:tentura/domain/attention/entity/attention_receipt.dart';
@@ -20,6 +23,8 @@ import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
 
+import '../../support/alignment_expectations.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/count_badge_expectations.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
@@ -106,7 +111,8 @@ Map<String, Object?> _request({
 Future<void> _withRequestCard(
   WidgetTester tester,
   Map<String, Object?> request,
-  void Function(Finder card) check, {
+  FutureOr<void> Function(Finder card) check, {
+  List<Map<String, Object?>> otherOffers = const [],
   bool own = true,
   DateTime? now,
   BeaconDisplayStatusDto? displayStatus,
@@ -133,13 +139,13 @@ Future<void> _withRequestCard(
           '__typename': 'query_root',
           'authoredNonArchived': [if (own) request],
           'helpOfferedNonArchived': [
-            if (!own)
+            for (final offered in [if (!own) request, ...otherOffers])
               {
                 '__typename': 'beacon_help_offer',
-                'updated_at': request['updated_at'],
+                'updated_at': offered['updated_at'],
                 'message': 'I can lend one',
                 'stake_state': 1,
-                'beacon': {...request, 'forward_edges': <Object>[]},
+                'beacon': {...offered, 'forward_edges': <Object>[]},
               },
           ],
           'obligationBeacons': <Object>[],
@@ -200,13 +206,14 @@ Future<void> _withRequestCard(
               matching: find.byType(BeaconCardShell),
             );
             expect(card, findsOneWidget);
-            check(card);
+            await check(card);
           });
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await desk.close();
         }
       },
+      useSeedAuth: kIsWeb,
     ),
   );
 }
@@ -253,9 +260,88 @@ bool _hasFill(Widget widget, Color fill) => switch (widget) {
   _ => false,
 };
 
+/// Exercise the same MyWorkInit response and mounted screen in Chrome.
+Future<void> withOfferedRequest(
+  WidgetTester tester,
+  Future<void> Function(Finder card, String id) check,
+) {
+  final request = _request(now: DateTime.now(), own: false);
+  return _withRequestCard(
+    tester,
+    request,
+    own: false,
+    (card) => check(card, _requestId),
+  );
+}
+
 void main() {
   setUpRequestsTitleTests();
   setUpAll(loadBundledBodyFont);
+  testWidgets(
+    'Request offer keeps its 48 dp hit area and opens the correct people tab',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      final now = DateTime.now();
+      final request = _request(now: now, own: false);
+      const earlierTitle = 'Need a drill';
+      final earlier = _request(
+        now: now.subtract(const Duration(hours: 2)),
+        own: false,
+        title: earlierTitle,
+      )..['id'] = 'Bdrill0000001';
+      await _withRequestCard(
+        tester,
+        request,
+        own: false,
+        otherOffers: [earlier],
+        textScale: 1.3,
+        (
+          card,
+        ) async {
+          final offer = descendantOf(
+            card,
+            find.text(lookupL10n(const Locale('en')).myWorkViewOffer),
+          );
+          final action = find.ancestor(
+            of: offer,
+            matching: find.byType(TenturaTextAction),
+          );
+          final title = descendantOf(card, find.text(_title));
+          expect(
+            tester.getBottomLeft(card).dy,
+            lessThanOrEqualTo(tester.getTopLeft(find.text(earlierTitle)).dy),
+          );
+          expect(_textContaining(card, 'Alice'), findsOneWidget);
+          expect(
+            tester.getBottomLeft(title).dy,
+            lessThanOrEqualTo(tester.getTopLeft(action).dy),
+          );
+          final tt = tester.element(card).tt;
+          expectGutters(
+            Offset.zero & requestsPhone,
+            tester.getRect(card),
+            tt.screenHPadding,
+          );
+          final rect = tester.getRect(action);
+          expect(
+            tester.getRect(card).right - rect.right,
+            closeTo(tt.cardPadding.right, .01),
+          );
+          await tester.tap(offer);
+          await tester.pump();
+          final intent = navigator.named('openBeacon').single;
+          expect(intent.args['id'], request['id']);
+          expect(intent.args['entry'], kBeaconEntryMyWork);
+          expect(intent.args['viewTab'], kBeaconViewTabPeople);
+          expect(
+            missedTargetEdges(tester, action),
+            isEmpty,
+            reason: 'The full 48 dp target belongs to View offer',
+          );
+        },
+      );
+    },
+  );
 
   testWidgets('one Request with three help offers counts as one decision', (
     tester,
