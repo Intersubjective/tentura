@@ -1,3 +1,4 @@
+import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
@@ -22,6 +23,7 @@ b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
     required String viewerId,
     required String? after,
     required int limit,
+    AgentRequestSearch? search,
   }) async {
     final rows = await _db
         .customSelect(
@@ -37,14 +39,22 @@ WITH relations AS (
 ), involved AS (
   SELECT id, min(priority) AS priority FROM relations GROUP BY id
 )
-SELECT b.id, b.title, b.user_id, u.display_name, involved.priority
+SELECT b.id, b.title, b.user_id, u.display_name, b.status, involved.priority
 FROM involved
 JOIN public.beacon b ON b.id = involved.id
 LEFT JOIN public."user" u ON u.id = b.user_id
 '''
-          'WHERE $_readableRequest'
+          'WHERE ($_readableRequest'
           r'''
+  OR ($5 AND b.kind = 0 AND b.status = 3 AND b.user_id = $1))
   AND ($2::text IS NULL OR b.id COLLATE "C" > $2)
+  AND ($6::int IS NULL OR b.status = $6)
+  AND ($7::int IS NULL OR involved.priority = $7)
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest($8::text[]) word
+    WHERE strpos(replace(lower(b.title || ' ' || b.description), 'ё', 'е'),
+                 word) = 0
+  )
 ORDER BY b.id COLLATE "C"
 LIMIT $3
 ''',
@@ -53,6 +63,12 @@ LIMIT $3
             Variable<String>(after),
             Variable.withInt(limit),
             Variable.withInt(RoomAccessBits.admitted),
+            Variable.withBool(search != null),
+            Variable<int>(search?.status?.smallintValue),
+            Variable<int>(search?.relation?.index),
+            Variable(
+              TypedValue(Type.textArray, search?.words ?? const <String>[]),
+            ),
           ],
         )
         .get();
@@ -63,6 +79,7 @@ LIMIT $3
           title: row.read<String>('title'),
           authorId: row.readNullable<String>('user_id'),
           authorName: row.readNullable<String>('display_name'),
+          status: BeaconStatus.fromSmallint(row.read<int>('status')),
           relation: AgentBeaconRelation.values[row.read<int>('priority')],
         ),
     ];

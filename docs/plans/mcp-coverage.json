@@ -771,6 +771,16 @@
       ],
       "reasonCodes": []
     },
+    "tentura_request_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_share_cancel": {
       "kind": "destructive",
       "scopes": [
@@ -2897,12 +2907,13 @@
       "operation": "BeaconsFetchByUserId",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_requests_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "Hasura `beacon` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_requests_list and tentura_request_search (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of query BeaconsFetchByUserId in packages/client/lib/features/beacon/data/gql/beacons_fetch_by_user_id.graphql; tools/list inputSchema of tentura_requests_list",
-      "outputSchema": "selection set of BeaconsFetchByUserId (beacon) in packages/client/lib/features/beacon/data/gql/beacons_fetch_by_user_id.graphql; tools/list outputSchema of tentura_requests_list",
+      "inputSchema": "variables of query BeaconsFetchByUserId in packages/client/lib/features/beacon/data/gql/beacons_fetch_by_user_id.graphql; tools/list inputSchema of tentura_requests_list and tentura_request_search",
+      "outputSchema": "selection set of BeaconsFetchByUserId (beacon) in packages/client/lib/features/beacon/data/gql/beacons_fetch_by_user_id.graphql; tools/list outputSchema of tentura_requests_list and tentura_request_search",
       "tools": [
-        "tentura_requests_list"
+        "tentura_requests_list",
+        "tentura_request_search"
       ],
       "visibleUnder": [
         "full",
@@ -2913,7 +2924,7 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/mcp/mcp_requests_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
     },
     {
       "id": "gql.BeaconsInvolvedWithAuthor",
@@ -8085,12 +8096,13 @@
       "screen": "BeaconScreen",
       "uiEntry": "packages/client/lib/features/beacon/ui/screen/beacon_screen.dart#BeaconScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon/ui/screen/beacon_screen.dart#BeaconScreen; MCP tentura_requests_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "packages/client/lib/features/beacon/ui/screen/beacon_screen.dart#BeaconScreen; MCP tentura_requests_list and tentura_request_search (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_requests_list",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_requests_list",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_requests_list and tentura_request_search",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_requests_list and tentura_request_search",
       "tools": [
-        "tentura_requests_list"
+        "tentura_requests_list",
+        "tentura_request_search"
       ],
       "visibleUnder": [
         "full",
@@ -8101,7 +8113,7 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/mcp/mcp_requests_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
     },
     {
       "id": "screen.BeaconViewHostScreen",
@@ -8484,12 +8496,13 @@
       "screen": "InvolvedBeaconScreen",
       "uiEntry": "packages/client/lib/features/beacon/ui/screen/involved_beacon_screen.dart#InvolvedBeaconScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon/ui/screen/involved_beacon_screen.dart#InvolvedBeaconScreen; MCP tentura_requests_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "packages/client/lib/features/beacon/ui/screen/involved_beacon_screen.dart#InvolvedBeaconScreen; MCP tentura_requests_list and tentura_request_search (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_requests_list",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_requests_list",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_requests_list and tentura_request_search",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_requests_list and tentura_request_search",
       "tools": [
-        "tentura_requests_list"
+        "tentura_requests_list",
+        "tentura_request_search"
       ],
       "visibleUnder": [
         "full",
@@ -8500,7 +8513,7 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/mcp/mcp_requests_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
     },
     {
       "id": "screen.MyWorkScreen",

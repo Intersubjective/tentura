@@ -41,6 +41,39 @@ void main() {
     });
   }
 
+  for (final lang in languages) {
+    test(
+      'Request guidance in $lang searches existing work before drafting',
+      () {
+        final page = File(
+          'assets/agent_guide/$lang/requests.md',
+        ).readAsStringSync();
+        expect(page, contains('tentura_request_search'));
+        // The paragraph naming the search tells the assistant to use it first.
+        final paragraphs = page
+            .split(RegExp(r'\n\s*\n'))
+            .where((text) => text.contains('tentura_request_search'))
+            .map((text) => text.toLowerCase());
+        expect(
+          paragraphs,
+          anyElement(
+            lang == 'en'
+                ? allOf(contains('before'), contains('draft'))
+                : allOf(
+                    anyOf(
+                      contains('прежде'),
+                      contains('перед'),
+                      contains('до '),
+                    ),
+                    contains('черновик'),
+                  ),
+          ),
+          reason: 'Tell the assistant to search before drafting in $lang',
+        );
+      },
+    );
+  }
+
   group('Selected circle guidance', () {
     for (final lang in languages) {
       test(

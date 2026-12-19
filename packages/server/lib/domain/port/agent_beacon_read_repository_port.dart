@@ -12,7 +12,17 @@ typedef AgentBeaconListItem = ({
   String title,
   String? authorId,
   String? authorName,
+  BeaconStatus status,
   AgentBeaconRelation relation,
+});
+
+/// Narrows the viewer's Requests to a search; the search also covers the
+/// viewer's own drafts.
+typedef AgentRequestSearch = ({
+  /// Folded words that must each occur in the title or description.
+  List<String> words,
+  BeaconStatus? status,
+  AgentBeaconRelation? relation,
 });
 
 typedef AgentBeaconSummary = ({
@@ -50,10 +60,13 @@ typedef AgentRequestImage = ({
 });
 
 abstract interface class AgentBeaconReadRepositoryPort {
+  /// Readable Requests [viewerId] relates to, by id. With [search], only
+  /// matches, plus the viewer's own matching drafts.
   Future<List<AgentBeaconListItem>> listRequests({
     required String viewerId,
     required String? after,
     required int limit,
+    AgentRequestSearch? search,
   });
 
   Future<AgentBeaconSummary?> readRequest({

@@ -70,6 +70,65 @@ void main() {
     );
   });
 
+  test('Request search is traced on the Request list and screen rows', () {
+    const name = 'tentura_request_search';
+    const b02 = 'packages/server/test/agent/parity/b02_pg_test.dart';
+    final rows = {
+      for (final row in inventoryRows(readInventory())) row['id']: row,
+    };
+    for (final id in [
+      'gql.BeaconsFetchByUserId',
+      'screen.BeaconScreen',
+      'screen.InvolvedBeaconScreen',
+    ]) {
+      final row = rows[id];
+      expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+      expect(names(row!, 'tools'), contains(name), reason: id);
+      // The existing list stays traced beside the search.
+      expect(names(row, 'tools'), contains('tentura_requests_list'));
+      // The row may list the B02 entrypoint beside earlier evidence.
+      expect(row['testPath'], contains(b02), reason: id);
+      expect(row['status'], isIn(statuses), reason: id);
+      expect(row['inputSchema'], contains(name), reason: id);
+      expect(row['outputSchema'], contains(name), reason: id);
+      expect(row['liveHandler'], contains(name), reason: id);
+    }
+    final snapshot =
+        jsonDecode(
+              File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+            )
+            as InventoryJson;
+    final tools = snapshot['tools']! as InventoryJson;
+    expect(tools, contains(name), reason: 'Freeze the $name schema');
+    final frozen = tools[name]! as InventoryJson;
+    expect(
+      ((frozen['inputSchema']! as InventoryJson)['properties']!
+              as InventoryJson)
+          .keys,
+      containsAll(['query', 'status', 'relation', 'limit', 'cursor']),
+    );
+    expect(
+      (frozen['outputSchema']! as InventoryJson)['required'],
+      containsAll(['items', 'nextCursor']),
+    );
+    // The existing list contract stays frozen as it was.
+    expect(tools['tentura_requests_list'], {
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'cursor': {'type': 'string'},
+          'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+        },
+      },
+      'outputSchema': {
+        'type': 'object',
+        'required': ['items', 'nextCursor'],
+      },
+      'legacyCalls': [<String, Object?>{}],
+    });
+    expect(coverageArtifact('md'), contains(name));
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

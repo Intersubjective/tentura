@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
@@ -33,6 +34,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/util/search_words.dart';
 
 import '../tag_evidence_json.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
@@ -96,6 +98,12 @@ final class McpPeopleReads {
   static final _historyScopes = RoomHistoryScope.values.asNameMap();
   static final _stateSections = _RequestStateSection.values.asNameMap();
   static const _statuses = ['none', 'live', 'merged'];
+  // Deleted Requests are never readable, so they are not a search filter.
+  static final _searchStatuses = {
+    for (final status in BeaconStatus.values)
+      if (status != BeaconStatus.deleted) status.name: status,
+  };
+  static final _relations = AgentBeaconRelation.values.asNameMap();
 
   Map<String, McpPrincipalTool> get tools => {
     'tentura_overview': _readTool(
@@ -160,6 +168,20 @@ final class McpPeopleReads {
       _requests,
       outputFields: const ['items', 'nextCursor'],
       properties: _pageProperties,
+    ),
+    'tentura_request_search': _readTool(
+      'Search my Requests and drafts by text, status and relation',
+      _searchRequests,
+      outputFields: const ['items', 'nextCursor'],
+      properties: {
+        'query': const {
+          'type': 'string',
+          'maxLength': kMaxFactSearchQueryChars,
+        },
+        'status': {'enum': _searchStatuses.keys.toList()},
+        'relation': {'enum': _relations.keys.toList()},
+        ..._pageProperties,
+      },
     ),
     'tentura_request_get': _readTool(
       'Read Request details',
@@ -231,6 +253,45 @@ final class McpPeopleReads {
           {
             'id': row.id,
             'title': _authored(row.title, row.authorId, row.authorName),
+            'relation': row.relation.name,
+          },
+      ],
+      'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _searchRequests(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final folded = foldSearchQuery(_stringArgument(arguments, 'query') ?? '');
+    if (folded.runes.length > kMaxFactSearchQueryChars) {
+      throw const FormatException('Query is too long');
+    }
+    final search = (
+      words: searchWords(folded).take(kMaxFactSearchWords).toList(),
+      status: _enumArgument(arguments, 'status', _searchStatuses),
+      relation: _enumArgument(arguments, 'relation', _relations),
+    );
+    // An unfiltered search is tentura_requests_list.
+    if (search case (words: [], status: null, relation: null)) {
+      throw const FormatException('Expected query, status or relation');
+    }
+    final page = _pageRequest(agent, arguments, 'mcp-request-search');
+    final rows = await _beacons.listRequests(
+      viewerId: agent.user.id,
+      after: page.after,
+      limit: page.limit + 1,
+      search: search,
+    );
+    final (:items, :nextCursor) = _page(page, rows, (row) => row.id);
+    return {
+      'items': [
+        for (final row in items)
+          {
+            'id': row.id,
+            'title': _authored(row.title, row.authorId, row.authorName),
+            'status': row.status.name,
             'relation': row.relation.name,
           },
       ],
@@ -997,6 +1058,13 @@ String? _stringArgument(_Json arguments, String name) =>
       null => null,
       final String value => value,
       _ => throw FormatException('Invalid $name'),
+    };
+
+T? _enumArgument<T>(_Json arguments, String name, Map<String, T> values) =>
+    switch (_stringArgument(arguments, name)) {
+      null => null,
+      final String value =>
+        values[value] ?? (throw FormatException('Invalid $name')),
     };
 
 _Json _authored(String text, String? authorId, String? author) => {
