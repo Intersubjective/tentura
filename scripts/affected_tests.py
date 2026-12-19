@@ -65,7 +65,12 @@ config); these rules cover those:
     (empty value, trailing text, not a whole-line comment), or when another
     file has a string naming assets/ as a path component without spelling
     the declared entry or a sibling in full (`assets`, `assets/`,
-    `$root/assets/$dir`): it may read the declared assets unnamed;
+    `$root/assets/$dir`, `./` segments ignored), against every declaration
+    involved: it may read the declared assets unnamed. Accepted limit: a
+    path whose `assets` component is split across literals (`'as' 'sets'`,
+    `'ass' + 'ets'`) is not seen. The narrowing only serves the Alloy bead
+    gates (run_tests.sh *-affected); CI keeps its own package-level
+    selection (scripts/ci_changes.py), so such a reader still runs in CI;
   * any other non-Dart file under the package's lib/, integration_test/,
     assets/, fonts/ or images/ selects the whole package;
   * any other non-Dart file of the package (web/, android/, README, ...)
@@ -99,8 +104,8 @@ config); these rules cover those:
     a listed Dart file through imports (as if it imported it), touches a
     listed path or a path under a listed directory, reaches the test itself,
     or selects the whole package. A listed directory also matches its own
-    path. A marker line that does not parse (empty value, trailing text),
-    a listed path that does not exist, is not spelled canonically
+    path. A marker line that does not parse (empty value, trailing text)
+    makes the test selected by every change; a listed path that does not exist, is not spelled canonically
     (no `./`, `//`, `..`, absolute path or `/` after a file), or has a
     symbolic link on it or inside it voids the list (the guesses above
     apply, with a note on stderr), so a rename or a link cannot silently
@@ -176,6 +181,9 @@ DECLARED_INPUT = re.compile(r"^[ \t]*//[ \t]*affected-tests-input:[ \t]*(\S+)[ \
 DECLARED_MARKER = re.compile(r"^.*affected-tests-input.*$", re.M)
 # `assets` as a path component inside a string literal (start, `/`, `}` or
 # `$name` before it; end or `/` after it).
+# A string naming a Dart file under a bin/ directory (`bin/tentura.dart`,
+# `../bin/tentura.dart`, `$root/bin/utils/x.dart`): it runs the program.
+BIN_PATH = re.compile(r"(?:^|[/}])bin/[^'\"]+\.dart$")
 ASSETS_COMPONENT = re.compile(r"(?:^|[/}]|\$\w+/?)(assets(?:/|$))")
 ARB_READER = re.compile(r"\.arb\b|l10n/app_")
 L10N_SUBTYPE = re.compile(r"\b(?:implements|extends)\s+L10n\b")
@@ -319,6 +327,8 @@ class Graph:
         # asset declarations (any one keeps every asset change whole-package).
         self.asset_inputs: dict[str, list[str]] = {}
         self.invalid_asset_declarations: dict[str, list[str]] = {}
+        # Tests with a marker that does not parse: always selected.
+        self.malformed_tests: set[str] = set()
         for f in self.files:
             text = self.text(f)
             for uri in DIRECTIVE.findall(text) + CONDITIONAL.findall(text):
@@ -326,6 +336,9 @@ class Graph:
                 if target:
                     self.importers[target].add(f)
             inputs, malformed = _declarations(text)
+            if f.endswith("_test.dart") and malformed:
+                # What it reads is unknown: it is selected by every change.
+                self.malformed_tests.add(f)
             if f.endswith("_test.dart") and (inputs or malformed):
                 entries, unusable = [], [f"{m!r} (malformed)" for m in malformed]
                 for i in inputs:
@@ -359,7 +372,6 @@ class Graph:
                         self.asset_inputs.setdefault(f, []).append(entry)
                 if not bad:
                     del self.invalid_asset_declarations[owner]
-        self._asset_context: dict[str, tuple[str, ...] | None] = {}
 
     def asset_readers(self, pkg: str, paths: list[str]) -> set[str] | None:
         """Dart files of [pkg] a change to the assets [paths] counts as a
@@ -387,15 +399,19 @@ class Graph:
         if self._asset_blockers(pkg, entries, declarers):
             return None
         names = {os.path.basename(p) for p in paths} | {_leaf(e) for e in entries}
+        programs = {
+            os.path.basename(f) for f in self.files if f.startswith(f"{pkg}/bin/")
+        }
         out = set(declarers)
         for f in self.files:
             if not f.startswith(f"{pkg}/"):
                 continue
             text = self.text(f)
-            if any(n in text for n in names) or any(
-                (m := SOURCE_DIR.match(lit)) and m.group("path").startswith("bin/")
-                for lit in STRING.findall(self.code(f))
-            ):
+            literals = [_normalise(lit) for lit in STRING.findall(self.code(f))]
+            runs_program = any(BIN_PATH.search(lit) for lit in literals) or (
+                "bin" in literals and not programs.isdisjoint(literals)
+            )
+            if runs_program or any(n in text for n in names):
                 out.add(f)
         return out
 
@@ -412,8 +428,8 @@ class Graph:
                 continue
             for lit in STRING.findall(self.code(f)):
                 for m in ASSETS_COMPONENT.finditer(lit):
-                    tail = lit[m.start(1):]
-                    if any(_spells_or_leaves(tail, r) for r in rels):
+                    tail = _normalise(lit[m.start(1):])
+                    if all(_spells_or_leaves(tail, r) for r in rels):
                         continue
                     out.append(f"{f}: {lit!r}")
         return out
@@ -644,6 +660,12 @@ def _declarations(text: str) -> tuple[list[str], list[str]]:
         m = DECLARED_INPUT.fullmatch(line)
         (values.append(m.group(1)) if m else malformed.append(line.strip()))
     return values, malformed
+
+
+def _normalise(literal: str) -> str:
+    """[literal] without `./` path segments (`./assets/./x` -> `assets/x`)."""
+    parts = [p for p in literal.split("/") if p != "."]
+    return "/".join(parts) if parts else literal
 
 
 def _leaf(entry: str) -> str:
@@ -1306,6 +1328,7 @@ def select(
     if outside:
         sel.tests |= graph.tagged(pkg, REPO_FILES_TAG) - graph.declared_inputs.keys()
     sel.tests |= graph.declared_by(changed, compiled) & all_tests
+    sel.tests |= graph.malformed_tests & all_tests
     for test, missing in sorted(graph.invalid_declarations.items()):
         if test in all_tests:
             sel.notes.append(
