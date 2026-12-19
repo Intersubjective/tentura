@@ -42,6 +42,7 @@ import 'package:tentura/features/my_work/data/repository/archive_repository.dart
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 
+import '../../support/attention_case_factory.dart';
 import '../../support/test_realtime_sync.dart';
 
 typedef FakeHelpOfferCoordinationRow = HelpOfferRowRecord;
@@ -663,7 +664,7 @@ BeaconViewCase buildTestBeaconViewCase({
     env: const Env(),
     logger: Logger('test'),
     presenceRepository: presenceRepository ?? quietTestPresenceRepository(),
-    attentionCase: attentionCase,
+    attentionCase: attentionCase ?? buildAttentionCase(),
   );
 }
 

@@ -63,15 +63,14 @@ final class BeaconViewCase extends UseCaseBase {
     required super.env,
     required super.logger,
     required PresenceRepository presenceRepository,
-    AttentionCase? attentionCase,
+    required AttentionCase attentionCase,
   }) : _presence = presenceRepository,
        _attention = attentionCase;
 
-  final AttentionCase? _attention;
+  final AttentionCase _attention;
 
-  Future<Set<String>?> pendingBackupOfferers(String beaconId) async {
-    final rows = await _attention?.myWorkAttention({beaconId});
-    if (rows == null) return null;
+  Future<Set<String>> pendingBackupOfferers(String beaconId) async {
+    final rows = await _attention.myWorkAttention({beaconId});
     return {
       for (final row in rows)
         for (final receipt in row.liveObligations)

@@ -27,6 +27,7 @@ import 'package:tentura/features/inbox/data/repository/inbox_repository.dart';
 import 'package:tentura/features/my_work/data/repository/archive_repository.dart';
 import 'package:tentura/features/polling/data/repository/polling_repository.dart';
 
+import '../../support/attention_case_factory.dart';
 import '../../support/graphql_round_trip_server.dart';
 import 'beacon_view_case_test_support.dart' show quietTestPresenceRepository;
 
@@ -171,6 +172,7 @@ buildWiredBeaconViewCase(
     env: const Env(),
     logger: Logger('request-open-rounds'),
     presenceRepository: quietTestPresenceRepository(),
+    attentionCase: buildAttentionCase(),
   );
   return (
     viewCase: viewCase,
