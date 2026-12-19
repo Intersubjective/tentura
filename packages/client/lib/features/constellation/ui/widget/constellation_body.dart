@@ -61,6 +61,7 @@ import '../../domain/constellation_forward_tree_marker.dart';
 import '../util/constellation_perf.dart';
 import '../util/constellation_edge_style.dart';
 import '../util/constellation_graph_scene.dart';
+import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
 import 'constellation_field_item_actions.dart';
@@ -1994,6 +1995,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                           .graphSceneLayoutAlgorithm,
                                                       panelVisible,
                                                       compactSheetExpanded,
+                                                      viewportWidth:
+                                                          mapConstraints
+                                                              .maxWidth,
                                                     ),
                                                   ),
                                                 ),
@@ -2529,6 +2533,82 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
+  void _beginNodeMove(
+    ConstellationCubit cubit,
+    ConstellationAnchorTarget target,
+  ) {
+    final selection = maybeConstellationSelection(context);
+    if (selection != null &&
+        selection.state.mode == ConstellationSelectionMode.arrange &&
+        !selection.state.isEmpty &&
+        !selection.state.contains(target)) {
+      selection.applyBox([target], ConstellationBoxMerge.replace);
+    }
+    final group =
+        selection?.state.dragGroupFor(target) ??
+        const <ConstellationAnchorTarget>{};
+    if (cubit.isAnchored(target)) {
+      cubit.beginDragExisting(target: target, group: group);
+    } else {
+      cubit.beginDragNew(target: target, group: group);
+    }
+  }
+
+  Future<void> _finishNodeMove(
+    ConstellationCubit cubit,
+    ConstellationAnchorTarget target,
+    Offset centre,
+  ) async {
+    final skipped = await cubit.onExistingNodeDrop(
+      target: target,
+      sceneCentre: centre,
+    );
+    if (skipped > 0 && mounted) {
+      showSnackBarOn(
+        ScaffoldMessenger.maybeOf(context),
+        text: L10n.of(context)!.constellationArrangeSkipped(skipped),
+      );
+    }
+  }
+
+  // One key press is one complete drag in scene coordinates, including the
+  // cluster limits, companions and single placement history entry.
+  void _nudgeNode(
+    ConstellationCubit cubit,
+    NodeDetails node,
+    TraversalDirection direction,
+  ) {
+    final selection = maybeConstellationSelection(context)?.state;
+    final target = cubit.anchorTargetForNode(node);
+    if (target == null ||
+        selection == null ||
+        selection.mode != ConstellationSelectionMode.arrange ||
+        !selection.contains(target) ||
+        cubit.state.placementPhase != ConstellationPlacementPhase.idle ||
+        cubit.state.tagView != null ||
+        !cubit.canDragNode(node)) {
+      return;
+    }
+    final start = cubit.graphController.renderSnapshot.resolvePosition(
+      node.graphNodeId,
+    );
+    if (start == null) return;
+    const step = 10.0;
+    final delta = switch (direction) {
+      TraversalDirection.up => const Offset(0, -step),
+      TraversalDirection.down => const Offset(0, step),
+      TraversalDirection.left => const Offset(-step, 0),
+      TraversalDirection.right => const Offset(step, 0),
+    };
+    _beginNodeMove(cubit, target);
+    final centre = cubit.clampClusterDragPosition(
+      node,
+      Offset(start.x, start.y) + delta,
+    );
+    cubit.updateDragPresentation(nodeId: node.graphNodeId, sceneCentre: centre);
+    unawaited(_finishNodeMove(cubit, target, centre));
+  }
+
   /// A person node let go over a tag chip or hull joins that tag instead of being
   /// pinned. True when the drop was taken.
   bool _dropOnTag(
@@ -2627,8 +2707,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationState state,
     SceneLayoutAlgorithm layoutAlgorithm,
     bool panelVisible,
-    bool compactSheetExpanded,
-  ) {
+    bool compactSheetExpanded, {
+    required double viewportWidth,
+  }) {
     _mountedLayoutAlgorithm = layoutAlgorithm;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -2640,6 +2721,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final cameraInsets = _cameraViewportInsets(context, panelVisible);
     final tt = context.tt;
     final compactPanel = _compactContextPanelOpen(context, panelVisible);
+    final showTagLabels =
+        windowClassForWidth(viewportWidth) != WindowClass.compact ||
+        _detail != ConstellationDetailLevel.overview;
     final hintHeight = kMinInteractiveDimension + tt.tightGap * 2;
     final sheetInset = compactPanel ? cameraInsets.bottom : 0.0;
     final cameraRightInset =
@@ -2811,18 +2895,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 if (target == null) {
                   return;
                 }
-                // A node of the selection takes the rest of it along; any
-                // other node moves alone and the selection stays.
-                final group =
-                    maybeConstellationSelection(
-                      context,
-                    )?.state.dragGroupFor(target) ??
-                    const <ConstellationAnchorTarget>{};
-                if (cubit.isAnchored(target)) {
-                  cubit.beginDragExisting(target: target, group: group);
-                } else {
-                  cubit.beginDragNew(target: target, group: group);
-                }
+                _beginNodeMove(cubit, target);
               },
               onNodeDragUpdate: (node, position, globalPosition) {
                 cubit.updateDragPresentation(
@@ -2872,17 +2945,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
                   case ConstellationPlacementPhase.draggingExisting:
                   case ConstellationPlacementPhase.draggingNew:
                     unawaited(
-                      cubit
-                          .onExistingNodeDrop(
-                            target: target,
-                            sceneCentre: position,
-                          )
-                          .then(
-                            (_) => _syncComposerPersonPositions(
-                              cubit,
-                              composer,
-                            ),
-                          ),
+                      _finishNodeMove(cubit, target, position).then(
+                        (_) => _syncComposerPersonPositions(cubit, composer),
+                      ),
                     );
                   case ConstellationPlacementPhase.idle:
                   case ConstellationPlacementPhase.composing:
@@ -3129,7 +3194,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
         ),
         if (_peopleTags case final store?
-            when widget.peopleTagsEnabled &&
+            when showTagLabels &&
+                widget.peopleTagsEnabled &&
                 maybeConstellationTagLens(context) != null)
           Positioned.fill(
             child: IgnorePointer(
@@ -3304,11 +3370,16 @@ class _ConstellationBodyState extends State<ConstellationBody>
             state.tagView == null &&
             !state.isComposing)
           Positioned.fill(
-            child: ConstellationTagMagnetLayer(
-              cubit: cubit,
-              onMagnetDrop: _placeTagMagnet,
-              tags: _peopleTags?.tags ?? const [],
-              frameHolder: _frameHolder,
+            // Keep measuring placed controls for fit-all, even when hidden.
+            child: Visibility(
+              visible: showTagLabels,
+              maintainState: true,
+              child: ConstellationTagMagnetLayer(
+                cubit: cubit,
+                onMagnetDrop: _placeTagMagnet,
+                tags: _peopleTags?.tags ?? const [],
+                frameHolder: _frameHolder,
+              ),
             ),
           ),
         if (mapSelectionCubit != null)
@@ -3503,6 +3574,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
               circle: node is FieldPersonNode || node is FieldPhantomNode,
               onActivate: () => _onNodeTap(context, cubit, node),
               onKeyboardFocus: () => _revealFocusedNode(cubit, node),
+              onNudge: (direction) => _nudgeNode(cubit, node, direction),
               child: ExcludeSemantics(child: marker),
             ),
     );
@@ -3765,7 +3837,9 @@ class _MapMarkerFocusNode extends FocusNode {
 }
 
 class _MapArrowIntent extends Intent {
-  const _MapArrowIntent(this.direction);
+  const _MapArrowIntent(this.direction, {this.nudge = false});
+
+  final bool nudge;
 
   final TraversalDirection direction;
 }
@@ -3814,6 +3888,7 @@ class _ConstellationMapNodeFocus extends StatefulWidget {
     required this.circle,
     required this.onActivate,
     required this.onKeyboardFocus,
+    required this.onNudge,
   });
 
   final Widget child;
@@ -3822,6 +3897,7 @@ class _ConstellationMapNodeFocus extends StatefulWidget {
 
   /// Focus arrived from the keyboard or a screen reader (not a pointer).
   final VoidCallback onKeyboardFocus;
+  final ValueChanged<TraversalDirection> onNudge;
 
   @override
   State<_ConstellationMapNodeFocus> createState() =>
@@ -3835,19 +3911,19 @@ class _ConstellationMapNodeFocusState
   /// The arrow keys move focus to the nearest marker that way (#615). They
   /// sit on the marker itself, so they only act while a marker has focus,
   /// and they win over the web's arrow-to-scroll shortcuts above.
-  static const _arrowShortcuts = <ShortcutActivator, Intent>{
-    SingleActivator(LogicalKeyboardKey.arrowUp): _MapArrowIntent(
-      TraversalDirection.up,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowDown): _MapArrowIntent(
-      TraversalDirection.down,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowLeft): _MapArrowIntent(
-      TraversalDirection.left,
-    ),
-    SingleActivator(LogicalKeyboardKey.arrowRight): _MapArrowIntent(
-      TraversalDirection.right,
-    ),
+  static final _arrowShortcuts = <ShortcutActivator, Intent>{
+    for (final (key, direction) in const [
+      (LogicalKeyboardKey.arrowUp, TraversalDirection.up),
+      (LogicalKeyboardKey.arrowDown, TraversalDirection.down),
+      (LogicalKeyboardKey.arrowLeft, TraversalDirection.left),
+      (LogicalKeyboardKey.arrowRight, TraversalDirection.right),
+    ]) ...{
+      SingleActivator(key): _MapArrowIntent(direction),
+      SingleActivator(key, shift: true): _MapArrowIntent(
+        direction,
+        nudge: true,
+      ),
+    },
   };
 
   void _moveFocus(TraversalDirection direction) {
@@ -3949,7 +4025,11 @@ class _ConstellationMapNodeFocusState
         ),
         _MapArrowIntent: CallbackAction<_MapArrowIntent>(
           onInvoke: (intent) {
-            _moveFocus(intent.direction);
+            if (intent.nudge) {
+              widget.onNudge(intent.direction);
+            } else {
+              _moveFocus(intent.direction);
+            }
             return null;
           },
         ),
@@ -4100,8 +4180,16 @@ class _ConstellationPhantomMarkerState
   Widget build(BuildContext context) {
     final tt = context.tt;
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = true);
+        }
+      },
+      onExit: (event) {
+        if (isConstellationHoverPointer(event.kind)) {
+          setState(() => _hovered = false);
+        }
+      },
       child: Opacity(
         opacity: widget.selected || _hovered ? 1 : 0.65,
         child: Badge(

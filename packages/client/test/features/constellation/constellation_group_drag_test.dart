@@ -12,12 +12,13 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/domain/constellation_consts.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
+import 'package:tentura/features/constellation/domain/use_case/constellation_arrangement_history.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_selection_cubit.dart';
-import 'fixtures/constellation_field_test_harness.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -31,6 +32,8 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+
+import 'fixtures/constellation_field_test_harness.dart';
 
 // Group drag on the Field (#642 follow-up): dragging a node that is part of
 // the multi-selection moves every selected draggable node by the same scene
@@ -195,7 +198,7 @@ final class _Fields implements ConstellationRepositoryPort {
   }) async => ConstellationField(
     loadedAt: DateTime.utc(2026, 10, 22),
     context: '',
-    peers: people,
+    peers: List.of(people),
     edges: [
       for (final person in people)
         ConstellationTrustEdgeEntity(src: 'ego', dst: person.id, tier: 1),
@@ -406,7 +409,309 @@ void expectOffset(Offset actual, Offset expected, {String? reason}) {
   expect(actual.dy, closeTo(expected.dy, 0.5), reason: reason);
 }
 
+Future<TestGesture> _arrangeDrag(
+  WidgetTester tester,
+  _Harness h,
+  String id, {
+  PointerDeviceKind kind = PointerDeviceKind.mouse,
+}) async {
+  final start = tester.getCenter(_node(id));
+  return _press(
+    tester,
+    start,
+    start + const Offset(90, 60),
+    selection: h.selection,
+    kind: kind,
+  );
+}
+
+Future<void> _drop(WidgetTester tester, TestGesture drag) async {
+  await drag.up();
+  await _frames(tester);
+  await _flushWrites(tester);
+}
+
+void _arrangeMoves() {
+  testWidgets(
+    'panning preserves the working group until an outsider drag replaces it',
+    (tester) async {
+      final h = await _mount(tester);
+      h.selection.addAll([_ann, _bob]);
+      enterConstellationArrangingForTests(h.selection);
+      await _settle(tester);
+      final ids = ['a', 'b', 'c', 'post-a', 'post-b', 'post-c', 'ego'];
+      Offset scene(String id) =>
+          id.startsWith('post-') ? _beacon(h.cubit, id) : _scene(h.cubit, id);
+      final before = {for (final id in ids) id: scene(id)};
+      final screen = {for (final id in ids) id: tester.getCenter(_node(id))};
+      const background = Offset(200, 350);
+      await _drop(
+        tester,
+        await _press(
+          tester,
+          background,
+          background + const Offset(65, 40),
+          selection: h.selection,
+        ),
+      );
+      final pan = tester.getCenter(_node('a')) - screen['a']!;
+      expect(pan.distance, greaterThan(10));
+      for (final id in ids) {
+        expectOffset(tester.getCenter(_node(id)), screen[id]! + pan);
+        expectOffset(scene(id), before[id]!);
+      }
+      expect(h.server.applies, isEmpty);
+      expect(h.placement.history.length, 0);
+      expect(h.selection.state.targets, {_ann, _bob});
+      expect(h.selection.state.arranging, isTrue);
+      final drag = await _arrangeDrag(tester, h, 'c');
+      final previewTargets = h.selection.state.targets;
+      await _drop(tester, drag);
+      expect((scene('c') - before['c']!).distance, greaterThan(10));
+      // Free Posts can reflow with their author. Neither former member
+      // should be pulled into the new person's move.
+      expectOffset(scene('a'), before['a']!);
+      expectOffset(scene('b'), before['b']!);
+      expect(h.cubit.isAnchored(_cat), isTrue);
+      expect(h.server.applies.single.map((op) => op.target), [_cat]);
+      expect(previewTargets, {
+        _cat,
+      }, reason: 'replace the group as the drag begins');
+      expect(h.selection.state.targets, {_cat});
+      expect(h.selection.state.arranging, isTrue);
+    },
+  );
+
+  testWidgets(
+    'Right moves focus, Shift+Right moves only the focused group in one step',
+    (tester) async {
+      final h = await _mount(
+        tester,
+        seeded: {_ann: (-1, -1), _bob: (1, -1), _cat: (0, 1.5)},
+      );
+      h.selection.addAll([_ann, _bob]);
+      enterConstellationArrangingForTests(h.selection);
+      await _settle(tester);
+      FocusNode focus(String id) => tester
+          .widget<FocusableActionDetector>(
+            find
+                .ancestor(
+                  of: _node(id),
+                  matching: find.byType(FocusableActionDetector),
+                )
+                .first,
+          )
+          .focusNode!;
+      final a = focus('a')..requestFocus();
+      await _settle(tester);
+      expect(a.hasPrimaryFocus, isTrue);
+      final before = {
+        for (final id in ['a', 'b', 'c']) id: _scene(h.cubit, id),
+      };
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await _flushWrites(tester);
+      expect(focus('b').hasPrimaryFocus, isTrue);
+      for (final id in before.keys) {
+        expectOffset(_scene(h.cubit, id), before[id]!);
+      }
+      expect(h.server.applies, isEmpty);
+      expect(h.placement.history.length, 0);
+      a.requestFocus();
+      await _settle(tester);
+      expect(a.hasPrimaryFocus, isTrue);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await _flushWrites(tester);
+      final d = _scene(h.cubit, 'a') - before['a']!;
+      expect(
+        d.dx,
+        greaterThan(0),
+        reason: 'Shift+Right nudges the selected markers',
+      );
+      expect(d.dy, closeTo(0, 0.5));
+      expectOffset(_scene(h.cubit, 'b'), before['b']! + d);
+      expectOffset(_scene(h.cubit, 'c'), before['c']!);
+      expect(
+        h.server.applies.single.map((op) => op.target),
+        unorderedEquals([_ann, _bob]),
+      );
+      expect(h.placement.history.length, 1);
+      expect(h.selection.state.targets, {_ann, _bob});
+    },
+  );
+
+  for (final selected in [false, true]) {
+    testWidgets(
+      'a ${selected ? 'selected' : 'following'} pinned Post moves once and the skipped person is reported',
+      (tester) async {
+        final dan = ConstellationAnchorTarget.person('d');
+        final h = await _mount(
+          tester,
+          people: const [
+            ..._threePeople,
+            ConstellationPerson(id: 'd', displayName: 'Dan'),
+          ],
+          seeded: {_bob: (_max + 0.6, 1), _postA: (1.5, -1), dan: (-2, 1)},
+        );
+        h.selection.addAll([_ann, _bob, if (selected) _postA]);
+        enterConstellationArrangingForTests(h.selection);
+        await _settle(tester);
+        final a = _scene(h.cubit, 'a');
+        final b = _scene(h.cubit, 'b');
+        final danStart = _scene(h.cubit, 'd');
+        expect(h.selection.state.targets, isNot(contains(dan)));
+        expect(h.cubit.isAnchored(dan), isTrue);
+        final post = _beacon(h.cubit, 'post-a');
+        expect(b.dx, greaterThan(_centre + _max * _unit));
+        expect(h.cubit.isAnchored(_ann), isFalse);
+        expect(h.cubit.isAnchored(_cat), isFalse);
+        expect(h.cubit.isAnchored(_postA), isTrue);
+        final drag = await _arrangeDrag(tester, h, 'a');
+        final delta = _scene(h.cubit, 'a') - a;
+        expect(delta.distance, greaterThan(10));
+        expectOffset(_beacon(h.cubit, 'post-a'), post + delta);
+        expectOffset(_scene(h.cubit, 'b'), b);
+        expectOffset(_scene(h.cubit, 'd'), danStart);
+        expect(h.server.applies, isEmpty);
+        await _drop(tester, drag);
+        final ops = h.server.applies.single;
+        expectOffset(_scene(h.cubit, 'd'), danStart);
+        expect(h.cubit.isAnchored(dan), isTrue);
+        final writtenTargets = ops.map((op) => op.target);
+        expect(writtenTargets, isNot(contains(dan)));
+        expect(writtenTargets, unorderedEquals([_ann, _postA]));
+        expectOffset(
+          _written(ops.singleWhere((op) => op.target == _postA)),
+          post + delta,
+        );
+        expectOffset(_scene(h.cubit, 'b'), b);
+        expectOffset(_beacon(h.cubit, 'post-a'), post + delta);
+        expect(h.cubit.isAnchored(_ann), isTrue);
+        expect(h.cubit.isAnchored(_cat), isFalse);
+        expect(h.cubit.isAnchored(_postA), isTrue);
+        final l10n = L10n.of(tester.element(find.byType(ConstellationBody)))!;
+        expect(find.text(l10n.constellationArrangeSkipped(1)), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'Escape, pointer loss and pinch roll back before a fresh touch picks another group',
+    (tester) async {
+      final h = await _mount(
+        tester,
+        seeded: {_ann: (-1, -1), _bob: (1, -1), _postA: (-1.6, 0.6)},
+      );
+      h.selection.addAll([_ann, _bob]);
+      enterConstellationArrangingForTests(h.selection);
+      await _settle(tester);
+      final a = _scene(h.cubit, 'a');
+      final b = _scene(h.cubit, 'b');
+      final post = _beacon(h.cubit, 'post-a');
+      for (final interrupt in ['escape', 'cancel', 'pinch']) {
+        final drag = await _arrangeDrag(
+          tester,
+          h,
+          'a',
+          kind: PointerDeviceKind.touch,
+        );
+        final delta = _scene(h.cubit, 'a') - a;
+        expect(delta.distance, greaterThan(10));
+        expectOffset(_scene(h.cubit, 'b'), b + delta);
+        expectOffset(_beacon(h.cubit, 'post-a'), post + delta);
+        switch (interrupt) {
+          case 'escape':
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+            await _frames(tester);
+            await drag.up();
+          case 'cancel':
+            await drag.cancel();
+          case 'pinch':
+            final second = await tester.startGesture(const Offset(800, 500));
+            await _frames(tester);
+            await second.up();
+            await drag.up();
+        }
+        await _flushWrites(tester);
+        expectOffset(_scene(h.cubit, 'a'), a, reason: interrupt);
+        expectOffset(_scene(h.cubit, 'b'), b, reason: interrupt);
+        expectOffset(_beacon(h.cubit, 'post-a'), post, reason: interrupt);
+        expect(h.server.applies, isEmpty, reason: interrupt);
+        expect(h.placement.history.length, 0, reason: interrupt);
+        expect(h.selection.state.targets, {_ann, _bob}, reason: interrupt);
+        expect(h.selection.state.arranging, isTrue, reason: interrupt);
+      }
+      await _drop(
+        tester,
+        await _arrangeDrag(tester, h, 'c', kind: PointerDeviceKind.touch),
+      );
+      expect(h.server.applies.single.map((op) => op.target), [_cat]);
+      expect(h.selection.state.targets, {_cat});
+      expect(h.selection.state.arranging, isTrue);
+    },
+  );
+
+  for (final refresh in [false, true]) {
+    final removal = refresh ? 'removed by refresh' : 'hidden';
+    testWidgets(
+      'a person $removal during preview is absent from both drop and undo',
+      (tester) async {
+        final people = [..._threePeople];
+        final h = await _mount(
+          tester,
+          people: people,
+          seeded: {_ann: (-1, -1), _bob: (1, -1), _cat: (0, 1.5)},
+        );
+        h.selection.addAll([_ann, _bob, _cat]);
+        enterConstellationArrangingForTests(h.selection);
+        await _settle(tester);
+        final a = _scene(h.cubit, 'a');
+        final b = _scene(h.cubit, 'b');
+        final c = _scene(h.cubit, 'c');
+        final drag = await _arrangeDrag(tester, h, 'a');
+        final delta = _scene(h.cubit, 'b') - b;
+        expect(delta.distance, greaterThan(10));
+        if (refresh) {
+          people.removeWhere((p) => p.id == 'b');
+          h.server.anchors.remove(_bob);
+          h.server.revision++;
+          await tester.runAsync(h.cubit.load);
+          await _settle(tester);
+          expect(h.cubit.state.loadError, isNull);
+          expect(
+            h.cubit.state.field!.peers.map((p) => p.id),
+            unorderedEquals(['a', 'c']),
+          );
+          expect(h.cubit.state.hiddenPersonIds, isNot(contains('b')));
+        } else {
+          expect(
+            h.cubit.beginHideFromField(
+              targetKind: ConstellationFieldTargetKind.person,
+              beaconId: 'b',
+            ),
+            isNotNull,
+          );
+          await _settle(tester);
+          expect(h.cubit.state.hiddenPersonIds, contains('b'));
+        }
+        await _drop(tester, drag);
+        expect(
+          h.server.applies.single.map((op) => op.target),
+          unorderedEquals([_ann, _cat]),
+        );
+        expectOffset(_scene(h.cubit, 'a'), a + delta);
+        expectOffset(_scene(h.cubit, 'c'), c + delta);
+        expect(h.placement.history.length, 1);
+        final entry = h.placement.history.nextUndo! as AnchorBatchEntry;
+        expect(entry.changes.keys, unorderedEquals([_ann, _cat]));
+      },
+    );
+  }
+}
+
 void main() {
+  group('Arrange group movement', _arrangeMoves);
   for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
     testWidgets('${kind.name}: dragging a selected node moves the rest of '
         'the selection with it live, and the drop writes them in one batch', (

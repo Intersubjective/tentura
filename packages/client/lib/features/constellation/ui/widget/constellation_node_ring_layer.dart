@@ -11,6 +11,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../domain/constellation_trust_badge.dart';
 import '../../domain/constellation_trust_chain.dart';
+import '../util/constellation_hover.dart';
 import '../util/constellation_presentation_frame.dart';
 import '../util/constellation_tap_resolver.dart';
 
@@ -272,7 +273,7 @@ double constellationNodeBadgeOverhang({
 ///   the pin badge); zoomed out, where the disc would cover the node, a
 ///   muted rim on the node's own edge instead. Pin-state badges take
 ///   precedence at all zoom levels;
-/// * a node smaller than a tap target gets a hover ring (mouse) and, when
+/// * a node smaller than a tap target gets a hover ring (mouse or stylus) and, when
 ///   selected, a selection ring at the tap target's size — larger than the
 ///   node, matching what a tap there resolves to.
 ///
@@ -311,6 +312,7 @@ class _ConstellationNodeRingLayerState
   GraphNodeId? _mouseOver;
 
   void _onHover(PointerHoverEvent event) {
+    if (!isConstellationHoverPointer(event.kind)) return;
     _hover.value = event.localPosition;
     final id = event.kind == PointerDeviceKind.mouse
         ? resolveConstellationTap(widget.frame, event.localPosition)
@@ -320,7 +322,8 @@ class _ConstellationNodeRingLayerState
     }
   }
 
-  void _onExit() {
+  void _onExit(PointerExitEvent event) {
+    if (!isConstellationHoverPointer(event.kind)) return;
     _hover.value = null;
     if (_mouseOver != null) {
       setState(() => _mouseOver = null);
@@ -342,7 +345,7 @@ class _ConstellationNodeRingLayerState
     return MouseRegion(
       hitTestBehavior: HitTestBehavior.translucent,
       onHover: _onHover,
-      onExit: (_) => _onExit(),
+      onExit: _onExit,
       child: Stack(
         fit: StackFit.expand,
         children: [

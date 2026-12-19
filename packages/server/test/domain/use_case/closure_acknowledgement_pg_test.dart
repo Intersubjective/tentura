@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:logging/logging.dart';
 import 'package:test/test.dart';
@@ -132,6 +134,7 @@ VALUES ('$id', '$id', '${pgTestPublicKey('ack', i + 1)}')
     Future<void> openReview({
       String needs = '',
       List<String>? offerTypes,
+      List<String>? secondOfferTypes,
       bool former = false,
       bool forwarded = false,
       bool fourthMember = false,
@@ -162,7 +165,11 @@ VALUES ('$beacon', '$user', 0, 'plumbing')
           await offers.upsert(
             beaconId: beacon,
             userId: user,
-            helpTypes: user == _u1 ? offerTypes : null,
+            helpTypes: switch (user) {
+              _u1 => offerTypes,
+              _u2 => secondOfferTypes,
+              _ => null,
+            },
           );
         }
         if (!former || user != _u3) {
@@ -232,20 +239,22 @@ WHERE beacon_id = '$beacon' AND source_type = 3
       return rows.map((row) => row.toList()).toList();
     }
 
+    TenturaGraphQL closureGraph() => TenturaGraphQL(
+      GraphQLSchema(
+        queryType: GraphQLObjectType('Query', null)
+          ..fields.addAll(QueryClosure(closureCase: closure).all),
+        mutationType: GraphQLObjectType('Mutation', null)
+          ..fields.addAll(MutationClosure(closureCase: closure).all),
+      ),
+      customTypes: customTypes,
+    );
+
     group('Confirmation attribution', () {
       late TenturaGraphQL graph;
 
       setUp(() async {
         await openReview(needs: 'legal');
-        graph = TenturaGraphQL(
-          GraphQLSchema(
-            queryType: GraphQLObjectType('Query', null)
-              ..fields.addAll(QueryClosure(closureCase: closure).all),
-            mutationType: GraphQLObjectType('Mutation', null)
-              ..fields.addAll(MutationClosure(closureCase: closure).all),
-          ),
-          customTypes: customTypes,
-        );
+        graph = closureGraph();
       });
 
       Future<Map<String, dynamic>> save([String? choice]) async {
@@ -504,14 +513,14 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
       });
 
       test(
-        'a full budget without overlap rejects the save without writing',
+        'a strict save rejects tags beyond the full budget without writing',
         () async {
           const offer = ['tools', 'manual_work', 'physical_help'];
           await openReview(needs: 'repair,pets,equipment', offerTypes: offer);
           await select(_u2, _u1, ['repair', 'pets', 'equipment']);
 
           await expectLater(
-            saveOfferTags(offer),
+            select(_author, _u1, offer),
             throwsA(isA<PayloadTooLargeException>()),
           );
 
@@ -526,6 +535,86 @@ WHERE beacon_id = '$beacon' AND epoch = 1 AND subject_id = '$_u1'
         },
       );
     });
+
+    test(
+      'Finish now accepts an empty fit and publishes the later fitting acknowledgement',
+      () async {
+        const fullBudget = ['repair', 'pets', 'equipment'];
+        const firstOffer = ['tools', 'manual_work', 'physical_help'];
+        const secondOffer = ['repair', 'tools', 'manual_work'];
+        await openReview(
+          needs: fullBudget.join(','),
+          offerTypes: firstOffer,
+          secondOfferTypes: secondOffer,
+        );
+        await outcome(_u2, ClosureOutcome.done);
+        await outcome(_u3, ClosureOutcome.cantJudge);
+        await select(_u3, _u1, fullBudget);
+        await select(_u3, _u2, fullBudget);
+        // Make Finish now available without waiting for the other voters.
+        await sql("""
+UPDATE public.beacon_closure SET opened_at = now() - interval '3 days'
+WHERE beacon_id = '$beacon' AND epoch = 1
+""");
+
+        final graph = closureGraph();
+        Future<Object?> execute(String document) => graph.parseAndExecute(
+          document,
+          globalVariables: {
+            kGlobalInputQueryJwt: const JwtEntity(sub: _author),
+          },
+        );
+
+        Future<Object?> saveOffer(String helper, List<String> tags) =>
+            execute('''
+mutation {
+  closureSaveAcknowledgements(
+    beaconId: "$beacon", expectedEpoch: 1, helperId: "$helper",
+    slugs: ${jsonEncode(tags)}, fitTagLimit: true
+  )
+}
+''');
+
+        // Run the same requests as Finish now. Record a first-save error so
+        // the later responses and persisted results can also be checked.
+        Object? firstSave;
+        try {
+          firstSave = await saveOffer(_u1, firstOffer);
+        } on GraphQLException catch (error) {
+          firstSave = {'errors': error.errors.map((e) => e.toJson()).toList()};
+        }
+        expect(await saveOffer(_u2, secondOffer), {
+          'closureSaveAcknowledgements': true,
+        });
+        expect(
+          await execute('''
+mutation { beaconCloseNow(beaconId: "$beacon", expectedEpoch: 1) }
+'''),
+          {'beaconCloseNow': true},
+        );
+        expect(
+          await execute('''
+query { closureState(beaconId: "$beacon") { status } }
+'''),
+          {
+            'closureState': {'status': 1},
+          },
+        );
+        expect(
+          await events(activeOnly: false),
+          unorderedEquals([
+            for (final tag in fullBudget) [_u3, _u1, tag],
+            for (final tag in fullBudget) [_u3, _u2, tag],
+            [_author, _u2, 'repair'],
+          ]),
+        );
+        expect(
+          firstSave,
+          {'closureSaveAcknowledgements': true},
+          reason: 'A capacity miss must not stop Finish now before it closes.',
+        );
+      },
+    );
 
     test('evaluators share a three-tag limit per helper', () async {
       await openReview(needs: 'legal,pets,tutoring');

@@ -538,19 +538,19 @@ final class ClosureCase extends UseCaseBase {
         evaluatorId: evaluatorId,
       );
       if (others.union(selected).length > kCapMaxTagsPerSubjectBeacon) {
-        if (fitTagLimit) {
-          // Finish now uses offer order for new tags, but corroborating an
-          // existing tag never costs a slot. Fit and save under the same lock.
-          final freeSlots = kCapMaxTagsPerSubjectBeacon - others.length;
-          final fittingNewTags = selected.difference(others).take(freeSlots);
-          selected = {...selected.intersection(others), ...fittingNewTags};
-        }
-        if (!fitTagLimit || selected.isEmpty) {
+        if (!fitTagLimit) {
           throw const PayloadTooLargeException(
             description:
                 'Too many distinct acknowledgement tags for this helper',
           );
         }
+        // Finish now uses offer order for new tags, but corroborating an
+        // existing tag never costs a slot. Fit and save under the same lock.
+        final freeSlots = kCapMaxTagsPerSubjectBeacon - others.length;
+        final fittingNewTags = selected.difference(others).take(freeSlots);
+        selected = {...selected.intersection(others), ...fittingNewTags};
+        // Nothing fits: skip this automatic save rather than clear the draft.
+        if (selected.isEmpty) return;
       }
       await _repo.replaceAcknowledgements(
         beaconId: beaconId,

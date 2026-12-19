@@ -30,6 +30,10 @@ final class ConstellationAnchorRepository
 
   final RemoteApiService _remoteApiService;
 
+  // Older servers list a save immediately. Keep those provisional ids out
+  // of history until the corresponding command has actually reached Apply.
+  final _prepared = <String, String>{};
+
   @override
   Future<ConstellationAnchorApplyResult> apply({
     required List<ConstellationAnchorApplyOp> ops,
@@ -58,7 +62,11 @@ final class ConstellationAnchorRepository
         final payload = response
             .dataOrThrow(label: 'ConstellationAnchorsApply')
             .constellationAnchorsApply;
-        return mapApplyResult(payload, ops);
+        final result = mapApplyResult(payload, ops);
+        for (final outcome in result.results) {
+          _prepared.remove(outcome.clientOpId);
+        }
+        return result;
       });
 
   @override
@@ -104,12 +112,16 @@ final class ConstellationAnchorRepository
         }),
       )
       .firstWhere((response) => response.dataSource == DataSource.Link)
-      .then(
-        (response) => response
+      .then((response) {
+        final id = response
             .dataOrThrow(label: 'ConstellationLayoutSnapshotSave')
             .constellationLayoutSnapshotSave
-            .id,
-      );
+            .id;
+        if (clientOpId.startsWith(kConstellationShapeOpPrefix)) {
+          _prepared[clientOpId] = id;
+        }
+        return id;
+      });
 
   @override
   Future<List<ConstellationLayoutSnapshot>> listLayoutSnapshots() =>
@@ -122,7 +134,7 @@ final class ConstellationAnchorRepository
                   in response
                       .dataOrThrow(label: 'ConstellationLayoutSnapshots')
                       .constellationLayoutSnapshots)
-                ConstellationLayoutSnapshot(
+                if (!_prepared.containsValue(s.id)) ConstellationLayoutSnapshot(
                   id: s.id,
                   kind: s.kind,
                   reason: _snapshotReasons[s.reason],

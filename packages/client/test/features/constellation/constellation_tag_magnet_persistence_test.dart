@@ -21,6 +21,7 @@ import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/field_magnet_gestures.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_field_test_harness.dart';
 
 const _ego = Profile(id: 'ego', displayName: 'Ego');
 
@@ -194,12 +195,14 @@ void main() {
       final realtime = buildTestRealtimeSync();
       addTearDown(realtime.port.dispose);
       await usePhoneSurface(tester);
-      return mountTagLensBody(
+      final body = await mountTagLensBody(
         tester,
         tagMagnetCase: ConstellationTagMagnetCase(repository, realtime.case_),
         locale: const Locale('ru'),
         surfaceSize: kPhoneSurface,
       );
+      await frameConstellationFieldAtDistrictDetailForTests(tester, body.field);
+      return body;
     }
 
     const tag = tagLensNeighbour;

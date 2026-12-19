@@ -36,6 +36,8 @@ abstract class PlacementSlot with _$PlacementSlot {
   const factory PlacementSlot({
     required PlacementOp op,
     required PlacementSlotStatus status,
+    // A shape reports progress immediately and settles each target independently.
+    @Default(false) bool arrangement,
     @Default(0) int attempts,
     String? reasonCode,
     // The user discarded this write while it was in flight.

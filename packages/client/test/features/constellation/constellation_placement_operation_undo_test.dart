@@ -1,5 +1,7 @@
+import 'package:tentura/features/constellation/ui/widget/constellation_rearrange_preview_bar.dart';
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -17,6 +19,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_store_fixture.dart';
+import '../../support/constellation_tag_hull_drag_harness.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
@@ -24,6 +27,8 @@ import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_tag_hull.dart';
+import 'fixtures/tag_move_wire.dart';
 
 typedef _Target = ConstellationAnchorTarget;
 typedef _Position = ConstellationAnchorPosition;
@@ -460,6 +465,109 @@ Future<_Drag> _drop(WidgetTester tester, {int count = 401}) async {
 }
 
 void main() {
+  for (final refusal in ['conflict', 'reset']) {
+    testWidgets(
+      'Automatic group placement rolls back other destinations on a $refusal and keeps the remote move',
+      (tester) async {
+        final h = _Drag(tester, 5);
+        addTearDown(h.sync.port.dispose);
+        h.fixture = ConstellationStoreFixture(
+          h.server,
+          accountId: kRefEgo.id,
+          realtime: h.sync.case_,
+        );
+        h.placement = h.newPlacement();
+        final field = h.cubit = await h.openField(h.placement);
+        final baseline = h.confirmed;
+        final selection = tester.constellationSelectionUnderTest()
+          ..enterArranging();
+        await tester.pumpAndSettle();
+        expect(selection.state.isEmpty, isTrue);
+        // Enter at the command boundary so this race is exercised even before
+        // the new navigation is available. Apply uses the actual preview bar.
+        field.previewRearrangeAll();
+        final bar = find.byType(ConstellationRearrangePreviewBar);
+        for (var i = 0; i < 60 && bar.evaluate().isEmpty; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(bar, findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('constellation-rearrange-apply')),
+        );
+        await h.pump();
+        final batch = h.calls.single;
+        expect(batch.ops.length, greaterThanOrEqualTo(3));
+        final target = batch.ops[batch.ops.length ~/ 2].target;
+        await h.moveRemotely(target);
+        await h.answer(rejected: {target: refusal});
+        // If the client compensates the successful writes, acknowledge those
+        // too. Do not retry the refused operation as part of this test.
+        for (var i = 0; i < 8 && !h.calls.last.reply.isCompleted; i++) {
+          await h.answer();
+        }
+        final expected = {...baseline, target: _remote};
+        expect(h.confirmed[target], _remote);
+        expect(h.server.rows[target]!.position, _remote);
+        expect(
+          h.depth,
+          0,
+          reason: 'a refused automatic group must not leave a phantom Undo',
+        );
+        expect(field.canUndoArrangement, isFalse);
+        expect(
+          h.confirmed,
+          expected,
+          reason: 'no destination from the refused group survives',
+        );
+        expect({
+          for (final row in h.server.rows.values) row.target: row.position,
+        }, expected);
+      },
+    );
+  }
+
+  testWidgets(
+    'Arrange group movement: a tag drag and a keyboard nudge each undo as one three-person batch',
+    (tester) => withReplayedTagMove(tester, (
+      h,
+      move,
+      batch,
+      checkDropped,
+    ) async {
+      final history = h.placement.history;
+      expect(history.length, 1);
+      checkDropped();
+      final marker =
+          tester
+                .widget<FocusableActionDetector>(
+                  find
+                      .ancestor(
+                        of: hullNode('ann'),
+                        matching: find.byType(FocusableActionDetector),
+                      )
+                      .first,
+                )
+                .focusNode!
+            ..requestFocus();
+      await tester.pumpAndSettle();
+      expect(marker.hasPrimaryFocus, isTrue);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await flushHullDragWrites(tester);
+      expect(
+        history.length,
+        2,
+        reason: 'the nudge after redo is one independent undo entry',
+      );
+      const group = ['ann', 'bob', 'cid'];
+      expect(batch(4).map((op) => op['targetId']), unorderedEquals(group));
+      expect(await h.cubit.undoArrangement(), isTrue);
+      await flushHullDragWrites(tester);
+      expect(batch(5).map((op) => op['targetId']), unorderedEquals(group));
+      checkDropped();
+    }),
+  );
   setUpAll(loadBundledBodyFont);
 
   group('Group placement undo', () {

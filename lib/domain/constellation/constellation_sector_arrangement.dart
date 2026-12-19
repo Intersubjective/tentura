@@ -221,18 +221,24 @@ ConstellationSectorLayout arrangeConstellationSector({
     sweep: sweep,
     inner: inner,
     outer: outer,
-    outside: bounds == null
-        ? const {}
-        : {
-            for (final MapEntry(key: id, value: point) in targets.entries)
-              if (point.x < bounds.left ||
-                  point.x > bounds.right ||
-                  point.y < bounds.top ||
-                  point.y > bounds.bottom)
-                id,
-          },
+    outside: constellationTargetsOutside(targets, bounds),
   );
 }
+
+/// The ids of [targets] that fall outside [bounds]; none without bounds.
+Set<String> constellationTargetsOutside(
+  Map<String, LPoint> targets,
+  LRect? bounds,
+) => bounds == null
+    ? const {}
+    : {
+        for (final MapEntry(key: id, value: point) in targets.entries)
+          if (point.x < bounds.left ||
+              point.x > bounds.right ||
+              point.y < bounds.top ||
+              point.y > bounds.bottom)
+            id,
+      };
 
 /// The radii of [rings] rings in the band from [inner] to [outer]: half way
 /// for one, equal steps from edge to edge for more.

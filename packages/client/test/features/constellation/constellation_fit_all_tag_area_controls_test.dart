@@ -113,7 +113,11 @@ Future<ConstellationField> _loadField(
   return field;
 }
 
-final _magnetLayer = find.byType(ConstellationTagMagnetLayer);
+// The fit reserves space even when a phone overview does not paint labels.
+final _magnetLayer = find.byType(
+  ConstellationTagMagnetLayer,
+  skipOffstage: false,
+);
 
 Future<ConstellationCubit> _mount(
   WidgetTester tester,
@@ -158,18 +162,32 @@ EdgeInsets _buttonInsets(WidgetTester tester) => tester
     .viewportInsets;
 
 Finder _control(PersonTag tag) => find.descendant(
-  of: _magnetLayer,
-  matching: find.ancestor(
-    of: find.text(tag.name),
-    matching: find.byType(ConstellationTagMagnetControl),
+  of: find.descendant(
+    of: _magnetLayer,
+    matching: find.byKey(ValueKey(tag.id), skipOffstage: false),
+    skipOffstage: false,
   ),
+  matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
+  skipOffstage: false,
 );
 
 Rect _controlRect(WidgetTester tester, PersonTag tag) {
   final control = _control(tag);
   expect(control, findsOneWidget);
   expect(
-    find.descendant(of: control, matching: find.byIcon(Icons.more_vert)),
+    find.descendant(
+      of: control,
+      matching: find.text(tag.name, skipOffstage: false),
+      skipOffstage: false,
+    ),
+    findsOneWidget,
+  );
+  expect(
+    find.descendant(
+      of: control,
+      matching: find.byIcon(Icons.more_vert, skipOffstage: false),
+      skipOffstage: false,
+    ),
     findsOneWidget,
   );
   return tester.getRect(control).shift(-tester.getTopLeft(_magnetLayer));
@@ -230,7 +248,8 @@ Future<_Camera> _fitWithoutMagnets(
   expect(
     find.descendant(
       of: _magnetLayer,
-      matching: find.byType(ConstellationTagMagnetControl),
+      matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
+      skipOffstage: false,
     ),
     findsNothing,
   );

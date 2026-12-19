@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
@@ -15,6 +16,7 @@ import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/mixed_field.dart';
 import 'fixtures/selection_categories.dart';
+import 'fixtures/tag_move_wire.dart';
 
 const _viewer = Profile(id: 'Uviewer000001', displayName: 'Я');
 
@@ -28,23 +30,7 @@ Map<String, dynamic> _response() {
   );
   final field = data['constellationField'] as Map<String, dynamic>;
   field['requests'] = [
-    {
-      '__typename': 'v2_ConstellationRequest',
-      'id': 'k1',
-      'authorId': _viewer.id,
-      'title': 'Лестница',
-      'status': 0,
-      'needs': <String>[],
-      'lastActivityAt': now.toIso8601String(),
-      'hasCoordinates': false,
-      'isMine': true,
-      'viewerHasActiveHelpOffer': false,
-      'viewerIsRoomParticipant': false,
-      'viewerHasForwardEdge': false,
-      'helpOfferCount': 0,
-      'coverSource': 0,
-      'has_unread': false,
-    },
+    tagMoveRequest(id: 'k1', authorId: _viewer.id, now: now),
   ];
   field['posts'] = [
     {
@@ -65,6 +51,20 @@ Map<String, dynamic> _response() {
 }
 
 void main() {
+  testWidgets(
+    'Arrange group movement from tag and category choices survives undo and redo until a new drag',
+    (tester) =>
+        withReplayedTagMove(tester, (h, move, batch, checkDropped) async {
+          final selection = h.selection;
+          const person = ConstellationAnchorTarget.person;
+          await move('eve');
+          expect(batch(4).single['targetId'], 'eve');
+          expect(selection.state.targets, {
+            person('eve'),
+          }, reason: 'the next outsider starts a fresh working group');
+          expect(selection.state.arranging, isTrue);
+        }),
+  );
   testWidgets(
     'Field selection categories at 375×667 RU: removing Requests from a Field response keeps both '
     'people and the Post despite matching ids',

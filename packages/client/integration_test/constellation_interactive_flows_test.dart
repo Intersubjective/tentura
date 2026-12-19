@@ -95,7 +95,7 @@ Offset _anchorPoint(double xUnits, double yUnits) {
 
 /// Runs «Re-arrange» where the released Field offers it (arrange v2): the
 /// Arrange camera control enters Arranging, and Re-arrange is in the
-/// Arranging toolbar's ⋯ menu.
+/// Automatic layout submenu of the Arranging toolbar.
 Future<void> _rearrangeFreeNodes(WidgetTester tester) async {
   final toolbar = find.byKey(const Key('constellation.arranging.toolbar'));
   if (!finderHasMatch(toolbar)) {
@@ -106,6 +106,10 @@ Future<void> _rearrangeFreeNodes(WidgetTester tester) async {
     find.byKey(const Key('constellation.arranging.more')),
   );
   final l10n = L10n.of(tester.element(find.byType(ConstellationBody)))!;
+  await tapConstellationControl(
+    tester,
+    find.text(l10n.constellationAutomaticLayout),
+  );
   await tapConstellationControl(tester, find.text(l10n.constellationRearrange));
 }
 
@@ -2040,6 +2044,10 @@ Future<void> _nestedBack(
       expect(ModalRoute.of(tester.element(sheet))?.isCurrent, isTrue);
       expect(cubit.state.rearrangePreview, isNull);
     } else {
+      await tapConstellationControl(
+        tester,
+        find.text(l10n.constellationAutomaticLayout),
+      );
       await tapConstellationControl(
         tester,
         find.text(l10n.constellationRearrangeEveryone),

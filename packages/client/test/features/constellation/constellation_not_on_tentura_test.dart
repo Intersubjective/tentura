@@ -44,6 +44,7 @@ import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/ui/test_ids.dart';
 
+import '../../support/constellation_touch_hover.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/fake_wake_up_port.dart';
@@ -1440,6 +1441,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(_opacity(tester, annaNode), 1.0);
       await mouse.moveTo(outside);
+      await tester.pumpAndSettle();
+      expect(_opacity(tester, annaNode), idle);
+    },
+  );
+
+  testWidgets(
+    'touch hover leaves an unselected node for a person without an account dimmed',
+    (tester) async {
+      await _mount(tester);
+      expect(annaNode.hitTestable(), findsOneWidget);
+      final idle = _opacity(tester, annaNode);
+      expect(idle, inExclusiveRange(0.0, 1.0));
+
+      await dispatchConstellationTouchHover(tester, tester.getCenter(annaNode));
       await tester.pumpAndSettle();
       expect(_opacity(tester, annaNode), idle);
     },

@@ -37,6 +37,13 @@ class LayoutHistoryServer {
   final snapshots = <LayoutHistorySnapshot>[];
   final events = <String>[];
   final operationIds = <String>[];
+  // Count every mutation at the HTTP boundary, independently of whether
+  // the operation handler changes state or adds an event.
+  final mutationRequests = <String>[];
+  int snapshotSaves = 0;
+  bool rejectSnapshot = false;
+  int peerCount = 4;
+  final requests = <ConstellationRequest>[];
   final batches = <List<Map<String, dynamic>>>[];
   int revision = 10;
   int _sequence = 0;
@@ -49,6 +56,23 @@ class LayoutHistoryServer {
   Completer<void>? applyGate;
   Completer<void>? snapshotGate;
   bool rejectApply = false;
+  final unavailableTargets = <ConstellationAnchorTarget>{};
+
+  /// Targets whose next write the server refuses with the given reason
+  /// (for example 'reset'), whatever the op's revision.
+  final refusals = <ConstellationAnchorTarget, String>{};
+
+  /// Another device of the same account places [target] at [position]:
+  /// the target's revision moves on, so a write based on the old one is
+  /// refused as a conflict.
+  void moveRemotely(
+    ConstellationAnchorTarget target,
+    ConstellationAnchorPosition position,
+  ) {
+    revision++;
+    anchors[target] = position;
+    _targetRevisions[target] = revision;
+  }
 
   /// Thrown by every FULL Field read while set, as a server that cannot answer
   /// the read that follows a successful write.
@@ -56,6 +80,30 @@ class LayoutHistoryServer {
 
   /// How many FULL Field reads reached the server, failed ones included.
   int fetchAttempts = 0;
+
+  /// Every GraphQL operation in arrival order, and `<name>:done` when its
+  /// response is returned, so tests can tell a read after an acknowledgement
+  /// from one sent before it.
+  final operationLog = <String>[];
+
+  /// The variables each GraphQL operation was sent with, in arrival order.
+  final operationVariables =
+      <({String name, Map<String, dynamic> variables})>[];
+
+  /// Consulted on every ConstellationLayoutSnapshots read: while it returns
+  /// true the read answers with a GraphQL error, as a server that acknowledged
+  /// a write but cannot answer the read that follows it.
+  bool Function(LayoutHistoryServer server)? rejectSnapshotList;
+
+  /// Another session of the same account saves its current layout [at] as the
+  /// favourite, demoting the previous favourite to history like the server.
+  LayoutHistorySnapshot saveFavouriteElsewhere(
+    Map<ConstellationAnchorTarget, ConstellationAnchorPosition> at,
+  ) => seed(
+    kind: 0,
+    createdAt: DateTime.utc(2026, 10, 25, 13).add(Duration(seconds: _sequence)),
+    at: at,
+  );
 
   LayoutHistorySnapshot? get favourite =>
       snapshots.where((s) => s.kind == 0).firstOrNull;
@@ -96,6 +144,7 @@ class LayoutHistoryServer {
   }
 
   LayoutHistorySnapshot _save(int kind, int reason) {
+    snapshotSaves++;
     onSave?.call();
     events.add('save:$kind:$reason');
     return seed(
@@ -140,12 +189,36 @@ class LayoutHistoryServer {
       });
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
+    final name = body['operationName'] as String;
+    operationLog.add(name);
+    operationVariables.add((
+      name: name,
+      variables: Map.of(
+        (body['variables'] as Map<String, dynamic>?) ?? const {},
+      ),
+    ));
+    final response = await _handle(body);
+    operationLog.add('$name:done');
+    return response;
+  });
+
+  Future<http.Response> _handle(Map<String, dynamic> body) async {
+    if ((body['query'] as String).trimLeft().startsWith('mutation')) {
+      mutationRequests.add(body['operationName'] as String);
+    }
     final vars = (body['variables'] as Map<String, dynamic>?) ?? {};
     final opId = vars['clientOpId'];
     if (opId is String) operationIds.add(opId);
     final before = revision;
     switch (body['operationName']) {
       case 'ConstellationLayoutSnapshots':
+        if (rejectSnapshotList?.call(this) ?? false) {
+          return _response({
+            'errors': [
+              {'message': 'Snapshots unavailable'},
+            ],
+          });
+        }
         final ordered = [...snapshots]
           ..sort((a, b) {
             final kind = a.kind.compareTo(b.kind);
@@ -155,6 +228,14 @@ class LayoutHistoryServer {
           for (final s in ordered) s.wire,
         ]);
       case 'ConstellationLayoutSnapshotSave':
+        if (rejectSnapshot) {
+          if (snapshotGate case final gate?) await gate.future;
+          return _response({
+            'errors': [
+              {'message': 'Snapshot unavailable'},
+            ],
+          });
+        }
         final saved = _save(vars['kind'] as int, vars['reason'] as int);
         if (snapshotGate case final gate?) await gate.future;
         return _data('constellationLayoutSnapshotSave', saved.wire);
@@ -162,16 +243,34 @@ class LayoutHistoryServer {
         final id = vars['snapshotId'] as String;
         _save(1, 1);
         if (id.isEmpty) {
-          snapshots.removeWhere((s) => s.kind == 0);
+          // As the server: clearing demotes the favourite to history.
+          final previous = favourite;
+          if (previous != null) {
+            snapshots
+              ..remove(previous)
+              ..add(
+                LayoutHistorySnapshot(
+                  id: previous.id,
+                  kind: 1,
+                  reason: previous.reason,
+                  createdAt: previous.createdAt,
+                  anchors: previous.anchors,
+                  magnets: previous.magnets,
+                ),
+              );
+          }
         } else {
           final source = snapshots.singleWhere((s) => s.id == id);
-          seed(
-            kind: 0,
-            createdAt: DateTime.utc(2026, 10, 25, 12),
-            at: source.anchors,
-            magnets: source.magnets,
-            reason: 1,
-          );
+          // Restoring the current favourite is a no-op on the server.
+          if (source.kind != 0) {
+            seed(
+              kind: 0,
+              createdAt: DateTime.utc(2026, 10, 25, 12),
+              at: source.anchors,
+              magnets: source.magnets,
+              reason: 1,
+            );
+          }
         }
         return _data('constellationLayoutFavouriteRestore', true);
       case 'ConstellationLayoutSnapshotRestore':
@@ -223,12 +322,20 @@ class LayoutHistoryServer {
           final currentRevision = _targetRevisions[target] ?? 0;
           final expected = op['ifRevision'];
           final conflict = expected != null && expected != '$currentRevision';
-          if (rejectApply || conflict) {
+          final unavailable = unavailableTargets.contains(target);
+          final refusal = refusals.remove(target);
+          if (rejectApply || conflict || unavailable || refusal != null) {
             results.add({
               '__typename': 'v2_ConstellationAnchorOpResult',
               'clientOpId': op['clientOpId'],
               'status': 'REJECTED',
-              'reason': conflict ? 'conflict' : 'stale_revision',
+              'reason':
+                  refusal ??
+                  (conflict
+                      ? 'conflict'
+                      : unavailable
+                      ? 'target_unavailable'
+                      : 'stale_revision'),
               'resultingTargetRevision': null,
               'anchor': null,
               'replayed': false,
@@ -270,7 +377,7 @@ class LayoutHistoryServer {
       default:
         throw StateError('Unexpected operation: ${body['operationName']}');
     }
-  });
+  }
 
   http.Response _data(String field, Object value) => _response({
     'data': {field: value},
@@ -335,16 +442,19 @@ class _FieldRepository implements ConstellationRepositoryPort {
     server.fetchAttempts++;
     final error = server.fetchError;
     if (error != null) throw error;
-    const peers = [
-      ConstellationPerson(id: 'p1', displayName: 'Peer one'),
-      ConstellationPerson(id: 'p2', displayName: 'Peer two'),
-      ConstellationPerson(id: 'p3', displayName: 'Peer three'),
-      ConstellationPerson(id: 'p4', displayName: 'Peer four'),
+    final peers = [
+      const ConstellationPerson(id: 'p1', displayName: 'Peer one'),
+      const ConstellationPerson(id: 'p2', displayName: 'Peer two'),
+      const ConstellationPerson(id: 'p3', displayName: 'Peer three'),
+      const ConstellationPerson(id: 'p4', displayName: 'Peer four'),
+      for (var i = 5; i <= server.peerCount; i++)
+        ConstellationPerson(id: 'p$i', displayName: 'Peer $i'),
     ];
     return ConstellationField(
       loadedAt: DateTime.utc(2026, 10, 25),
       context: '',
       peers: peers,
+      requests: server.requests,
       directContactIds: peers.map((p) => p.id).toList(),
       edges: [
         for (final p in peers)
@@ -364,7 +474,13 @@ class _FieldRepository implements ConstellationRepositoryPort {
             ),
         ],
         pinnedPeers: peers,
-        pinnedRequests: const [],
+        pinnedRequests: [
+          for (final request in server.requests)
+            if (server.anchors.containsKey(
+              ConstellationAnchorTarget.beacon(request.id),
+            ))
+              request,
+        ],
         supportPeers: const [],
         supportEdges: const [],
         serverFilteredBeaconIds: const [],
