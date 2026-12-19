@@ -223,7 +223,12 @@ void registerFavouriteRestoreAfterFreshLogin(ShapeViewport viewport) {
     'Restore favourite after a fresh login moves only anchors and is '
     'invisible to another viewer at $size $locale',
     (tester) async {
+      final previousExceptionPolicy = e2eDrainExceptions;
       e2eDrainExceptions = false;
+      addTearDown(() => e2eDrainExceptions = previousExceptionPolicy);
+      // Exercise the first launch at the same size as the fresh sessions.
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
       await launchApp(app.main);
       final fixture = await bootstrapFixture(
         runId: uniqueRunId('favourite-fresh'),
@@ -249,13 +254,16 @@ void registerFavouriteRestoreAfterFreshLogin(ShapeViewport viewport) {
         xUnits: -2,
         yUnits: 2,
       );
-      addTearDown(tester.view.resetPhysicalSize);
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: 'Initial launch, sign-in and fixture setup at $size ($locale)',
+      );
 
       Future<ConstellationCubit> freshSession(String email) async {
         await logout(tester);
         await tester.pumpWidget(const SizedBox.shrink());
         await pumpBounded(tester, frames: 8);
-        tester.view.physicalSize = size * tester.view.devicePixelRatio;
         await launchApp(app.main);
         await pumpBounded(tester, frames: 12);
         await loginAs(tester, email);
