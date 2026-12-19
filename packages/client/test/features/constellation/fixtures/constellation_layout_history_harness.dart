@@ -41,6 +41,9 @@ class LayoutHistoryServer {
   // the operation handler changes state or adds an event.
   final mutationRequests = <String>[];
   int snapshotSaves = 0;
+  bool rejectSnapshot = false;
+  int peerCount = 4;
+  final requests = <ConstellationRequest>[];
   final batches = <List<Map<String, dynamic>>>[];
   int revision = 10;
   int _sequence = 0;
@@ -180,6 +183,14 @@ class LayoutHistoryServer {
           for (final s in ordered) s.wire,
         ]);
       case 'ConstellationLayoutSnapshotSave':
+        if (rejectSnapshot) {
+          if (snapshotGate case final gate?) await gate.future;
+          return _response({
+            'errors': [
+              {'message': 'Snapshot unavailable'},
+            ],
+          });
+        }
         final saved = _save(vars['kind'] as int, vars['reason'] as int);
         if (snapshotGate case final gate?) await gate.future;
         return _data('constellationLayoutSnapshotSave', saved.wire);
@@ -368,16 +379,19 @@ class _FieldRepository implements ConstellationRepositoryPort {
     server.fetchAttempts++;
     final error = server.fetchError;
     if (error != null) throw error;
-    const peers = [
-      ConstellationPerson(id: 'p1', displayName: 'Peer one'),
-      ConstellationPerson(id: 'p2', displayName: 'Peer two'),
-      ConstellationPerson(id: 'p3', displayName: 'Peer three'),
-      ConstellationPerson(id: 'p4', displayName: 'Peer four'),
+    final peers = [
+      const ConstellationPerson(id: 'p1', displayName: 'Peer one'),
+      const ConstellationPerson(id: 'p2', displayName: 'Peer two'),
+      const ConstellationPerson(id: 'p3', displayName: 'Peer three'),
+      const ConstellationPerson(id: 'p4', displayName: 'Peer four'),
+      for (var i = 5; i <= server.peerCount; i++)
+        ConstellationPerson(id: 'p$i', displayName: 'Peer $i'),
     ];
     return ConstellationField(
       loadedAt: DateTime.utc(2026, 10, 25),
       context: '',
       peers: peers,
+      requests: server.requests,
       directContactIds: peers.map((p) => p.id).toList(),
       edges: [
         for (final p in peers)
@@ -397,7 +411,13 @@ class _FieldRepository implements ConstellationRepositoryPort {
             ),
         ],
         pinnedPeers: peers,
-        pinnedRequests: const [],
+        pinnedRequests: [
+          for (final request in server.requests)
+            if (server.anchors.containsKey(
+              ConstellationAnchorTarget.beacon(request.id),
+            ))
+              request,
+        ],
         supportPeers: const [],
         supportEdges: const [],
         serverFilteredBeaconIds: const [],

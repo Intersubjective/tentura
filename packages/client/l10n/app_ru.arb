@@ -7020,6 +7020,7 @@
   "constellationArrangeRotateLeft": "Повернуть против часовой стрелки",
   "constellationArrangeRotateRight": "Повернуть по часовой стрелке",
   "constellationArrangeWidth": "Ширина сектора",
+  "constellationArrangeFailed": "Не удалось расставить объекты. Проверьте расположение и попробуйте снова.",
   "constellationArrangeApply": "Расставить",
   "forwardStatusCancelled": "Пересылка отменена",
   "@forwardStatusCancelled": {

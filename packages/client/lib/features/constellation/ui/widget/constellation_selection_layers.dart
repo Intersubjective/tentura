@@ -929,17 +929,40 @@ ConstellationShapePreview? constellationSectorPreview({
   );
 }
 
-/// The preview of the sector being edited, from the nodes and spacing frozen
-/// when it opened ([ConstellationSectorDraft.inputs]).
-ConstellationShapePreview? _frozenSectorPreview(
+typedef _ResolvedPreview = ({
+  Map<ConstellationAnchorTarget, Offset> destinations,
+  Set<String> outside,
+  ConstellationSectorLayout? sector,
+});
+
+// The bar and painter share the proposal for this immutable draft. Editing
+// creates a new draft; camera and remote updates do not.
+final _proposals = Expando<_ResolvedPreview>();
+
+_ResolvedPreview? _frozenSectorPreview(
+  ConstellationCubit cubit,
   ConstellationMultiSelection selection,
 ) {
-  final inputs = selection.sector?.inputs;
-  if (inputs == null) return null;
-  return constellationSectorPreview(
+  final draft = selection.sector;
+  if (draft == null) return null;
+  final cached = _proposals[draft];
+  if (cached != null) return cached;
+  final inputs = draft.inputs;
+  final preview = constellationSectorPreview(
     selection: selection,
     items: inputs.items,
     minSpacing: inputs.minSpacing,
+  );
+  if (preview == null) return null;
+  final destinations = cubit.resolveArrangement({
+    for (final MapEntry(key: id, value: point) in preview.targets.entries)
+      ?inputs.items.targets[id]: point.offset,
+  });
+  if (destinations.isEmpty) return null;
+  return _proposals[draft] = (
+    destinations: destinations,
+    outside: preview.outside,
+    sector: preview.sector,
   );
 }
 
@@ -1048,10 +1071,10 @@ final class _SectorGeometry {
       outer = (band?.outer ?? draft.outerRadius) * scale;
     } else {
       var farthest = 0.0;
-      for (final target in preview?.targets.values ?? const <LPoint>[]) {
+      for (final target in preview?.destinations.values ?? const <Offset>[]) {
         farthest = math.max(
           farthest,
-          (target.offset - draft.centre.offset).distance,
+          (target - draft.centre.offset).distance,
         );
       }
       inner = 0;
@@ -1062,7 +1085,7 @@ final class _SectorGeometry {
   }
 
   final ConstellationSectorDraft draft;
-  final ConstellationShapePreview? preview;
+  final _ResolvedPreview? preview;
   final Offset centre;
   final double scale;
 
@@ -1159,7 +1182,7 @@ class _SectorEditorState extends State<_SectorEditor> {
     return _SectorGeometry(
       controller: widget.cubit.graphController,
       draft: sector,
-      preview: _frozenSectorPreview(widget.selection.state),
+      preview: _frozenSectorPreview(widget.cubit, widget.selection.state),
       hit: math.max(context.tt.buttonHeight, kMinInteractiveDimension),
     );
   }
@@ -1316,14 +1339,15 @@ class _SectorView extends StatelessWidget {
     final preview = geometry.preview;
     final ghosts = <_Ghost>[];
     if (preview != null) {
-      for (final MapEntry(key: graphId, value: target)
-          in preview.targets.entries) {
+      for (final MapEntry(key: anchor, value: target)
+          in preview.destinations.entries) {
+        final graphId = constellationGraphNodeIdForTarget(anchor);
         final node = snapshot.topology.nodesById[graphId];
         final now = snapshot.resolvePosition(graphId);
         if (node == null || now == null) continue;
         ghosts.add((
           from: controller.sceneToViewportLocal(Offset(now.x, now.y)),
-          to: controller.sceneToViewportLocal(target.offset),
+          to: controller.sceneToViewportLocal(target),
           radius:
               math.max(node.size.width, node.size.height) * geometry.scale / 2,
           outside: preview.outside.contains(graphId),
@@ -1565,25 +1589,6 @@ class ConstellationSelectionBar extends StatelessWidget {
         count: count,
         onUndo: cubit.undoArrangement,
       );
-    }
-  }
-
-  void _apply(ConstellationSelectionCubit selection) {
-    final state = selection.state;
-    final preview = _frozenSectorPreview(state);
-    final items = state.sector?.inputs.items;
-    if (preview == null || items == null) {
-      selection.cancelSector();
-      return;
-    }
-    // Places off the field are allowed: the cubit puts those nodes at the
-    // edge of the field, and the bar has said so.
-    if (cubit.placeArrangement({
-      for (final MapEntry(key: graphId, value: point)
-          in preview.targets.entries)
-        ?items.targets[graphId]: point.offset,
-    })) {
-      selection.cancelSector();
     }
   }
 
@@ -1851,7 +1856,7 @@ class ConstellationSelectionBar extends StatelessWidget {
     final theme = Theme.of(context);
     final sector = state.sector!;
     final degrees = (sector.span * 180 / math.pi).round();
-    final preview = _frozenSectorPreview(state);
+    final preview = _frozenSectorPreview(cubit, state);
     final skipped = sector.inputs.items.skipped;
     final offField = preview != null && preview.outside.isNotEmpty;
     final notes = [
@@ -1871,6 +1876,11 @@ class ConstellationSelectionBar extends StatelessWidget {
           ),
         ),
         for (final (shown, text, key) in [
+          (
+            state.submission == SectorSubmission.failed,
+            l10n.constellationArrangeFailed,
+            'constellation.selection.sector_error',
+          ),
           (
             offField,
             l10n.constellationArrangeOffField,
@@ -2012,9 +2022,12 @@ class ConstellationSelectionBar extends StatelessWidget {
         ),
         FilledButton(
           key: const Key('constellation.selection.sector_apply'),
-          onPressed: preview == null
+          onPressed: preview == null || state.submission == SectorSubmission.preparing
               ? null
-              : _guard(context, () => _apply(selection)),
+              : _guard(context, () => unawaited(selection.applySector(
+                  sector,
+                  (current) => cubit.submitArrangement(preview.destinations, isCurrent: current),
+                ))),
           child: Text(l10n.constellationArrangeApply),
         ),
       ],

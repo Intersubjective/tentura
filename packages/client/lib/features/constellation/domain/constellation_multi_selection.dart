@@ -211,6 +211,8 @@ double _clampSpan(double span) =>
 /// existing selection without changing its tools or targets.
 enum ConstellationSelectionMode { inspect, select, arrange, sector, choose }
 
+enum SectorSubmission { idle, preparing, failed }
+
 /// Field multi-selection (#642): people and Requests/Posts picked for a bulk
 /// action. Selecting never changes the person panel or the focus spotlight.
 @immutable
@@ -220,6 +222,7 @@ final class ConstellationMultiSelection {
     this.selecting = false,
     this.targets = const {},
     this.sector,
+    this.submission = SectorSubmission.idle,
     this.chooseTargets,
   });
 
@@ -236,6 +239,7 @@ final class ConstellationMultiSelection {
 
   /// Set while the user edits an «Arrange in sector».
   final ConstellationSectorDraft? sector;
+  final SectorSubmission submission;
 
   /// A caller's unconfirmed picks. Null means no Choose is in progress;
   /// an empty set is still a pending choice.
@@ -260,6 +264,7 @@ final class ConstellationMultiSelection {
     selecting: selecting,
     targets: targets,
     sector: sector,
+    submission: submission,
     chooseTargets: picks == null ? null : Set.unmodifiable(picks),
   );
 
@@ -287,7 +292,9 @@ final class ConstellationMultiSelection {
 
   /// Whether the selection can be arranged in a sector: people, Requests
   /// and Posts alike, at least two of them.
-  bool get canArrange => count >= 2 && count <= kConstellationSectorMaxItems;
+  bool get canArrange => canArrangeCount(count);
+
+  static bool canArrangeCount(int count) => count >= 2 && count <= kConstellationSectorMaxItems;
 
   ConstellationMultiSelection toggle(ConstellationAnchorTarget target) {
     final next = {...activeTargets};
@@ -333,7 +340,9 @@ final class ConstellationMultiSelection {
     selecting: selecting,
   );
 
-  ConstellationMultiSelection withSector(ConstellationSectorDraft? sector) =>
+  ConstellationMultiSelection withSector(ConstellationSectorDraft? sector, {
+    SectorSubmission submission = SectorSubmission.idle,
+  }) =>
       choosing
       ? this
       : ConstellationMultiSelection(
@@ -341,6 +350,7 @@ final class ConstellationMultiSelection {
           selecting: selecting,
           targets: targets,
           sector: sector,
+          submission: submission,
         );
 
   /// A changed selection drops a sector being aimed at the old one.
@@ -371,6 +381,7 @@ final class ConstellationMultiSelection {
       other.arranging == arranging &&
       other.selecting == selecting &&
       other.sector == sector &&
+      other.submission == submission &&
       const SetEquality<ConstellationAnchorTarget>().equals(
         other.chooseTargets,
         chooseTargets,
@@ -385,6 +396,7 @@ final class ConstellationMultiSelection {
     arranging,
     selecting,
     sector,
+    submission,
     Object.hashAll(targets),
     const SetEquality<ConstellationAnchorTarget>().hash(chooseTargets),
   );

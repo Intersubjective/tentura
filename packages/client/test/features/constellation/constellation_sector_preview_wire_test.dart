@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
@@ -12,16 +11,15 @@ import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 
 import 'fixtures/constellation_arrange_harness.dart';
-import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_layout_history_harness.dart';
-import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/shape_apply_wire.dart';
+import 'fixtures/shape_preview.dart';
 
 // The sector shape preview on the real anchor transport: the GraphQL
 // ConstellationAnchorsApply response goes through the repository and its
 // mapper into the placement case, the Field cubit and the map. A remote move
 // during the preview shows on the map without changing the preview, nothing
-// reaches the server before Apply, and an Apply the server partly refuses
-// leaves no half-applied group and no Undo entry.
+// reaches the server before Apply, and only accepted moves belong in Undo.
 
 Offset _scene(ConstellationCubit cubit, String personId) {
   final point = cubit.graphController.renderSnapshot.resolvePosition(
@@ -34,60 +32,11 @@ Offset _scene(ConstellationCubit cubit, String personId) {
 Offset _anchorScene(ConstellationAnchorPosition position) =>
     constellationV1AnchorToPoint(position).offset;
 
-typedef _Wire = ({
-  LayoutHistoryServer server,
-  LayoutHistoryHarness h,
-  ConstellationSelectionCubit selection,
-});
-
-/// The Field over the wire, with p1 and p2 selected in Arranging and the
-/// sector preview opened from the bar.
-Future<_Wire> _openPreview(WidgetTester tester) async {
-  final server = LayoutHistoryServer();
-  final h = (await tester.runAsync(() => layoutHistoryHarness(server)))!;
-  await pumpConstellationBody(
-    tester,
-    h.cubit,
-    size: const Size(1200, 900),
-    locale: const Locale('en'),
-  );
-  await tester.pumpAndSettle();
-  final selection = tester.constellationSelectionUnderTest();
-  enterConstellationArrangingForTests(selection);
-  selection.addAll([arrangePersonOne, arrangePersonTwo]);
-  await tester.pumpAndSettle();
-  final arrange = find.byKey(const Key('constellation.selection.arrange'));
-  await tester.ensureVisible(arrange);
-  await tester.pumpAndSettle();
-  await tester.tap(arrange);
-  await tester.pumpAndSettle();
-  expect(selection.state.sector, isNotNull, reason: 'the preview is open');
-  return (server: server, h: h, selection: selection);
-}
-
-/// Every line the preview paints, as (from, to) in its own coordinates:
-/// each ghost is joined to the node it stands for.
-List<(Offset, Offset)> _paintedLines(WidgetTester tester) {
-  final shape = tester.renderObject<RenderCustomPaint>(
-    find.byKey(const Key('constellation.sector.shape')),
-  );
-  final canvas = TestRecordingCanvas();
-  shape.paint(TestRecordingPaintingContext(canvas), Offset.zero);
-  return [
-    for (final call in canvas.invocations)
-      if (call.invocation.memberName == #drawLine)
-        (
-          call.invocation.positionalArguments[0] as Offset,
-          call.invocation.positionalArguments[1] as Offset,
-        ),
-  ];
-}
-
 void main() {
   testWidgets('a remote move during the preview arrives over the wire and '
       'shows on the map, the preview keeps the destinations it opened with, '
       'and nothing is sent to the server', (tester) async {
-    final (:server, :h, :selection) = await _openPreview(tester);
+    final (:server, :h, :selection) = await openShapePreview(tester);
     final draft = selection.state.sector!;
     final context = tester.element(find.byType(ConstellationBody));
     final items = constellationSectorItems(h.cubit, selection.state);
@@ -159,7 +108,7 @@ void main() {
       reason: 'the remote move of p2 is shown, not lost',
     );
     expect(selection.state.sector, draft, reason: 'the draft stays');
-    final lines = _paintedLines(tester);
+    final lines = paintedShapeLines(tester);
     Offset local(Offset scene) =>
         h.cubit.graphController.sceneToViewportLocal(scene);
     for (final (target, from) in [
@@ -182,7 +131,7 @@ void main() {
 
   testWidgets('adjusting the preview with Size, rotation, span and centre '
       'moves sends nothing over the wire', (tester) async {
-    final (:server, :h, :selection) = await _openPreview(tester);
+    final (:server, :h, :selection) = await openShapePreview(tester);
     final start = selection.state.sector!;
     for (final key in const [
       Key('constellation.selection.size_up'),
@@ -210,97 +159,13 @@ void main() {
     expect(server.batches, isEmpty);
   });
 
-  // The server answers per op, as the real one does: it keeps p1's
-  // accepted write and refuses p2's, because another device moved p2 while
-  // this Apply was on its way. All or nothing is the client's job; the
-  // assertions are on what the user sees after a fresh read.
-  for (final reason in ['conflict', 'reset']) {
-    testWidgets('Apply answered with $reason for one target over the wire '
-        'leaves no half-applied group, keeps the remote move and adds no '
-        'Undo entry', (tester) async {
-      final (:server, :h, :selection) = await _openPreview(tester);
-      final oneBefore = _scene(h.cubit, 'p1');
-      final remote = arrangePosition(5, -5);
-      expect(h.cubit.canUndoArrangement, isFalse, reason: 'fresh start');
-      server.onApply = () {
-        server
-          ..moveRemotely(arrangePersonTwo, remote)
-          ..refusals[arrangePersonTwo] = reason;
-      };
-
-      final apply = find.byKey(
-        const Key('constellation.selection.sector_apply'),
-      );
-      await tester.ensureVisible(apply);
-      await tester.pumpAndSettle();
-      await tester.tap(apply);
-      for (var i = 0; i < 4; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pumpAndSettle();
-      }
-      await tester.runAsync(
-        h.cubit.load,
-      );
-      await tester.pumpAndSettle();
-
-      expect(server.batches, isNotEmpty, reason: 'Apply was sent');
-      expect(
-        server.batches.first.map((op) => op['targetId']),
-        containsAll(['p1', 'p2']),
-        reason: 'one batch for the group',
-      );
-      expect(
-        (_scene(h.cubit, 'p1') - oneBefore).distance,
-        lessThan(1),
-        reason: 'no half-applied group: p1 is drawn where it was',
-      );
-      expect(
-        (_scene(h.cubit, 'p2') - _anchorScene(remote)).distance,
-        lessThan(1),
-        reason: 'the remote move of p2 is shown, not overwritten',
-      );
-      expect(
-        h.cubit.canUndoArrangement,
-        isFalse,
-        reason: 'no Undo entry for an arrangement that did not happen',
-      );
-    });
-  }
+  group('Shape Apply', _shapeApply);
 
   // Row, Grid and Circle go through the same validated placement path as
   // the sector: Apply sends exactly the previewed targets, the server's
-  // acknowledged anchors are those targets, and a refusal keeps the
-  // all-or-nothing behaviour. The previewed targets are read from what the
-  // editor paints (each ghost joined to its node), so the test does not
-  // depend on which function computes a formation.
+  // acknowledged anchors are those targets, including after a fresh load.
+  // Read the editor's paint, not the function computing a formation.
   for (final formation in ['row', 'grid', 'circle']) {
-    /// The ghost place the preview paints for each selected node, in scene
-    /// coordinates.
-    Map<ConstellationAnchorTarget, Offset> paintedTargets(
-      WidgetTester tester,
-      LayoutHistoryHarness h,
-    ) {
-      final lines = _paintedLines(tester);
-      final controller = h.cubit.graphController;
-      return {
-        for (final target in [arrangePersonOne, arrangePersonTwo])
-          target: () {
-            final from = controller.sceneToViewportLocal(
-              _scene(h.cubit, target.id),
-            );
-            final joined = lines.where((line) => (line.$1 - from).distance < 1);
-            expect(
-              joined,
-              hasLength(1),
-              reason: '${target.id} has one ghost; painted $lines',
-            );
-            return controller.viewportLocalToScene(joined.single.$2);
-          }(),
-      };
-    }
-
     Future<Map<ConstellationAnchorTarget, Offset>> pickFormation(
       WidgetTester tester,
       LayoutHistoryHarness h,
@@ -315,7 +180,7 @@ void main() {
       await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(selection.state.sector, isNotNull, reason: 'still previewing');
-      return paintedTargets(tester, h);
+      return paintedShapeTargets(tester, h.cubit, _pair);
     }
 
     Future<void> applyOverTheWire(
@@ -342,8 +207,8 @@ void main() {
         'and the acknowledged anchors are exactly those targets', (
       tester,
     ) async {
-      final (:server, :h, :selection) = await _openPreview(tester);
-      final sectorTargets = paintedTargets(tester, h);
+      final (:server, :h, :selection) = await openShapePreview(tester);
+      final sectorTargets = paintedShapeTargets(tester, h.cubit, _pair);
       final previewed = await pickFormation(tester, h, selection);
       expect(
         previewed.values.every(
@@ -385,7 +250,7 @@ void main() {
 
     testWidgets('$formation: adjusting the preview with Size, rotation and '
         'centre moves sends nothing over the wire', (tester) async {
-      final (:server, :h, :selection) = await _openPreview(tester);
+      final (:server, :h, :selection) = await openShapePreview(tester);
       await pickFormation(tester, h, selection);
       final start = selection.state.sector;
       for (final key in const [
@@ -407,48 +272,251 @@ void main() {
       expect(server.mutationRequests, isEmpty, reason: 'nothing sent');
       expect(server.batches, isEmpty);
     });
+  }
+}
 
-    // Mirrors the sector: another device moves p2 while Apply is on its
-    // way and the server refuses p2's op with [reason].
-    for (final reason in ['conflict', 'reset']) {
-      testWidgets('$formation: Apply answered with $reason for one target '
-          'over the wire leaves no half-applied group, keeps the remote move '
-          'and adds no Undo entry', (tester) async {
-        final (:server, :h, :selection) = await _openPreview(tester);
-        final oneBefore = _scene(h.cubit, 'p1');
-        await pickFormation(tester, h, selection);
-        final remote = arrangePosition(5, -5);
-        expect(h.cubit.canUndoArrangement, isFalse, reason: 'fresh start');
-        server.onApply = () {
-          server
-            ..moveRemotely(arrangePersonTwo, remote)
-            ..refusals[arrangePersonTwo] = reason;
-        };
+final _pair = [arrangePersonOne, arrangePersonTwo];
 
-        await applyOverTheWire(tester, h);
+void _shapeApply() {
+  for (final explicit in [false, true]) {
+    testWidgets(
+      explicit
+          ? 'an explicitly selected Request has its own edge ghost and one write'
+          : 'the clamped person and unselected pinned Request are both previewed before writing',
+      (tester) async {
+        final field = LayoutHistoryServer();
+        final request = pinShapeRequest(field, 2);
+        final selected = [..._pair, if (explicit) request];
+        final (:server, :h, :selection) = await openShapePreview(
+          tester,
+          field: field,
+          selected: selected,
+        );
+        final delta =
+            drawnNode(h.cubit, request) - drawnNode(h.cubit, arrangePersonTwo);
+        aimShapeLeft(selection);
+        await tester.pumpAndSettle();
+        final count = paintedShapeLines(tester).length;
+        final painted = paintedShapeTargets(tester, h.cubit, [
+          ..._pair,
+          request,
+        ]);
+        final derived = painted[arrangePersonTwo]! + delta;
+        expect(server.mutationRequests, isEmpty);
+        await applyShape(tester);
+        expect(count, 3);
+        if (explicit) {
+          expect(painted[request]!.dx, closeTo(shapeLeftEdge, 1e-7));
+          expect((derived - painted[request]!).distance, greaterThan(1));
+        } else {
+          expect((derived - painted[request]!).distance, lessThan(1e-7));
+        }
+        expect(painted[arrangePersonOne]!.dx, closeTo(shapeLeftEdge, 1e-7));
+        expectShapeOps(server, painted);
+      },
+    );
+  }
 
-        expect(server.batches, isNotEmpty, reason: 'Apply was sent');
-        expect(
-          server.batches.first.map((op) => op['targetId']),
-          containsAll(['p1', 'p2']),
-          reason: 'one batch for the group',
+  for (final change in [
+    'revision',
+    'proposal',
+    'account',
+    'closed Field',
+  ]) {
+    final session = change == 'account' || change == 'closed Field';
+    for (final language in session ? ['en'] : ['en', 'ru']) {
+      testWidgets(
+        '$language: $change during preparation cancels all writes and leaves history unchanged',
+        (tester) async {
+          final field = LayoutHistoryServer();
+          field.seed(
+            kind: 1,
+            createdAt: DateTime.utc(2026, 8),
+            at: field.anchors,
+          );
+          final (:server, :h, :selection) = await openShapePreview(
+            tester,
+            field: field,
+            language: language,
+          );
+          Future<List<String>> listed() async => (await tester.runAsync(
+            h.repository.listLayoutSnapshots,
+          ))!.map((s) => s.id).toList();
+          final error = RegExp(
+            language == 'ru'
+                ? 'не удалось|ошибк|изменил|изменён|попробуйте|не получилось|не сохран|повторите|устарел'
+                : 'could not|couldn.t|failed|error|changed|try again|not saved|unable|out of date',
+            caseSensitive: false,
+          );
+          expect(find.textContaining(error), findsNothing);
+          final before = await listed();
+          expect(before, hasLength(1));
+          final canUndo = h.cubit.canUndoArrangement;
+          final draft = selection.state.sector!;
+          final gate = server.snapshotGate = shapeResponseGate();
+          await applyShape(tester);
+          expect(server.mutationRequests, ['ConstellationLayoutSnapshotSave']);
+          expect(server.batches, isEmpty);
+          switch (change) {
+            case 'revision':
+              server.moveRemotely(arrangePersonTwo, arrangePosition(2, 1));
+              await tester.runAsync(h.cubit.load);
+              expect(
+                h.cubit.state.confirmedProjection!.revision,
+                arrangeRevision(server.revision),
+              );
+            case 'proposal':
+              // A new draft can replace one dismissed while saving. The old
+              // acknowledgement must not apply or dismiss the replacement.
+              if (selection.state.sector == null) selection.beginSector(draft);
+              selection.aimSector(direction: draft.direction + 0.6);
+              expect(selection.state.sector?.direction, draft.direction + 0.6);
+            case 'account':
+              h.fixture.account.add('another-viewer');
+              await tester.runAsync(h.fixture.ready);
+            case 'closed Field':
+              await tester.pumpWidget(const SizedBox.shrink());
+              await tester.runAsync(h.cubit.close);
+          }
+          gate.complete();
+          await pumpShapeWire(tester);
+          final after = await listed();
+          expect(server.batches, isEmpty, reason: change);
+          expect(h.cubit.canUndoArrangement, canUndo);
+          if (!session) {
+            expect(
+              selection.state.sector,
+              isNotNull,
+              reason: 'the user can correct or retry the preview',
+            );
+            if (change == 'proposal') {
+              expect(selection.state.sector!.direction, draft.direction + 0.6);
+            }
+            expect(
+              find.textContaining(error),
+              findsWidgets,
+              reason: 'the preview explains the failed Apply in $language',
+            );
+          }
+          expect(
+            after,
+            before,
+            reason: 'no listed snapshot for an abandoned command',
+          );
+        },
+      );
+    }
+  }
+
+  for (final shape in ['sector', 'row', 'grid', 'circle']) {
+    for (final refusal in ['conflict', 'reset']) {
+      for (final action in ['Retry', 'Discard my move', 'Undo']) {
+        testWidgets(
+          '$shape: $refusal keeps the accepted move and offers $action for the partial result',
+          (tester) async {
+            final (:server, :h, :selection) = await openShapePreview(tester);
+            if (shape != 'sector') {
+              final chip = find.byKey(
+                Key('constellation.selection.formation.$shape'),
+              );
+              await tester.ensureVisible(chip);
+              await tester.pumpAndSettle();
+              await tester.tap(chip);
+              await tester.pumpAndSettle();
+            }
+            expect(selection.state.sector, isNotNull);
+            final ghosts = paintedShapeTargets(tester, h.cubit, _pair);
+            final oneBefore = _scene(h.cubit, 'p1');
+            final remote = arrangePosition(2, -1);
+            expect(h.cubit.canUndoArrangement, isFalse);
+            server.onApply = () {
+              server
+                ..onApply = null
+                ..moveRemotely(arrangePersonTwo, remote)
+                ..refusals[arrangePersonTwo] = refusal;
+            };
+            await applyShape(tester);
+            Future<void> reload() async {
+              await tester.runAsync(h.cubit.load);
+              await tester.pumpAndSettle();
+            }
+
+            await reload();
+            expect(
+              server.batches.first.map((op) => op['targetId']),
+              unorderedEquals(['p1', 'p2']),
+            );
+            final rejected = server.batches.first.singleWhere(
+              (op) => op['targetId'] == 'p2',
+            );
+            void check(Offset one, Offset two) {
+              expect(
+                (_scene(h.cubit, 'p2') - two).distance,
+                lessThan(1),
+                reason: 'p2 should be at $two',
+              );
+              expect(
+                (_scene(h.cubit, 'p1') - one).distance,
+                lessThan(1),
+                reason: 'p1 should be at $one',
+              );
+            }
+
+            check(ghosts[arrangePersonOne]!, _anchorScene(remote));
+            expect(server.batches, hasLength(1));
+            expect(h.cubit.canUndoArrangement, isTrue);
+            if (action == 'Undo') {
+              expect(await tester.runAsync(h.cubit.undoArrangement), isTrue);
+              await pumpShapeWire(tester);
+              await reload();
+              check(oneBefore, _anchorScene(remote));
+              expect(server.batches, hasLength(2));
+              expect(server.batches.last.single['targetId'], 'p1');
+              expect(h.cubit.canUndoArrangement, isFalse);
+              expect(await tester.runAsync(h.cubit.undoArrangement), isFalse);
+              await pumpShapeWire(tester);
+              await reload();
+              expect(server.batches, hasLength(2));
+              check(oneBefore, _anchorScene(remote));
+              return;
+            }
+            final marker = find.byKey(
+              const Key('constellation.placement.fp:p2'),
+            );
+            expect(marker, findsOneWidget);
+            expect(
+              find.byKey(const Key('constellation.placement.fp:p1')),
+              findsNothing,
+            );
+            await tester.tap(
+              find.descendant(
+                of: marker,
+                matching: find.byIcon(Icons.cloud_off_outlined),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.text('Retry'), findsOneWidget);
+            expect(find.text('Discard my move'), findsOneWidget);
+            final mutations = server.mutationRequests.length;
+            await tester.tap(find.text(action));
+            await pumpShapeWire(tester);
+            await reload();
+            expect(marker, findsNothing);
+            if (action == 'Retry') {
+              expect(server.batches, hasLength(2));
+              final retry = server.batches.last.single;
+              expect(retry['targetId'], 'p2');
+              expect(retry['clientOpId'], isNot(rejected['clientOpId']));
+              expectShapePosition(retry, ghosts[arrangePersonTwo]!);
+              check(ghosts[arrangePersonOne]!, ghosts[arrangePersonTwo]!);
+            } else {
+              expect(server.mutationRequests, hasLength(mutations));
+              expect(server.batches, hasLength(1));
+              check(ghosts[arrangePersonOne]!, _anchorScene(remote));
+            }
+          },
         );
-        expect(
-          (_scene(h.cubit, 'p1') - oneBefore).distance,
-          lessThan(1),
-          reason: 'no half-applied group: p1 is drawn where it was',
-        );
-        expect(
-          (_scene(h.cubit, 'p2') - _anchorScene(remote)).distance,
-          lessThan(1),
-          reason: 'the remote move of p2 is shown, not overwritten',
-        );
-        expect(
-          h.cubit.canUndoArrangement,
-          isFalse,
-          reason: 'no Undo entry for an arrangement that did not happen',
-        );
-      });
+      }
     }
   }
 }

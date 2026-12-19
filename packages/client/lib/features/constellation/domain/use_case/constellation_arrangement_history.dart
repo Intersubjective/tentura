@@ -195,11 +195,13 @@ final class ConstellationArrangementHistory {
   }
 
   /// Flushes the placement outbox so the snapshot sees every pending write.
-  Future<String?> saveSnapshotBeforeBulkAction(String reason) async {
+  Future<String?> saveSnapshotBeforeBulkAction(String reason, {
+    Future<String> Function(String reason)? prepare,
+  }) async {
     final generation = _generation;
     await flushPlacementOutbox();
     if (generation != _generation) return null;
-    final id = await saveSnapshot(reason);
+    final id = await (prepare ?? saveSnapshot)(reason);
     return generation == _generation ? id : null;
   }
 

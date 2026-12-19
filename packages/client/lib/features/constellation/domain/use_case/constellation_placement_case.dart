@@ -230,7 +230,18 @@ final class ConstellationPlacementCase extends UseCaseBase {
     return (await outcomes).every((status) => status != null);
   }
 
-  /// The layout about to be replaced, saved as a history snapshot of [reason].
+  /// Link a prepared snapshot to the first write, not to the return of the
+  /// save request. A cancelled proposal never publishes a history entry.
+  Future<String?> prepareArrangement() async {
+    final opId = '$kConstellationShapeOpPrefix${_uuid.v4()}';
+    if (!recordAutomaticHistory) return opId;
+    final id = await history.saveSnapshotBeforeBulkAction(
+      'rebuild',
+      prepare: (reason) => _repository.saveLayoutSnapshot(reason: reason, clientOpId: opId),
+    );
+    return id == null ? null : opId;
+  }
+
   Future<String> _saveSnapshot(String reason) =>
       _repository.saveLayoutSnapshot(reason: reason, clientOpId: _uuid.v4());
 
@@ -254,7 +265,8 @@ final class ConstellationPlacementCase extends UseCaseBase {
   }
 
   // One draft per gesture. Only accepted writes enter its changes; queued,
-  // unknown and rejected slots keep it open until resolved or discarded.
+  // unknown slots keep it open. A rejected shape move is already settled:
+  // the user can retry it separately, without delaying Undo for accepted moves.
   final _drafts = <String, AnchorBatchEntry>{};
   final _automaticPlacements = <String, _AutomaticPlacement>{};
 
@@ -263,7 +275,9 @@ final class ConstellationPlacementCase extends UseCaseBase {
     final pending = <String>{
       for (final target in _state.targets.values) ...[
         ?target.inFlight?.op.clusterId,
-        ?target.latestPending?.op.clusterId,
+        if (target.latestPending case final slot?)
+          if (!slot.arrangement || slot.status != PlacementSlotStatus.rejected)
+            slot.op.clusterId,
       ],
     };
     // Publish only the settled prefix in gesture order, not in reply order.
@@ -297,6 +311,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     companions,
     bool saveManualHistory = true,
     bool rollbackOnRejection = false,
+    String? preparedOpId,
     ConstellationPerson? grabbedPerson,
     ConstellationRequest? grabbedRequest,
     Map<String, LPoint>? tagMagnetsBefore,
@@ -304,6 +319,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
   }) {
     if (_disposed) return;
     _syncGeneration();
+    // Shapes already saved their pre-action snapshot. Unlike Rearrange All,
+    // each guarded destination succeeds or fails on its own.
+    final arrangement = !rollbackOnRejection &&
+        (preparedOpId != null || (!saveManualHistory && companions.isNotEmpty));
     final positions = {parent: position};
     for (final companion in companions) {
       positions[companion.target] = companion.position;
@@ -330,10 +349,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
     final ops = [
       for (final entry in positions.entries)
         PlacementOp.upsert(
-          clientOpId: _uuid.v4(),
+          clientOpId: entry.key == parent && preparedOpId != null ? preparedOpId : _uuid.v4(),
           clusterId: clusterId,
           target: entry.key,
-          ifRevision: rollbackOnRejection
+          ifRevision: rollbackOnRejection || arrangement
               ? confirmed[entry.key]?.revision
               : null,
           position: entry.value,
@@ -355,6 +374,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     _manualSnapshotDue |= saveManualHistory && recordAutomaticHistory;
     _enqueue(
       ops,
+      arrangement: arrangement,
       tagMagnetsBefore: tagMagnetsBefore,
       tagMagnetsAfter: tagMagnetsAfter,
     );
@@ -552,6 +572,8 @@ final class ConstellationPlacementCase extends UseCaseBase {
       final fresh = switch (op) {
         PlacementUpsert() => op.copyWith(
           clientOpId: _uuid.v4(),
+          clusterId: pending.arrangement ? _uuid.v4() : op.clusterId,
+          ifRevision: pending.arrangement ? _confirmed[target]?.revision : op.ifRevision,
           baseRevision: _baseRevision,
         ),
         PlacementDelete() => op.copyWith(
@@ -559,6 +581,10 @@ final class ConstellationPlacementCase extends UseCaseBase {
           baseRevision: _baseRevision,
         ),
       };
+      if (pending.arrangement) {
+        _enqueue([fresh], arrangement: true);
+        return;
+      }
       _emit(
         _state.copyWith(
           targets: {
@@ -622,6 +648,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
   void _enqueue(
     List<PlacementOp> ops, {
     bool recordHistory = true,
+    bool arrangement = false,
     Map<String, LPoint>? tagMagnetsBefore,
     Map<String, LPoint>? tagMagnetsAfter,
   }) {
@@ -629,6 +656,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
     _syncGeneration();
     if (recordHistory) {
       final immediate =
+          !arrangement &&
           ops.length == 1 &&
           _drafts.isEmpty &&
           !_automaticPlacements.containsKey(ops.single.clusterId);
@@ -672,6 +700,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
       targets[op.target] = target.copyWith(
         latestPending: PlacementSlot(
           op: op,
+          arrangement: arrangement,
           status: PlacementSlotStatus.queued,
         ),
       );
@@ -1059,7 +1088,7 @@ final class ConstellationPlacementCase extends UseCaseBase {
           target.latestPending ??
           (slot.discardOnSettle
               ? (rejected ? null : _compensation(slot, outcome))
-              : rejected && automatic == null && slot.op.ifRevision == null
+              : rejected && automatic == null && (slot.arrangement || op.ifRevision == null)
               ? slot.copyWith(
                   status: PlacementSlotStatus.rejected,
                   reasonCode: outcome.reason,

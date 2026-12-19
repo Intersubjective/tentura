@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:integration_test/integration_test.dart';
@@ -11,10 +14,16 @@ import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/widget/linear_pi_active.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
+import '../test/features/constellation/fixtures/shape_preview.dart';
+import 'constellation_interactive_flows_test.dart'
+    show reloadFieldWithTwoContacts;
 import 'support/e2e_test_helpers.dart';
+import 'support/field_viewer_reload.dart';
 
-void main() {
+Future<void> main() async {
+  if (isFieldInspection) return launchFieldInspection();
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
@@ -174,6 +183,7 @@ void main() {
   );
 
   registerGroupPlacementUndo();
+  ShapeViewport.values.forEach(registerShapeApplyReload);
 }
 
 /// The wire test owns the 400+1 boundary. Here two mutually trusted contacts
@@ -293,4 +303,116 @@ void registerGroupPlacementUndo() {
       timeout: const Timeout(Duration(minutes: 5)),
     );
   }
+}
+
+/// The save and Undo journeys share these sizes, but each shape journey
+/// gets a fresh account and a new document after each input method.
+enum ShapeViewport {
+  narrowRu(Size(320, 568), kLocalePreferenceRu),
+  phoneRu(Size(375, 667), kLocalePreferenceRu),
+  desktopEn(Size(1280, 800), kLocalePreferenceEn);
+
+  const ShapeViewport(this.size, this.locale);
+  final Size size;
+  final String locale;
+}
+
+/// flutter drive has no test-name filter. The focused runners under support/
+/// register just one case from this suite for a matching Chrome window.
+Future<void> runShapeApplyOnly(ShapeViewport viewport) async {
+  if (isFieldInspection) return launchFieldInspection();
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerShapeApplyReload(viewport);
+}
+
+void registerShapeApplyReload(ShapeViewport viewport) {
+  final ShapeViewport(:size, :locale) = viewport;
+  testWidgets(
+    'Shape Apply by keyboard and tap survives document reload at $size $locale',
+    (tester) async {
+      final (first, second) = await reloadFieldWithTwoContacts(
+        tester,
+        size,
+        locale,
+      );
+      final body = tester.element(find.byType(ConstellationBody));
+      expect(MediaQuery.sizeOf(body), size);
+      expect(Localizations.localeOf(body).languageCode, locale);
+      final cubit = readConstellationCubit(tester)..dismissFieldHoldHint();
+      final selection = body.read<ConstellationSelectionCubit>();
+      await pumpSettleBounded(tester);
+      Future<void> tap(String key) async {
+        final button = find.byKey(Key(key));
+        await pumpUntilVisible(tester, button.hitTestable());
+        await tester.tap(button);
+        await pumpSettleBounded(tester);
+      }
+
+      await tap('constellation.camera.arrange');
+      for (final keyboard in [true, false]) {
+        selection.addAll([first, second]);
+        await pumpSettleBounded(tester);
+        await tap('constellation.selection.arrange');
+        if (!keyboard) {
+          // Force a projection to the storage boundary, not just another
+          // in-bounds round trip through two equivalent coordinate systems.
+          const left =
+              kConstellationCanvasCentre +
+              kConstellationCoordinateMinUnits * kConstellationRingUnitPixels;
+          selection.editSector(
+            selection.state.sector!.copyWith(
+              centre: (x: left + 1, y: kConstellationCanvasCentre),
+              direction: math.pi,
+            ),
+          );
+          await pumpSettleBounded(tester);
+        }
+        await tester.ensureVisible(shapeApply);
+        if (keyboard) await focusShapeApply(tester);
+        await pumpSettleBounded(tester);
+        final ghosts = paintedShapeTargets(tester, cubit, [first, second]);
+        final revision = cubit.state.confirmedProjection!.revision;
+        for (final e in ghosts.entries) {
+          expect((drawnNode(cubit, e.key) - e.value).distance, greaterThan(1));
+        }
+        if (keyboard) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        } else {
+          await tester.tap(shapeApply);
+        }
+        await pumpUntil(
+          tester,
+          () =>
+              selection.state.sector == null &&
+              !cubit.state.hasPendingPlacementWrite &&
+              cubit.state.confirmedProjection?.revision != revision,
+          label: 'shape acknowledged',
+        );
+        await pumpSettleBounded(tester);
+        final inspection = FieldViewerReload(size, locale, inspectPeople: true);
+        try {
+          final data = await inspection.reload(cubit.viewerId);
+          final positions = data['positions'] as Map<String, dynamic>;
+          for (final e in ghosts.entries) {
+            final xy = (positions[e.key.id] as List).cast<num>();
+            final reloaded = Offset(xy.first.toDouble(), xy.last.toDouble());
+            expect(
+              (reloaded - e.value).distance,
+              lessThan(1),
+              reason:
+                  '${e.key.id} after ${keyboard ? "keyboard" : "tap"} Apply and reload',
+            );
+            expect(
+              (drawnNode(cubit, e.key) - e.value).distance,
+              lessThan(1),
+              reason: '${e.key.id} after Apply',
+            );
+          }
+        } finally {
+          inspection.close();
+        }
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 }

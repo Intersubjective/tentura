@@ -11378,6 +11378,10 @@
   "@constellationArrangeWidth": {
     "context": "Field map: slider for how wide the sector of «Arrange in a sector» is (#644)"
   },
+  "constellationArrangeFailed": "Could not apply the arrangement. Check the preview and try again.",
+  "@constellationArrangeFailed": {
+    "context": "Field map: Apply could not save history or the preview changed before submission"
+  },
   "constellationArrangeApply": "Arrange",
   "@constellationArrangeApply": {
     "context": "Field map: confirms «Arrange in a sector» and saves the new positions (#644)"

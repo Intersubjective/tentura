@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/placement_overlay.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -16,6 +18,9 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_arrange_harness.dart';
+import 'fixtures/shape_apply_wire.dart';
+import 'fixtures/shape_preview.dart';
 
 // Settlement of placements from the minimal acknowledgement: the store learns
 // the new pin from the record captured when the node was grabbed (no read, no
@@ -33,8 +38,8 @@ ConstellationAnchorRevision _revision(int value) =>
 
 final class _FieldRepository implements ConstellationRepositoryPort {
   final calls = <ConstellationProjection>[];
-  var peers = <ConstellationPerson>[];
-  var requests = <ConstellationRequest>[];
+  List<ConstellationPerson> peers = [];
+  List<ConstellationRequest> requests = [];
 
   @override
   Future<ConstellationField> fetch({
@@ -80,7 +85,7 @@ final class _AnchorRepository implements ConstellationWriteFake {
   }) => throw UnimplementedError('reset is not used by this test');
 
   final calls = <_ApplyCall>[];
-  var revision = 0;
+  int revision = 0;
 
   @override
   Future<ConstellationAnchorApplyResult> apply({
@@ -177,6 +182,8 @@ final class _AnchorRepository implements ConstellationWriteFake {
 }
 
 void main() {
+  group('Shape Apply', _shapeApply);
+
   late _FieldRepository fields;
   late _AnchorRepository anchors;
   late FakeClockPort clock;
@@ -242,6 +249,47 @@ void main() {
 
   ConstellationAnchorProjection confirmed() =>
       fixture.store.current.field!.resolvedAnchorProjection;
+
+  test(
+    'Shape Apply placement exposes both saving cues until the minimal acknowledgement confirms both positions',
+    () async {
+      await build(
+        peers: [
+          const ConstellationPerson(id: 'p1'),
+          const ConstellationPerson(id: 'p2'),
+        ],
+      );
+      const other = ConstellationAnchorPosition(
+        xUnits: -2,
+        yUnits: 1,
+        coordinateSpaceVersion: 1,
+      );
+      placement.place(
+        parent: arrangePersonOne,
+        position: _position,
+        companions: [(target: arrangePersonTwo, position: other)],
+        saveManualHistory: false,
+      );
+      await drain();
+      expect(
+        anchors.calls.single.ops.map((op) => op.target),
+        unorderedEquals([arrangePersonOne, arrangePersonTwo]),
+      );
+      expect(confirmed().anchors, isEmpty);
+      final pending = Map.of(placement.cues.cues);
+      anchors.ack(0);
+      await drain();
+      expect(placement.cues.cues, isEmpty);
+      expect(
+        {for (final a in confirmed().anchors) a.target: a.position},
+        {arrangePersonOne: _position, arrangePersonTwo: other},
+      );
+      expect(pending, {
+        arrangePersonOne: PlacementCue.saving,
+        arrangePersonTwo: PlacementCue.saving,
+      });
+    },
+  );
 
   group('pin settlement without a support fetch', () {
     test('pinning a person from the field keeps that person record in '
@@ -470,4 +518,52 @@ void main() {
       expect(notices, hasLength(1));
     });
   });
+}
+
+void _shapeApply() {
+  final pair = [arrangePersonOne, arrangePersonTwo];
+  testWidgets(
+    'queued moves show Saving on both nodes, not confirmation, until acknowledgement and survive a reload',
+    (tester) async {
+      final (:server, :h, :selection) = await openShapePreview(tester);
+      final confirmed = h.cubit.state.confirmedProjection!;
+      final ghosts = paintedShapeTargets(tester, h.cubit, pair);
+      final gate = server.applyGate = shapeResponseGate();
+      await applyShape(tester);
+      expect(server.batches.single, hasLength(2));
+      expect(selection.state.sector, isNull);
+      expect(h.cubit.state.confirmedProjection!.revision, confirmed.revision);
+      final saving = <String>[];
+      for (final t in pair) {
+        expect(
+          h.cubit.state.confirmedProjection!.anchors
+              .singleWhere((a) => a.target == t)
+              .position,
+          confirmed.anchors.singleWhere((a) => a.target == t).position,
+        );
+        final cue = find.descendant(
+          of: find.byKey(Key('constellation.placement.fp:${t.id}')),
+          matching: find.text('Saving…'),
+        );
+        if (cue.evaluate().length == 1) saving.add(t.id);
+      }
+      gate.complete();
+      await pumpShapeWire(tester);
+      expect(find.text('Saving…'), findsNothing);
+      await tester.runAsync(h.cubit.load);
+      await tester.pumpAndSettle();
+      expect(
+        h.cubit.state.confirmedProjection!.revision,
+        arrangeRevision(server.revision),
+      );
+      for (final t in pair) {
+        expect((drawnNode(h.cubit, t) - ghosts[t]!).distance, lessThan(1));
+      }
+      expect(
+        saving,
+        unorderedEquals(['p1', 'p2']),
+        reason: 'both moves must show Saving… before acknowledgement',
+      );
+    },
+  );
 }

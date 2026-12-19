@@ -3218,6 +3218,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     TimelineTask? reflowSpan,
     bool saveManualHistory = true,
     bool rollbackOnRejection = false,
+    String? preparedOpId,
     List<
           ({
             ConstellationAnchorTarget target,
@@ -3247,6 +3248,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       companions: companions,
       saveManualHistory: saveManualHistory,
       rollbackOnRejection: rollbackOnRejection,
+      preparedOpId: preparedOpId,
       tagMagnetsBefore: hasMagnets ? tagMagnetsBefore : null,
       tagMagnetsAfter: hasMagnets ? tagMagnetsAfter : null,
     );
@@ -4894,26 +4896,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  /// «Arrange in sector» (#644): stores [targets] (scene centres of people,
-  /// Requests and Posts) as user placements. A target outside the
-  /// stored-position envelope is placed at its edge instead, held to the
-  /// bounds a drag holds a node to, so the server never refuses the batch.
-  /// A moved person's pinned Requests and Posts that are not arranged
-  /// themselves follow their author by the same delta, as on a drag (one that
-  /// cannot get inside the envelope stays where it is); an arranged Request
-  /// or Post goes to its own target. Everything goes to the outbox together,
-  /// in batches of [kConstellationPlacementBatchCap] based on the anchor revision the user
-  /// sees: a reset made after it rejects them, and «Сбросить позиции» undoes
-  /// them. Nodes that cannot be dragged are left out. False when nothing
-  /// was written.
+  /// Gather and direct placements still use the same resolver as the editor.
   bool placeArrangement(Map<ConstellationAnchorTarget, Offset> targets) {
-    final placement = _placementCase;
-    if (isClosed ||
-        placement == null ||
-        state.isComposing ||
-        state.placementPhase != ConstellationPlacementPhase.idle) {
-      return false;
-    }
+    if (!_canPlaceArrangement) return false;
+    final resolved = resolveArrangement(targets);
+    if (resolved.isEmpty) return false;
+    unawaited(submitArrangement(resolved));
+    return true;
+  }
+
+  /// Explicit destinations win over satellites. Resolve once per draft, so a
+  /// later map update cannot change the deltas or add an unseen companion.
+  Map<ConstellationAnchorTarget, Offset> resolveArrangement(
+    Map<ConstellationAnchorTarget, Offset> targets,
+  ) {
     final snapshot = graphController.renderSnapshot;
     Offset? drawnAt(ConstellationAnchorTarget target) {
       final point = snapshot.resolvePosition(
@@ -4937,7 +4933,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
           target: constellationClampToDragBounds(centre.lPoint).offset,
     };
     if (arranged.isEmpty || arranged.length > kConstellationSectorMaxItems) {
-      return false;
+      return const {};
     }
     final companions = <ConstellationAnchorTarget, Offset>{};
     for (final MapEntry(key: target, value: centre) in arranged.entries) {
@@ -4952,7 +4948,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       )) {
         final companion = ConstellationAnchorTarget.beacon(beaconId);
         final start = drawnAt(companion);
-        if (arranged.containsKey(companion) || start == null) continue;
+        if (arranged.containsKey(companion) || start == null || !draggable(companion)) continue;
         final rest = constellationCompanionPosition(
           companionStart: start.lPoint,
           parentDelta: delta.lPoint,
@@ -4963,40 +4959,54 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         companions[companion] = rest.offset;
       }
     }
-    final writes = [
-      for (final MapEntry(key: target, value: centre) in {
-        ...arranged,
-        ...companions,
-      }.entries)
-        (
-          target: target,
-          position: constellationPointToV1Anchor(centre.lPoint),
-        ),
-    ];
-    if (writes.any(
-      (write) =>
-          ConstellationAnchorPosition.validate(
-                xUnits: write.position.xUnits,
-                yUnits: write.position.yUnits,
-                coordinateSpaceVersion: write.position.coordinateSpaceVersion,
-              )
-              is! ConstellationAnchorPositionValid,
-    )) {
-      return false;
-    }
-    unawaited(() async {
-      if (!await _saveBulkHistory('rebuild') || isClosed) return;
-      // One command: a write the server refuses (another device moved that
-      // node, or a reset) takes the accepted ones back, with no Undo entry.
+    if (!arranged.values.every((p) => constellationPointWithinEnvelope(p.lPoint))) return const {};
+    return Map.unmodifiable({...arranged, ...companions});
+  }
+
+  bool _preparingArrangement = false;
+  bool get _canPlaceArrangement => !isClosed && _placementCase != null &&
+      !state.isComposing && state.placementPhase == ConstellationPlacementPhase.idle;
+
+  /// Queue exactly the previewed map, after checking the same account,
+  /// projection and proposal still own the pre-action snapshot.
+  Future<bool> submitArrangement(
+    Map<ConstellationAnchorTarget, Offset> resolved, {
+    bool Function()? isCurrent,
+  }) async {
+    if (!_canPlaceArrangement || _preparingArrangement || resolved.isEmpty) return false;
+    _preparingArrangement = true;
+    final generation = _case.current.generation;
+    final revision = _case.current.field?.resolvedAnchorProjection.revision;
+    try {
+      final String? preparedOpId;
+      try {
+        preparedOpId = await _placementCase?.prepareArrangement();
+      } on Object catch (error, stackTrace) {
+        if (!isClosed) addError(error, stackTrace);
+        return false;
+      }
+      if (preparedOpId == null || !_canPlaceArrangement ||
+          _case.current.generation != generation ||
+          _case.current.field?.resolvedAnchorProjection.revision != revision ||
+          isCurrent?.call() == false) {
+        return false;
+      }
+      final writes = [
+        for (final MapEntry(key: target, value: centre) in resolved.entries)
+          (target: target, position: constellationPointToV1Anchor(centre.lPoint)),
+      ];
       _submitUpsert(
         target: writes.first.target,
         position: writes.first.position,
         companions: writes.sublist(1),
         saveManualHistory: false,
-        rollbackOnRejection: true,
+        preparedOpId: preparedOpId,
+        rollbackOnRejection: isCurrent == null,
       );
-    }());
-    return true;
+      return true;
+    } finally {
+      _preparingArrangement = false;
+    }
   }
 
   bool canPinTarget(ConstellationAnchorTarget target) {

@@ -133,7 +133,9 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   /// Starts editing «Arrange in sector» at [draft].
   void beginSector(ConstellationSectorDraft draft) {
     if (isClosed ||
-        !state.canArrange ||
+        !ConstellationMultiSelection.canArrangeCount(
+          draft.inputs == ConstellationShapeInputs.none ? state.count : draft.inputs.items.members.length,
+        ) ||
         canStartLayoutPreview?.call() == false) {
       return;
     }
@@ -166,6 +168,24 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     final sector = state.sector;
     if (isClosed || sector == null) return;
     emit(state.withSector(sector.scaled(factor)));
+  }
+
+  /// Keep the proposal open until its history is ready. A replacement draft
+  /// is never dismissed by the previous submission.
+  Future<void> applySector(
+    ConstellationSectorDraft draft,
+    Future<bool> Function(bool Function() isCurrent) submit,
+  ) async {
+    bool current() => !isClosed && identical(state.sector, draft);
+    if (!current() || state.submission == SectorSubmission.preparing) return;
+    emit(state.withSector(draft, submission: SectorSubmission.preparing));
+    final queued = await submit(current);
+    if (isClosed || state.sector == null) return;
+    if (queued) {
+      if (current()) cancelSector();
+    } else {
+      emit(state.withSector(state.sector, submission: SectorSubmission.failed));
+    }
   }
 
   void cancelSector() {

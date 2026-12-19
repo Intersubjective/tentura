@@ -42,6 +42,7 @@ import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_drag_cluster.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
 import '../../support/constellation_store_fixture.dart';
@@ -50,6 +51,10 @@ import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_layout_history_harness.dart';
+import 'fixtures/shape_apply_wire.dart';
+import 'fixtures/shape_preview.dart';
+
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../../support/people_tags_widget_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
@@ -570,6 +575,8 @@ Future<void> _boxPeople(
 }
 
 void main() {
+  group('Shape Apply', _shapeApply);
+
   group('Field selection categories', () {
     for (final input in ['taps', 'a touch box', 'a Shift box']) {
       testWidgets(
@@ -2893,7 +2900,7 @@ void main() {
       // server refuses this device's write for Bob and accepts Ann's. The
       // assertions are on what the user sees after a fresh read.
       for (final reason in ['conflict', 'reset']) {
-        testWidgets('Apply is all or nothing when the server answers '
+        testWidgets('Apply keeps accepted moves when the server answers '
             '$reason for one target while a remote move lands', (
           tester,
         ) async {
@@ -2920,8 +2927,8 @@ void main() {
               server.anchors[_bob] = placed(_bob, 2, 0, server.revision);
             },
           );
-          final annBefore = _sceneCentre(h.cubit, 'a');
           await openPreview(tester, h);
+          final annDestination = preview(tester, h)[_ann]!;
           expect(h.cubit.canUndoArrangement, isFalse, reason: 'fresh start');
 
           final remote = placed(_bob, 1.5, 1.5, 0);
@@ -2943,14 +2950,11 @@ void main() {
           );
           await _settle(tester);
 
-          // Like the real server, this one answers per op and keeps Ann's
-          // accepted write; all or nothing is the client's job. A fresh read
-          // shows what the server holds once the client is done.
-          expect(h.server.applies, isNotEmpty, reason: 'Apply was sent');
+          expect(h.server.applies, hasLength(1), reason: 'no rollback');
           expect(
-            (_sceneCentre(h.cubit, 'a') - annBefore).distance,
+            (_sceneCentre(h.cubit, 'a') - annDestination).distance,
             lessThan(1),
-            reason: 'no half-applied group: Ann is drawn where she was',
+            reason: 'Ann stays at the previewed destination',
           );
           final bobRemote = constellationV1AnchorToPoint(remote.position);
           expect(
@@ -2960,8 +2964,8 @@ void main() {
           );
           expect(
             h.cubit.canUndoArrangement,
-            isFalse,
-            reason: 'no Undo entry for an arrangement that did not happen',
+            isTrue,
+            reason: 'Undo is available for the accepted move',
           );
         });
       }
@@ -3257,7 +3261,12 @@ void main() {
                       in opened.entries)
                     target: rotated(point, centre, rotateStep) + shift,
                 }, 'rotated about the old centre, then moved');
-                expectGhostsAt(tester, h, adjusted);
+                // The raw rotated row can extend beyond the field. The
+                // ghosts show the writable positions, not the overflow.
+                expectGhostsAt(tester, h, {
+                  for (final entry in adjusted.entries)
+                    entry.key: constellationClampToDragBounds(entry.value.lPoint).offset,
+                });
 
                 await tapControl(tester, cancelKey);
                 expect(h.selection.state.sector, isNull);
@@ -3634,4 +3643,120 @@ void main() {
       });
     });
   });
+}
+
+void _shapeApply() {
+  for (final language in ['en', 'ru']) {
+    testWidgets(
+      '$language: Arrange explains ten locked picks and paints and writes only the 250 eligible picks',
+      (tester) async {
+        final field = LayoutHistoryServer()..peerCount = 250;
+        final people = [
+          for (var i = 1; i <= 250; i++)
+            ConstellationAnchorTarget.person('p$i'),
+        ];
+        final locked = [
+          for (var i = 1; i <= 10; i++) pinShapeRequest(field, i, locked: true),
+        ];
+        final (:server, :h, :selection) = await openShapePreview(
+          tester,
+          field: field,
+          selected: [...people, ...locked],
+          language: language,
+        );
+        final hint = tester.widget<Text>(
+          find.byKey(const Key('constellation.selection.sector_hint')),
+        );
+        expect(
+          hint.data,
+          contains(
+            language == 'en'
+                ? "10 selected items can't be placed and stay where they are"
+                : '10 выбранных объектов нельзя расставить — они останутся на месте',
+          ),
+        );
+        aimShapeLeft(selection);
+        await tester.pumpAndSettle();
+        expect(paintedShapeLines(tester), hasLength(250));
+        final painted = paintedShapeTargets(tester, h.cubit, people);
+        await applyShape(tester);
+        expectShapeOps(server, painted);
+      },
+    );
+  }
+
+  for (final keyboard in [false, true]) {
+    testWidgets(
+      'double ${keyboard ? 'Enter' : 'tap'} during history preparation saves, writes and records Undo only once',
+      (tester) async {
+        final (:server, :h, :selection) = await openShapePreview(tester);
+        final gate = server.snapshotGate = shapeResponseGate();
+        await tester.ensureVisible(shapeApply);
+        await tester.pumpAndSettle();
+        if (keyboard) await focusShapeApply(tester);
+        for (var i = 0; i < 2; i++) {
+          if (keyboard) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          } else {
+            await tester.tap(shapeApply);
+          }
+        }
+        await pumpShapeWire(tester);
+        expect(server.snapshotSaves, 1);
+        expect(server.batches, isEmpty);
+        final preparing = selection.state.sector;
+        gate.complete();
+        await pumpShapeWire(tester);
+        expect(server.snapshotSaves, 1);
+        expect(
+          server.batches.single.map((op) => op['targetId']),
+          unorderedEquals(['p1', 'p2']),
+        );
+        expect(h.placement.history.length, 1);
+        expect(
+          preparing,
+          isNotNull,
+          reason:
+              'the pending proposal must survive until preparation succeeds',
+        );
+        expect(selection.state.sector, isNull);
+      },
+    );
+  }
+
+  for (final language in ['en', 'ru']) {
+    for (final rejected in [true, false]) {
+      testWidgets(
+        '$language: a ${rejected ? 'failed' : 'null'} snapshot keeps the preview open with a new error and no writes',
+        (tester) async {
+          final (:server, :h, :selection) = await openShapePreview(
+            tester,
+            language: language,
+          );
+          final draft = selection.state.sector;
+          final error = find.textContaining(
+            RegExp(
+              language == 'ru'
+                  ? 'не удалось|ошибк|попробуйте|не получилось|не сохран|повторите'
+                  : 'could not|couldn.t|failed|error|try again|not saved|unable',
+              caseSensitive: false,
+            ),
+          );
+          expect(error, findsNothing);
+          server.rejectSnapshot = rejected;
+          final gate = server.snapshotGate = shapeResponseGate();
+          await applyShape(tester);
+          expect(server.mutationRequests, ['ConstellationLayoutSnapshotSave']);
+          if (!rejected) h.placement.history.clear();
+          gate.complete();
+          await pumpShapeWire(tester);
+          expect(server.batches, isEmpty);
+          expect(h.cubit.canUndoArrangement, isFalse);
+          expect(selection.state.sector, draft);
+          expect(error, findsWidgets);
+          expect(await tester.runAsync(h.cubit.listLayoutSnapshots), isEmpty);
+        },
+      );
+    }
+  }
 }
