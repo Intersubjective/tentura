@@ -23,6 +23,16 @@ No blind exclusions: an `excluded` row carries an allowed `exclusion` category a
 
 Legacy schemas are frozen in [mcp-legacy-schemas.json](mcp-legacy-schemas.json): the tools/list `inputSchema` and `outputSchema` of every production tool at protocol revision 2025-11-25, with one or more recorded legacy-shaped `legacyCalls` per tool. A live schema that differs fails the audit, naming the tool and the revision. After a reviewed schema change, refresh the snapshot with `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`. It rewrites the schemas from the live tools/list and keeps each tool's `legacyCalls`. A new tool starts with no recorded call and fails the audit until you add one by hand. `mcp_parity_ci_pg_test.dart` replays every recorded call through production `/mcp` at 2025-11-25 with a real OAuth token. The calls name the seeded Request `B0a1b2c3d4e5f`, person `U0a1b2c3d4e5f` and phantom `PH0a1b2c3d4e5f`.
 
+To check whether a refresh would change the working-copy snapshot, run from the repo root:
+
+```bash
+scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --check-schema-snapshot'
+```
+
+This runs the live audit and compares the refresh output with the file on disk
+without writing it. Uncommitted snapshot edits are fine if they match the refresh;
+no Git diff is needed.
+
 Removed tools are caught: a tool in the frozen snapshot that tools/list no longer advertises fails the audit, even when its manifest row was removed too. To remove a tool on purpose, record a reviewed removal in the manifest's `removals` list as `{"tool": "<name>", "reviewedReason": "<why>"}`, then refresh the snapshot. The refresh drops only tools with a reviewed removal.
 
 Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:

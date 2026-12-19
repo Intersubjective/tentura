@@ -35,6 +35,16 @@ The legacy schemas (protocol 2025-11-25) are frozen in
 and record a `legacyCalls` entry for any new tool. Details:
 [`docs/plans/mcp-coverage.md`](plans/mcp-coverage.md), "Parity in CI".
 
+To check whether a refresh would change the working-copy snapshot, run from the repo root:
+
+```bash
+scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --check-schema-snapshot'
+```
+
+This runs the live audit and compares the refresh output with the file on disk
+without writing it. Uncommitted snapshot edits are fine if they match the refresh;
+no Git diff is needed.
+
 ## Daily audit
 
 [`.github/workflows/ci-audit.yml`](../.github/workflows/ci-audit.yml) runs daily at

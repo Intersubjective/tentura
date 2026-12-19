@@ -19,11 +19,13 @@
 ///   dart tool/check_mcp_coverage.dart [--static-only] [--manifest=<json>]
 ///       [--client-lib=<dir>] [--router=<dart file>]
 ///       [--schema-snapshot=<json>] [--coverage-doc=<md>]
-///       [--write-schema-snapshot]
+///       [--write-schema-snapshot | --check-schema-snapshot]
 ///
 /// `--static-only` skips the live tools/list probe, which needs Postgres.
 /// `--write-schema-snapshot` rewrites the schema snapshot from the live
 /// legacy tools/list, keeping each tool's recorded legacyCalls.
+/// `--check-schema-snapshot` fails if that refresh would change the working
+/// copy, without writing the file or consulting Git.
 library;
 
 import 'dart:convert';
@@ -80,10 +82,18 @@ Future<void> main(List<String> args) async {
     'coverage-doc',
     '${repo.path}/docs/plans/mcp-coverage.md',
   );
-  final refresh = args.contains('--write-schema-snapshot');
+  const writeFlag = '--write-schema-snapshot';
+  const checkFlag = '--check-schema-snapshot';
+  final refresh = args.contains(writeFlag);
+  final check = args.contains(checkFlag);
   final staticOnly = args.contains('--static-only');
-  if (refresh && staticOnly) {
-    stderr.writeln('--write-schema-snapshot needs the live probe');
+  if (check && refresh) {
+    stderr.writeln('$checkFlag cannot be combined with $writeFlag');
+    exitCode = 2;
+    return;
+  }
+  if ((refresh || check) && staticOnly) {
+    stderr.writeln('${check ? checkFlag : writeFlag} needs the live probe');
     exitCode = 2;
     return;
   }
@@ -114,14 +124,27 @@ Future<void> main(List<String> args) async {
   audit
     ..checkScreens(sources)
     ..checkDeviceCalls(sources);
-  var snapshot = snapshotFile.existsSync()
-      ? jsonDecode(snapshotFile.readAsStringSync()) as Map<String, Object?>
+  final original = snapshotFile.existsSync()
+      ? snapshotFile.readAsBytesSync()
       : null;
-  if (refresh) {
-    snapshot = audit.refreshedSnapshot(snapshot, live!.legacySchemas);
-    snapshotFile.writeAsStringSync(
-      '${const JsonEncoder.withIndent('  ').convert(snapshot)}\n',
-    );
+  var snapshot = original == null
+      ? null
+      : jsonDecode(utf8.decode(original)) as Map<String, Object?>;
+  if (refresh || check) {
+    final refreshed = audit.refreshedSnapshot(snapshot, live!.legacySchemas);
+    final rendered =
+        '${const JsonEncoder.withIndent('  ').convert(refreshed)}\n';
+    if (refresh) {
+      snapshotFile.writeAsStringSync(rendered);
+      snapshot = refreshed;
+    } else if (!const ListEquality<int>().equals(
+      original,
+      utf8.encode(rendered),
+    )) {
+      audit.problems.add(
+        'schema snapshot drift at $snapshotPath; run $writeFlag',
+      );
+    }
   }
   audit
     ..checkLegacySchemas(snapshot, snapshotPath, live?.legacySchemas)

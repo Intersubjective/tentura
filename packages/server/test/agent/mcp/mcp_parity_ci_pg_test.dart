@@ -206,6 +206,31 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
   );
 
   test(
+    'snapshot drift compares the working copy with a live refresh without writing',
+    () async {
+      final canonical = File(legacySchemaSnapshot).readAsStringSync();
+      final snapshot = scratchFile('working copy.json');
+      Future<ProcessResult> check(String contents) async {
+        snapshot.writeAsStringSync(contents);
+        final result = await runChecker([
+          '--check-schema-snapshot',
+          '$schemaSnapshotFlag=${snapshot.path}',
+        ]);
+        expect(snapshot.readAsStringSync(), contents);
+        return result;
+      }
+
+      // Valid JSON and unchanged schemas: only comparing the rendered refresh
+      // detects this drift. The scratch file has no Git index entry at all.
+      final drift = await check('$canonical\n');
+      expect(drift.exitCode, 1, reason: '${drift.stdout}\n${drift.stderr}');
+      expect(drift.stderr, contains('schema snapshot drift'));
+      expectAccepted(await check(canonical), 'the current snapshot');
+    },
+    timeout: _liveTimeout,
+  );
+
+  test(
     'the documented refresh command rewrites the frozen snapshot from the live tools/list, keeping the recorded legacy calls',
     () async {
       final committed = _frozenTools(_readSnapshot());
