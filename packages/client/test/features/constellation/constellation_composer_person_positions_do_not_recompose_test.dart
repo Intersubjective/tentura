@@ -1,6 +1,6 @@
 // While the graph composer is open, the positions of the people it can address
 // follow the field through the interaction layer: a stream of position updates
-// must not recompose or lay out the scene, yet the composer's circle still
+// must not recompose or lay out the scene, yet the composer still
 // sees where each person is.
 
 import 'package:flutter_test/flutter_test.dart';
@@ -39,12 +39,6 @@ void main() {
     'layout',
     (tester) async {
       final (:cubit, :composer) = await _openComposer(tester);
-      // The positions below are made up, far from where the graph has `a`.
-      // A circle that covers nobody keeps them from changing who is selected:
-      // a selection change redraws the scene, which re-reads the graph's
-      // positions (the opened circle covers `a`, sized to it, tentura-rcp1).
-      composer.setRadius(1);
-      await tester.pumpAndSettle();
       final controller = cubit.graphController;
       final reconciliations = cubit.layoutReconciliationCount;
       final layoutRuns = controller.relayoutInvocationCount;

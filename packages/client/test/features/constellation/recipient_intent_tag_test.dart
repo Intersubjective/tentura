@@ -1,34 +1,15 @@
-// Tag-picked recipients of the composer circle: the selection is
-// (inRadius ∪ manualAdded ∪ tagAdded) \ manualRemoved, and removing a tag
-// takes back only the people that tag added on its own.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/radius_recipient_selection.dart';
+import 'package:tentura/features/constellation/domain/recipient_intent.dart';
 
 void main() {
-  const positions = <String, LPoint>{
-    'near': (x: 3, y: 4),
-    'middle': (x: 10, y: 0),
-    'far': (x: 20, y: 0),
-    'fourth': (x: 40, y: 0),
-    'fifth': (x: 50, y: 0),
-  };
-  final eligible = positions.keys.toSet();
+  const eligible = {'near', 'middle', 'far', 'fourth', 'fifth'};
 
-  RadiusRecipientSelection selection({
-    double radius = 10,
-    Set<String>? eligibleIds,
-    Map<String, LPoint> people = positions,
-  }) => RadiusRecipientSelection(
-    center: (x: 0.0, y: 0.0),
-    radius: radius,
-    positions: people,
-    eligible: eligibleIds ?? eligible,
-  );
+  RecipientIntent selection({Set<String>? eligibleIds}) => RecipientIntent(
+    eligibleIds ?? eligible,
+  ).addManually('near').addManually('middle');
 
   group('adding a tag', () {
-    test('selects the tag members outside the circle', () {
+    test('selects the tag members not already picked', () {
       final updated = selection().addByTag('t1', ['far', 'fourth']);
 
       expect(updated.selected, {'near', 'middle', 'far', 'fourth'});
@@ -61,24 +42,10 @@ void main() {
 
       expect(model.selected, {'middle', 'far'});
     });
-
-    test('keeps the tag people when the circle shrinks', () {
-      final model = selection().addByTag('t1', ['far']).withRadius(1);
-
-      expect(model.selected, {'far'});
-    });
-
-    test('keeps the tag people when the circle moves away', () {
-      final model = selection(
-        radius: 5,
-      ).addByTag('t1', ['fifth']).withCenter((x: 100, y: 0));
-
-      expect(model.selected, {'fifth'});
-    });
   });
 
   group('removing a tag', () {
-    test('takes back the people it added outside the circle', () {
+    test('takes back the people it added not already picked', () {
       final model = selection()
           .addByTag('t1', ['far', 'fourth'])
           .removeByTag('t1');
@@ -86,7 +53,7 @@ void main() {
       expect(model.selected, {'near', 'middle'});
     });
 
-    test('keeps tag members who are inside the circle', () {
+    test('keeps tag members who are already selected', () {
       final model = selection()
           .addByTag('t1', ['near', 'far'])
           .removeByTag('t1');
@@ -122,18 +89,6 @@ void main() {
       expect(model.removeByTag('t2').selected, {'near', 'middle'});
     });
 
-    test('takes back tag members the circle grew over only while they stay '
-        'outside', () {
-      final model = selection()
-          .addByTag('t1', ['far'])
-          .withRadius(25)
-          .removeByTag('t1');
-
-      // 'far' is now inside the circle, so it stays.
-      expect(model.selected, {'near', 'middle', 'far'});
-      expect(model.withRadius(10).selected, {'near', 'middle'});
-    });
-
     test('an inactive tag changes nothing', () {
       final original = selection().toggle('far');
 
@@ -150,11 +105,10 @@ void main() {
     });
   });
 
-  test('tag, radius and manual edits combine as in-radius, added and tag '
-      'minus removed', () {
+  test('manual additions and exclusions combine with tag picks', () {
     final model = selection()
-        .toggle('middle') // removed by hand, inside the circle
-        .toggle('far') // added by hand, outside the circle
+        .toggle('middle') // removed by hand
+        .toggle('far') // added by hand
         .addByTag('t1', ['fourth', 'middle'])
         .addByTag('t2', ['fifth']);
 

@@ -456,9 +456,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// where they were dropped until the session ends, over their pins.
   final Set<GraphNodeId> _composerMovedPersonIds = {};
 
-  /// People who had no pin when the viewer first moved them while composing.
-  final Set<String> _composerMovedUnpinnedIds = {};
-
   /// Graph id of the person a composer drag holds, and where it started.
   GraphNodeId? _composerDragGraphId;
   Offset? _composerDragStart;
@@ -2501,7 +2498,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _recomposeAndLayout();
   }
 
-  /// Follows the composer's circle: moves the draft node and redraws the
+  /// Follows the composer: moves the draft node and redraws the
   /// selection through the interaction layer only — no recomposition, no
   /// layout.
   void followComposer({
@@ -2522,9 +2519,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// Leaves the composing phase: removes the draft node and its edges and
   /// restores the regular composition.
   ///
-  /// People moved by hand return to their places, except those in
-  /// [pinPersonIds] who had no pin: they get one where they were dropped.
-  void exitComposing({Set<String> pinPersonIds = const {}}) {
+  /// Person drags are temporary, whether the draft was published or cancelled.
+  void exitComposing() {
     if (isClosed || !state.isComposing) {
       return;
     }
@@ -2535,32 +2531,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (token != null) {
       graphController.cancelNodePresentationDrag(token);
     }
-    final pinnedGraphIds = <GraphNodeId>{};
-    if (_placementCase != null) {
-      for (final id in _composerMovedUnpinnedIds.intersection(pinPersonIds)) {
-        final graphId = 'fp:$id';
-        final position = _composerPersonPositions[graphId];
-        if (position == null) continue;
-        _submitUpsert(
-          target: ConstellationAnchorTarget.person(id),
-          position: constellationPointToV1Anchor(
-            (x: position.dx, y: position.dy),
-          ),
-        );
-        pinnedGraphIds.add(graphId);
-      }
-    }
-    _composerPlacedPersonIds
-        .difference(pinnedGraphIds)
-        .forEach(graphController.clearPresentationForNodeId);
-    // A new pin holds its node at the drop until the layout lands there.
-    if (pinnedGraphIds.isNotEmpty) {
-      _scene.addPlacementHandoffGraphIds(pinnedGraphIds);
-    }
+    _composerPlacedPersonIds.forEach(
+      graphController.clearPresentationForNodeId,
+    );
     _composerPlacedPersonIds.clear();
     _composerPersonPositions.clear();
     _composerMovedPersonIds.clear();
-    _composerMovedUnpinnedIds.clear();
     _composingCandidateIds = const {};
     _composingSelectedIds = const {};
     _onComposingToggle = null;
@@ -2739,10 +2715,6 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _composerDragStart =
         _composerPersonPositions[graphId] ??
         (point == null ? null : Offset(point.x, point.y));
-    if (!_composerMovedPersonIds.contains(graphId) &&
-        !isAnchored(ConstellationAnchorTarget.person(node.id))) {
-      _composerMovedUnpinnedIds.add(node.id);
-    }
     _interaction.beginDragging(node.id);
   }
 

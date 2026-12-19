@@ -8,12 +8,10 @@ import 'package:tentura/features/forward/ui/widget/forward_tag_picker.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
-import '../../domain/radius_recipient_selection.dart';
 import '../bloc/constellation_composer_cubit.dart';
 
 /// Recipient controls of the graph composer: «Получат · n» and chips with ×.
-/// The radius itself is controlled on the canvas (the composer
-/// circle's rim handle), not here. There is no inline send: the single
+/// There is no inline send: the single
 /// trailing button hands off to the full create screen (Post or Request)
 /// with these recipients already selected; anchoring the result at the drop
 /// point is a separate, manual step afterward (drag the new node once it
@@ -72,7 +70,7 @@ class _SheetBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
-    return BlocBuilder<ConstellationComposerCubit, RadiusRecipientSelection>(
+    return BlocBuilder<ConstellationComposerCubit, ConstellationComposerState>(
       bloc: composer,
       builder: (context, selection) {
         final selected = selection.selected.toList()..sort();

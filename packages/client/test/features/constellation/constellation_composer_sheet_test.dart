@@ -1,8 +1,4 @@
-// The graph composer's sheet: «Получат · n» recipient chips with ×, a
-// wide-layout side panel and full-form hand-off. The radius itself is
-// controlled on the canvas (the composer circle's rim handle, see
-// constellation_composer_radius_test.dart), not by this sheet — these tests
-// drive `composer.setRadius` directly to cover how the sheet reacts.
+// Explicit recipient chips, summary and full-form hand-off.
 
 import 'dart:async';
 
@@ -36,12 +32,6 @@ const _sidePanel = Key('constellation.composer.side_panel');
 const _bottomSheet = Key('constellation.composer.sheet');
 const _listButton = Key('constellation.composer.list_button');
 const _createButton = Key('constellation.composer.create_button');
-
-/// Widens the circle past Ud (distance 100) but not Ue (distance 200).
-const _wideRadius = 150.0;
-
-/// Narrows the circle to exclude Ua, Ub and Uc (distances 10/20/30).
-const _narrowRadius = 5.0;
 
 Key _chip(String id) => Key('constellation.composer.chip.$id');
 
@@ -141,8 +131,6 @@ void main() {
     await GetIt.I.unregister<UiEffectPort>();
   });
 
-  /// Starts a Post composer at the origin (start radius 33: Ua, Ub, Uc are
-  /// selected) and creates the server draft with its list candidates.
   Future<ForwardCubit> startPost(WidgetTester tester) async {
     composer.start(BeaconKind.post, Offset.zero);
     // Draft creation is real async work, outside the widget tester's clock.
@@ -313,11 +301,49 @@ void main() {
     });
   });
 
+  for (final (kind, size) in const [
+    (BeaconKind.request, Size(320, 568)),
+    (BeaconKind.post, Size(375, 667)),
+    (BeaconKind.request, wide),
+  ]) {
+    testWidgets(
+      '${kind.name} sheet at $size starts with zero recipients and no audience controls',
+      (tester) async {
+        composer.start(kind, Offset.zero);
+        await tester.runAsync(composer.contentChanged);
+        await pumpSheet(tester, size: size);
+        expect(find.byKey(_createButton), findsOneWidget);
+        expect(find.byType(Slider), findsNothing);
+        expect(find.byType(RangeSlider), findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is MouseRegion &&
+                w.cursor == SystemMouseCursors.resizeLeftRight,
+          ),
+          findsNothing,
+        );
+        expect(
+          find.text(
+            lookupL10n(const Locale('en')).constellationComposerRecipients(0),
+          ),
+          findsOneWidget,
+        );
+        for (final id in _positions.keys) {
+          expect(find.byKey(_chip(id)), findsNothing);
+        }
+        expect(composer.forwardCubit!.state.selectedIds, isEmpty);
+      },
+    );
+  }
+
   group('composer sheet recipients', () {
     testWidgets('shows one chip per selected person and none for the rest', (
       tester,
     ) async {
       await startPost(tester);
+      expect(composer.state.selected, isEmpty);
+      composer.toggleTag('friends', ['Ua', 'Ub', 'Uc']);
       await pumpSheet(tester, size: narrow);
 
       for (final id in ['Ua', 'Ub', 'Uc']) {
@@ -328,8 +354,10 @@ void main() {
     });
 
     testWidgets('chip × removes the person from the selection and the forward '
-        'draft, and a larger radius does not bring them back', (tester) async {
+        'draft, and a later tag does not bring them back', (tester) async {
       final forward = await startPost(tester);
+      expect(composer.state.selected, isEmpty);
+      composer.toggleTag('friends', ['Ua', 'Ub', 'Uc']);
       await pumpSheet(tester, size: narrow);
 
       await tester.tap(find.byKey(_chipRemove('Ub')));
@@ -339,49 +367,14 @@ void main() {
       expect(composer.selection.selected, {'Ua', 'Uc'});
       expect(forward.state.selectedIds, {'Ua', 'Uc'});
 
-      final radiusBefore = composer.selection.radius;
-      composer.setRadius(_wideRadius);
+      composer.toggleTag('team', ['Ub', 'Ud']);
       await tester.pumpAndSettle();
 
-      expect(composer.selection.radius, greaterThan(radiusBefore));
       expect(composer.selection.selected, containsAll(['Ua', 'Uc', 'Ud']));
       expect(composer.selection.selected, isNot(contains('Ub')));
       expect(forward.state.selectedIds, composer.selection.selected);
       expect(find.byKey(_chip('Ub')), findsNothing);
       expect(find.byKey(_chip('Ud')), findsOneWidget);
-    });
-  });
-
-  group('composer sheet reacts to radius changes', () {
-    testWidgets('a wider radius grows the selection', (tester) async {
-      await startPost(tester);
-      await pumpSheet(tester, size: narrow);
-      final before = composer.selection;
-
-      composer.setRadius(_wideRadius);
-      await tester.pumpAndSettle();
-
-      expect(composer.selection.radius, greaterThan(before.radius));
-      expect(
-        composer.selection.selected.length,
-        greaterThan(before.selected.length),
-      );
-      expect(composer.selection.selected, containsAll(before.selected));
-    });
-
-    testWidgets('a narrower radius shrinks the selection', (tester) async {
-      await startPost(tester);
-      await pumpSheet(tester, size: narrow);
-      final before = composer.selection;
-
-      composer.setRadius(_narrowRadius);
-      await tester.pumpAndSettle();
-
-      expect(composer.selection.radius, lessThan(before.radius));
-      expect(
-        composer.selection.selected.length,
-        lessThan(before.selected.length),
-      );
     });
   });
 
@@ -426,8 +419,8 @@ void main() {
         composer.toggleManualSelection();
         composer.toggleMapRecipient('Ue');
         final centerBefore = composer.selection.center;
-        final radiusBefore = composer.selection.radius;
         final selectedBefore = composer.selection.selected;
+        expect(selectedBefore, {'Ue'});
 
         await tester.tap(find.byKey(_createButton));
         await tester.pump();
@@ -444,11 +437,10 @@ void main() {
         onRecipientsChanged({'Ud', 'Ue'}, const {});
         await tester.pumpAndSettle();
         expect(composer.selection.center, centerBefore);
-        expect(composer.selection.radius, radiusBefore);
         expect(composer.selection.manualSelectionEnabled, isTrue);
         expect(composer.selection.selected, {'Ud', 'Ue'});
         expect(composer.selection.manualAdded, containsAll(['Ud', 'Ue']));
-        composer.setRadius(_wideRadius);
+        composer.moveDraft(const Offset(20, 0));
         expect(composer.selection.selected, {'Ud', 'Ue'});
         expect(
           composer.createCubit,
@@ -484,7 +476,9 @@ void main() {
       tester,
     ) async {
       await startPost(tester);
+      await composer.toggle('Ua');
       await pumpSheet(tester, size: wide);
+      expect(composer.state.selected, {'Ua'});
 
       expect(find.byKey(_sidePanel), findsOneWidget);
       expect(find.byKey(_bottomSheet), findsNothing);
@@ -501,7 +495,7 @@ void main() {
     expect(find.byKey(_listButton), findsNothing);
     expect(find.byType(ForwardRecipientPicker), findsNothing);
     expect(find.byKey(_createButton), findsOneWidget);
-    expect(find.byKey(_chip('Ua')), findsOneWidget);
+    expect(find.byKey(_chip('Ua')), findsNothing);
     final add = find.byKey(const Key('constellation.composer.add_person'));
     expect(tester.widget<IconButton>(add).isSelected, isFalse);
     await tester.tap(add);
@@ -510,7 +504,7 @@ void main() {
     composer.toggleMapRecipient('Ue');
     await tester.pumpAndSettle();
     expect(find.byKey(_chip('Ue')), findsOneWidget);
-    composer.setRadius(_narrowRadius);
+    composer.moveDraft(const Offset(20, 0));
     await tester.pumpAndSettle();
     expect(composer.selection.selected, {'Ue'});
     composer.toggleMapRecipient('Ue');

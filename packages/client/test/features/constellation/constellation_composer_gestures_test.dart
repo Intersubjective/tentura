@@ -1,9 +1,4 @@
-import 'dart:math' as math;
-
-// Canvas entry gestures and the radius handle of the graph composer: a
-// secondary tap or long press on empty canvas offers the kind menu and starts
-// the composer there; dragging the radius handle resizes the circle live;
-// panning the canvas leaves the radius alone.
+// Opening and panning a draft on the canvas is independent of addressing it.
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -225,10 +220,6 @@ void main() {
   Offset emptyLocal(WidgetTester tester) =>
       canvas(tester).size.bottomRight(Offset.zero) - const Offset(40, 40);
 
-  Offset globalOf(WidgetTester tester, Offset scene) =>
-      canvas(tester).topLeft +
-      cubit.graphController.sceneToViewportLocal(scene);
-
   Future<void> secondaryTapAt(WidgetTester tester, Offset global) async {
     final g = await tester.createGesture(
       kind: PointerDeviceKind.mouse,
@@ -413,119 +404,76 @@ void main() {
     });
   });
 
-  group('radius handle', () {
-    // The handle sits somewhere on the rim; probe the rim instead of assuming
-    // an angle. A press that grows the radius when dragged outward is on it.
-    Offset rimDirection(int step) => Offset.fromDirection(step * math.pi / 6);
-
-    Future<Offset?> findHandleDirection(WidgetTester tester) async {
-      final start = composer.selection;
-      for (var step = 0; step < 12; step++) {
-        final dir = rimDirection(step);
-        final down = globalOf(tester, start.center.offset + dir * start.radius);
-        if (!canvas(tester).deflate(8).contains(down)) continue;
-        final g = await tester.startGesture(
-          down,
-          kind: PointerDeviceKind.mouse,
-        );
-        await g.moveTo(down + dir * 120);
-        await tester.pump();
-        final grew = composer.selection.radius > start.radius;
-        await g.up();
-        await tester.pump();
-        composer.setRadius(start.radius);
-        if (grew) return dir;
-      }
-      return null;
-    }
-
-    testWidgets('dragging the handle outward grows the radius and selects '
-        'more people live, while the pointer is still down', (tester) async {
-      await pump(tester);
-      await startViaSecondaryTap(tester);
-      final before = composer.selection;
-      final dir = await findHandleDirection(tester);
-      expect(dir, isNotNull, reason: 'a handle must exist on the circle rim');
-      final down = globalOf(
-        tester,
-        before.center.offset + dir! * before.radius,
-      );
-
-      final g = await tester.startGesture(
-        down,
-        kind: PointerDeviceKind.mouse,
-      );
-      await g.moveTo(down + dir * 60);
-      await tester.pump();
-      final mid = composer.selection.radius;
-      expect(mid, greaterThan(before.radius), reason: 'live, before release');
-
-      await g.moveTo(down + dir * 2500);
-      await tester.pump();
-      expect(composer.selection.radius, greaterThan(mid));
-      expect(
-        composer.selection.selected.length,
-        greaterThan(before.selected.length),
-        reason: 'people are selected live, before release',
-      );
-      await g.up();
-      await tester.pump();
-
-      expect(composer.selection.center, before.center);
-    });
-
-    testWidgets('a drag starting well outside the handle does not resize the '
-        'circle', (tester) async {
-      await pump(tester);
-      await startViaSecondaryTap(tester);
-      final before = composer.selection;
-      final dir = await findHandleDirection(tester);
-      expect(dir, isNotNull, reason: 'a handle must exist on the circle rim');
-      final handle = globalOf(
-        tester,
-        before.center.offset + dir! * before.radius,
-      );
-      final miss = handle + dir * 150;
-      expect(canvas(tester).contains(miss), isTrue);
-
-      final g = await tester.startGesture(
-        miss,
-        kind: PointerDeviceKind.mouse,
-      );
-      await g.moveTo(miss + dir * 300);
-      await tester.pump();
-      await g.up();
-      await tester.pump();
-
-      expect(composer.selection.radius, before.radius);
-      expect(composer.selection.selected, before.selected);
-    });
-
-    testWidgets('panning the canvas does not change the radius', (
+  group('draft on the canvas', () {
+    testWidgets('a draft offers no audience resize handle or slider', (
       tester,
     ) async {
       await pump(tester);
       await startViaSecondaryTap(tester);
-      final before = composer.selection;
-      final from = canvas(tester).center + const Offset(200, 200);
-      final probe = cubit.graphController.sceneToViewportLocal(
-        before.center.offset,
-      );
-
-      final g = await tester.startGesture(from);
-      await g.moveBy(const Offset(-80, -60));
-      await g.moveBy(const Offset(-80, -60));
-      await g.up();
-      await tester.pump();
-
+      await tester.pumpAndSettle();
+      expect(composer.createCubit, isNotNull);
+      expect(find.byType(Slider), findsNothing);
       expect(
-        cubit.graphController.sceneToViewportLocal(before.center.offset),
-        isNot(probe),
-        reason: 'the gesture must really have panned the camera',
+        find.byWidgetPredicate(
+          (w) =>
+              w is MouseRegion &&
+              w.cursor == SystemMouseCursors.resizeLeftRight,
+        ),
+        findsNothing,
       );
-      expect(composer.selection.radius, before.radius);
-      expect(composer.selection.center, before.center);
     });
+
+    testWidgets('a draft paints no audience circle around its scene point', (
+      tester,
+    ) async {
+      await pump(tester);
+      await startViaSecondaryTap(tester);
+      await tester.pumpAndSettle();
+      expect(composer.createCubit, isNotNull);
+      final point = composer.selection.center.offset;
+      // A filled disk with an outline centred on the scene point is the
+      // audience overlay, not the draft marker in local coordinates.
+      final overlay = paints
+        ..circle(x: point.dx, y: point.dy, style: PaintingStyle.fill)
+        ..circle(x: point.dx, y: point.dy, style: PaintingStyle.stroke);
+      for (final element in find.byType(CustomPaint).evaluate()) {
+        if ((element.widget as CustomPaint).painter case final painter?) {
+          expect(
+            (Canvas canvas) => painter.paint(canvas, element.size!),
+            isNot(overlay),
+          );
+        }
+      }
+    });
+
+    testWidgets(
+      'panning the canvas preserves an empty audience and draft position',
+      (
+        tester,
+      ) async {
+        await pump(tester);
+        await startViaSecondaryTap(tester);
+        final before = composer.selection;
+        final from = canvas(tester).center + const Offset(200, 200);
+        final probe = cubit.graphController.sceneToViewportLocal(
+          before.center.offset,
+        );
+
+        final g = await tester.startGesture(from);
+        await g.moveBy(const Offset(-80, -60));
+        await g.moveBy(const Offset(-80, -60));
+        await g.up();
+        await tester.pump();
+
+        expect(
+          cubit.graphController.sceneToViewportLocal(before.center.offset),
+          isNot(probe),
+          reason: 'the gesture must really have panned the camera',
+        );
+        expect(composer.selection.selected, isEmpty);
+        expect(composer.selection.center, before.center);
+      },
+    );
   });
 }
 

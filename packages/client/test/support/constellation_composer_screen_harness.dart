@@ -187,6 +187,7 @@ ConstellationComposerCubit buildComposerHarnessComposer({
   Future<({Map<String, Offset> positions, Set<String> eligible})> Function()?
   peopleSnapshot,
   Set<String> eligible = const {'a'},
+  bool skipForwardLoad = false,
   String Function(String)? personName,
 }) {
   final composer = ConstellationComposerCubit(
@@ -198,8 +199,12 @@ ConstellationComposerCubit buildComposerHarnessComposer({
       beaconCreateCase: buildBeaconCreateCase(),
       effects: FakeUiEffectPort(),
     ),
-    forwardCubitFactory: (id) =>
-        ForwardCubit(beaconId: id, effects: FakeUiEffectPort()),
+    forwardCubitFactory: (id) => ForwardCubit(
+      beaconId: id,
+      effects: FakeUiEffectPort(),
+      embedded: skipForwardLoad,
+      debugSkipInitialLoad: skipForwardLoad,
+    ),
     personName: personName ?? (_) => 'Ann',
   );
   addTearDown(composer.close);
@@ -213,6 +218,7 @@ loadCandidateComposer(
   ForwardRepository forward, {
   List<ConstellationPerson> peers = const [ConstellationPerson(id: 'map-only')],
   bool trusted = false,
+  bool skipForwardLoad = false,
 }) async {
   final field = await loadComposerHarnessCubit(
     ComposerHarnessRepository(
@@ -235,6 +241,7 @@ loadCandidateComposer(
   );
   final composer = buildComposerHarnessComposer(
     eligible: const {},
+    skipForwardLoad: skipForwardLoad,
     peopleSnapshot: field.composerPeople,
     personName: field.composerPersonName,
   );
@@ -275,9 +282,10 @@ void expectTypedCandidateFailure(ConstellationComposerCubit composer) {
 }
 
 /// Create, the composer's confirmation action.
-TextButton composerCreateButton(WidgetTester tester) => tester.widget<TextButton>(
-  find.byKey(const Key('constellation.composer.create_button')),
-);
+TextButton composerCreateButton(WidgetTester tester) =>
+    tester.widget<TextButton>(
+      find.byKey(const Key('constellation.composer.create_button')),
+    );
 
 /// The candidate read failed as typed state the user can act on: nothing was
 /// thrown past the composer, the shared load-error panel offers retry in

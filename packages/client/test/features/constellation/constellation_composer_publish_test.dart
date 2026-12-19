@@ -1,5 +1,7 @@
 // `ConstellationComposerCubit.fullFormHandoff()`: Post and Request both hand
-// off immediately with the current recipient selection — no composer draft
+// off immediately with the current recipient selection, which holds only the
+// people the viewer picked (starting next to people picks nobody) — no
+// composer draft
 // continuity. Anchoring the result at the drop point is a separate, manual
 // step afterward (drag the new node, same as any other beacon on the field)
 // — see constellation_cubit.dart's anchorTargetForNode.
@@ -71,7 +73,7 @@ void main() {
       expect(handoff, isNotNull);
       expect(handoff!.kind, BeaconKind.request);
       expect(handoff.draftId, isNull);
-      expect(handoff.recipientIds, {'Ua', 'Ub', 'Uc'});
+      expect(handoff.recipientIds, isEmpty);
       expect(handoff.notes, isEmpty);
     });
 
@@ -80,6 +82,8 @@ void main() {
       'recipients',
       () async {
         composer.start(BeaconKind.request, Offset.zero);
+        await composer.toggle('Ua');
+        await composer.toggle('Uc');
         final navigator = FakeAppNavigator();
 
         await composer.fullFormHandoff()!.open(navigator);
@@ -87,7 +91,7 @@ void main() {
         // No draftId and no initialNotes: both are empty.
         expect(navigator.intents, [
           const NavIntent('createBeacon', {
-            'initialRecipientIds': {'Ua', 'Ub', 'Uc'},
+            'initialRecipientIds': {'Ua', 'Uc'},
           }),
         ]);
       },
@@ -96,15 +100,18 @@ void main() {
     test('reflects recipient changes made before hand-off', () async {
       composer.start(BeaconKind.request, Offset.zero);
       await composer.toggle('Ub');
+      await composer.toggle('Uc');
+      await composer.toggle('Ub');
       await settle();
 
       final handoff = composer.fullFormHandoff();
 
-      expect(handoff!.recipientIds, {'Ua', 'Uc'});
+      expect(handoff!.recipientIds, {'Uc'});
     });
 
     test('carries notes from an existing ForwardCubit when present', () async {
       composer.start(BeaconKind.request, Offset.zero);
+      await composer.toggle('Ua');
       await composer.contentChanged();
       await settle();
       composer.forwardCubit!.setRecipientNote('Ua', 'ты же хотел');
@@ -113,7 +120,7 @@ void main() {
 
       expect(handoff, isNotNull);
       expect(handoff!.draftId, 'server-beacon');
-      expect(handoff.recipientIds, {'Ua', 'Ub', 'Uc'});
+      expect(handoff.recipientIds, {'Ua'});
       expect(handoff.notes, {'Ua': 'ты же хотел'});
     });
   });
@@ -126,29 +133,32 @@ void main() {
 
       expect(handoff, isNotNull);
       expect(handoff!.draftId, isNull);
-      expect(handoff.recipientIds, {'Ua', 'Ub', 'Uc'});
+      expect(handoff.recipientIds, isEmpty);
     });
 
     test('reflects recipient changes made before hand-off', () async {
       composer.start(BeaconKind.post, Offset.zero);
       await composer.toggle('Ub');
+      await composer.toggle('Uc');
+      await composer.toggle('Ub');
       await settle();
 
       final handoff = composer.fullFormHandoff();
 
-      expect(handoff!.recipientIds, {'Ua', 'Uc'});
+      expect(handoff!.recipientIds, {'Uc'});
     });
 
     test('opens the Post create screen with the current recipient '
         'selection', () async {
       composer.start(BeaconKind.post, Offset.zero);
+      await composer.toggle('Ub');
       final navigator = FakeAppNavigator();
 
       await composer.fullFormHandoff()!.open(navigator);
 
       expect(navigator.intents, [
         const NavIntent('createPost', {
-          'initialRecipientIds': {'Ua', 'Ub', 'Uc'},
+          'initialRecipientIds': {'Ub'},
         }),
       ]);
     });

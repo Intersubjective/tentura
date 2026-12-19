@@ -7,6 +7,7 @@ import 'package:tentura/features/constellation/domain/entity/constellation_field
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
+import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/bond_only_user_wire.dart';
@@ -38,9 +39,17 @@ Future<void> _withWireField(
   int status = 200,
   bool transportFails = false,
   Locale locale = const Locale('en'),
+  Map<String, String> wireCandidates = const {_candidate: _name},
 }) async {
   final sent = <WireSent>[];
-  final candidates = bondOnlyUserWire(id: _candidate, name: _name);
+  final candidates = {
+    '__typename': 'query_root',
+    'forwardCandidates': [
+      for (final MapEntry(key: id, value: name) in wireCandidates.entries)
+        ...(bondOnlyUserWire(id: id, name: name)['forwardCandidates']
+            as List<Object?>),
+    ],
+  };
   await withRemoteWire(
     {'ForwardCandidatesFetch': candidates},
     sent,
@@ -55,9 +64,10 @@ Future<void> _withWireField(
       addTearDown(forward.dispose);
       final (:field, :composer) = await loadCandidateComposer(
         forward,
-        peers: const [
-          ConstellationPerson(id: _candidate),
-          ConstellationPerson(id: _fieldOnly),
+        skipForwardLoad: true,
+        peers: [
+          for (final id in wireCandidates.keys) ConstellationPerson(id: id),
+          const ConstellationPerson(id: _fieldOnly),
         ],
         trusted: true,
       );
@@ -101,38 +111,93 @@ void main() {
       'Field-only peer never gets one',
       (tester) async {
         await _withWireField(tester, (field, composer, fieldOnlyAt) async {
-          expect(composer.selection.eligible, {_candidate});
+          expect(composer.state.eligible, {_candidate});
           // Start from an empty audience so every step below is fixed.
           composer.restoreRecipients(const {}, const {});
           await tester.tap(
             find.byKey(const Key('constellation.composer.add_person')),
           );
           await tester.pumpAndSettle();
-          expect(composer.selection.manualSelectionEnabled, isTrue);
-          expect(composer.selection.selected, isEmpty);
+          expect(composer.state.manualSelectionEnabled, isTrue);
+          expect(composer.state.selected, isEmpty);
           expect(_chip(_candidate), findsNothing);
 
           expect(_node(_candidate), findsOneWidget);
           await tester.tap(_node(_candidate));
           await tester.pumpAndSettle();
-          expect(composer.selection.selected, {_candidate});
+          expect(composer.state.selected, {_candidate});
           expect(
             find.descendant(of: _chip(_candidate), matching: find.text(_name)),
             findsOneWidget,
           );
 
-          // Where the Field drew the Field-only peer, and the map-tap,
-          // circle-drop and restore intents for it: none may choose it.
+          // Where the Field drew the Field-only peer, and the map-tap and
+          // restore intents for it: none may choose it.
           await tester.tapAt(fieldOnlyAt);
           await tester.pumpAndSettle();
           composer
             ..toggleMapRecipient(_fieldOnly)
-            ..personDropped(_fieldOnly)
             ..restoreRecipients({_candidate, _fieldOnly}, const {});
           await tester.pumpAndSettle();
           expect(_chip(_fieldOnly), findsNothing);
-          expect(composer.selection.selected, {_candidate});
-          expect(composer.selection.eligible, {_candidate});
+          expect(composer.state.selected, {_candidate});
+          expect(composer.state.eligible, {_candidate});
+        });
+      },
+    );
+
+    testWidgets(
+      'starting the composer with a wire candidate laid out on the Field '
+      'addresses nobody until the viewer picks them',
+      (tester) async {
+        await _withWireField(tester, (field, composer, _) async {
+          expect(composer.state.eligible, {_candidate});
+          expect(_node(_candidate), findsOneWidget);
+          await composer.contentChanged();
+          await tester.pumpAndSettle();
+          expect(composer.state.selected, isEmpty);
+          expect(_chip(_candidate), findsNothing);
+          expect(
+            find.text(L10nEn().constellationComposerRecipients(0)),
+            findsOneWidget,
+          );
+
+          expect(composer.forwardCubit, isNotNull);
+          expect(composer.forwardCubit!.state.selectedIds, isEmpty);
+          expect(composer.fullFormHandoff()!.recipientIds, isEmpty);
+        });
+      },
+    );
+
+    testWidgets(
+      'starting the composer among three wire candidates laid out on the '
+      'Field addresses none of them',
+      (tester) async {
+        const three = {
+          'Ucandidate001': 'Clara',
+          'Ucandidate002': 'Boris',
+          'Ucandidate003': 'Dana',
+        };
+        await _withWireField(wireCandidates: three, tester, (
+          field,
+          composer,
+          _,
+        ) async {
+          expect(composer.state.eligible, three.keys.toSet());
+          await composer.contentChanged();
+          await tester.pumpAndSettle();
+          for (final id in three.keys) {
+            expect(_node(id), findsOneWidget, reason: '$id is on the map');
+            expect(_chip(id), findsNothing, reason: 'no chip for $id');
+          }
+          expect(composer.state.selected, isEmpty);
+          expect(
+            find.text(L10nEn().constellationComposerRecipients(0)),
+            findsOneWidget,
+          );
+
+          expect(composer.forwardCubit!.state.selectedIds, isEmpty);
+          expect(composer.fullFormHandoff()!.recipientIds, isEmpty);
         });
       },
     );
@@ -147,8 +212,8 @@ void main() {
             (field, composer, _) async {
               expectCandidateLoadFailure(tester, locale: locale);
               expectTypedCandidateFailure(composer);
-              expect(composer.selection.eligible, isEmpty);
-              expect(composer.selection.selected, isEmpty);
+              expect(composer.state.eligible, isEmpty);
+              expect(composer.state.selected, isEmpty);
               expect(_chip(_fieldOnly), findsNothing);
             },
             status: 500,
@@ -165,12 +230,12 @@ void main() {
         await _withWireField(tester, (field, composer, _) async {
           expectCandidateLoadFailure(tester);
           expectTypedCandidateFailure(composer);
-          expect(composer.selection.eligible, isEmpty);
+          expect(composer.state.eligible, isEmpty);
           composer
             ..toggleManualSelection()
             ..toggleMapRecipient(_fieldOnly);
           await tester.pump();
-          expect(composer.selection.selected, isEmpty);
+          expect(composer.state.selected, isEmpty);
           expect(_chip(_fieldOnly), findsNothing);
         }, transportFails: true);
       },

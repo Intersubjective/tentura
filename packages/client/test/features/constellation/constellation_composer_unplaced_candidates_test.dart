@@ -1,15 +1,11 @@
 // Forward candidates the viewer can address but who are not on the normal
 // field have no graph position when the composer opens: the composing scene
-// places them only afterwards (first at a seed point, then at ring slots). The
-// circle is sized to the first people placed, so the composer opens with the
-// three nearest selected, as for people already on the field (tentura-rcp1).
+// places them only afterwards (first at a seed point, then at ring slots).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
-import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
-import 'package:tentura/features/constellation/domain/radius_recipient_selection.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
 
@@ -20,9 +16,6 @@ ConstellationField _emptyField() => ConstellationField(
   loadedAt: DateTime.utc(2026, 10, 9),
   context: '',
 );
-
-double _distance(LPoint a, LPoint b) =>
-    (Offset(a.x, a.y) - Offset(b.x, b.y)).distance;
 
 void main() {
   testWidgets(
@@ -54,8 +47,7 @@ void main() {
   );
 
   testWidgets(
-    'candidates placed only after the composer opened are sized into the '
-    'circle: the three nearest are selected',
+    'placing candidates after opening the composer selects nobody',
     (tester) async {
       final repository = ComposerHarnessRepository(_emptyField);
       final cubit = await loadComposerHarnessCubit(
@@ -92,27 +84,7 @@ void main() {
         _candidates.toSet(),
         reason: 'the composing scene placed every candidate',
       );
-      expect(selection.radius, greaterThan(kComposerMinRadius));
-      expect(
-        selection.radius,
-        closeTo(
-          RadiusRecipientSelection.startRadius(
-            selection.center,
-            selection.positions,
-            selection.eligible,
-          ),
-          1e-9,
-        ),
-        reason: 'the circle covers the third-nearest placed candidate',
-      );
-      final nearest = selection.eligible.toList()
-        ..sort(
-          (x, y) => _distance(
-            selection.positions[x]!,
-            selection.center,
-          ).compareTo(_distance(selection.positions[y]!, selection.center)),
-        );
-      expect(selection.selected, nearest.take(3).toSet());
+      expect(selection.selected, isEmpty);
     },
   );
 }
