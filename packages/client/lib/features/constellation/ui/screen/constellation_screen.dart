@@ -332,13 +332,34 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   }
 
   // On web the root scope can own focus after the sector controls replace
-  // the selection row. Only handle Escape left unclaimed by focused widgets.
+  // the selection row. Only handle Escape and Tab left unclaimed by focused
+  // widgets: the app's own Tab traversal is below the root scope, so there
+  // Tab would otherwise do nothing.
   KeyEventResult _onUnclaimedKey(KeyEvent event) {
     final focus = FocusManager.instance;
-    if (event is KeyDownEvent &&
-        event.logicalKey == LogicalKeyboardKey.escape &&
-        focus.primaryFocus == focus.rootScope &&
-        _dismissFieldMode()) {
+    if (event is! KeyDownEvent || focus.primaryFocus != focus.rootScope) {
+      return KeyEventResult.ignored;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.escape && _dismissFieldMode()) {
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.tab &&
+        _fieldVisible &&
+        ModalRoute.isCurrentOf(context) != false) {
+      // As the browser's own Tab would: onto the first (Shift: last) stop,
+      // scrolled into view as the app's traversal does from there on.
+      final stops = focus.rootScope.traversalDescendants.where(
+        (node) => node.canRequestFocus && node.context != null,
+      );
+      final backwards = HardwareKeyboard.instance.isShiftPressed;
+      final stop = backwards ? stops.lastOrNull : stops.firstOrNull;
+      if (stop == null) return KeyEventResult.ignored;
+      FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+        stop,
+        alignmentPolicy: backwards
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+            : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;

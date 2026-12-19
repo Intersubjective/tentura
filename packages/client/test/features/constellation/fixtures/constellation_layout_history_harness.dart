@@ -55,6 +55,22 @@ class LayoutHistoryServer {
   bool rejectApply = false;
   final unavailableTargets = <ConstellationAnchorTarget>{};
 
+  /// Targets whose next write the server refuses with the given reason
+  /// (for example 'reset'), whatever the op's revision.
+  final refusals = <ConstellationAnchorTarget, String>{};
+
+  /// Another device of the same account places [target] at [position]:
+  /// the target's revision moves on, so a write based on the old one is
+  /// refused as a conflict.
+  void moveRemotely(
+    ConstellationAnchorTarget target,
+    ConstellationAnchorPosition position,
+  ) {
+    revision++;
+    anchors[target] = position;
+    _targetRevisions[target] = revision;
+  }
+
   /// Thrown by every FULL Field read while set, as a server that cannot answer
   /// the read that follows a successful write.
   Exception? fetchError;
@@ -233,16 +249,19 @@ class LayoutHistoryServer {
           final expected = op['ifRevision'];
           final conflict = expected != null && expected != '$currentRevision';
           final unavailable = unavailableTargets.contains(target);
-          if (rejectApply || conflict || unavailable) {
+          final refusal = refusals.remove(target);
+          if (rejectApply || conflict || unavailable || refusal != null) {
             results.add({
               '__typename': 'v2_ConstellationAnchorOpResult',
               'clientOpId': op['clientOpId'],
               'status': 'REJECTED',
-              'reason': conflict
-                  ? 'conflict'
-                  : unavailable
-                  ? 'target_unavailable'
-                  : 'stale_revision',
+              'reason':
+                  refusal ??
+                  (conflict
+                      ? 'conflict'
+                      : unavailable
+                      ? 'target_unavailable'
+                      : 'stale_revision'),
               'resultingTargetRevision': null,
               'anchor': null,
               'replayed': false,

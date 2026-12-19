@@ -15,6 +15,7 @@ import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
@@ -119,11 +120,22 @@ class ConstellationSelectionLayers extends StatelessWidget {
     if (selection == null || cubit.state.isComposing) {
       return const SizedBox.shrink();
     }
-    return BlocBuilder<
+    return BlocConsumer<
       ConstellationSelectionCubit,
       ConstellationMultiSelection
     >(
       bloc: selection,
+      // A target the sector preview arranged was deselected, or left the
+      // Field: the preview closed with nothing written, so say why.
+      listenWhen: (previous, current) =>
+          previous.sector != null &&
+          current.sector == null &&
+          current.isActive &&
+          previous.targets.any((target) => !current.contains(target)),
+      listener: (context, _) => showSnackBar(
+        context,
+        text: L10n.of(context)!.constellationArrangeCancelled,
+      ),
       builder: (context, state) => Stack(
         fit: StackFit.expand,
         children: [
@@ -799,14 +811,6 @@ Iterable<_LivePick> _livePicks(
   }
 }
 
-/// The selected nodes «Arrange in a sector» can place now (drawn on the map
-/// and draggable), by graph node id, and how many selected ones it cannot.
-typedef ConstellationSectorItems = ({
-  Map<String, ConstellationAnchorTarget> targets,
-  List<ConstellationSectorMember> members,
-  int skipped,
-});
-
 ConstellationSectorItems constellationSectorItems(
   ConstellationCubit cubit,
   ConstellationMultiSelection selection,
@@ -876,6 +880,20 @@ ConstellationSectorLayout? constellationSectorPreview({
   );
 }
 
+/// The preview of the sector being edited, from the nodes and spacing frozen
+/// when it opened ([ConstellationSectorDraft.inputs]).
+ConstellationSectorLayout? _frozenSectorPreview(
+  ConstellationMultiSelection selection,
+) {
+  final inputs = selection.sector?.inputs;
+  if (inputs == null) return null;
+  return constellationSectorPreview(
+    selection: selection,
+    items: inputs.items,
+    minSpacing: inputs.minSpacing,
+  );
+}
+
 /// The viewer's scene centre: where the field is arranged around.
 Offset _viewerScenePoint(ConstellationCubit cubit) {
   final point = cubit.graphController.renderSnapshot.resolvePosition(
@@ -895,7 +913,8 @@ Offset _viewerScenePoint(ConstellationCubit cubit) {
 /// full circle around the middle of the arranged nodes instead, so the
 /// centre handle is on screen to grab. Its outer radius is the smallest that
 /// holds every node [minSpacing] apart
-/// ([constellationSectorCompactOuterRadius]).
+/// ([constellationSectorCompactOuterRadius]). [items] and [minSpacing] are
+/// frozen in the draft: the preview and Apply use them from then on.
 ConstellationSectorDraft constellationSectorInitialDraft({
   required ConstellationCubit cubit,
   required ConstellationSectorItems items,
@@ -907,6 +926,7 @@ ConstellationSectorDraft constellationSectorInitialDraft({
     minSpacing: minSpacing,
   );
   return draft.copyWith(
+    inputs: ConstellationShapeInputs(items: items, minSpacing: minSpacing),
     outerRadius: constellationSectorCompactOuterRadius(
       innerRadius: draft.radius,
       span: draft.span,
@@ -960,260 +980,68 @@ ConstellationSectorDraft _initialSector({
   );
 }
 
-/// The parts of the sector a press can grab, in the order a press is tested
-/// against them where their hit areas overlap.
-enum _SectorGrip {
-  radius,
-  outerRadius,
-  endEdge,
-  startEdge,
-  direction,
-  centre,
-  body,
-}
-
 Offset _unit(double angle) => Offset(math.cos(angle), math.sin(angle));
 
-/// The resize cursor closest to a drag along [angle] (screen radians, y
-/// down): the radius handles resize along their own radius.
-MouseCursor _radialResizeCursor(double angle) {
-  // Fold to [0, π): a resize cursor points both ways.
-  final a = angle % math.pi;
-  const eighth = math.pi / 8;
-  if (a < eighth || a >= 7 * eighth) return SystemMouseCursors.resizeLeftRight;
-  if (a < 3 * eighth) return SystemMouseCursors.resizeUpLeftDownRight;
-  if (a < 5 * eighth) return SystemMouseCursors.resizeUpDown;
-  return SystemMouseCursors.resizeUpRightDownLeft;
-}
-
-/// The radians from [from] to [to], the short way round: in (-π, π].
-double _turn(double from, double to) {
-  var delta = (to - from) % (2 * math.pi);
-  if (delta > math.pi) delta -= 2 * math.pi;
-  return delta;
-}
-
-/// The sector as drawn now, in viewport coordinates. The shape follows the
-/// scene (it grows and shrinks with the zoom); the handles keep their size
-/// and never overlap, at any zoom and width.
-///
-/// Handle layout: the centre, the inner radius, the outer radius and the
-/// turn handle sit on the sector's middle line, in that order outward (the
-/// radius handles on their arcs, the turn handle just past the outer one);
-/// the edge handles sit at the outer corners, moved sideways off the middle
-/// line when the sector is too narrow to hold them clear of it. Where a thin
-/// band or the zoom brings a handle onto its neighbour it gives way, and a
-/// thin line ties it to its place on the shape.
+/// The sector as drawn now, in viewport coordinates: the shape follows the
+/// scene (it grows and shrinks with the zoom).
 final class _SectorGeometry {
-  factory _SectorGeometry({
+  _SectorGeometry({
     required GraphController<NodeDetails, EdgeDetails> controller,
-    required ConstellationSectorDraft draft,
-    required ConstellationSectorLayout? preview,
-    required double minSpacing,
-    required double hit,
-  }) {
-    final scale = controller.cameraScale;
-    final inner = (preview?.inner ?? draft.radius) * scale;
-    final outer = (preview?.outer ?? draft.outerRadius) * scale;
-    // The outer handle stays on its arc so it follows the pointer; when the
-    // band is thinner than a handle the inner one gives way towards the
-    // centre, and at a far zoom both move out off the centre handle.
-    final outerHandle = math.max(outer, 2 * hit);
-    final innerHandle = math.min(math.max(inner, hit), outerHandle - hit);
-    return _SectorGeometry._(
-      draft: draft,
-      preview: preview,
-      centre: controller.sceneToViewportLocal(draft.centre.offset),
-      scale: scale,
-      inner: inner,
-      outer: outer,
-      // A press on a node of the outer ring still grabs the sector.
-      reach: outer + minSpacing * scale / 2,
-      innerHandle: innerHandle,
-      outerHandle: outerHandle,
-      hit: hit,
-    );
-  }
-
-  _SectorGeometry._({
     required this.draft,
     required this.preview,
-    required this.centre,
-    required this.scale,
-    required this.inner,
-    required this.outer,
-    required this.reach,
-    required this.innerHandle,
-    required this.outerHandle,
     required this.hit,
-  });
+  }) : centre = controller.sceneToViewportLocal(draft.centre.offset),
+       scale = controller.cameraScale {
+    inner = (preview?.inner ?? draft.radius) * scale;
+    outer = (preview?.outer ?? draft.outerRadius) * scale;
+    // A press on a node of the outer ring still grabs the sector.
+    reach = outer + draft.inputs.minSpacing * scale / 2;
+  }
 
   final ConstellationSectorDraft draft;
   final ConstellationSectorLayout? preview;
   final Offset centre;
   final double scale;
 
-  /// Viewport radius of the inner edge (the first ring).
-  final double inner;
-
-  /// Viewport radius of the outer edge (the last ring).
-  final double outer;
-
-  /// How far from the centre a press still grabs the sector.
-  final double reach;
-
-  /// Viewport distance of the inner radius handle from the centre: on the
-  /// inner edge, unless that is within a handle of the outer one or of the
-  /// centre.
-  final double innerHandle;
-
-  /// Viewport distance of the outer radius and edge handles from the centre:
-  /// on the outer edge, unless the zoom brings it within two handles of the
-  /// centre.
-  final double outerHandle;
-
-  /// Diameter of a handle's hit area.
+  /// Diameter of the area around the centre a press grabs.
   final double hit;
 
-  /// Where [grip] belongs on the shape; its handle may sit further out
-  /// ([handle]).
-  Offset anchor(_SectorGrip grip) => switch (grip) {
-    _SectorGrip.radius => centre + _unit(draft.direction) * inner,
-    _SectorGrip.outerRadius ||
-    _SectorGrip.direction => centre + _unit(draft.direction) * outer,
-    _SectorGrip.startEdge => centre + _unit(draft.start) * outer,
-    _SectorGrip.endEdge => centre + _unit(draft.end) * outer,
-    _SectorGrip.centre || _SectorGrip.body => centre,
-  };
+  /// Viewport radius of the inner edge (the first ring).
+  late final double inner;
 
-  Offset handle(_SectorGrip grip) => switch (grip) {
-    _SectorGrip.radius => centre + _unit(draft.direction) * innerHandle,
-    _SectorGrip.outerRadius => centre + _unit(draft.direction) * outerHandle,
-    _SectorGrip.direction =>
-      centre + _unit(draft.direction) * (outerHandle + hit),
-    _SectorGrip.startEdge => _edgeHandle(draft.start, -1),
-    _SectorGrip.endEdge => _edgeHandle(draft.end, 1),
-    _SectorGrip.centre || _SectorGrip.body => centre,
-  };
+  /// Viewport radius of the outer edge (the last ring).
+  late final double outer;
 
-  /// The corner at [angle], moved sideways ([side] -1 towards the start, 1
-  /// towards the end) until it is a whole handle clear of the middle line,
-  /// where the other handles are (and so of the other corner). The seam of a
-  /// full circle is behind the centre, far from all of them.
-  Offset _edgeHandle(double angle, int side) {
-    final corner = centre + _unit(angle) * outerHandle;
-    if (draft.isFullCircle) return corner;
-    final clear = outerHandle * math.sin(draft.span / 2).abs();
-    if (clear >= hit) return corner;
-    return corner + _unit(draft.direction + side * math.pi / 2) * (hit - clear);
-  }
+  /// How far from the centre a press still grabs the sector.
+  late final double reach;
 
-  /// The handles drawn now: a full circle has one seam handle, the end.
-  Iterable<_SectorGrip> get handles => [
-    for (final grip in _SectorGrip.values)
-      if (grip != _SectorGrip.body &&
-          !(grip == _SectorGrip.startEdge && draft.isFullCircle))
-        grip,
-  ];
-
-  /// What a press at [local] grabs; null when it is off the sector. Where
-  /// hit areas touch the handle nearest the press wins, then the one listed
-  /// first; a press inside the sector but on no handle grabs the whole
-  /// sector.
-  _SectorGrip? gripAt(Offset local) {
-    _SectorGrip? nearest;
-    var best = double.infinity;
-    for (final grip in handles) {
-      final distance = (local - handle(grip)).distance;
-      if (distance <= hit / 2 && distance < best) {
-        nearest = grip;
-        best = distance;
-      }
-    }
-    if (nearest != null) return nearest;
+  /// Whether a press at [local] grabs the sector: on its centre or inside
+  /// its shape.
+  bool grabs(Offset local) {
     final offset = local - centre;
-    if (offset.distance > reach) return null;
-    if (draft.isFullCircle) return _SectorGrip.body;
+    if (offset.distance <= hit / 2) return true;
+    if (offset.distance > reach) return false;
+    if (draft.isFullCircle) return true;
     final along =
         (math.atan2(offset.dy, offset.dx) - draft.start) % (2 * math.pi);
-    return along <= draft.span ? _SectorGrip.body : null;
+    return along <= draft.span;
   }
 }
 
-/// A grip being dragged: the sector and the pointer when it was grabbed,
-/// and how far the pointer has turned around the centre since.
-final class _GripDrag {
-  _GripDrag({
-    required this.grip,
-    required this.draft,
-    required this.downScene,
-  }) : _lastAngle = _angleOf(downScene, draft);
+/// The sector's centre being dragged: the sector and the pointer when it
+/// was grabbed.
+typedef _CentreDrag = ({ConstellationSectorDraft draft, Offset downScene});
 
-  final _SectorGrip grip;
-  final ConstellationSectorDraft draft;
-  final Offset downScene;
-  double _lastAngle;
-  double _turned = 0;
-
-  static double _angleOf(Offset scene, ConstellationSectorDraft draft) {
-    final offset = scene - draft.centre.offset;
-    return math.atan2(offset.dy, offset.dx);
-  }
-
-  /// The sector with the pointer now at [scene]. The inner radius stops at
-  /// [minSpacing] from the centre, so the band never collapses onto it.
-  ConstellationSectorDraft update(Offset scene, double minSpacing) {
-    final angle = _angleOf(scene, draft);
-    // Summed step by step, so a turn past the back of the circle keeps
-    // going instead of jumping.
-    _turned += _turn(_lastAngle, angle);
-    _lastAngle = angle;
-    final centre = draft.centre.offset;
-    final pulled = (scene - centre).distance - (downScene - centre).distance;
-    return switch (grip) {
-      // Past the outer radius it pushes that along.
-      _SectorGrip.radius => draft.copyWith(
-        radius: (math.max(draft.radius, minSpacing) + pulled).clamp(
-          minSpacing,
-          _maxSectorRadius,
-        ),
-      ),
-      // Stops at the inner radius: the nodes are then on one ring.
-      _SectorGrip.outerRadius => draft.copyWith(
-        outerRadius: (draft.outerRadius + pulled).clamp(
-          math.min(draft.radius, _maxSectorRadius),
-          _maxSectorRadius,
-        ),
-      ),
-      _SectorGrip.endEdge => draft.withEdgeMoved(
-        ConstellationSectorEdge.end,
-        _turned,
-      ),
-      _SectorGrip.startEdge => draft.withEdgeMoved(
-        ConstellationSectorEdge.start,
-        _turned,
-      ),
-      _SectorGrip.direction => draft.copyWith(
-        direction: draft.direction + _turned,
-      ),
-      _SectorGrip.centre || _SectorGrip.body => draft.copyWith(
-        centre: _clampToEnvelope((centre + scene - downScene).lPoint),
-      ),
-    };
-  }
-}
-
-/// Editing «Arrange in a sector» on the map, as in a graphics editor (#644):
-/// drag the centre handle or the sector itself to move it anywhere, the
-/// arrows on the inner and outer arc to set the band the nodes go in, the
-/// dots at the two outer corners to move either edge (direction and width at
-/// once, up to the whole circle) and the one just past the outer arc to turn
-/// it. Ghosts show where every node will go.
+/// Editing «Arrange in a sector» on the map (#644): a press on the sector's
+/// centre or inside its shape drags the centre; Size, turning, width and
+/// moving the centre without a pointer are on the bar. Ghosts show where
+/// every node will go, from the nodes and places frozen when the preview
+/// opened; nothing is written until Apply. A node of the preview that leaves
+/// the Field is deselected, which closes the preview.
 ///
-/// The handles are the composer's (`ConstellationComposerHandle`): drawn at a
-/// fixed size whatever the zoom, a press inside one claims the gesture at
-/// once. A press off the sector moves the map with one finger or the mouse;
-/// two fingers pan and pinch and the wheel zooms anywhere.
+/// A press off the sector moves the map with one finger or the mouse; a
+/// second finger hands the gesture to the camera (pan and pinch), and the
+/// wheel zooms anywhere.
 class _SectorEditor extends StatefulWidget {
   const _SectorEditor({required this.cubit, required this.selection});
 
@@ -1228,75 +1056,67 @@ class _SectorEditorState extends State<_SectorEditor> {
   late final _camera = _Camera(widget.cubit.graphController);
   final _session = _Session();
 
-  /// What the first pointer of the session landed on.
-  _SectorGrip? _pressed;
-  _GripDrag? _drag;
+  /// Whether the first pointer of the session landed on the sector.
+  bool _pressed = false;
+  _CentreDrag? _drag;
 
-  double get _hit =>
-      math.max(context.tt.buttonHeight, kMinInteractiveDimension);
+  @override
+  void initState() {
+    super.initState();
+    widget.cubit.graphController.addListener(_dropTargetsOffField);
+  }
 
-  ({
-    ConstellationSectorItems items,
-    double minSpacing,
-    ConstellationSectorLayout? preview,
-    _SectorGeometry? geometry,
-  })
-  _frame(BuildContext context) {
-    final cubit = widget.cubit;
-    final state = widget.selection.state;
-    final items = constellationSectorItems(cubit, state);
-    final minSpacing = constellationSectorSpacing(
-      context,
-      cubit,
-      items.targets.values,
-    );
-    final preview = constellationSectorPreview(
-      selection: state,
-      items: items,
-      minSpacing: minSpacing,
-    );
-    final sector = state.sector;
-    return (
-      items: items,
-      minSpacing: minSpacing,
-      preview: preview,
-      geometry: sector == null
-          ? null
-          : _SectorGeometry(
-              controller: cubit.graphController,
-              draft: sector,
-              preview: preview,
-              minSpacing: minSpacing,
-              hit: _hit,
-            ),
+  @override
+  void dispose() {
+    widget.cubit.graphController.removeListener(_dropTargetsOffField);
+    super.dispose();
+  }
+
+  /// A node of the preview that is no longer on the Field (removed, or
+  /// hidden) is no longer selected either, so the preview closes.
+  void _dropTargetsOffField() {
+    final sector = widget.selection.state.sector;
+    if (sector == null) return;
+    final nodes =
+        widget.cubit.graphController.renderSnapshot.topology.nodesById;
+    final gone = [
+      for (final MapEntry(key: graphId, value: target)
+          in sector.inputs.items.targets.entries)
+        if (!nodes.containsKey(graphId)) target,
+    ];
+    if (gone.isNotEmpty) widget.selection.removeAll(gone);
+  }
+
+  _SectorGeometry? _geometry() {
+    final sector = widget.selection.state.sector;
+    if (sector == null) return null;
+    return _SectorGeometry(
+      controller: widget.cubit.graphController,
+      draft: sector,
+      preview: _frozenSectorPreview(widget.selection.state),
+      hit: math.max(context.tt.buttonHeight, kMinInteractiveDimension),
     );
   }
 
   void _down(PointerEvent event) {
     final first = !_session.active;
     _session.down(event);
-    if (first) {
-      _pressed = _frame(context).geometry?.gripAt(event.localPosition);
-      _drag = null;
-    } else {
-      // A second finger: the rest of the session moves the map.
-      _drag = null;
-    }
+    // A second finger: the rest of the session moves the map.
+    _pressed = first && (_geometry()?.grabs(event.localPosition) ?? false);
+    _drag = null;
   }
 
   void _onStart(ScaleStartDetails details) {
     final sector = widget.selection.state.sector;
-    final pressed = _pressed;
     if (_session.multi ||
         details.pointerCount > 1 ||
-        pressed == null ||
+        !_pressed ||
         sector == null) {
       _drag = null;
       _camera.start(details);
       return;
     }
-    _drag = _GripDrag(
-      grip: pressed,
+    _drag = (
       draft: sector,
       downScene: widget.cubit.graphController.viewportLocalToScene(
         details.localFocalPoint,
@@ -1311,13 +1131,14 @@ class _SectorEditorState extends State<_SectorEditor> {
       _camera.update(details);
       return;
     }
-    final minSpacing = _frame(context).minSpacing;
+    final scene = widget.cubit.graphController.viewportLocalToScene(
+      details.localFocalPoint,
+    );
     widget.selection.editSector(
-      drag.update(
-        widget.cubit.graphController.viewportLocalToScene(
-          details.localFocalPoint,
+      drag.draft.copyWith(
+        centre: _clampToEnvelope(
+          (drag.draft.centre.offset + scene - drag.downScene).lPoint,
         ),
-        minSpacing,
       ),
     );
   }
@@ -1346,14 +1167,9 @@ class _SectorEditorState extends State<_SectorEditor> {
         child: ListenableBuilder(
           listenable: Listenable.merge([controller, controller.cameraRevision]),
           builder: (context, _) {
-            final frame = _frame(context);
-            final geometry = frame.geometry;
+            final geometry = _geometry();
             if (geometry == null) return const SizedBox.expand();
-            return _SectorView(
-              cubit: widget.cubit,
-              geometry: geometry,
-              items: frame.items,
-            );
+            return _SectorView(cubit: widget.cubit, geometry: geometry);
           },
         ),
       ),
@@ -1361,21 +1177,15 @@ class _SectorEditorState extends State<_SectorEditor> {
   }
 }
 
-/// The sector, its ghosts and its handles.
+/// The sector and its ghosts.
 class _SectorView extends StatelessWidget {
-  const _SectorView({
-    required this.cubit,
-    required this.geometry,
-    required this.items,
-  });
+  const _SectorView({required this.cubit, required this.geometry});
 
   final ConstellationCubit cubit;
   final _SectorGeometry geometry;
-  final ConstellationSectorItems items;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = L10n.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final tt = context.tt;
     final controller = cubit.graphController;
@@ -1397,119 +1207,16 @@ class _SectorView extends StatelessWidget {
         ));
       }
     }
-    Widget handle(
-      _SectorGrip grip,
-      String key,
-      String label,
-      MouseCursor cursor, {
-      IconData? icon,
-      double iconTurn = 0,
-    }) {
-      final at = geometry.handle(grip);
-      final hit = geometry.hit;
-      return Positioned(
-        key: Key('constellation.sector.$key'),
-        left: at.dx - hit / 2,
-        top: at.dy - hit / 2,
-        width: hit,
-        height: hit,
-        // Hover affordance only: presses reach the editor's own hit test.
-        child: MouseRegion(
-          cursor: cursor,
-          child: IgnorePointer(
-            child: Semantics(
-              label: label,
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: scheme.onPrimary,
-                      width: TenturaSpacing.focusRing,
-                    ),
-                  ),
-                  child: SizedBox.square(
-                    dimension: tt.iconSize,
-                    child: icon == null
-                        ? null
-                        : Transform.rotate(
-                            angle: iconTurn,
-                            child: Icon(
-                              icon,
-                              size: tt.iconSize - tt.tightGap,
-                              color: scheme.onPrimary,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        CustomPaint(
-          key: const Key('constellation.sector.shape'),
-          painter: _SectorPainter(
-            geometry: geometry,
-            ghosts: ghosts,
-            color: scheme.primary,
-            guide: tt.divider,
-            error: scheme.error,
-            stroke: tt.tightGap / 2,
-          ),
-        ),
-        handle(
-          _SectorGrip.centre,
-          'centre',
-          l10n.constellationArrangeCentre,
-          SystemMouseCursors.move,
-          icon: Icons.open_with,
-        ),
-        handle(
-          _SectorGrip.direction,
-          'direction',
-          l10n.constellationArrangeDirection,
-          SystemMouseCursors.grab,
-          icon: Icons.rotate_right,
-        ),
-        if (!geometry.draft.isFullCircle)
-          handle(
-            _SectorGrip.startEdge,
-            'start',
-            l10n.constellationArrangeStartEdge,
-            SystemMouseCursors.grab,
-          ),
-        handle(
-          _SectorGrip.endEdge,
-          'end',
-          l10n.constellationArrangeEndEdge,
-          SystemMouseCursors.grab,
-        ),
-        // Arrows along the radius, so they read as «drag in or out» and not
-        // as more corners of the sector.
-        handle(
-          _SectorGrip.radius,
-          'radius',
-          l10n.constellationArrangeRadius,
-          _radialResizeCursor(geometry.draft.direction),
-          icon: Icons.unfold_more,
-          iconTurn: geometry.draft.direction + math.pi / 2,
-        ),
-        handle(
-          _SectorGrip.outerRadius,
-          'outer',
-          l10n.constellationArrangeOuterRadius,
-          _radialResizeCursor(geometry.draft.direction),
-          icon: Icons.unfold_more,
-          iconTurn: geometry.draft.direction + math.pi / 2,
-        ),
-      ],
+    return CustomPaint(
+      key: const Key('constellation.sector.shape'),
+      painter: _SectorPainter(
+        geometry: geometry,
+        ghosts: ghosts,
+        color: scheme.primary,
+        guide: tt.divider,
+        error: scheme.error,
+        stroke: tt.tightGap / 2,
+      ),
     );
   }
 }
@@ -1570,15 +1277,7 @@ class _SectorPainter extends CustomPainter {
         canvas.drawLine(centre, centre + _unit(angle) * inner, faint);
       }
     }
-    // A handle kept clear of its neighbours is tied to its place on the
-    // shape by a thin line.
-    for (final grip in geometry.handles) {
-      final from = geometry.anchor(grip);
-      final to = geometry.handle(grip);
-      if ((to - from).distance > 0.5) canvas.drawLine(from, to, thin);
-    }
-    // The rings the nodes go on, faintly; the two edges the radius handles
-    // drag, in full.
+    // The rings the nodes go on, faintly; the inner and outer edge in full.
     for (final radius in geometry.preview?.rings ?? const <double>[]) {
       _arc(canvas, centre, radius * geometry.scale, draft, faint);
     }
@@ -1681,6 +1380,37 @@ class ConstellationSelectionBar extends StatelessWidget {
   /// One turn of the rotate buttons.
   static const rotateStep = math.pi / 12;
 
+  /// One step of the Size buttons: both radii are multiplied (or divided)
+  /// by it.
+  static const sizeStep = 1.25;
+
+  /// How far one press of a move button takes the centre, on screen.
+  static const moveStep = kMinInteractiveDimension;
+
+  /// Size up or down by one step; the outer radius stops at the largest the
+  /// field holds.
+  void _resize(ConstellationSelectionCubit selection, {required bool up}) {
+    final sector = selection.state.sector;
+    if (sector == null) return;
+    selection.scaleSector(
+      up
+          ? math.min(sizeStep, _maxSectorRadius / sector.outerRadius)
+          : 1 / sizeStep,
+    );
+  }
+
+  /// Moves the centre one [moveStep] along [direction] on screen.
+  void _move(ConstellationSelectionCubit selection, Offset direction) {
+    final sector = selection.state.sector;
+    if (sector == null) return;
+    final by = direction * moveStep / cubit.graphController.cameraScale;
+    selection.editSector(
+      sector.copyWith(
+        centre: _clampToEnvelope((sector.centre.offset + by).lPoint),
+      ),
+    );
+  }
+
   void _beginSector(
     BuildContext context,
     ConstellationSelectionCubit selection,
@@ -1689,23 +1419,6 @@ class ConstellationSelectionBar extends StatelessWidget {
     selection.beginSector(
       constellationSectorInitialDraft(
         cubit: cubit,
-        items: items,
-        minSpacing: constellationSectorSpacing(
-          context,
-          cubit,
-          items.targets.values,
-        ),
-      ),
-    );
-  }
-
-  ({ConstellationSectorItems items, ConstellationSectorLayout? preview})
-  _preview(BuildContext context, ConstellationMultiSelection state) {
-    final items = constellationSectorItems(cubit, state);
-    return (
-      items: items,
-      preview: constellationSectorPreview(
-        selection: state,
         items: items,
         minSpacing: constellationSectorSpacing(
           context,
@@ -1727,9 +1440,11 @@ class ConstellationSelectionBar extends StatelessWidget {
     }
   }
 
-  void _apply(BuildContext context, ConstellationSelectionCubit selection) {
-    final (:items, :preview) = _preview(context, selection.state);
-    if (preview == null) {
+  void _apply(ConstellationSelectionCubit selection) {
+    final state = selection.state;
+    final preview = _frozenSectorPreview(state);
+    final items = state.sector?.inputs.items;
+    if (preview == null || items == null) {
       selection.cancelSector();
       return;
     }
@@ -2008,11 +1723,12 @@ class ConstellationSelectionBar extends StatelessWidget {
     final theme = Theme.of(context);
     final sector = state.sector!;
     final degrees = (sector.span * 180 / math.pi).round();
-    final (:items, :preview) = _preview(context, state);
+    final preview = _frozenSectorPreview(state);
+    final skipped = sector.inputs.items.skipped;
     final offField = preview != null && preview.outside.isNotEmpty;
     final notes = [
       l10n.constellationArrangeEditHint,
-      if (items.skipped > 0) l10n.constellationArrangeSkipped(items.skipped),
+      if (skipped > 0) l10n.constellationArrangeSkipped(skipped),
     ];
     final hints = Column(
       mainAxisSize: MainAxisSize.min,
@@ -2083,6 +1799,61 @@ class ConstellationSelectionBar extends StatelessWidget {
         ),
       ],
     );
+    IconButton control(
+      String key,
+      String tooltip,
+      IconData icon,
+      VoidCallback action,
+    ) => IconButton(
+      key: Key('constellation.selection.$key'),
+      tooltip: tooltip,
+      onPressed: _guard(context, action),
+      icon: Icon(icon),
+    );
+    final adjustments = Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        control(
+          'size_down',
+          l10n.constellationArrangeSizeDown,
+          Icons.zoom_in_map,
+          () => _resize(selection, up: false),
+        ),
+        control(
+          'size_up',
+          l10n.constellationArrangeSizeUp,
+          Icons.zoom_out_map,
+          () => _resize(selection, up: true),
+        ),
+        for (final (key, label, icon, direction) in [
+          (
+            'move_left',
+            l10n.constellationArrangeMoveLeft,
+            Icons.arrow_back,
+            const Offset(-1, 0),
+          ),
+          (
+            'move_up',
+            l10n.constellationArrangeMoveUp,
+            Icons.arrow_upward,
+            const Offset(0, -1),
+          ),
+          (
+            'move_down',
+            l10n.constellationArrangeMoveDown,
+            Icons.arrow_downward,
+            const Offset(0, 1),
+          ),
+          (
+            'move_right',
+            l10n.constellationArrangeMoveRight,
+            Icons.arrow_forward,
+            const Offset(1, 0),
+          ),
+        ])
+          control(key, label, icon, () => _move(selection, direction)),
+      ],
+    );
     final buttons = Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -2098,7 +1869,7 @@ class ConstellationSelectionBar extends StatelessWidget {
           key: const Key('constellation.selection.sector_apply'),
           onPressed: preview == null
               ? null
-              : _guard(context, () => _apply(context, selection)),
+              : _guard(context, () => _apply(selection)),
           child: Text(l10n.constellationArrangeApply),
         ),
       ],
@@ -2107,15 +1878,19 @@ class ConstellationSelectionBar extends StatelessWidget {
       return Row(
         children: [
           Expanded(child: SingleChildScrollView(child: hints)),
-          Expanded(child: angles),
+          // The slider gets the room the Size and move buttons take.
+          Expanded(flex: 2, child: angles),
+          adjustments,
           buttons,
         ],
       );
     }
+    // The controls first: on a phone the top chrome is capped, and the hint
+    // may scroll out of view but the controls must not.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [hints, angles, buttons],
+      children: [angles, adjustments, buttons, hints],
     );
   }
 }

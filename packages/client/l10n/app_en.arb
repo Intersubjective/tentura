@@ -11301,9 +11301,9 @@
       }
     }
   },
-  "constellationArrangeEditHint": "Drag the sector or its centre to move it, the arrows on its inner and outer edge to set its radii, the corners to widen it and the outermost dot to turn it.",
+  "constellationArrangeEditHint": "Drag the sector to move it. Nothing moves until you arrange.",
   "@constellationArrangeEditHint": {
-    "context": "Field map: instruction while editing «Arrange in a sector»; the handles are drawn on the map (#644)"
+    "context": "Field map: instruction while editing «Arrange in a sector»: the shape is dragged on the map, the other adjustments are bar buttons (#644)"
   },
   "constellationArrangeSkipped": "{count, plural, =1{1 selected item can't be placed and stays where it is} other{{count} selected items can't be placed and stay where they are}}",
   "@constellationArrangeSkipped": {
@@ -11318,29 +11318,33 @@
   "@constellationArrangeOffField": {
     "context": "Field map: warning in «Arrange in a sector»: some target places are beyond the edge of the field, so Apply puts those nodes at the edge instead (#644)"
   },
-  "constellationArrangeCentre": "Sector centre",
-  "@constellationArrangeCentre": {
-    "context": "Field map: accessibility label of the handle that moves the centre of «Arrange in a sector» (#644)"
+  "constellationArrangeSizeUp": "Make the sector larger",
+  "@constellationArrangeSizeUp": {
+    "context": "Field map: bar button of «Arrange in a sector» that scales the inner and outer radius up by the same step"
   },
-  "constellationArrangeRadius": "Inner radius",
-  "@constellationArrangeRadius": {
-    "context": "Field map: accessibility label of the handle on the inner arc that sets the radius of the first (innermost) ring of «Arrange in a sector» (#644)"
+  "constellationArrangeSizeDown": "Make the sector smaller",
+  "@constellationArrangeSizeDown": {
+    "context": "Field map: bar button of «Arrange in a sector» that scales the inner and outer radius down by the same step"
   },
-  "constellationArrangeOuterRadius": "Outer radius",
-  "@constellationArrangeOuterRadius": {
-    "context": "Field map: accessibility label of the handle on the outer arc that sets how far out «Arrange in a sector» reaches: the radius of its last (outermost) ring (#644)"
+  "constellationArrangeMoveLeft": "Move the sector left",
+  "@constellationArrangeMoveLeft": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre left on the map, without dragging"
   },
-  "constellationArrangeStartEdge": "Sector start edge",
-  "@constellationArrangeStartEdge": {
-    "context": "Field map: accessibility label of the handle on the counterclockwise edge of «Arrange in a sector» (#644)"
+  "constellationArrangeMoveRight": "Move the sector right",
+  "@constellationArrangeMoveRight": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre right on the map, without dragging"
   },
-  "constellationArrangeEndEdge": "Sector end edge",
-  "@constellationArrangeEndEdge": {
-    "context": "Field map: accessibility label of the handle on the clockwise edge of «Arrange in a sector» (#644)"
+  "constellationArrangeMoveUp": "Move the sector up",
+  "@constellationArrangeMoveUp": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre up on the map, without dragging"
   },
-  "constellationArrangeDirection": "Sector direction",
-  "@constellationArrangeDirection": {
-    "context": "Field map: accessibility label of the handle that turns «Arrange in a sector» (#644)"
+  "constellationArrangeMoveDown": "Move the sector down",
+  "@constellationArrangeMoveDown": {
+    "context": "Field map: bar button of «Arrange in a sector» that moves its centre down on the map, without dragging"
+  },
+  "constellationArrangeCancelled": "Arrangement cancelled: a selected item is no longer part of it.",
+  "@constellationArrangeCancelled": {
+    "context": "Field map: notice when the «Arrange in a sector» preview closes because one of its items was deselected, removed from the Field or hidden; nothing was moved"
   },
   "constellationArrangeRotateLeft": "Turn counterclockwise",
   "@constellationArrangeRotateLeft": {

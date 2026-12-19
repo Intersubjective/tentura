@@ -32,9 +32,39 @@ enum ConstellationSectorEdge {
   end,
 }
 
+/// The selected nodes «Arrange in a sector» can place (drawn on the map and
+/// draggable), by graph node id with where they were drawn, and how many
+/// selected ones it cannot.
+typedef ConstellationSectorItems = ({
+  Map<String, ConstellationAnchorTarget> targets,
+  List<ConstellationSectorMember> members,
+  int skipped,
+});
+
+/// What a shape preview arranges, captured when it opens: the nodes, where
+/// each was drawn then, and the room each takes. Later moves of those nodes
+/// show on the map but do not change the preview or what Apply writes.
+@immutable
+final class ConstellationShapeInputs {
+  const ConstellationShapeInputs({
+    required this.items,
+    required this.minSpacing,
+  });
+
+  /// Nothing to arrange.
+  static const none = ConstellationShapeInputs(
+    items: (targets: {}, members: [], skipped: 0),
+    minSpacing: 0,
+  );
+
+  final ConstellationSectorItems items;
+  final double minSpacing;
+}
+
 /// The sector the user is editing before the arrangement is written (#644):
 /// a centre anywhere on the field, the inner and outer radius of the band the
-/// nodes go in, and the sector's direction and width.
+/// nodes go in, the sector's direction and width, and the [inputs] it
+/// arranges, frozen when it opened.
 @immutable
 final class ConstellationSectorDraft {
   const ConstellationSectorDraft({
@@ -42,10 +72,13 @@ final class ConstellationSectorDraft {
     required this.radius,
     required this.direction,
     this.span = kConstellationSectorDefaultSpan,
+    this.inputs = ConstellationShapeInputs.none,
     double outerRadius = 0,
     // A private field cannot be a named initializing formal.
     // ignore: prefer_initializing_formals
   }) : _outerRadius = outerRadius;
+
+  final ConstellationShapeInputs inputs;
 
   /// Scene coordinates.
   final LPoint centre;
@@ -75,6 +108,7 @@ final class ConstellationSectorDraft {
   bool get isFullCircle => span >= kConstellationSectorMaxSpan - 1e-9;
 
   ConstellationSectorDraft copyWith({
+    ConstellationShapeInputs? inputs,
     LPoint? centre,
     double? radius,
     double? outerRadius,
@@ -84,6 +118,7 @@ final class ConstellationSectorDraft {
     final inner = math.max(0, radius ?? this.radius).toDouble();
     return ConstellationSectorDraft(
       centre: centre ?? this.centre,
+      inputs: inputs ?? this.inputs,
       radius: inner,
       // An inner radius dragged past the outer one pushes it along.
       outerRadius: math.max(outerRadius ?? this.outerRadius, inner),
@@ -94,6 +129,11 @@ final class ConstellationSectorDraft {
       ),
     );
   }
+
+  /// Size: the inner and outer radius both scaled by [factor]; the centre,
+  /// heading and width stay.
+  ConstellationSectorDraft scaled(double factor) =>
+      copyWith(radius: radius * factor, outerRadius: outerRadius * factor);
 
   /// [edge] turned by [delta] radians while the other edge stays put, as
   /// when dragging one side of a pie slice. The width stops at its limits.
@@ -114,6 +154,7 @@ final class ConstellationSectorDraft {
   @override
   bool operator ==(Object other) =>
       other is ConstellationSectorDraft &&
+      other.inputs == inputs &&
       other.centre == centre &&
       other.radius == radius &&
       other.outerRadius == outerRadius &&
@@ -121,7 +162,8 @@ final class ConstellationSectorDraft {
       other.span == span;
 
   @override
-  int get hashCode => Object.hash(centre, radius, outerRadius, direction, span);
+  int get hashCode =>
+      Object.hash(inputs, centre, radius, outerRadius, direction, span);
 }
 
 double _clampSpan(double span) =>
@@ -218,6 +260,10 @@ final class ConstellationMultiSelection {
   ConstellationMultiSelection addAll(
     Iterable<ConstellationAnchorTarget> added,
   ) => _with(targets: {...activeTargets, ...added});
+
+  ConstellationMultiSelection removeAll(
+    Iterable<ConstellationAnchorTarget> removed,
+  ) => _with(targets: {...activeTargets}..removeAll(removed));
 
   /// The nodes of a rubber-band box, merged as [merge] says.
   ConstellationMultiSelection applyBox(

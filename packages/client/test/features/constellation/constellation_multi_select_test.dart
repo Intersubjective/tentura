@@ -4,6 +4,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -14,6 +15,7 @@ import 'package:tentura/env.dart';
 import 'package:tentura/features/constellation/domain/constellation_multi_selection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field_target_kind.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_anchor_repository_port.dart';
 import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
@@ -122,6 +124,13 @@ final class _Server implements ConstellationAnchorRepositoryPort {
   /// Targets whose written position the server refused as out of range.
   final outOfRange = <ConstellationAnchorTarget>[];
 
+  /// A target whose next write the server refuses with [refuseReason]
+  /// ('conflict' for a stale revision, or 'reset'); [beforeRefusing] runs
+  /// first, mid-batch, as another device's write landing at that moment.
+  ConstellationAnchorTarget? refuseTarget;
+  String refuseReason = 'conflict';
+  void Function()? beforeRefusing;
+
   @override
   Future<ConstellationAnchorApplyResult> apply({
     required List<ConstellationAnchorApplyOp> ops,
@@ -133,6 +142,32 @@ final class _Server implements ConstellationAnchorRepositoryPort {
     final results = <ConstellationAnchorOpResult>[];
     for (final op in ops) {
       final base = op.baseRevision;
+      if (op.target == refuseTarget) {
+        refuseTarget = null;
+        beforeRefusing?.call();
+        results.add(
+          ConstellationAnchorOpResult(
+            clientOpId: op.clientOpId,
+            status: ConstellationAnchorOpStatus.rejected,
+            reason: refuseReason,
+            target: op.target,
+          ),
+        );
+        continue;
+      }
+      if (op.kind == ConstellationAnchorOpKind.delete) {
+        revision++;
+        anchors.remove(op.target);
+        results.add(
+          ConstellationAnchorOpResult(
+            clientOpId: op.clientOpId,
+            status: ConstellationAnchorOpStatus.ok,
+            resultingTargetRevision: _revision(revision),
+            target: op.target,
+          ),
+        );
+        continue;
+      }
       final position = op.position!;
       if (ConstellationAnchorPosition.validate(
             xUnits: position.xUnits,
@@ -1538,7 +1573,12 @@ void main() {
     final postA = ConstellationAnchorTarget.beacon('post-a');
     final postB = ConstellationAnchorTarget.beacon('post-b');
 
-    Finder handle(String name) => find.byKey(Key('constellation.sector.$name'));
+    /// Where the sector's centre is drawn, in global coordinates.
+    Offset sectorCentre(WidgetTester tester, _Harness h) =>
+        tester.getTopLeft(find.byType(GraphView<NodeDetails, EdgeDetails>)) +
+        h.cubit.graphController.sceneToViewportLocal(
+          h.selection.state.sector!.centre.offset,
+        );
 
     /// Activates a control in the top arranging chrome (embedded selection UI).
     Future<void> tapChromeButton(WidgetTester tester, Key key) async {
@@ -1649,25 +1689,6 @@ void main() {
           );
     }
 
-    Future<void> arc(
-      WidgetTester tester,
-      Offset from,
-      Offset centre,
-      double radians,
-    ) async {
-      final gesture = await tester.startGesture(
-        from,
-        kind: PointerDeviceKind.mouse,
-      );
-      await _frames(tester);
-      for (var i = 1; i <= 8; i++) {
-        await gesture.moveTo(turned(from, centre, radians * i / 8));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      await _frames(tester);
-    }
-
     testWidgets('is offered for two or more nodes, people or not', (
       tester,
     ) async {
@@ -1706,21 +1727,15 @@ void main() {
       expect(tester.getSize(button).height, greaterThanOrEqualTo(40));
     });
 
-    testWidgets('starts around the viewer, with a preview and every '
-        'handle', (tester) async {
+    testWidgets('starts around the viewer, with a preview', (tester) async {
       final h = await _mount(tester);
       await open(tester, h, [_ann, _bob]);
 
       final ego = tester.getCenter(_node('ego'));
       expect(
-        tester.getCenter(handle('centre')),
+        sectorCentre(tester, h),
         offsetMoreOrLessEquals(ego, epsilon: 1),
       );
-      for (final name in ['radius', 'outer', 'start', 'end', 'direction']) {
-        expect(handle(name), findsOneWidget, reason: name);
-        final size = tester.getSize(handle(name));
-        expect(size.width, greaterThanOrEqualTo(kMinInteractiveDimension));
-      }
       expect(find.byKey(const Key('constellation.sector.shape')), findsOne);
       expect(preview(tester, h).keys, unorderedEquals([_ann, _bob]));
       expect(h.server.applies, isEmpty, reason: 'nothing written yet');
@@ -1748,7 +1763,7 @@ void main() {
       );
     });
 
-    testWidgets('dragging the centre handle moves the sector anywhere', (
+    testWidgets('dragging the sector by its centre moves it anywhere', (
       tester,
     ) async {
       final h = await _mount(tester);
@@ -1756,7 +1771,7 @@ void main() {
       final before = h.selection.state.sector!;
       final scale = h.cubit.graphController.cameraScale;
 
-      final from = tester.getCenter(handle('centre'));
+      final from = sectorCentre(tester, h);
       await _drag(tester, from, from + const Offset(120, 40));
 
       final after = h.selection.state.sector!;
@@ -1776,11 +1791,14 @@ void main() {
       final h = await _mount(tester);
       await open(tester, h, [_ann, _bob]);
       final before = h.selection.state.sector!;
-      final centre = tester.getCenter(handle('centre'));
-      // On the first ring, a quarter of the way from the middle line (where
-      // the radius handles are) to the end edge.
+      final centre = sectorCentre(tester, h);
+      // On the first ring, a quarter of the way from the middle line to the
+      // end edge.
       final inside = turned(
-        tester.getCenter(handle('radius')),
+        centre +
+            Offset(math.cos(before.direction), math.sin(before.direction)) *
+                before.radius *
+                h.cubit.graphController.cameraScale,
         centre,
         before.span / 4,
       );
@@ -1792,51 +1810,21 @@ void main() {
       expect(after.direction, closeTo(before.direction, 1e-9));
     });
 
-    testWidgets('the inner arc handle changes the inner radius', (
+    testWidgets('Size up spreads the nodes over the larger band', (
       tester,
     ) async {
       final h = await _mount(tester);
       await open(tester, h, [_ann, _bob]);
       final before = h.selection.state.sector!;
-      final scale = h.cubit.graphController.cameraScale;
-      final centre = tester.getCenter(handle('centre'));
-      final from = tester.getCenter(handle('radius'));
-      final outward = (from - centre) / (from - centre).distance;
 
-      await _drag(tester, from, from + outward * 90);
-
-      final after = h.selection.state.sector!;
-      expect(after.radius - before.radius, closeTo(90 / scale, 3));
-      expect(after.centre, before.centre);
-      for (final point in preview(tester, h).values) {
-        expect(
-          (point - after.centre.offset).distance,
-          greaterThanOrEqualTo(after.radius - 1e-6),
-        );
-      }
-    });
-
-    testWidgets('the outer arc handle sets how far out the sector reaches, '
-        'and the nodes spread over it', (tester) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      final before = h.selection.state.sector!;
-      final scale = h.cubit.graphController.cameraScale;
-      final centre = tester.getCenter(handle('centre'));
-      final from = tester.getCenter(handle('outer'));
-      final outward = (from - centre) / (from - centre).distance;
-
-      await _drag(tester, from, from + outward * 150);
-
-      final after = h.selection.state.sector!;
-      expect(after.outerRadius - before.outerRadius, closeTo(150 / scale, 3));
-      expect(after.radius, before.radius, reason: 'the inner edge stays');
-      expect(after.centre, before.centre);
-      expect(
-        tester.getCenter(handle('outer')),
-        offsetMoreOrLessEquals(from + outward * 150, epsilon: 3),
-        reason: 'the handle follows the pointer',
+      await tapChromeButton(
+        tester,
+        const Key('constellation.selection.size_up'),
       );
+
+      final after = h.selection.state.sector!;
+      expect(after.outerRadius, greaterThan(before.outerRadius));
+      expect(after.centre, before.centre);
       for (final point in preview(tester, h).values) {
         final distance = (point - after.centre.offset).distance;
         expect(distance, greaterThanOrEqualTo(after.radius - 1e-6));
@@ -1844,188 +1832,28 @@ void main() {
       }
     });
 
-    testWidgets('the outer arc handle stops at the inner radius, however '
-        'tight', (tester) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      final centre = tester.getCenter(handle('centre'));
-      // Widen the band first, then pull it all the way in.
-      var from = tester.getCenter(handle('outer'));
-      var outward = (from - centre) / (from - centre).distance;
-      final initialOuterRadius =
-          h.selection.state.sector?.outerRadius ?? fail('Sector did not open');
-      // Keep the widened grip below the toolbar so it can be grabbed again.
-      await _drag(tester, from, from + outward * 12);
-      expect(
-        h.selection.state.sector?.outerRadius,
-        greaterThan(initialOuterRadius),
-      );
-      from = tester.getCenter(handle('outer'));
-      outward = (from - centre) / (from - centre).distance;
-      await _drag(tester, from, from - outward * 400);
-
-      final after = h.selection.state.sector!;
-      expect(after.outerRadius, after.radius, reason: 'one ring');
-      for (final point in preview(tester, h).values) {
-        expect(
-          (point - after.centre.offset).distance,
-          closeTo(after.radius, 1e-6),
-        );
-      }
-    });
-
-    testWidgets('the inner arc handle dragged past the outer one pushes it '
-        'along', (tester) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      final before = h.selection.state.sector!;
-      final scale = h.cubit.graphController.cameraScale;
-      final centre = tester.getCenter(handle('centre'));
-      final from = tester.getCenter(handle('radius'));
-      final outward = (from - centre) / (from - centre).distance;
-      final push = (before.outerRadius - before.radius) * scale + 80;
-
-      await _drag(tester, from, from + outward * push);
-
-      final after = h.selection.state.sector!;
-      expect(after.radius, greaterThan(before.outerRadius));
-      expect(after.outerRadius, after.radius);
-    });
-
-    testWidgets('no two handles overlap, at any width or zoom', (
-      tester,
-    ) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      final controller = h.cubit.graphController;
-      final scales = <double>{};
-      // As drawn, then zoomed out, then zoomed in (zoomBy multiplies).
-      for (final zoom in [1.0, 0.25, 16.0]) {
-        controller.zoomBy(zoom);
-        await _frames(tester);
-        scales.add(controller.cameraScale);
-        for (final degrees in [15, 30, 90, 180, 270, 330, 345, 360]) {
-          h.selection.aimSector(span: degrees * math.pi / 180);
-          await _frames(tester);
-          final names = [
-            'centre',
-            'radius',
-            'outer',
-            'direction',
-            'end',
-            if (degrees < 360) 'start',
-          ];
-          final at = {for (final name in names) name: handle(name)};
-          for (final MapEntry(key: name, value: finder) in at.entries) {
-            expect(finder, findsOneWidget, reason: name);
-          }
-          for (var i = 0; i < names.length; i++) {
-            for (var j = i + 1; j < names.length; j++) {
-              final a = tester.getCenter(at[names[i]]!);
-              final b = tester.getCenter(at[names[j]]!);
-              expect(
-                (a - b).distance,
-                greaterThanOrEqualTo(kMinInteractiveDimension - 1e-6),
-                reason:
-                    '${names[i]} and ${names[j]} at $degrees°, zoom '
-                    '${controller.cameraScale}',
-              );
-            }
-          }
-        }
-      }
-      expect(scales, hasLength(3), reason: 'three zoom levels tried');
-    });
-
-    testWidgets('the edge handles set the width from either side and the '
-        'direction handle turns it', (tester) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      final centre = tester.getCenter(handle('centre'));
-
-      var before = h.selection.state.sector!;
-      await arc(tester, tester.getCenter(handle('end')), centre, 0.4);
-      var after = h.selection.state.sector!;
-      expect(after.span - before.span, closeTo(0.4, 0.03));
-      expect(after.start, closeTo(before.start, 0.03));
-
-      before = after;
-      await arc(tester, tester.getCenter(handle('start')), centre, 0.3);
-      after = h.selection.state.sector!;
-      expect(before.span - after.span, closeTo(0.3, 0.03));
-      expect(after.end, closeTo(before.end, 0.03));
-
-      before = after;
-      await arc(tester, tester.getCenter(handle('direction')), centre, -0.5);
-      after = h.selection.state.sector!;
-      expect(after.direction - before.direction, closeTo(-0.5, 0.03));
-      expect(after.span, closeTo(before.span, 1e-9));
-      for (final point in preview(tester, h).values) {
-        final offset = point - after.centre.offset;
-        final along =
-            (math.atan2(offset.dy, offset.dx) - after.start) % (2 * math.pi);
-        expect(along, lessThanOrEqualTo(after.span + 1e-9));
-      }
-    });
-
-    testWidgets('near the whole circle each edge handle still moves its own '
-        'edge', (tester) async {
-      final h = await _mount(tester);
-      await open(tester, h, [_ann, _bob]);
-      // Pointing down puts the seam at the top, clear of the bar.
-      h.selection.aimSector(direction: math.pi / 2, span: 2 * math.pi - 0.3);
-      await _frames(tester);
-      final centre = tester.getCenter(handle('centre'));
-      final before = h.selection.state.sector!;
-
-      await arc(tester, tester.getCenter(handle('start')), centre, 0.2);
-
-      final after = h.selection.state.sector!;
-      expect(after.end, closeTo(before.end, 0.03), reason: 'end stays');
-      expect(before.span - after.span, closeTo(0.2, 0.03));
-    });
-
     testWidgets('a widened sector goes all the way round and stops there', (
       tester,
     ) async {
       final h = await _mount(tester);
       await open(tester, h, [_ann, _bob]);
-      // The end handle goes all the way round: keep the sector in the map
-      // below the top arranging chrome so a handle is never under the bar.
-      final barBottom = arrangingChromeBottom(tester);
-      final mapBox = tester.getRect(
-        find.byType(GraphView<NodeDetails, EdgeDetails>),
-      );
-      final controller = h.cubit.graphController;
-      final middle = Offset(
-        _size.width / 2,
-        mapBox.top + (mapBox.height - math.max(0, barBottom - mapBox.top)) / 2,
-      );
-      final sector = h.selection.state.sector!;
-      h.selection.editSector(
-        sector.copyWith(
-          centre: controller.viewportLocalToScene(middle).lPoint,
-          radius: 0,
-          outerRadius: 0,
-        ),
-      );
-      await _frames(tester);
-      final centre = tester.getCenter(handle('centre'));
+      final width = find.byKey(const Key('constellation.selection.width'));
+      await tester.ensureVisible(width);
+      await tester.pumpAndSettle();
 
-      // Well past the whole circle, in steps.
-      for (var i = 0; i < 4; i++) {
-        final from = tester.getCenter(handle('end'));
-        expect(
-          from.dy - kMinInteractiveDimension / 2,
-          greaterThan(barBottom),
-          reason: 'the test needs the end handle clear of the bar',
-        );
-        expect(from.dy, greaterThan(kMinInteractiveDimension / 2));
-        await arc(tester, from, centre, 1.5);
-      }
-
+      // Well past the whole circle, then on from where the thumb stopped.
+      await tester.drag(width, const Offset(400, 0));
+      await tester.pumpAndSettle();
       expect(h.selection.state.sector!.isFullCircle, isTrue);
-      expect(handle('start'), findsNothing, reason: 'one seam');
+      await tester.dragFrom(
+        tester.getRect(width).centerRight - const Offset(4, 0),
+        const Offset(400, 0),
+      );
+      await tester.pumpAndSettle();
+
+      final sector = h.selection.state.sector!;
+      expect(sector.isFullCircle, isTrue);
+      expect(sector.span, kConstellationSectorMaxSpan);
     });
 
     testWidgets('writes the people as one batch, where the preview showed, '
@@ -2034,7 +1862,7 @@ void main() {
     ) async {
       final h = await _mount(tester);
       await open(tester, h, [_ann, _bob]);
-      final from = tester.getCenter(handle('centre'));
+      final from = sectorCentre(tester, h);
       await _drag(tester, from, from + const Offset(60, 80));
       final expected = preview(tester, h);
 
@@ -2325,10 +2153,12 @@ void main() {
         final h = await _mount(tester);
         await open(tester, h, [_ann, _bob]);
         final annBefore = tester.getCenter(_node('a'));
-        final from = tester.getCenter(handle('centre'));
+        final from = sectorCentre(tester, h);
         await _drag(tester, from, from + const Offset(80, 30));
-        final radius = tester.getCenter(handle('radius'));
-        await _drag(tester, radius, radius + const Offset(-40, -40));
+        await tapChromeButton(
+          tester,
+          const Key('constellation.selection.size_up'),
+        );
 
         if (how == 'Cancel') {
           await tapChromeButton(
@@ -2374,6 +2204,765 @@ void main() {
 
       expect(h.selection.state.sector, before, reason: 'the sector stays');
       expect(tester.getCenter(_node('a')), isNot(annBefore));
+    });
+
+    // The shape preview is adjusted with Size, rotation, arc span and a
+    // centre drag (or bar nudges); there are no on-map grips. Nothing is
+    // written until Apply.
+    group('shape preview adjustments', () {
+      const sizeUp = Key('constellation.selection.size_up');
+      const sizeDown = Key('constellation.selection.size_down');
+      const rotateLeft = Key('constellation.selection.rotate_left');
+      const rotateRight = Key('constellation.selection.rotate_right');
+      const width = Key('constellation.selection.width');
+      // Moving the centre without a pointer: one bar control per direction,
+      // with the scene-axis direction it moves the centre in.
+      const moves = <(Key, double, double)>[
+        (Key('constellation.selection.move_left'), -1.0, 0.0),
+        (Key('constellation.selection.move_right'), 1.0, 0.0),
+        (Key('constellation.selection.move_up'), 0.0, -1.0),
+        (Key('constellation.selection.move_down'), 0.0, 1.0),
+      ];
+
+      ConstellationSectorDraft draft(_Harness h) => h.selection.state.sector!;
+
+      /// Signed smallest turn from [from] to [to].
+      double turn(double from, double to) {
+        var delta = (to - from) % (2 * math.pi);
+        if (delta > math.pi) delta -= 2 * math.pi;
+        return delta;
+      }
+
+      Offset mapOrigin(WidgetTester tester) => tester.getTopLeft(
+        find.byType(GraphView<NodeDetails, EdgeDetails>),
+      );
+
+      /// A global point inside the sector band, a quarter span off its
+      /// middle line, halfway between the inner and outer ring.
+      Offset insideShape(WidgetTester tester, _Harness h) {
+        final d = draft(h);
+        final ring = (d.radius + d.outerRadius) / 2;
+        final angle = d.direction + d.span / 4;
+        final scene =
+            d.centre.offset + Offset(math.cos(angle), math.sin(angle)) * ring;
+        final point =
+            mapOrigin(tester) +
+            h.cubit.graphController.sceneToViewportLocal(scene);
+        expect(
+          point.dy,
+          greaterThan(arrangingChromeBottom(tester)),
+          reason: 'the test needs a point of the shape clear of the bar',
+        );
+        return point;
+      }
+
+      /// Centres of every circle the preview paints (its destination
+      /// ghosts among them), in the preview's own coordinates.
+      List<Offset> paintedCircles(WidgetTester tester) {
+        final shape = tester.renderObject<RenderCustomPaint>(
+          find.byKey(const Key('constellation.sector.shape')),
+        );
+        final canvas = TestRecordingCanvas();
+        shape.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+        return [
+          for (final call in canvas.invocations)
+            if (call.invocation.memberName == #drawCircle)
+              call.invocation.positionalArguments.first as Offset,
+        ];
+      }
+
+      /// Every line the preview paints, as (from, to) in its own
+      /// coordinates: each ghost is joined to the node it stands for.
+      List<(Offset, Offset)> paintedLines(WidgetTester tester) {
+        final shape = tester.renderObject<RenderCustomPaint>(
+          find.byKey(const Key('constellation.sector.shape')),
+        );
+        final canvas = TestRecordingCanvas();
+        shape.paint(TestRecordingPaintingContext(canvas), Offset.zero);
+        return [
+          for (final call in canvas.invocations)
+            if (call.invocation.memberName == #drawLine)
+              (
+                call.invocation.positionalArguments[0] as Offset,
+                call.invocation.positionalArguments[1] as Offset,
+              ),
+        ];
+      }
+
+      /// Each target's ghost stands at its destination from [destinations]
+      /// and is joined to that same target: its line starts where the target
+      /// was when the preview opened or where it is drawn now.
+      void expectGhostsFor(
+        WidgetTester tester,
+        _Harness h,
+        Map<ConstellationAnchorTarget, Offset> destinations,
+        Map<ConstellationAnchorTarget, List<Offset>> nodeAt,
+      ) {
+        final lines = paintedLines(tester);
+        Offset local(Offset scene) =>
+            h.cubit.graphController.sceneToViewportLocal(scene);
+        for (final MapEntry(key: target, value: scene)
+            in destinations.entries) {
+          final to = local(scene);
+          final from = [for (final at in nodeAt[target]!) local(at)];
+          expect(
+            lines.any(
+              (line) =>
+                  (line.$2 - to).distance < 1 &&
+                  from.any((f) => (line.$1 - f).distance < 1),
+            ),
+            isTrue,
+            reason:
+                '$target keeps its ghost at $to, joined to $from; '
+                'painted $lines',
+          );
+        }
+      }
+
+      void expectGhostsAt(
+        WidgetTester tester,
+        _Harness h,
+        Map<ConstellationAnchorTarget, Offset> sceneTargets,
+      ) {
+        final circles = paintedCircles(tester);
+        for (final MapEntry(key: target, value: scene)
+            in sceneTargets.entries) {
+          final local = h.cubit.graphController.sceneToViewportLocal(scene);
+          expect(
+            circles.any((c) => (c - local).distance < 1),
+            isTrue,
+            reason: 'the preview shows $target at $local; painted $circles',
+          );
+        }
+      }
+
+      /// A real tap, as a finger would make it.
+      Future<void> tapControl(WidgetTester tester, Key key) async {
+        final finder = find.byKey(key);
+        expect(finder, findsOneWidget, reason: '$key is on the bar');
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      /// Presses Tab until keyboard focus is inside [key]'s control.
+      Future<void> tabTo(WidgetTester tester, Key key) async {
+        final finder = find.byKey(key);
+        expect(finder, findsOneWidget, reason: '$key is on the bar');
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        bool focused() {
+          final context = FocusManager.instance.primaryFocus?.context;
+          if (context == null) return false;
+          final control = finder.evaluate().single;
+          if (context == control) return true;
+          var inside = false;
+          context.visitAncestorElements((element) {
+            if (element == control) {
+              inside = true;
+              return false;
+            }
+            return true;
+          });
+          return inside;
+        }
+
+        for (var i = 0; i < 80 && !focused(); i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(focused(), isTrue, reason: '$key is reachable with Tab');
+      }
+
+      void expectSameExcept(
+        ConstellationSectorDraft before,
+        ConstellationSectorDraft after, {
+        bool centre = false,
+        bool radii = false,
+        bool direction = false,
+        bool span = false,
+      }) {
+        if (!centre) expect(after.centre, before.centre, reason: 'centre');
+        if (!radii) {
+          expect(after.radius, before.radius, reason: 'inner radius');
+          expect(after.outerRadius, before.outerRadius, reason: 'outer');
+        }
+        if (!direction) {
+          expect(after.direction, before.direction, reason: 'heading');
+        }
+        if (!span) expect(after.span, before.span, reason: 'span');
+      }
+
+      /// The centre moved by at least a scene pixel along (dx, dy) and not
+      /// at all across it.
+      void expectMovedAlong(
+        ConstellationSectorDraft before,
+        ConstellationSectorDraft after,
+        double dx,
+        double dy,
+        String reason,
+      ) {
+        final moved = after.centre.offset - before.centre.offset;
+        expect(moved.dx * dx + moved.dy * dy, greaterThan(1), reason: reason);
+        expect(moved.dx * dy - moved.dy * dx, closeTo(0, 1e-9), reason: reason);
+      }
+
+      /// Opens the preview, with the sector band clear of zero radius.
+      Future<ConstellationSectorDraft> openPreview(
+        WidgetTester tester,
+        _Harness h,
+      ) async {
+        await open(tester, h, [_ann, _bob]);
+        final d = draft(h);
+        expect(d.radius, greaterThan(0), reason: 'a band to scale');
+        return d;
+      }
+
+      testWidgets('the preview places everyone exactly where the sector '
+          'arrangement puts them, with the default footprint spacing', (
+        tester,
+      ) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+        final d = draft(h);
+        final items = constellationSectorItems(h.cubit, h.selection.state);
+        final layout = arrangeConstellationSector(
+          centre: d.centre,
+          members: items.members,
+          direction: d.direction,
+          span: d.span,
+          innerRadius: d.radius,
+          outerRadius: d.outerRadius,
+          minSpacing: constellationSectorSpacing(
+            tester.element(find.byType(ConstellationBody)),
+            h.cubit,
+            items.targets.values,
+          ),
+        );
+        expect(layout.targets, hasLength(2));
+        expectGhostsAt(tester, h, {
+          for (final MapEntry(key: graphId, value: point)
+              in layout.targets.entries)
+            items.targets[graphId]!: point.offset,
+        });
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('«Arrange in a sector» opens at the same centre, radii, '
+          'heading and span as before the shape preview', (tester) async {
+        final h = await _mount(tester);
+        enterConstellationArrangingForTests(h.selection);
+        h.selection.addAll([_ann, _bob]);
+        await _frames(tester);
+        await tapChromeButton(
+          tester,
+          const Key('constellation.selection.arrange'),
+        );
+        final d = draft(h);
+        // Recorded from the sector editor with grips, for Ann and Bob with
+        // no stored anchors in this harness.
+        expect(d.centre.x, closeTo(8192, 1e-9), reason: 'centre x');
+        expect(d.centre.y, closeTo(8192, 1e-9), reason: 'centre y');
+        expect(d.radius, closeTo(170, 1e-9), reason: 'inner radius');
+        expect(d.outerRadius, closeTo(302, 1e-9), reason: 'outer radius');
+        expect(d.direction, closeTo(-math.pi / 2, 1e-9), reason: 'heading');
+        expect(d.span, closeTo(math.pi / 2, 1e-9), reason: 'span');
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('the preview has no on-map grips for radius, edges or '
+          'heading, and offers Size, rotation, span and centre moves on the '
+          'bar', (tester) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+
+        for (final grip in const [
+          Key('constellation.sector.radius'),
+          Key('constellation.sector.outerRadius'),
+          Key('constellation.sector.startEdge'),
+          Key('constellation.sector.endEdge'),
+          Key('constellation.sector.direction'),
+        ]) {
+          expect(find.byKey(grip), findsNothing, reason: 'no $grip grip');
+        }
+        for (final key in [
+          sizeUp,
+          sizeDown,
+          rotateLeft,
+          rotateRight,
+          width,
+          for (final (key, _, _) in moves) key,
+        ]) {
+          expect(find.byKey(key), findsOneWidget, reason: '$key');
+        }
+        // The shape itself is the centre-drag surface.
+        expect(find.byKey(const Key('constellation.sector.shape')), findsOne);
+      });
+
+      testWidgets('Size scales both radii by the same factor and keeps the '
+          'centre, heading and span', (tester) async {
+        final h = await _mount(tester);
+        final start = await openPreview(tester, h);
+
+        await tapControl(tester, sizeUp);
+        final bigger = draft(h);
+        final up = bigger.radius / start.radius;
+        expect(up, greaterThan(1), reason: 'Size up grows the sector');
+        expect(bigger.outerRadius / start.outerRadius, closeTo(up, 1e-9));
+        expectSameExcept(start, bigger, radii: true);
+
+        await tapControl(tester, sizeDown);
+        await tapControl(tester, sizeDown);
+        final smaller = draft(h);
+        final down = smaller.radius / bigger.radius;
+        expect(down, lessThan(1), reason: 'Size down shrinks the sector');
+        expect(smaller.outerRadius / bigger.outerRadius, closeTo(down, 1e-9));
+        expectSameExcept(bigger, smaller, radii: true);
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('rotating keeps the span and changing the span keeps the '
+          'heading', (tester) async {
+        final h = await _mount(tester);
+        final start = await openPreview(tester, h);
+
+        await tapControl(tester, rotateRight);
+        final right = draft(h);
+        expect(
+          turn(start.direction, right.direction),
+          closeTo(math.pi / 12, 1e-9),
+        );
+        expectSameExcept(start, right, direction: true);
+
+        await tapControl(tester, rotateLeft);
+        await tapControl(tester, rotateLeft);
+        final left = draft(h);
+        expect(
+          turn(right.direction, left.direction),
+          closeTo(-math.pi / 6, 1e-9),
+        );
+        expectSameExcept(right, left, direction: true);
+
+        await tester.drag(find.byKey(width), const Offset(-60, 0));
+        await tester.pumpAndSettle();
+        final narrower = draft(h);
+        expect(narrower.span, isNot(left.span), reason: 'the slider moved');
+        expectSameExcept(left, narrower, span: true);
+        expect(h.server.applies, isEmpty);
+      });
+
+      for (final kind in [PointerDeviceKind.mouse, PointerDeviceKind.touch]) {
+        testWidgets('${kind.name}: dragging inside the shape moves only its '
+            'centre, by the dragged distance', (tester) async {
+          final h = await _mount(tester);
+          final before = await openPreview(tester, h);
+          final scale = h.cubit.graphController.cameraScale;
+          final from = insideShape(tester, h);
+          const by = Offset(-50, 30);
+
+          final gesture = await tester.startGesture(from, kind: kind);
+          await _frames(tester);
+          for (var i = 1; i <= 8; i++) {
+            await gesture.moveTo(from + by * (i / 8));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await gesture.up();
+          await _frames(tester);
+
+          final after = draft(h);
+          expect(after.centre.x - before.centre.x, closeTo(by.dx / scale, 2));
+          expect(after.centre.y - before.centre.y, closeTo(by.dy / scale, 2));
+          expectSameExcept(before, after, centre: true);
+          expect(h.server.applies, isEmpty);
+        });
+      }
+
+      testWidgets('the bar moves the centre in each direction without a '
+          'pointer drag, and nothing else', (tester) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+        for (final (key, dx, dy) in moves) {
+          final before = draft(h);
+          await tapControl(tester, key);
+          final after = draft(h);
+          expectMovedAlong(before, after, dx, dy, '$key');
+          expectSameExcept(before, after, centre: true);
+        }
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('adjusting Size, rotation, span and centre writes nothing '
+          'and leaves every node where it was', (tester) async {
+        final h = await _mount(tester);
+        final start = await openPreview(tester, h);
+        final nodes = {
+          for (final id in ['a', 'b', 'ego']) id: tester.getCenter(_node(id)),
+        };
+
+        await tapControl(tester, sizeUp);
+        await tapControl(tester, rotateRight);
+        await tester.drag(find.byKey(width), const Offset(40, 0));
+        await tester.pumpAndSettle();
+        await tapControl(tester, moves[1].$1);
+        await _drag(
+          tester,
+          insideShape(tester, h),
+          insideShape(tester, h) + const Offset(30, 20),
+        );
+        await _settle(tester);
+
+        expect(draft(h), isNot(start), reason: 'the preview changed');
+        expect(h.server.applies, isEmpty, reason: 'nothing written');
+        expect(h.server.historyAndWrites, isEmpty, reason: 'no history');
+        expect(h.server.anchors, isEmpty);
+        for (final MapEntry(key: id, value: centre) in nodes.entries) {
+          expect(tester.getCenter(_node(id)), centre, reason: '$id stays');
+        }
+      });
+
+      testWidgets('a second finger during a centre drag hands the gesture '
+          'to the camera and freezes the draft', (tester) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+        final camera = _cameraMatrix(tester);
+        final from = insideShape(tester, h);
+
+        final first = await tester.startGesture(from);
+        await _frames(tester);
+        for (var i = 1; i <= 4; i++) {
+          await first.moveTo(from + Offset(10.0 * i, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final secondAt = from + const Offset(40, 80);
+        final second = await tester.startGesture(secondAt);
+        await _frames(tester);
+        final atSecondFinger = draft(h);
+
+        for (var i = 1; i <= 8; i++) {
+          await first.moveTo(from + Offset(40 - 12.0 * i, 6.0 * i));
+          await second.moveTo(secondAt + Offset(-12.0 * i, 6.0 * i));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await first.up();
+        await second.up();
+        await _settle(tester);
+
+        expect(draft(h), atSecondFinger, reason: 'the draft stays');
+        expect(
+          _cameraMatrix(tester).storage,
+          isNot(camera.storage),
+          reason: 'the map moved',
+        );
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('one Escape closes only the preview: the targets and '
+          'Arranging stay and nothing is written', (tester) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+        await tapControl(tester, sizeUp);
+        await tapControl(tester, rotateRight);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await _settle(tester);
+
+        expect(h.selection.state.sector, isNull);
+        expect(h.selected, {_ann, _bob});
+        expect(h.selection.state.arranging, isTrue);
+        expect(h.server.applies, isEmpty);
+      });
+
+      /// A notice saying the arrangement was cancelled: one text that names
+      /// the arrangement and its cancelling, in [ru] or English.
+      Finder cancelNotice({required bool ru}) {
+        final arrangement = ru
+            ? RegExp('расстан|расстав|располож|сектор', caseSensitive: false)
+            : RegExp('arrang|sector', caseSensitive: false);
+        final cancelled = ru
+            ? RegExp('отмен|прерв', caseSensitive: false)
+            : RegExp('cancel', caseSensitive: false);
+        return find.byWidgetPredicate((widget) {
+          final text = switch (widget) {
+            Text(:final data?) => data,
+            Text(:final textSpan?) => textSpan.toPlainText(),
+            RichText(:final text) => text.toPlainText(),
+            _ => null,
+          };
+          return text != null &&
+              arrangement.hasMatch(text) &&
+              cancelled.hasMatch(text);
+        });
+      }
+
+      // Each way a target stops being one: deselected, gone from the Field
+      // after a fresh read, or hidden from the Field on this device.
+      final removals = <String, Future<void> Function(WidgetTester, _Harness)>{
+        'deselecting a target': (tester, h) async {
+          h.selection.toggle(_bob);
+          await _settle(tester);
+        },
+        'a target leaving the Field': (tester, h) async {
+          h.server.people.removeWhere((person) => person.id == 'b');
+          await tester.runAsync(
+            () => h.store.requestRefresh(ConstellationRefreshReason.load),
+          );
+          await _settle(tester);
+          expect(_node('b'), findsNothing, reason: 'Bob left the Field');
+        },
+        'hiding a target from the Field': (tester, h) async {
+          expect(
+            h.cubit.beginHideFromField(
+              targetKind: ConstellationFieldTargetKind.person,
+              beaconId: 'b',
+            ),
+            isNotNull,
+          );
+          await _settle(tester);
+          expect(_node('b'), findsNothing, reason: 'Bob is hidden');
+        },
+      };
+
+      for (final ru in [false, true]) {
+        final language = ru ? 'Russian phone' : 'English';
+        for (final MapEntry(key: removal, value: remove) in removals.entries) {
+          testWidgets('$language: $removal closes the preview with a notice '
+              'that the arrangement was cancelled, and writes nothing', (
+            tester,
+          ) async {
+            final h = await _mount(tester, phoneRu: ru);
+            await openPreview(tester, h);
+            expect(cancelNotice(ru: ru), findsNothing);
+
+            await remove(tester, h);
+
+            expect(h.selection.state.sector, isNull);
+            expect(cancelNotice(ru: ru), findsOneWidget);
+            if (ru) {
+              expect(cancelNotice(ru: false), findsNothing, reason: 'no EN');
+            }
+            expect(tester.takeException(), isNull, reason: 'no overflow');
+            expect(h.server.applies, isEmpty);
+          });
+        }
+      }
+
+      testWidgets('a remote move during the preview shows on the map but '
+          'leaves the preview destinations as they were at the start', (
+        tester,
+      ) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+        final d = draft(h);
+        final context = tester.element(find.byType(ConstellationBody));
+        final items = constellationSectorItems(h.cubit, h.selection.state);
+        final spacing = constellationSectorSpacing(
+          context,
+          h.cubit,
+          items.targets.values,
+        );
+        final atStart = preview(tester, h);
+        final annStart = _sceneCentre(h.cubit, 'a');
+        final bobStart = _sceneCentre(h.cubit, 'b');
+        final bobId = items.targets.entries
+            .firstWhere((entry) => entry.value == _bob)
+            .key;
+
+        // A place for Bob that changes where a fresh arrangement would put
+        // him: beside Ann on her other side.
+        final ann = _sceneCentre(h.cubit, 'a');
+        final reach = (ann - d.centre.offset).distance;
+        final annAngle = math.atan2(
+          ann.dy - d.centre.y,
+          ann.dx - d.centre.x,
+        );
+        Offset? remote;
+        for (final side in [0.6, -0.6, 1.2, -1.2]) {
+          final angle = annAngle + side;
+          final candidate =
+              d.centre.offset +
+              Offset(math.cos(angle), math.sin(angle)) * reach;
+          final fresh = arrangeConstellationSector(
+            centre: d.centre,
+            members: [
+              for (final member in items.members)
+                if (member.id == bobId)
+                  (id: member.id, position: candidate.lPoint)
+                else
+                  member,
+            ],
+            direction: d.direction,
+            span: d.span,
+            innerRadius: d.radius,
+            outerRadius: d.outerRadius,
+            minSpacing: spacing,
+          );
+          if ((fresh.targets[bobId]!.offset - atStart[_bob]!).distance > 1) {
+            remote = candidate;
+            break;
+          }
+        }
+        expect(remote, isNotNull, reason: 'the test needs a telling move');
+        final remoteAt = remote!;
+
+        h.server.revision++;
+        h.server.anchors[_bob] = ConstellationAnchor(
+          target: _bob,
+          position: constellationPointToV1Anchor(remoteAt.lPoint),
+          revision: _revision(h.server.revision),
+          placedAt: DateTime.utc(2026, 10, 23),
+        );
+        await tester.runAsync(
+          () => h.store.requestRefresh(ConstellationRefreshReason.load),
+        );
+        await _settle(tester);
+
+        final bobNow = _sceneCentre(h.cubit, 'b');
+        expect(
+          (bobNow - remoteAt).distance,
+          lessThan(2),
+          reason: 'the remote move of Bob is shown, not lost',
+        );
+        expect(h.selection.state.sector, d, reason: 'the draft stays');
+        expectGhostsAt(tester, h, atStart);
+        expectGhostsFor(tester, h, atStart, {
+          _ann: [annStart],
+          _bob: [bobStart, bobNow],
+        });
+        expect(h.server.applies, isEmpty);
+      });
+
+      testWidgets('keyboard alone reaches and changes every adjustment', (
+        tester,
+      ) async {
+        final h = await _mount(tester);
+        await openPreview(tester, h);
+
+        var before = draft(h);
+        await tabTo(tester, sizeUp);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _frames(tester);
+        expect(draft(h).radius, greaterThan(before.radius), reason: 'Size up');
+
+        before = draft(h);
+        await tabTo(tester, sizeDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await _frames(tester);
+        expect(draft(h).radius, lessThan(before.radius), reason: 'Size down');
+
+        before = draft(h);
+        await tabTo(tester, rotateRight);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await _frames(tester);
+        expect(
+          turn(before.direction, draft(h).direction),
+          closeTo(math.pi / 12, 1e-9),
+        );
+
+        before = draft(h);
+        await tabTo(tester, rotateLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await _frames(tester);
+        expect(
+          turn(before.direction, draft(h).direction),
+          closeTo(-math.pi / 12, 1e-9),
+        );
+
+        before = draft(h);
+        await tabTo(tester, width);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await _frames(tester);
+        expect(draft(h).span, lessThan(before.span), reason: 'span');
+        expect(draft(h).direction, before.direction);
+
+        for (final (key, dx, dy) in moves) {
+          before = draft(h);
+          await tabTo(tester, key);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await _frames(tester);
+          expectMovedAlong(before, draft(h), dx, dy, '$key by keyboard');
+          expectSameExcept(before, draft(h), centre: true);
+        }
+        expect(h.selection.state.sector, isNotNull, reason: 'still open');
+        expect(h.server.applies, isEmpty);
+      });
+
+      // Another device moves Bob while this Apply is on its way, so the
+      // server refuses this device's write for Bob and accepts Ann's. The
+      // assertions are on what the user sees after a fresh read.
+      for (final reason in ['conflict', 'reset']) {
+        testWidgets('Apply is all or nothing when the server answers '
+            '$reason for one target while a remote move lands', (
+          tester,
+        ) async {
+          ConstellationAnchor placed(
+            ConstellationAnchorTarget target,
+            double x,
+            double y,
+            int revision,
+          ) => ConstellationAnchor(
+            target: target,
+            position: ConstellationAnchorPosition(
+              xUnits: x,
+              yUnits: y,
+              coordinateSpaceVersion: kConstellationCoordinateSpaceVersionV1,
+            ),
+            revision: _revision(revision),
+            placedAt: DateTime.utc(2026, 10, 22),
+          );
+
+          final h = await _mount(
+            tester,
+            seed: (server) {
+              server.anchors[_ann] = placed(_ann, -2, 0, server.revision);
+              server.anchors[_bob] = placed(_bob, 2, 0, server.revision);
+            },
+          );
+          final annBefore = _sceneCentre(h.cubit, 'a');
+          await openPreview(tester, h);
+          expect(h.cubit.canUndoArrangement, isFalse, reason: 'fresh start');
+
+          final remote = placed(_bob, 1.5, 1.5, 0);
+          h.server
+            ..refuseTarget = _bob
+            ..refuseReason = reason
+            ..beforeRefusing = () {
+              h.server.revision++;
+              h.server.anchors[_bob] = placed(
+                _bob,
+                1.5,
+                1.5,
+                h.server.revision,
+              );
+            };
+          await apply(tester);
+          await tester.runAsync(
+            () => h.store.requestRefresh(ConstellationRefreshReason.load),
+          );
+          await _settle(tester);
+
+          // Like the real server, this one answers per op and keeps Ann's
+          // accepted write; all or nothing is the client's job. A fresh read
+          // shows what the server holds once the client is done.
+          expect(h.server.applies, isNotEmpty, reason: 'Apply was sent');
+          expect(
+            (_sceneCentre(h.cubit, 'a') - annBefore).distance,
+            lessThan(1),
+            reason: 'no half-applied group: Ann is drawn where she was',
+          );
+          final bobRemote = constellationV1AnchorToPoint(remote.position);
+          expect(
+            (_sceneCentre(h.cubit, 'b') - bobRemote.offset).distance,
+            lessThan(1),
+            reason: 'the remote move of Bob is shown',
+          );
+          expect(
+            h.cubit.canUndoArrangement,
+            isFalse,
+            reason: 'no Undo entry for an arrangement that did not happen',
+          );
+        });
+      }
     });
   });
 }

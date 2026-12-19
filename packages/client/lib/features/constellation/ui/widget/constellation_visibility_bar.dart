@@ -164,7 +164,7 @@ class ConstellationVisibilityBar extends StatelessWidget {
                           if (leading case final actions?)
                             SizedBox(
                               width: constraints.maxWidth,
-                              child: actions,
+                              child: _RevealOnFocus(child: actions),
                             ),
                           for (final chip in chips)
                             SizedBox(width: width, child: chip),
@@ -180,4 +180,33 @@ class ConstellationVisibilityBar extends StatelessWidget {
       },
     );
   }
+}
+
+/// Scrolls the focused stop of [child] into view when focus enters it. Tab
+/// reveals a stop only in its own direction (forward: never back up or to
+/// the start), so after Tab has passed the chips and wrapped round, the
+/// actions before them would stay scrolled out of the strip and the capped
+/// top chrome.
+class _RevealOnFocus extends StatelessWidget {
+  const _RevealOnFocus({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) {
+      final stop = FocusManager.instance.primaryFocus?.context;
+      if (!focused || stop == null || !stop.mounted) return;
+      // Whichever side it is clipped on.
+      for (final policy in const [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(stop, alignmentPolicy: policy);
+      }
+    },
+    child: child,
+  );
 }

@@ -99,6 +99,13 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     emit(state.addAll(targets));
   }
 
+  /// [targets] left the Field: they are no longer selected, and a sector
+  /// aimed at them closes.
+  void removeAll(Iterable<ConstellationAnchorTarget> targets) {
+    if (isClosed) return;
+    emit(state.removeAll(targets));
+  }
+
   /// A finished rubber-band box (#642).
   void applyBox(
     Iterable<ConstellationAnchorTarget> inside,
@@ -132,7 +139,7 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     emit(state.withSector(draft.copyWith()));
   }
 
-  /// The sector being edited becomes [draft] (a handle was dragged).
+  /// The sector being edited becomes [draft] (its centre was moved).
   void editSector(ConstellationSectorDraft draft) {
     if (isClosed || state.sector == null) return;
     emit(state.withSector(draft.copyWith()));
@@ -143,6 +150,13 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     final sector = state.sector;
     if (isClosed || sector == null) return;
     emit(state.withSector(sector.copyWith(direction: direction, span: span)));
+  }
+
+  /// Size: scales both radii of the sector being edited by [factor].
+  void scaleSector(double factor) {
+    final sector = state.sector;
+    if (isClosed || sector == null) return;
+    emit(state.withSector(sector.scaled(factor)));
   }
 
   void cancelSector() {

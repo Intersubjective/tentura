@@ -4986,11 +4986,14 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     unawaited(() async {
       if (!await _saveBulkHistory('rebuild') || isClosed) return;
+      // One command: a write the server refuses (another device moved that
+      // node, or a reset) takes the accepted ones back, with no Undo entry.
       _submitUpsert(
         target: writes.first.target,
         position: writes.first.position,
         companions: writes.sublist(1),
         saveManualHistory: false,
+        rollbackOnRejection: true,
       );
     }());
     return true;
