@@ -75,6 +75,21 @@ abstract final class BeaconCreationPolicy {
     if (parentBeaconId != null) reject('a parent');
   }
 
+  /// A calendar deadline day is due by its end instant: it needs an end time
+  /// and no start time (`beacon_deadline_date_shape_ck`).
+  static void assertTimingShape({
+    DateTime? startAt,
+    DateTime? endAt,
+    DateTime? deadlineDate,
+  }) {
+    if (deadlineDate != null && (startAt != null || endAt == null)) {
+      throw const BeaconCreateException(
+        description:
+            'A calendar deadline requires an end time and no start time',
+      );
+    }
+  }
+
   static void assertPublishTitle(
     String? raw, {
     BeaconKind kind = BeaconKind.request,

@@ -659,6 +659,21 @@
         "request_not_found"
       ]
     },
+    "tentura_request_discard": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "request_unavailable"
+      ]
+    },
     "tentura_request_draft": {
       "kind": "private",
       "scopes": [
@@ -1690,7 +1705,7 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/requests/mcp_request_draft_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
     },
     {
       "id": "gql.BeaconDeleteById",
@@ -2631,7 +2646,7 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/requests/mcp_request_publish_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
     },
     {
       "id": "gql.BeaconReleaseCommitment",
@@ -2893,7 +2908,7 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/requests/mcp_request_draft_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
     },
     {
       "id": "gql.BeaconUpdateSeenBy",
@@ -8141,12 +8156,14 @@
       "screen": "BeaconCreateScreen",
       "uiEntry": "packages/client/lib/features/beacon_create/ui/screen/beacon_create_screen.dart#BeaconCreateScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon_create/ui/screen/beacon_create_screen.dart#BeaconCreateScreen; MCP tentura_request_draft (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "liveHandler": "packages/client/lib/features/beacon_create/ui/screen/beacon_create_screen.dart#BeaconCreateScreen; MCP tentura_request_draft, tentura_request_publish and tentura_request_discard (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
       "authorization": "signed-in client session; MCP OAuth scope requests.write",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_request_draft",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_request_draft",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_request_draft, tentura_request_publish and tentura_request_discard",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_request_draft, tentura_request_publish and tentura_request_discard",
       "tools": [
-        "tentura_request_draft"
+        "tentura_request_draft",
+        "tentura_request_publish",
+        "tentura_request_discard"
       ],
       "visibleUnder": [
         "full",
@@ -8157,7 +8174,7 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/requests/mcp_request_draft_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
     },
     {
       "id": "screen.BeaconLobbyScreen",

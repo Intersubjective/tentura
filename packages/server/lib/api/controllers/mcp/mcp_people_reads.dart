@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 
 import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
@@ -489,9 +489,9 @@ final class McpPeopleReads {
       'mcp-request-state:${section.name}:$beaconId',
       prefix: '${section.name}_',
     );
+    final requirements = page(_RequestStateSection.requirements);
     final media = page(_RequestStateSection.media);
     final links = page(_RequestStateSection.links);
-    page(_RequestStateSection.requirements);
     page(_RequestStateSection.obligations);
     final viewerId = agent.user.id;
     final state = await _beacons.readRequestState(
@@ -512,8 +512,11 @@ final class McpPeopleReads {
       },
       for (final section in expand)
         section.name: switch (section) {
-          // Later rows own these slices; their page shape is already fixed.
-          _RequestStateSection.requirements ||
+          _RequestStateSection.requirements => _requestRequirements(
+            state,
+            requirements,
+          ),
+          // A later row owns this slice; its page shape is already fixed.
           _RequestStateSection.obligations => _emptyPage,
           _RequestStateSection.media => await _requestMedia(beaconId, media),
           _RequestStateSection.links => await _requestLinks(
@@ -537,6 +540,27 @@ final class McpPeopleReads {
             if (state.viewerCanForward) 'forward',
           ],
         },
+    };
+  }
+
+  /// The Request's needs in stored order, the primary one flagged.
+  _Json _requestRequirements(AgentRequestState state, _PageRequest page) {
+    final start = switch (page.after) {
+      null => 0,
+      final String payload => switch (jsonDecode(payload)) {
+        [final int index] when index > 0 && index < state.needs.length => index,
+        _ => throw const FormatException('Invalid cursor'),
+      },
+    };
+    final end = min(start + page.limit, state.needs.length);
+    return {
+      'items': [
+        for (final slug in state.needs.sublist(start, end))
+          {'need': slug, 'primary': slug == state.primaryNeedSlug},
+      ],
+      'nextCursor': end < state.needs.length
+          ? _cursor(page.cursorDomain, page.grantId, jsonEncode([end]))
+          : null,
     };
   }
 

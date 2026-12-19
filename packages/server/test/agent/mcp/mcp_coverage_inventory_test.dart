@@ -22,6 +22,140 @@ const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
 void main() {
+  group('Request draft preparation evidence', () {
+    const b05 = 'packages/server/test/agent/parity/b05_pg_test.dart';
+    const draft = 'tentura_request_draft';
+    const publish = 'tentura_request_publish';
+    const discard = 'tentura_request_discard';
+    const search = 'tentura_request_search';
+    const rowTools = {
+      'gql.BeaconCreate': [draft],
+      'gql.BeaconUpdateDraft': [draft],
+      'gql.BeaconPublish': [publish],
+      'screen.BeaconCreateScreen': [draft, publish, discard],
+    };
+
+    test(
+      'the inventory traces draft, edit, publish and discard to tools, schemas and the B05 entrypoint',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final MapEntry(key: id, value: tools) in rowTools.entries) {
+          final row = rows[id];
+          expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+          expect(row!['owner'], 'B05', reason: id);
+          expect(row['status'], isIn(['full', 'partial']), reason: id);
+          expect(names(row, 'tools'), containsAll(tools), reason: id);
+          expect(names(row, 'visibleUnder'), contains('requests.write'));
+          expect(row['testPath'], contains(b05), reason: id);
+          for (final tool in tools) {
+            for (final field in [
+              'liveHandler',
+              'inputSchema',
+              'outputSchema',
+            ]) {
+              expect(row[field], contains(tool), reason: '$id $field');
+            }
+          }
+        }
+      },
+    );
+
+    test('the B05 section names every draft tool, its scope and evidence', () {
+      final markdown = coverageArtifact('md');
+      final start = markdown.indexOf('### B05 ');
+      expect(start, isNonNegative, reason: 'No B05 section');
+      final end = markdown.indexOf('\n### ', start + 1);
+      final section = markdown.substring(start, end < 0 ? null : end);
+      for (final tool in [draft, publish, discard, search]) {
+        expect(section, contains('`$tool`'), reason: tool);
+      }
+      expect(section, contains('requests.write'));
+      expect(section, matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b05)}')));
+    });
+
+    test('the schema snapshot records discard beside the unchanged draft', () {
+      final snapshot =
+          jsonDecode(
+                File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+              )
+              as InventoryJson;
+      final tools = snapshot['tools']! as InventoryJson;
+      expect(tools, contains(discard), reason: 'Freeze the $discard schema');
+      final input =
+          (tools[discard]! as InventoryJson)['inputSchema']! as InventoryJson;
+      expect(input['required'], contains('request_id'));
+      final drafted =
+          (tools[draft]! as InventoryJson)['inputSchema']! as InventoryJson;
+      expect(drafted['required'], ['operation_id', 'title']);
+      // The fields frozen before timing was added are all still offered.
+      expect(
+        (drafted['properties']! as InventoryJson).keys,
+        containsAll([
+          'operation_id',
+          'request_id',
+          'title',
+          'description',
+          'needs',
+          'primary_need',
+        ]),
+      );
+    });
+
+    // Words each guide uses for a draft and for a published Request.
+    const wording = {
+      'en': (draft: 'draft', published: 'publish'),
+      'ru': (draft: 'черновик', published: 'опубликован'),
+    };
+    List<String> paragraphs(String language) => File(
+      'assets/agent_guide/$language/requests.md',
+    ).readAsStringSync().split(RegExp(r'\n\s*\n'));
+
+    for (final language in ['en', 'ru']) {
+      test(
+        'the $language Request guide explains the draft timing fields together with the deadline day format',
+        () {
+          final timing = paragraphs(language).where(
+            (p) => ['start_at', 'end_at', 'deadline_date'].every(p.contains),
+          );
+          expect(
+            timing,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must explain start_at, '
+                'end_at and deadline_date together',
+          );
+          expect(
+            timing.any((p) => p.contains('YYYY-MM-DD')),
+            isTrue,
+            reason: '$language guide: give the deadline_date format',
+          );
+        },
+      );
+
+      test(
+        'the $language Request guide explains discarding a draft and that a published Request cannot be discarded',
+        () {
+          final words = wording[language]!;
+          final passage = paragraphs(language).where(
+            (p) =>
+                p.contains('`$discard`') &&
+                p.toLowerCase().contains(words.draft) &&
+                p.toLowerCase().contains(words.published),
+          );
+          expect(
+            passage,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must name `$discard`, say '
+                'it removes a draft and that a published Request is refused',
+          );
+        },
+      );
+    }
+  });
+
   group('Request recipient selection', () {
     const tool = 'tentura_request_forward_candidates';
     const evidence = 'packages/server/test/agent/parity/b04_pg_test.dart';

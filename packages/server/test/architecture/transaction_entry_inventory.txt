@@ -3,6 +3,7 @@
 # Enforced by test/architecture/scoped_main_db_access_test.dart: a new or changed
 # transaction root, joining wrapper or savepoint fails until listed here.
 # Derived from docs/plans/db-scope-self-deadlock-audit-2026-10-13.md (section B, rank 5).
+lib/api/controllers/mcp/mcp_request_writes.dart | McpRequestWrites._discardDraft | MutatingUnitOfWorkPort.run | MCP Request tools (McpRequestWrites) | Deletes the author's own Request draft and records the grant-scoped operation result in one author transaction, so a retry replays the result instead of deleting again; stored draft files are removed only after the commit.
 lib/api/controllers/mcp/mcp_request_writes.dart | McpRequestWrites._saveDraft | MutatingUnitOfWorkPort.run | MCP Request tools (McpRequestWrites) | Commits draft creation or editing and the grant-scoped operation result in one author transaction so a retry cannot reapply an edit after a crash.
 lib/data/repository/closure_reminder_repository.dart | ClosureReminderRepository.writeStaleRequestReminders | withMutatingSystem | repository ClosureReminderRepository | System-scope writer shared by the reminder worker and the dev QA deadline case (tentura-isjy.1); it serializes both before checking source keys.
 lib/domain/use_case/auth_case.dart | AuthCase._createUserWithDiscoverability | MutatingUnitOfWorkPort.run | domain use case AuthCase | Creates the account and device credential and persists the explicit privacy choice in one system transaction; invited signup saves the choice inside its existing attention transaction

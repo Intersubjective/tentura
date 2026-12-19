@@ -268,6 +268,11 @@ final class BeaconCase extends UseCaseBase {
       endAt: endAt,
       hasCover: imageBytes != null,
     );
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+    );
     await _enforceCreateRateLimit(userId);
     final normalizedNeeds = BeaconCreationPolicy.normalizeNeeds(needs);
     final resolvedPrimary = BeaconCreationPolicy.resolvePrimaryNeedSlug(
@@ -409,6 +414,11 @@ final class BeaconCase extends UseCaseBase {
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
   }) async {
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+    );
     final desc = BeaconCreationPolicy.normalizeStandaloneDescription(
       description,
       draft: true,
@@ -459,6 +469,11 @@ final class BeaconCase extends UseCaseBase {
     bool? isDiscoverable,
     bool isDiscoverableProvided = false,
   }) async {
+    BeaconCreationPolicy.assertTimingShape(
+      startAt: startAt,
+      endAt: endAt,
+      deadlineDate: deadlineDate,
+    );
     final desc = BeaconCreationPolicy.normalizeStandaloneDescription(
       description,
     );
@@ -1104,9 +1119,13 @@ final class BeaconCase extends UseCaseBase {
 
   /// When joining an outer transaction, run the returned cleanup only after
   /// that transaction commits. A failed deletion throws.
+  /// With [requestDraftOnly], only a Request draft is deleted; anything else
+  /// is refused under the same row lock, so a concurrent publish cannot turn
+  /// a discard into a deletion.
   Future<DraftFileCleanup?> deleteByIdDeferringCleanup({
     required String beaconId,
     required String userId,
+    bool requestDraftOnly = false,
   }) {
     Future<DraftFileCleanup?> mutate(
       AttentionTransaction? transaction,
@@ -1116,11 +1135,13 @@ final class BeaconCase extends UseCaseBase {
         beaconId: beaconId,
         userId: userId,
         fn: (beacon) async {
-          if (beacon.author.id != userId) {
+          if (beacon.author.id != userId ||
+              (requestDraftOnly && beacon.status != BeaconStatus.draft)) {
             throw EvaluationException(
               code: EvaluationExceptionCode.notEligible,
             );
           }
+          if (requestDraftOnly) BeaconKindPolicy.requireRequest(beacon);
 
           if (beacon.status == BeaconStatus.draft) {
             final draftAttachments = beacon.kind == BeaconKind.post

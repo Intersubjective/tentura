@@ -1860,6 +1860,41 @@
         }
       ]
     },
+    "tentura_request_discard": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-request-discard",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_draft": {
       "inputSchema": {
         "type": "object",
@@ -1983,6 +2018,18 @@
               "job",
               "other"
             ]
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadline_date": {
+            "type": "string",
+            "format": "date"
           }
         },
         "required": [
