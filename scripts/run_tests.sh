@@ -768,6 +768,14 @@ client_flutter() {
     "${x[@]}" "${test_options[@]}" "$@")
 }
 
+# Bead runs (ALLOY_REFUSE_BROWSER set) never start a browser or native runner:
+# the paths are reported on one BROWSER-REFUSED line, after expansion.
+refuse_browser() {
+  [[ -n "${ALLOY_REFUSE_BROWSER:-}" ]] || return 1
+  (( $# )) || return 0
+  printf 'BROWSER-REFUSED: %s\n' "$*" >&2
+}
+
 client_run() {
   local test_lane=cpu
   # This browser-only regression needs trusted CDP input, provided by its
@@ -784,6 +792,19 @@ client_run() {
     (( ${#test_options[@]} > 0 )) || native=1
     mapfile -d '' -t files < <(cd "$ROOT/packages/client" && find test -type f -name '*_test.dart' -print0 | LC_ALL=C sort -z)
   fi
+  if [[ -n "${ALLOY_REFUSE_BROWSER:-}" ]]; then
+    local -a kept=() refused=()
+    for f in "${files[@]}"; do
+      if [[ "$f" == "$native_test" ]]; then refused+=("$f"); else kept+=("$f"); fi
+    done
+    native=0
+    refuse_browser "${refused[@]}"
+    files=("${kept[@]}")
+    if (( ${#refused[@]} > 0 && ${#files[@]} == 0 )); then
+      log "refused: no test is left to run (browser tests are refused under ALLOY_REFUSE_BROWSER)"
+      return 1
+    fi
+  fi
   local listed=${#files[@]}
   drop_timing_suites files packages/client || return 1
   if (( listed > 0 && ${#files[@]} == 0 )); then
@@ -793,7 +814,7 @@ client_run() {
   for f in "${files[@]}"; do
     if [[ "$f" == "$di_test" ]]; then regenerate=1; fi
     if [[ "$f" == "$native_test" ]]; then
-      (( $# == 0 )) || native=1
+      if [[ -z "${ALLOY_REFUSE_BROWSER:-}" ]]; then (( $# == 0 )) || native=1; fi
     elif [[ "$f" == "$audit_test" ]] && (( ${#test_options[@]} == 0 )); then
       # Do not split explicit Flutter filters or shards across invocations.
       audit=("$f")
@@ -886,7 +907,9 @@ timing_sweep_client() {
   if (( ${#vm[@]} )); then
     (force_j=1; client_flutter --tags timing "${vm[@]}") || rc=1
   fi
-  if (( ${#browser[@]} )); then
+  if (( ${#browser[@]} )) && refuse_browser "${browser[@]}"; then
+    :
+  elif (( ${#browser[@]} )); then
     (force_j=1; client_flutter --platform chrome --tags timing "${browser[@]}") || rc=1
   fi
   return "$rc"
@@ -942,6 +965,10 @@ parse_file_args() {
       --plain-name|-N|--name|--tags|--tag|-t|--platform|-p|\
       --concurrency|-j|--timeout|--reporter|-r|--file-reporter|\
       --test-randomize-ordering-seed|--total-shards|--shard-index|-n)
+        if [[ -n "${ALLOY_REFUSE_BROWSER:-}" && ( "$path" == --platform || "$path" == -p ) && "${1:-}" == chrome ]]; then
+          printf 'refused: %s chrome starts a browser (ALLOY_REFUSE_BROWSER)\n' "$path" >&2
+          exit 2
+        fi
         test_options+=("$path")
         if (( $# )); then test_options+=("$1"); shift; fi
         continue ;;
