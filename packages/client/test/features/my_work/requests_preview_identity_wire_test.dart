@@ -521,26 +521,40 @@ void main() {
       },
     );
 
-    testWidgets('Requests puts the uppercase lifecycle above the title', (
-      tester,
-    ) async {
-      await _withRequestCard(tester, _request(now: DateTime.now()), (card) {
-        final identity = descendantOf(
-          card,
-          find.byType(BeaconRequestPreviewIdentity),
+    testWidgets(
+      'Requests puts the short lifecycle above the title and no offers below',
+      (tester) async {
+        await _withRequestCard(
+          tester,
+          _request(now: DateTime.now()),
+          (card) {
+            final identity = descendantOf(
+              card,
+              find.byType(BeaconRequestPreviewIdentity),
+            );
+            expect(identity, findsOneWidget);
+            final status = _text(identity, 'Ищем помощь');
+            final title = _text(identity, _title);
+            final noOffers = _text(card, 'Пока нет предложений');
+            expect(status, findsOneWidget);
+            expect(title, findsOneWidget);
+            expect(noOffers, findsOneWidget);
+            expect(_textContaining(card, 'ИЩЕМ ПОМОЩЬ'), findsNothing);
+            expect(
+              tester.getBottomLeft(status).dy,
+              lessThanOrEqualTo(tester.getTopLeft(title).dy),
+            );
+            expect(
+              tester.getBottomLeft(title).dy,
+              lessThanOrEqualTo(tester.getTopLeft(noOffers).dy),
+            );
+            _expectTextRole(tester, status, TenturaText.eyebrow);
+          },
+          locale: const Locale('ru'),
+          size: kPhoneSurface,
         );
-        expect(identity, findsOneWidget);
-        final status = _textContaining(identity, 'LOOKING FOR HELPERS');
-        final title = _text(identity, _title);
-        expect(status, findsOneWidget);
-        expect(title, findsOneWidget);
-        expect(
-          tester.getBottomLeft(status).dy,
-          lessThanOrEqualTo(tester.getTopLeft(title).dy),
-        );
-        _expectTextRole(tester, status, TenturaText.eyebrow);
-      });
-    });
+      },
+    );
 
     testWidgets('a short Request title uses card title typography', (
       tester,
@@ -746,7 +760,8 @@ void main() {
             expectRussianPhoneTypography(tester, find.byType(MyWorkScreen));
             final day = DateFormat.MMMd('ru');
             for (final label in [
-              _textContaining(card, 'ИЩЕМ ПОМОЩЬ'),
+              _text(card, 'Ищем помощь'),
+              _text(card, 'Пока нет предложений'),
               _text(card, '${day.format(start)} – ${day.format(end)}'),
               _text(card, address),
             ]) {

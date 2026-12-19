@@ -3721,6 +3721,7 @@
   "myWorkMoreDecisions": "+{count} more",
   "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
   "myWorkReviewOffer": "Review offer",
+  "myWorkNoOffersYet": "No offers yet",
   "myWorkReviewOffers": "Review offers ({count})",
   "@myWorkReviewOffers": {
     "placeholders": {

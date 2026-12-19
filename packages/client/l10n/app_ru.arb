@@ -3393,6 +3393,7 @@
   "myWorkMoreDecisions": "Ещё {count}",
   "@myWorkMoreDecisions": {"placeholders": {"count": {"type": "int"}}},
   "myWorkReviewOffer": "Проверить предложение",
+  "myWorkNoOffersYet": "Пока нет предложений",
   "myWorkReviewOffers": "Проверить предложения ({count})",
   "@myWorkReviewOffers": {
     "placeholders": {

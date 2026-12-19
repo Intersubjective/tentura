@@ -23,6 +23,10 @@ abstract final class TenturaSpacing {
   static const double lifetimeBarHeight = 4;
   static const double topBarToTitle = 4;
 
+  /// Request card header: lifecycle line to title, title to context line.
+  static const double cardStatusToTitle = 4;
+  static const double cardTitleToContext = 8;
+
   static const double row = rowGap;
   static const double section = sectionGap;
   static const double iconText = iconTextGap;

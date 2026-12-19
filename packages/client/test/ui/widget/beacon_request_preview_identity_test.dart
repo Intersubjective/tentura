@@ -122,7 +122,7 @@ void _expectEyebrow(WidgetTester tester, String label) {
 void main() {
   group('Requests preview and logistics', () {
     setUpRequestsTitleTests();
-    testWidgets('status becomes an uppercase eyebrow above the title', (
+    testWidgets('status becomes a sentence-case eyebrow above the title', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -134,7 +134,7 @@ void main() {
           ),
         ),
       );
-      _expectEyebrow(tester, 'OPEN');
+      _expectEyebrow(tester, 'Open');
     });
 
     testWidgets('explicit eyebrow is uppercase above the title', (

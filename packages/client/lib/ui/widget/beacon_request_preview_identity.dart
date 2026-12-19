@@ -221,6 +221,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     this.eyebrow,
     this.statusAsEyebrow = false,
     this.statusSemanticsIdentifier,
+    this.titleContext,
     super.key,
   });
 
@@ -238,6 +239,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final String? eyebrow;
   final bool statusAsEyebrow;
   final String? statusSemanticsIdentifier;
+
+  /// One line right under the title (e.g. «Пока нет предложений»), beside
+  /// the menu like the title itself.
+  final Widget? titleContext;
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +272,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     if (statusLine.isNotEmpty) {
       statusText = statusAsEyebrow
           ? Text(
-              statusLine.toUpperCase(),
+              statusLine,
               style: TenturaText.eyebrow(scheme.onSurfaceVariant),
             )
           : TenturaStatusLine(
@@ -292,8 +297,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             label.toUpperCase(),
             style: TenturaText.eyebrow(scheme.onSurfaceVariant),
           )
-        else if (statusAsEyebrow && statusText != null)
+        else if (statusAsEyebrow && statusText != null) ...[
           statusText,
+          const SizedBox(height: TenturaSpacing.cardStatusToTitle),
+        ],
         Text(
           data.title.isEmpty ? '—' : data.title,
           style: titleStyle,
@@ -301,6 +308,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         if (!statusAsEyebrow && statusText != null) statusText,
+        if (titleContext case final context?) ...[
+          const SizedBox(height: TenturaSpacing.cardTitleToContext),
+          context,
+        ],
       ],
     );
     // Only the head shares its height with the menu; the footer below it

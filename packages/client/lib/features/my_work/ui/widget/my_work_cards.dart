@@ -272,9 +272,19 @@ bool _myWorkHasObligationRows(BuildContext context, MyWorkCardViewModel vm) =>
 ///
 /// Publication repeats the author byline, and lifecycle changes repeat status.
 /// Keep only substantive events here, without the generic updated fallback.
+/// The latest-message line already shows the event when it is the same one
+/// (same actor, same instant): its age is not repeated under it.
 bool myWorkWhatsNewLineVisible(MyWorkCardViewModel vm) {
   final last = vm.lastActivityEvent;
+  final messageAt = vm.roomLatestMessageAt;
+  final isLatestMessage =
+      last != null &&
+      messageAt != null &&
+      vm.hasRoomLatestMessage &&
+      last.event.actorId == vm.roomLatestMessageAuthorId &&
+      last.event.createdAt.isAtSameMomentAs(messageAt);
   return last != null &&
+      !isLatestMessage &&
       last.event.type != BeaconActivityEventTypeBits.beaconLifecycleChanged &&
       last.event.type != BeaconActivityEventTypeBits.beaconPublished;
 }
@@ -571,12 +581,15 @@ Widget _myWorkSharedPreviewHeader(
   bool showAuthorName = true,
 }) {
   final l10n = L10n.of(context)!;
-  final phaseStatus =
-      status ??
-      myWorkHeaderPhaseStatus(
-        myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
-        roomSubtitle: vm.roomInboxSubtitle,
-      );
+  final header = status != null
+      ? (lifecycle: status, context: '')
+      : myWorkHeaderStatus(
+          l10n,
+          myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
+          roomSubtitle: vm.roomInboxSubtitle,
+          hasPreview: vm.hasRoomLatestMessage || myWorkWhatsNewLineVisible(vm),
+        );
+  final phaseStatus = header.lifecycle;
   final data = BeaconRequestPreviewData.fromBeacon(
     l10n,
     vm.beacon,
@@ -591,6 +604,12 @@ Widget _myWorkSharedPreviewHeader(
     showPeople: showPeople,
     showAuthorName: showAuthorName,
     titleFooter: titleFooter,
+    titleContext: header.context.isEmpty
+        ? null
+        : Text(
+            header.context,
+            style: TenturaText.bodySmall(context.tt.textMuted),
+          ),
     // Two lines: at one, "Teen Garden Food Drive Fundra…" ×3 hid the part
     // that told the Requests apart.
     statusSemanticsIdentifier: statusSemanticsIdentifier,
