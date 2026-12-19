@@ -283,9 +283,8 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       }
     }
 
-    final titleColumn = Column(
+    final headColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hasExplicitEyebrow)
@@ -302,6 +301,28 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         if (!statusAsEyebrow && statusText != null) statusText,
+      ],
+    );
+    // Only the head shares its height with the menu; the footer below it
+    // keeps the full text width.
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: headColumn),
+            if (trailing != null) ...[
+              SizedBox(width: tt.tightGap),
+              SizedBox(
+                width: kBeaconCardMenuSlotWidth,
+                height: kBeaconCardMenuSlotHeight,
+                child: trailing,
+              ),
+            ],
+          ],
+        ),
         ?titleFooter,
       ],
     );
@@ -310,13 +331,14 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     final identity = finished
         ? const BeaconIdentityNeutral()
         : resolveRequestPreviewIdentity(data, allowPhoto: true);
-    final tileSize =
+    // Requests: one compact slot for every identity, so the text of photo,
+    // category and fallback cards starts at the same x.
+    final leadingSize =
         identitySize ??
-        (redesigned
-            ? (identity is BeaconIdentityPhoto
-                  ? tt.thumbnailSize
-                  : tt.categoryTileSize)
-            : kBeaconCardHeaderIconSize);
+        (redesigned ? tt.compactMediaSlotSize : kBeaconCardHeaderIconSize);
+    final tileSize = redesigned && identity is! BeaconIdentityPhoto
+        ? tt.categoryTileSize
+        : leadingSize;
     final hasFacePile =
         BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
           author: author,
@@ -332,23 +354,20 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PreviewIdentityTile(
-              data: data,
-              identity: identity,
-              size: tileSize,
-              redesigned: redesigned,
-              finished: finished,
+            SizedBox.square(
+              dimension: leadingSize,
+              child: Center(
+                child: _PreviewIdentityTile(
+                  data: data,
+                  identity: identity,
+                  size: tileSize,
+                  redesigned: redesigned,
+                  finished: finished,
+                ),
+              ),
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(child: titleColumn),
-            if (trailing != null) ...[
-              SizedBox(width: tt.tightGap),
-              SizedBox(
-                width: kBeaconCardMenuSlotWidth,
-                height: kBeaconCardMenuSlotHeight,
-                child: trailing,
-              ),
-            ],
           ],
         ),
         if (showPeople && (authorName.isNotEmpty || hasFacePile)) ...[
@@ -357,7 +376,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             // Under the title column, not under the tile: the people line
             // belongs to the text it describes.
             padding: EdgeInsetsDirectional.only(
-              start: tileSize + tt.avatarTextGap,
+              start: leadingSize + tt.avatarTextGap,
             ),
             child: Row(
               children: [

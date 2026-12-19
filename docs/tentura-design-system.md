@@ -305,6 +305,7 @@ that grow with text scaling. Interactive controls keep a hit target of at least
 | Top bar | `appBarHeight` 56 compact, 64 regular and expanded. |
 | Avatars | `avatarSize` 40, `activityActorAvatarSize` 32, `metadataAvatarSize` 24, `avatarTinySize` 18 (20 expanded), `avatarBigSize` 104 compact and 120 wider. Stacks use a 2 px card-coloured ring and 6 px overlap. |
 | Media and category tiles | `thumbnailSize` 64, `categoryTileSize` 44. |
+| Requests media slot | `compactMediaSlotSize` 56: the leading slot of Requests list cards (`BeaconRequestPreviewIdentity` with `statusAsEyebrow`). A photo fills it, cropped; a category or neutral glyph sits centred at `categoryTileSize` 44. Text starts 12 px (`avatarTextGap`) after it, so every card kind shares one content edge; only the eyebrow and title share their height with the overflow menu. |
 | Icons and rows | `iconSize` 24, `controlIconSize` 20, `inlineMetaIconSize` 18, `listRowHeight` 72, `settingRowHeight` 56. |
 | Content and panes | `contentMaxWidth` 720 on regular and expanded, uncapped on compact. `discussionPaneWidth` 400 and `listPaneWidth` 360. Use available pane width to admit a split. |
 

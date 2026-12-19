@@ -198,6 +198,10 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   double get activityAuthorAvatarSize => 20;
   double get thumbnailSize => 64;
   double get categoryTileSize => 44;
+
+  /// Leading media slot of Requests list cards: a cropped photo fills it, a
+  /// [categoryTileSize] glyph sits centred in it.
+  double get compactMediaSlotSize => 56;
   double get controlIconSize => 20;
   double get inlineMetaIconSize => 18;
   double get roomSystemIconSize => 14;

@@ -30,6 +30,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/request_cover_fixture.dart';
 import '../../support/request_schedule_cases.dart';
+import '../../support/requests_media_slot.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../beacon_view/beacon_view_case_test_support.dart'
@@ -460,6 +461,66 @@ void main() {
   }
 
   group('Requests preview and logistics', () {
+    testWidgets(
+      'photo and category Requests from the wire share one 56 px media slot '
+      'and one title start',
+      (tester) async {
+        const categoryTitle = 'Need a drill';
+        final now = DateTime.now();
+        await cacheRequestCover(requestsTestViewerId);
+        final category = {
+          ..._request(now: now, own: false, title: categoryTitle),
+          'id': 'Bdrill0000001',
+          'cover_source': 1,
+          'primary_need_slug': 'physical_help',
+          'needs': 'physical_help',
+        };
+        await _withRequestCard(
+          tester,
+          {..._request(now: now), 'cover_image_id': requestCoverId},
+          otherOffers: [category],
+          (photoCard) {
+            final categoryCard = find.ancestor(
+              of: find.text(categoryTitle),
+              matching: find.byType(BeaconCardShell),
+            );
+            expect(categoryCard, findsOneWidget);
+            final tt = tester.element(photoCard).tt;
+            // The slot comes from the design system, not a literal.
+            final slot = compactMediaSlotOf(tester.element(photoCard));
+            expect(slot, 56);
+            final start = tt.cardPadding.left + slot + tt.avatarTextGap;
+            double titleX(Finder card, String title) =>
+                tester.getTopLeft(_text(card, title)).dx -
+                tester.getTopLeft(card).dx;
+            expect(titleX(photoCard, _title), closeTo(start, .5));
+            expect(titleX(categoryCard, categoryTitle), closeTo(start, .5));
+
+            final photo = descendantOf(photoCard, find.byType(TenturaPhoto));
+            expect(photo, findsOneWidget);
+            expect(tester.getSize(photo), Size.square(slot));
+            expect(tester.widget<TenturaPhoto>(photo).fit, BoxFit.cover);
+
+            final glyph = descendantOf(
+              categoryCard,
+              find.byType(TenturaCapabilityGlyph),
+            );
+            expect(glyph, findsOneWidget);
+            expect(tester.getSize(glyph), Size.square(tt.categoryTileSize));
+            final identity = tester.getTopLeft(
+              descendantOf(
+                categoryCard,
+                find.byType(BeaconRequestPreviewIdentity),
+              ),
+            );
+            final centre = tester.getCenter(glyph);
+            expect(centre.dx, closeTo(identity.dx + slot / 2, .5));
+            expect(centre.dy, closeTo(identity.dy + slot / 2, .5));
+          },
+        );
+      },
+    );
+
     testWidgets('Requests puts the uppercase lifecycle above the title', (
       tester,
     ) async {

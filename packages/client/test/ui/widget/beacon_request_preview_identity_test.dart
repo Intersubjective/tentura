@@ -192,7 +192,8 @@ void main() {
       },
     );
 
-    testWidgets('a cover uses one 64px rounded photo instead of a category', (
+    testWidgets('a cover fills the compact media slot with one rounded photo '
+        'instead of a category', (
       tester,
     ) async {
       final identity = await _mountActiveRequest(
@@ -202,7 +203,9 @@ void main() {
       );
       final photo = descendantOf(identity, find.byType(TenturaPhoto));
       expect(photo, findsOneWidget);
-      expect(tester.getSize(photo), const Size.square(64));
+      final slot = tester.element(photo).tt.compactMediaSlotSize;
+      expect(slot, 56);
+      expect(tester.getSize(photo), Size.square(slot));
       expect(tester.widget<TenturaPhoto>(photo).radius, TenturaRadii.thumbnail);
       expect(
         descendantOf(identity, find.byType(TenturaCapabilityGlyph)),
