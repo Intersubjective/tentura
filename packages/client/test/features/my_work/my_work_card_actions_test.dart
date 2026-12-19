@@ -146,6 +146,40 @@ Future<void> _mount(
 void main() {
   setUpRequestsTitleTests();
 
+  testWidgets(
+    'An aligned overdue step leaves Open discussion as the only action',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      final vm = _card('arranged', BeaconStatus.enoughHelp);
+      await _mount(tester, [
+        vm.copyWith(
+          beacon: vm.beacon.copyWith(
+            endAt: DateTime.now().subtract(const Duration(days: 1)),
+          ),
+          roomCurrentLine: 'Collect paint',
+        ),
+      ]);
+      final card = _renderedCard('arranged');
+      final discussion = _control(card, 'Open discussion');
+      expect(_controls(card), findsOneWidget);
+      expect(discussion, findsOneWidget);
+      final step = tester.getRect(
+        descendantOf(card, find.text('Collect paint')),
+      );
+      final deadline = tester.getRect(
+        descendantOf(card, find.text('Deadline passed')),
+      );
+      expect(tester.getTopLeft(discussion).dy, greaterThan(step.bottom));
+      await tester.tap(discussion);
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'arranged'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+      expect(step.left, closeTo(deadline.left, .5));
+    },
+  );
+
   // Who may do what on a card, per role: the visible action, the overflow
   // menu and the lifecycle phase the header names.
   for (final (

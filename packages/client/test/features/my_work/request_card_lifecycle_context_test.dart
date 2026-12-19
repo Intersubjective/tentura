@@ -626,6 +626,41 @@ void main() {
   });
 
   group('Requests header order and spacing', () {
+    testWidgets(
+      'The deadline follows the coordinating header and people',
+      (tester) async {
+        final now = DateTime(2026, 6, 1, 12);
+        await _withCard(
+          tester,
+          {
+            ..._request(now: now, admitted: true),
+            'end_at': _iso(now.subtract(const Duration(days: 1))),
+          },
+          (card, l10n) {
+            final phase = _statusNode(card);
+            expect(_texts(tester, phase), ['Coordinating the plan']);
+            final title = _rect(tester, _text(card, _title));
+            final people = _rect(
+              tester,
+              _in(card, find.byType(BeaconInvolvedPeopleFacePile)),
+            );
+            expect(people.top, greaterThanOrEqualTo(title.bottom));
+            final date = _rect(
+              tester,
+              _text(card, l10n.beaconCardScheduleOverdue),
+            );
+            final icon = _rect(
+              tester,
+              _in(card, find.byIcon(Icons.timer_outlined)),
+            );
+            final row = date.expandToInclude(icon);
+            expect(row.top - people.bottom, inInclusiveRange(12, 16));
+          },
+          now: now,
+        );
+      },
+    );
+
     for (final (name, size, locale) in [
       ('RU 375×667', kPhoneSurface, _ru),
       ('RU desktop', requestsDesktop, _ru),

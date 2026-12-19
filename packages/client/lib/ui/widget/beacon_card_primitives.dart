@@ -660,6 +660,7 @@ class BeaconCardMetaItem extends StatelessWidget {
     required this.child,
     this.mainAxisSize = MainAxisSize.min,
     this.wrapText = false,
+    this.iconSize,
     super.key,
   });
 
@@ -667,6 +668,7 @@ class BeaconCardMetaItem extends StatelessWidget {
   final Widget child;
   final MainAxisSize mainAxisSize;
   final bool wrapText;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -676,7 +678,7 @@ class BeaconCardMetaItem extends StatelessWidget {
       children: [
         Icon(
           icon,
-          size: wrapText ? context.tt.inlineMetaIconSize : 16,
+          size: iconSize ?? (wrapText ? context.tt.inlineMetaIconSize : 16),
           color: scheme.onSurfaceVariant,
         ),
         SizedBox(width: context.tt.iconTextGap),

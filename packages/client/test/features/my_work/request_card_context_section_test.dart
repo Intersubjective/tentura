@@ -1,0 +1,657 @@
+// MyWorkInit supplies the deadline, InboxRoomContextBatch the flag, and
+// MyWorkLastActivityEvent its attribution. Exercise all three Ferry mappers:
+// the plan and an unrelated activity preview are not the NOW row.
+// Sibling matrix:
+// * Requests list, authored/open and help-offered/enough help: RU authored
+//   table and admitted helper; EN desktop covers past and future deadlines.
+//   Other list cases: event range, blocker, Final check and picked day
+//   in the sibling suites. Detail/Activity/plan: N/A, not this list layout.
+// * Invitee/outsider: N/A, neither owns nor helps on the fixture Request.
+//   Closed/archived and Posts: N/A, not active Request cards.
+// * Cold, fast load: all wire cases. Own action/remote change/reload and
+//   slow first-load gate: N/A, measuring the settled list, not invalidation,
+//   lifecycle or loading. The pin's actor is the viewer, not a local edit.
+// * RU 375×667 at 1× and 1.3×, EN 1280×800: wire groups below. Mouse,
+//   touch and keyboard: N/A, no new input behaviour or browser claims.
+import 'dart:ui' show BoxHeightStyle;
+
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
+import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/beacon_activity_event_consts.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_room_hints_repository.dart';
+import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
+import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/util/relative_time.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_hud_row_lead.dart'
+    show kBeaconHudRowGap;
+import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
+import 'package:tentura/ui/widget/beacon_request_preview_identity.dart';
+import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+
+import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
+import '../../support/test_realtime_sync.dart';
+import 'my_work_test_support.dart';
+import 'requests_title_test_support.dart';
+
+const _id = 'Bstartup00001';
+const _title = 'Челлендж: стартап за 15 минут';
+// Keep the divider reference short: a tall first item pushes the test card
+// outside the lazy SliverList cache at 1.3×.
+const _baselineTitle = 'План';
+const _baselineId = 'Bbaseline0001';
+const _short = 'ооо';
+// Within the room's 60-character wire limit, but wider than a phone row.
+const _long = 'Собрать команду и подготовить презентацию для встречи';
+const _desktop = Size(1280, 800);
+final _now = DateTime(2026, 6, 1, 12);
+final _pinned = _now.subtract(const Duration(minutes: 17));
+
+String _iso(DateTime date) => date.toUtc().toIso8601String();
+
+Map<String, Object?> _user(String id, String name) => {
+  '__typename': 'user',
+  'id': id,
+  'display_name': name,
+  'description': '',
+  'scores': <Object>[],
+};
+
+Map<String, Object?> _count(String type, int count) => {
+  '__typename': '${type}_aggregate',
+  'aggregate': {'__typename': '${type}_aggregate_fields', 'count': count},
+};
+
+Map<String, Object?> _request({
+  required bool helping,
+  required DateTime? deadline,
+}) {
+  final viewer = _user(requestsTestViewerId, requestsTestViewerName);
+  final helper = helping ? viewer : _user('Uhelper00001', 'Bob');
+  return {
+    '__typename': 'beacon',
+    'id': _id,
+    'title': _title,
+    'author': helping ? _user('Ualice000001', 'Alice') : viewer,
+    'description': '',
+    'needs': '',
+    'tags': '',
+    'status':
+        (helping ? BeaconStatus.enoughHelp : BeaconStatus.open).smallintValue,
+    'kind': 0,
+    'forward_policy': 0,
+    'cover_source': 0,
+    'is_discoverable': true,
+    'viewer_can_forward': false,
+    'access_level':
+        (helping ? BeaconAccessLevel.member : BeaconAccessLevel.author).value,
+    'access_reasons':
+        (helping ? BeaconAccessReason.admitted : BeaconAccessReason.author).bit,
+    'created_at': _iso(_now.subtract(const Duration(days: 5))),
+    'updated_at': _iso(_pinned),
+    'status_changed_at': _iso(_now.subtract(const Duration(days: 3))),
+    if (deadline != null) 'end_at': _iso(deadline),
+    'beacon_images': <Object>[],
+    'post_draft_attachments': <Object>[],
+    'decision_admitted_helpers': [
+      {'__typename': 'beacon_admitted_helper', 'user': helper},
+    ],
+    'admitted_helpers': [
+      {'__typename': 'beacon_admitted_helper', 'user': helper},
+    ],
+    'admitted_helpers_aggregate': _count('beacon_admitted_helper', 1),
+    'help_offers': <Object>[],
+    'active_help_offers': <Object>[],
+    'participant_help_offers': <Object>[],
+    'help_offers_aggregate': _count('beacon_help_offer', 0),
+    'unanswered_help_offers': _count('beacon_help_offer', 0),
+  };
+}
+
+Future<void> _withRequest(
+  WidgetTester tester, {
+  required String? flag,
+  required DateTime? deadline,
+  required void Function(Finder card, L10n l10n) check,
+  bool helping = false,
+  bool desktop = false,
+  double scale = 1,
+}) async {
+  if (desktop) {
+    await tester.binding.setSurfaceSize(_desktop);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+  } else {
+    await usePhoneSurface(tester);
+  }
+  final request = _request(helping: helping, deadline: deadline);
+  // Measure dividers against a fully populated sibling in the same list.
+  final compareDividers = deadline == null || flag == null;
+  final sent = <WireSent>[];
+  final realtime = buildTestRealtimeSync();
+  final attention = buildStubAttentionCase(realtimeSyncCase: realtime.case_);
+  addTearDown(realtime.port.dispose);
+  addTearDown(attention.dispose);
+  final oldClock = RelativeTimestampTicker.debugClock;
+  RelativeTimestampTicker.debugClock = () => _now;
+  addTearDown(() => RelativeTimestampTicker.debugClock = oldClock);
+  await tester.runAsync(
+    () => withRemoteWire(
+      {
+        'MyWorkInit': {
+          '__typename': 'query_root',
+          'authoredNonArchived': [
+            if (!helping) request,
+            if (compareDividers)
+              {
+                ...request,
+                'id': _baselineId,
+                'title': _baselineTitle,
+                'updated_at': _iso(_now.subtract(const Duration(hours: 2))),
+                'end_at': _iso(_now.subtract(const Duration(days: 1))),
+              },
+          ],
+          'helpOfferedNonArchived': [
+            if (helping)
+              {
+                '__typename': 'beacon_help_offer',
+                'updated_at': request['status_changed_at'],
+                'message': 'I can help',
+                'stake_state': 2,
+                'coordination': {
+                  '__typename': 'beacon_help_offer_coordination',
+                  'response_type': 0,
+                  'updated_at': request['status_changed_at'],
+                  'author_user_id': 'Ualice000001',
+                  'author': request['author'],
+                },
+                'beacon': {...request, 'forward_edges': <Object>[]},
+              },
+          ],
+          'obligationBeacons': <Object>[],
+          'archivedIdHints': <Object>[],
+        },
+        'InboxRoomContextBatch': {
+          '__typename': 'query_root',
+          'InboxRoomContextBatch': [
+            {
+              '__typename': 'v2_InboxRoomContextRow',
+              'beaconId': _id,
+              'isRoomMember': true,
+              'roomUnreadCount': 0,
+              'currentLine': flag,
+            },
+            if (compareDividers)
+              {
+                '__typename': 'v2_InboxRoomContextRow',
+                'beaconId': _baselineId,
+                'isRoomMember': true,
+                'roomUnreadCount': 0,
+                'currentLine': 'Согласовать время',
+              },
+          ],
+        },
+        'MyWorkLastActivityEvent': {
+          '__typename': 'query_root',
+          'myWorkLastActivityEvent': [
+            if (flag != null)
+              {
+                '__typename': 'v2_MyWorkLastActivityEventRow',
+                'beaconId': _id,
+                'id': 'fact-pinned-1',
+                'type': BeaconActivityEventTypeBits.factPinned,
+                'actorId': requestsTestViewerId,
+                'actorTitle': requestsTestViewerName,
+                'createdAt': _iso(_pinned),
+              },
+          ],
+        },
+      },
+      sent,
+      (remote) async {
+        final desk = MyWorkCubit(
+          userId: requestsTestViewerId,
+          myWorkCase: buildTestMyWorkCase(
+            repo: MyWorkRepository(remote),
+            roomHints: BeaconRoomHintsRepository(remote),
+            attentionCase: attention,
+            realtimeSyncCase: realtime.case_,
+          ),
+        );
+        try {
+          final loaded = await desk.stream
+              .firstWhere((s) => s.firstLoadDone || s.hasError)
+              .timeout(const Duration(seconds: 8));
+          expect(loaded.loadError, isNull);
+          expect(
+            sent.map((s) => s.operationName),
+            containsAll([
+              'MyWorkInit',
+              'InboxRoomContextBatch',
+              'MyWorkLastActivityEvent',
+            ]),
+          );
+          await withClock(Clock.fixed(_now), () async {
+            await mountRequests(
+              tester,
+              desk,
+              size: desktop ? _desktop : kPhoneSurface,
+              locale: Locale(desktop ? 'en' : 'ru'),
+              textScale: scale,
+            );
+            expect(find.byType(MyWorkScreen), findsOneWidget);
+            final card = _card(_title);
+            expect(card, findsOneWidget);
+            _expectNoFlexOverflow(tester, card);
+            if (compareDividers) {
+              final baseline = _card(_baselineTitle);
+              expect(baseline, findsOneWidget);
+              for (final icon in [Icons.timer_outlined, Icons.flag_outlined]) {
+                expect(
+                  descendantOf(baseline, find.byIcon(icon)),
+                  findsOneWidget,
+                );
+              }
+              for (final type in [Divider, TenturaHairlineDivider]) {
+                final count = descendantOf(
+                  baseline,
+                  find.byType(type),
+                ).evaluate().length;
+                expect(
+                  descendantOf(card, find.byType(type)),
+                  findsNWidgets(count),
+                );
+              }
+            }
+            check(card, L10n.of(tester.element(card))!);
+            expect(tester.takeException(), isNull);
+          });
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await desk.close();
+        }
+      },
+      useSeedAuth: kIsWeb,
+    ),
+  );
+}
+
+Finder _card(String title) => find.ancestor(
+  of: find.text(title),
+  matching: find.byType(BeaconCardShell),
+);
+
+Finder _label(Finder card, String text) =>
+    descendantOf(card, find.text(text, findRichText: true));
+
+// Check actual main-axis extents, even for an unpainted flex that hasn't
+// yet reported its overflow through FlutterError.
+void _expectNoFlexOverflow(WidgetTester tester, Finder card) {
+  expect(tester.takeException(), isNull);
+  final flexes = tester.renderObjectList<RenderFlex>(
+    descendantOf(card, find.bySubtype<Flex>()),
+  );
+  for (final flex in flexes) {
+    final horizontal = flex.direction == Axis.horizontal;
+    final extent = horizontal ? flex.size.width : flex.size.height;
+    for (final child in flex.getChildrenAsList()) {
+      final offset = (child.parentData! as FlexParentData).offset;
+      final bounds = offset & child.size;
+      expect(
+        horizontal ? bounds.left : bounds.top,
+        greaterThanOrEqualTo(-.01),
+        reason: 'Child starts outside $flex',
+      );
+      expect(
+        horizontal ? bounds.right : bounds.bottom,
+        lessThanOrEqualTo(extent + .01),
+        reason: 'Child ends outside $flex',
+      );
+    }
+  }
+}
+
+// These labels are LTR. Select each non-space run in logical order and
+// measure the first visible glyph box of each actual line. Max line height
+// gives the same top for different styles in the attribution. In particular,
+// leading whitespace must not stand in for the start of the painted words.
+List<double> _paintedStarts(
+  WidgetTester tester,
+  Finder label, {
+  bool wraps = false,
+}) {
+  expect(label, findsOneWidget);
+  final p = tester.renderObject<RenderParagraph>(label);
+  expect(p.didExceedMaxLines, isFalse, reason: '$label must be shown in full');
+  final starts = <double>[];
+  double? previousTop;
+  for (final word in RegExp(r'\S+').allMatches(p.text.toPlainText())) {
+    final boxes = p.getBoxesForSelection(
+      TextSelection(baseOffset: word.start, extentOffset: word.end),
+      boxHeightStyle: BoxHeightStyle.max,
+    );
+    expect(boxes, isNotEmpty, reason: 'Missing text: ${word[0]}');
+    for (final box in boxes) {
+      expect(box.right, lessThanOrEqualTo(p.size.width + .5));
+      if (previousTop != box.top) {
+        starts.add(p.localToGlobal(Offset(box.left, box.top)).dx);
+        previousTop = box.top;
+      }
+    }
+  }
+  expect(starts.length, greaterThanOrEqualTo(wraps ? 2 : 1));
+  return starts;
+}
+
+// The widget suite can pin token *values*, not distinguish an identical
+// literal. Check added EdgeInsets/SizedBox literals in the production diff
+// separately, against the task's base rather than the current main branch.
+Matcher _groupGap(TenturaTokens tt) => allOf(
+  inInclusiveRange(12, 16),
+  anyOf(closeTo(tt.rowGap, .5), closeTo(TenturaSpacing.cardPadding, .5)),
+);
+
+// Find a common full-width layout box for the rows, excluding the enclosing
+// card column (which contains the identity too). No private widget type or
+// prescribed Row/Column implementation is needed.
+void _expectSection(
+  WidgetTester tester,
+  List<Finder> contents,
+  Rect rows,
+  Rect inner,
+  Rect identity,
+  Rect people,
+  Rect footer,
+) {
+  Rect? section;
+  final ancestors = <Set<Element>>[];
+  for (final item in contents.skip(1)) {
+    final parents = <Element>{};
+    tester.element(item).visitAncestorElements(parents.add);
+    ancestors.add(parents);
+  }
+  tester.element(contents.first).visitAncestorElements((element) {
+    if (element is! RenderObjectElement) return true;
+    final box = element.renderObject;
+    if (box is! RenderBox) return true;
+    final bounds = box.localToGlobal(Offset.zero) & box.size;
+    if (bounds.top < people.bottom) return false;
+    if (bounds.top <= rows.top + .5 &&
+        bounds.bottom >= rows.bottom - .5 &&
+        bounds.bottom <= footer.top + .5 &&
+        (bounds.left - inner.left).abs() <= .5 &&
+        (bounds.right - inner.right).abs() <= .5 &&
+        ancestors.every((parents) => parents.contains(element))) {
+      section = bounds;
+      return false;
+    }
+    return true;
+  });
+  expect(
+    section,
+    isNotNull,
+    reason: 'One full-width section for $rows between $people and $footer',
+  );
+  final bounds = section!;
+  expect(bounds.top, greaterThan(identity.bottom));
+  final gap = _groupGap(tester.element(contents.first).tt);
+  // At large scale the author text can be taller than the centered pile.
+  // The token separates groups; the visible pile gap must stay in range too.
+  expect(bounds.top - identity.bottom, gap);
+  expect(bounds.top - people.bottom, inInclusiveRange(12, 16));
+  expect(footer.top - bounds.bottom, gap);
+}
+
+void _expectContext(
+  WidgetTester tester,
+  Finder card,
+  L10n l10n, {
+  required String? schedule,
+  required String? flag,
+  bool overdue = true,
+}) {
+  final shell = tester.widget<BeaconCardShell>(card);
+  final body = tester.getRect(find.byWidget(shell.child));
+  expect(shell.footer, isNotNull, reason: 'Members keep the discussion action');
+  final footer = find.byWidget(shell.footer!);
+  final action = descendantOf(footer, find.text(l10n.myWorkOpenChat));
+  expect(action, findsOneWidget);
+  final button = find.ancestor(
+    of: action,
+    matching: find.bySubtype<ButtonStyleButton>(),
+  );
+  expect(tester.widget<ButtonStyleButton>(button).enabled, isTrue);
+  expect(_label(card, l10n.myWorkViewOffer), findsNothing);
+  final identity = tester.getRect(
+    descendantOf(card, find.byType(BeaconRequestPreviewIdentity)),
+  );
+  final people = tester.getRect(
+    descendantOf(card, find.byType(BeaconInvolvedPeopleFacePile)),
+  );
+  final actions = tester.getRect(footer);
+  final tt = tester.element(card).tt;
+  // Derive the target edges from the card surface independently of both
+  // the body's measured width and the identity's leading media slot.
+  final inner = requestCardInset(tester, card);
+  expect(body.left, closeTo(inner.left, .5));
+  expect(body.right, closeTo(inner.right, .5));
+  expect(identity.left, closeTo(inner.left, .5));
+  expect(identity.width, closeTo(inner.width, .5));
+  expect(
+    people.top,
+    greaterThanOrEqualTo(tester.getBottomLeft(_label(card, _title)).dy),
+  );
+
+  final timer = descendantOf(card, find.byIcon(Icons.timer_outlined));
+  final pin = descendantOf(card, find.byIcon(Icons.flag_outlined));
+  expect(timer, schedule == null ? findsNothing : findsOneWidget);
+  expect(pin, flag == null ? findsNothing : findsOneWidget);
+  expect(_label(card, l10n.beaconHudNoCurrentLine), findsNothing);
+  if (flag != null) expect(_label(card, flag), findsOneWidget);
+  expect(
+    _label(card, l10n.beaconCardScheduleOverdue),
+    schedule != null && overdue ? findsOneWidget : findsNothing,
+  );
+  if (schedule == null && flag == null) {
+    expect(
+      body.bottom,
+      closeTo(people.bottom, .5),
+      reason: 'No empty context occupies space after the face pile',
+    );
+    expect(actions.top - body.bottom, closeTo(tt.rowGap, .5));
+    expect(
+      actions.top - people.bottom,
+      closeTo(tt.rowGap, .5),
+      reason: 'Only the normal footer gap, no empty context spacer',
+    );
+    return;
+  }
+
+  final contents = <Finder>[];
+  final starts = <String, List<double>>{};
+  Rect row(Finder icon, Finder label) =>
+      tester.getRect(icon).expandToInclude(tester.getRect(label));
+  Rect? deadlineRow;
+  if (schedule != null) {
+    final date = _label(card, schedule);
+    expect(date, findsOneWidget);
+    final context = tester.element(date);
+    expect(
+      tester.renderObject<RenderParagraph>(date).text.style?.color,
+      overdue ? Theme.of(context).colorScheme.error : context.tt.textMuted,
+    );
+    deadlineRow = row(timer, date);
+    contents.addAll([timer, date]);
+    starts[schedule] = _paintedStarts(tester, date);
+  }
+  Rect? flagRow;
+  if (flag != null) {
+    final text = _label(card, flag);
+    final age = compactRelativeTimeAgo(when: _pinned, now: _now, l10n: l10n);
+    final byline = _label(card, '${l10n.myWorkLastEventYou} · $age');
+    contents.addAll([pin, text, byline]);
+    starts['author/time'] = _paintedStarts(tester, byline);
+    starts[flag] = _paintedStarts(tester, text, wraps: flag == _long);
+    final attribution = tester.getRect(byline);
+    expect(
+      attribution.top - tester.getBottomLeft(text).dy,
+      inInclusiveRange(0, 8),
+    );
+    flagRow = row(pin, text).expandToInclude(attribution);
+  }
+  if (schedule != null && flag != null) {
+    expect(
+      tester.getCenter(timer).dx,
+      closeTo(tester.getCenter(pin).dx, .5),
+      reason:
+          'Deadline and next step share one icon axis; text starts: $starts',
+    );
+    expect(starts[schedule]!.first, closeTo(starts[flag]!.first, .5));
+  }
+  for (final label in starts.entries) {
+    for (final (index, start) in label.value.indexed) {
+      expect(
+        start,
+        closeTo(inner.left + 20 + 8, .5),
+        reason: '${label.key}, painted line ${index + 1}',
+      );
+    }
+  }
+  for (final icon in [if (schedule != null) timer, if (flag != null) pin]) {
+    expect(tester.getSize(icon), const Size.square(20));
+    expect(tester.getTopLeft(icon).dx, closeTo(inner.left, .5));
+    expect(tester.getCenter(icon).dx, closeTo(inner.left + 10, .5));
+  }
+  if (deadlineRow != null && flagRow != null) {
+    final gap = flagRow.top - deadlineRow.bottom;
+    expect(gap, inInclusiveRange(4, 8));
+    expect(
+      gap,
+      anyOf(
+        closeTo(TenturaSpacing.cardStatusToTitle, .5),
+        closeTo(kBeaconHudRowGap, .5),
+        closeTo(tt.iconTextGap, .5),
+      ),
+    );
+  }
+  final rows = deadlineRow == null
+      ? flagRow!
+      : flagRow == null
+      ? deadlineRow
+      : deadlineRow.expandToInclude(flagRow);
+  expect(rows.top, greaterThan(identity.bottom));
+  expect(rows.top - people.bottom, inInclusiveRange(12, 16));
+  expect(
+    rows.top - identity.bottom,
+    _groupGap(tt),
+    reason: 'One group gap, without spacing for an absent row',
+  );
+  expect(actions.top - rows.bottom, _groupGap(tt));
+  _expectSection(
+    tester,
+    contents,
+    rows,
+    inner,
+    identity,
+    people,
+    actions,
+  );
+}
+
+void main() {
+  setUpRequestsTitleTests();
+  final past = _now.subtract(const Duration(days: 1));
+  group('Request context from the wire', () {
+    for (final scale in [1.0, 1.3]) {
+      for (final (name, deadline, flag) in [
+        ('overdue and attributed next step', past, _short),
+        ('overdue and fully wrapped next step', past, _long),
+        ('deadline alone', past, null),
+        ('next step alone', null, _short),
+        ('no rows leaves one footer gap', null, null),
+      ]) {
+        testWidgets('RU 375×667 $scale× authored: $name', (tester) async {
+          await _withRequest(
+            tester,
+            deadline: deadline,
+            flag: flag,
+            scale: scale,
+            check: (card, l10n) => _expectContext(
+              tester,
+              card,
+              l10n,
+              schedule: deadline == null ? null : 'Срок прошёл',
+              flag: flag,
+            ),
+          );
+        });
+      }
+      testWidgets(
+        'RU 375×667 $scale× admitted helper: aligned rows above the footer',
+        (tester) async {
+          await _withRequest(
+            tester,
+            helping: true,
+            deadline: past,
+            flag: _short,
+            scale: scale,
+            check: (card, l10n) => _expectContext(
+              tester,
+              card,
+              l10n,
+              schedule: 'Срок прошёл',
+              flag: _short,
+            ),
+          );
+        },
+      );
+    }
+    testWidgets(
+      'EN desktop: overdue and attributed next step use the full inner width',
+      (tester) async {
+        await _withRequest(
+          tester,
+          desktop: true,
+          deadline: past,
+          flag: _short,
+          check: (card, l10n) => _expectContext(
+            tester,
+            card,
+            l10n,
+            schedule: 'Deadline passed',
+            flag: _short,
+          ),
+        );
+      },
+    );
+    testWidgets(
+      'EN desktop: a muted future deadline aligns with the flag',
+      (tester) async {
+        await _withRequest(
+          tester,
+          desktop: true,
+          deadline: DateTime(2026, 6, 15, 12),
+          flag: _short,
+          check: (card, l10n) {
+            _expectContext(
+              tester,
+              card,
+              l10n,
+              schedule: 'by Jun 15',
+              flag: _short,
+              overdue: false,
+            );
+          },
+        );
+      },
+    );
+  });
+}

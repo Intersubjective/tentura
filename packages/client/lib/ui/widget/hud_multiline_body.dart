@@ -19,7 +19,9 @@ class HudMultilineBody extends StatelessWidget {
   final String? subline;
   final Color mutedColor;
   final bool isPlaceholder;
-  final int primaryMaxLines;
+
+  /// Null lets the whole primary label wrap without a truncation hint.
+  final int? primaryMaxLines;
   final bool showTruncationHint;
 
   static const int defaultPrimaryMaxLines = 2;
@@ -28,19 +30,23 @@ class HudMultilineBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final l10n = L10n.of(context)!;
-    final textColor =
-        isPlaceholder ? scheme.onSurfaceVariant : scheme.onSurface;
+    final textColor = isPlaceholder
+        ? scheme.onSurfaceVariant
+        : scheme.onSurface;
     final primaryStyle = TenturaText.hudBodySmall(textColor);
     final showMoreStyle = TenturaText.hudBodySmall(scheme.primary);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final exceeds = showTruncationHint &&
+        final maxLines = primaryMaxLines;
+        final exceeds =
+            maxLines != null &&
+            showTruncationHint &&
             HudMultilineLayout.textExceedsMaxLines(
               text: text,
               style: primaryStyle,
               maxWidth: constraints.maxWidth,
-              maxLines: primaryMaxLines,
+              maxLines: maxLines,
             );
 
         return Column(
@@ -49,8 +55,10 @@ class HudMultilineBody extends StatelessWidget {
           children: [
             Text(
               text,
-              maxLines: primaryMaxLines,
-              overflow: TextOverflow.ellipsis,
+              maxLines: maxLines,
+              overflow: maxLines == null
+                  ? TextOverflow.visible
+                  : TextOverflow.ellipsis,
               style: primaryStyle,
             ),
             if (exceeds) ...[

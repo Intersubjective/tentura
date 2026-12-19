@@ -9,6 +9,7 @@ import 'package:tentura/ui/util/beacon_location_actions.dart';
 import 'package:tentura/ui/util/beacon_schedule_presenter.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 import 'package:tentura/ui/widget/beacon_card_primitives.dart';
+import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 import 'package:tentura/ui/widget/beacon_involved_people_face_pile.dart';
 import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
 
@@ -214,6 +215,7 @@ class _ScheduleMeta extends StatelessWidget {
       child: ExcludeSemantics(
         child: BeaconCardMetaItem(
           icon: presentation.icon,
+          iconSize: width == null ? kBeaconHudRowIconSize : null,
           wrapText: width == null,
           child: width == null
               ? label

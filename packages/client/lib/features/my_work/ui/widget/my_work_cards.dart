@@ -224,7 +224,7 @@ Widget _myWorkPartOfParentLine(BuildContext context, MyWorkCardViewModel vm) {
     style: theme.textTheme.bodySmall!.copyWith(color: tt.textMuted),
   );
   return Padding(
-    // On the text keyline with the title and HUD rows. The link's own
+    // On the title keyline. The link's own
     // 48 dp band supplies the gap above it.
     padding: EdgeInsetsDirectional.only(
       start: tt.avatarSize + tt.avatarTextGap,
@@ -302,6 +302,30 @@ Widget _myWorkLatestMessage(
   ),
 );
 
+/// Active cards show the latest message in the identity block. Keep a
+/// distinct activity preview next to the information it describes.
+Widget _myWorkActiveMetadata(
+  BuildContext context,
+  MyWorkCardViewModel vm,
+  String currentUserId, {
+  bool showPreview = true,
+}) => MyWorkCardMetadataRow(
+  beacon: vm.beacon,
+  viewModel: vm,
+  currentUserId: currentUserId,
+  hidePeople: true,
+  hideYou: _myWorkHasObligationRows(context, vm),
+  preview: showPreview
+      ? ({required inFlag}) => _myWorkWhatsNewSection(
+          context,
+          vm: vm,
+          currentUserId: currentUserId,
+          includeLatestMessage: false,
+          inFlag: inFlag,
+        )
+      : null,
+);
+
 /// Last-event preview — stays inside the card [InkWell] child.
 ///
 /// The what's-new emphasis line is gone: uncleared optional events are rows in
@@ -312,14 +336,22 @@ Widget _myWorkWhatsNewSection(
   required MyWorkCardViewModel vm,
   required String currentUserId,
   bool includeLatestMessage = true,
+  bool inFlag = false,
 }) {
   final tt = context.tt;
+  final visible = myWorkWhatsNewLineVisible(vm);
+  final gap = switch ((includeLatestMessage, visible, inFlag)) {
+    (true, _, _) => tt.tightGap,
+    (_, false, _) => 0.0,
+    (_, _, true) => TenturaSpacing.cardStatusToTitle,
+    _ => tt.rowGap,
+  };
   final row = Padding(
-    padding: EdgeInsets.only(top: tt.tightGap),
+    padding: EdgeInsets.only(top: gap),
     child: Row(
       children: [
         Expanded(
-          child: myWorkWhatsNewLineVisible(vm)
+          child: visible
               ? Semantics(
                   identifier: TestIds.myWorkWhatsNew(vm.beaconId),
                   child: MyWorkLastEventBody(
@@ -327,8 +359,8 @@ Widget _myWorkWhatsNewSection(
                     viewModel: vm,
                     currentUserId: currentUserId,
                     muted: true,
-                    // On the text keyline with the title and HUD rows.
-                    alignToCardKeyline: true,
+                    // The flag already supplies its icon column.
+                    alignToCardKeyline: !inFlag,
                   ),
                 )
               : const SizedBox.shrink(),
@@ -965,20 +997,12 @@ class _AuthoredActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
+          _myWorkActiveMetadata(
+            context,
+            vm,
+            currentUserId,
+            showPreview: !needsYou,
           ),
-          if (!needsYou)
-            _myWorkWhatsNewSection(
-              context,
-              vm: vm,
-              currentUserId: currentUserId,
-              includeLatestMessage: false,
-            ),
         ],
       ),
     );
@@ -1090,19 +1114,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
-          ),
-          _myWorkWhatsNewSection(
-            context,
-            vm: vm,
-            currentUserId: currentUserId,
-            includeLatestMessage: false,
-          ),
+          _myWorkActiveMetadata(context, vm, currentUserId),
         ],
       ),
     );
