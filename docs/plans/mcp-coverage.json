@@ -662,6 +662,16 @@
       ],
       "reasonCodes": []
     },
+    "tentura_request_state": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_request_publish": {
       "kind": "outward",
       "scopes": [
@@ -8100,12 +8110,13 @@
       "screen": "BeaconViewHostScreen",
       "uiEntry": "packages/client/lib/features/beacon_view/ui/screen/beacon_view_host_screen.dart#BeaconViewHostScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon_view/ui/screen/beacon_view_host_screen.dart#BeaconViewHostScreen; MCP tentura_request_get (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "packages/client/lib/features/beacon_view/ui/screen/beacon_view_host_screen.dart#BeaconViewHostScreen; MCP tentura_request_get and tentura_request_state (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_request_get",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_request_get",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_request_get and tentura_request_state",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_request_get and tentura_request_state",
       "tools": [
-        "tentura_request_get"
+        "tentura_request_get",
+        "tentura_request_state"
       ],
       "visibleUnder": [
         "full",
@@ -8116,7 +8127,7 @@
       },
       "status": "partial",
       "owner": "B01",
-      "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b01_pg_test.dart"
     },
     {
       "id": "screen.BeaconViewOperationalScreen",

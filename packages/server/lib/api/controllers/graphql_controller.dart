@@ -22,13 +22,18 @@ import '_base_controller.dart';
 
 @Injectable(order: 3)
 final class GraphqlController extends BaseController {
-  const GraphqlController(
+  GraphqlController(
     super.env, {
     @ignoreParam @visibleForTesting GraphQL? schema,
   }) : _schemaOverride = schema;
 
   /// Test seam: a schema used in place of the app's.
   final GraphQL? _schemaOverride;
+
+  /// Built once per controller, so its resolvers use the dependencies of the
+  /// container that created this controller rather than the first one ever
+  /// created in this isolate.
+  late final GraphQL _graphqlSchema = graphqlSchema;
 
   @override
   Future<Response> handler(Request request) async {
@@ -161,8 +166,6 @@ final class GraphqlController extends BaseController {
       );
     }
   }
-
-  static final _graphqlSchema = graphqlSchema;
 
   static const _lockTimeoutRetryAfter = Duration(seconds: 2);
 }

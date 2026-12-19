@@ -12,6 +12,35 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  for (final lang in languages) {
+    test('Request state guidance in $lang names the tool and its sections', () {
+      final pages = Directory('assets/agent_guide/$lang')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.md'))
+          .map((file) => file.readAsStringSync())
+          .where((page) => page.contains('tentura_request_state'));
+      expect(pages, isNotEmpty, reason: 'No $lang page documents the tool');
+      // The page documenting the read names the selectable sections.
+      expect(
+        pages,
+        contains(
+          anyOf([
+            for (final section in [
+              'requirements',
+              'media',
+              'timing',
+              'obligations',
+              'permissions',
+              'links',
+            ])
+              contains('`$section`'),
+          ]),
+        ),
+      );
+    });
+  }
+
   group('Selected circle guidance', () {
     for (final lang in languages) {
       test(

@@ -2147,6 +2147,86 @@
         }
       ]
     },
+    "tentura_request_state": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "expand": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "requirements",
+                "media",
+                "timing",
+                "obligations",
+                "permissions",
+                "links"
+              ]
+            }
+          },
+          "requirements_cursor": {
+            "type": "string"
+          },
+          "requirements_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "media_cursor": {
+            "type": "string"
+          },
+          "media_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "obligations_cursor": {
+            "type": "string"
+          },
+          "obligations_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "links_cursor": {
+            "type": "string"
+          },
+          "links_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "relation"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        },
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "expand": [
+            "timing",
+            "permissions",
+            "links"
+          ],
+          "links_limit": 1
+        }
+      ]
+    },
     "tentura_request_update": {
       "inputSchema": {
         "type": "object",

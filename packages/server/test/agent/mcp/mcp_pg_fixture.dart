@@ -62,15 +62,19 @@ final class McpPgFixture {
       test('Postgres unavailable', () {}, skip: skip);
       return;
     }
-    late McpPgFixture fixture;
-    setUpAll(() async {
-      fixture = McpPgFixture(
-        await startTokenFixture(target, maxConnectionCount: connections),
-        requestContext: requestContext,
-      );
+    // A parity entrypoint can register several suites in one isolate. Release
+    // each disposable database and its GetIt graph before starting the next.
+    group('MCP $name', () {
+      late McpPgFixture fixture;
+      setUpAll(() async {
+        fixture = McpPgFixture(
+          await startTokenFixture(target, maxConnectionCount: connections),
+          requestContext: requestContext,
+        );
+      });
+      setUp(() => fixture.oauth.reset());
+      tests(() => fixture);
     });
-    setUp(() => fixture.oauth.reset());
-    tests(() => fixture);
   }
 
   Future<IssuedTokens> issue({

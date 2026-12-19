@@ -8,6 +8,7 @@ import '../../support/field_arrange_pg_fixture.dart';
 import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 Future<void> main() {
   const scopes = ['people.write', 'trust.write'];
@@ -109,6 +110,27 @@ Future<void> main() {
       });
 
       group('Request read scope challenges', () {
+        test(
+          'Request state is hidden and challenges grants without tentura.read',
+          () async {
+            const tool = 'tentura_request_state';
+            final harness = fixture();
+            final people = PeopleReadPgFixture(harness);
+            final author = await people.createUser('Garden organizer');
+            final id = await people.createRequest(author, 'Plant new trees');
+            final token = await people.token(author, scopes: ['people.write']);
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, token)),
+              isNot(contains(tool)),
+            );
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'request_id': id,
+            });
+            expectMcpScopeDenial(denied, 'scope="tentura.read"');
+            requireNoRpcResult(denied);
+          },
+        );
+
         for (final (label, tool) in [
           ('Request list', 'tentura_requests_list'),
           ('Request detail', 'tentura_request_get'),

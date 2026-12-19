@@ -1,6 +1,7 @@
 @Tags(['repo-files'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:graphql_parser2/graphql_parser2.dart' as gql;
@@ -21,6 +22,54 @@ const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
 void main() {
+  test('Request state traces the read alongside frozen Request details', () {
+    final snapshot =
+        jsonDecode(
+              File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+            )
+            as InventoryJson;
+    final tools = snapshot['tools']! as InventoryJson;
+    expect(tools['tentura_request_get'], {
+      'inputSchema': {
+        'type': 'object',
+        'properties': {
+          'request_id': {'type': 'string'},
+        },
+        'required': ['request_id'],
+      },
+      'outputSchema': {
+        'type': 'object',
+        'required': ['id', 'title', 'description'],
+      },
+      'legacyCalls': [
+        {'request_id': 'B0a1b2c3d4e5f'},
+      ],
+    });
+    const name = 'tentura_request_state';
+    final rows = inventoryRows(readInventory()).where(
+      (row) => names(row, 'tools').contains(name),
+    );
+    expect(rows, isNotEmpty, reason: 'Missing $name in the action inventory');
+    expect(
+      rows,
+      contains(
+        allOf(
+          containsPair('owner', 'B01'),
+          containsPair('visibleUnder', contains('tentura.read')),
+          containsPair('inputSchema', contains(name)),
+          containsPair('outputSchema', contains(name)),
+          containsPair(
+            'testPath',
+            anyOf(
+              'packages/server/test/agent/mcp/mcp_request_state_pg_test.dart',
+              'packages/server/test/agent/parity/b01_pg_test.dart',
+            ),
+          ),
+        ),
+      ),
+    );
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',
