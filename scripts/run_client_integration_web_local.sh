@@ -203,18 +203,20 @@ HASURA_URL=http://127.0.0.1:8080 METADATA_FILE="$ROOT/hasura/metadata.json" \
   run_step bash "$ROOT/scripts/hasura_apply_metadata.sh" || die "Hasura metadata application failed"
 
 # /health cannot tell whether a reused server supports placement apply and the
-# Field's post thumbnail selection. Check both before bootstrapping the tests.
+# Field's post thumbnail and peer auto-tag selections. Check before QA bootstrap.
 if ! capture_step curl -sf -m 10 http://127.0.0.1:2080/api/v2/graphql \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } }"}' ||
+  -d '{"query":"{ __type(name: \"ConstellationAnchorOpInput\") { name } post: __type(name: \"ConstellationPost\") { name fields { name } } peer: __type(name: \"ConstellationPeer\") { name fields { name } } }"}' ||
   ! jq -e '
     .data.__type.name == "ConstellationAnchorOpInput" and
     .data.post.name == "ConstellationPost" and
-    any(.data.post.fields[]?; .name == "coverThumb")
+    any(.data.post.fields[]?; .name == "coverThumb") and
+    .data.peer.name == "ConstellationPeer" and
+    any(.data.peer.fields[]?; .name == "autoTagKinds")
   ' <<<"$STEP_OUTPUT" >/dev/null 2>&1; then
-  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput and ConstellationPost.coverThumb) — stop the server on :2080 and rerun from the current build"
+  die "tentura-server schema is outdated or cannot be verified (:2080/api/v2/graphql must expose ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds) — stop the server on :2080 and rerun from the current build"
 fi
-log "tentura-server schema OK (ConstellationAnchorOpInput and ConstellationPost.coverThumb)"
+log "tentura-server schema OK (ConstellationAnchorOpInput, ConstellationPost.coverThumb, and ConstellationPeer.autoTagKinds)"
 
 # sanity: QA bootstrap endpoint answers (fails fast on token/env mismatch)
 run_step curl -sf -m 10 http://127.0.0.1:2080/_qa/integration/bootstrap \
