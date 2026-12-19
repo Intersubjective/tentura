@@ -54,6 +54,7 @@ const _privateGraphOwnerColumns = {
   'phantom_removal_request': 'asker_id',
   'phantom_removal_request_quota': 'asker_id',
   'person_tag_apply_undo': 'owner_id',
+  'phantom_client_key': 'owner_id',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";

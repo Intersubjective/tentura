@@ -11,6 +11,42 @@ import '../../domain/constellation_minimap.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
 
+/// The camera column and minimap toggle share one map control treatment.
+Widget constellationCameraButton(
+  BuildContext context, {
+  Key? key,
+  required Widget icon,
+  required VoidCallback? onPressed,
+  String? tooltip,
+  bool? isSelected,
+}) {
+  final tt = context.tt;
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      boxShadow: TenturaShadows.floating(Theme.of(context).brightness),
+    ),
+    child: IconButton(
+      key: key,
+      icon: icon,
+      tooltip: tooltip,
+      isSelected: isSelected,
+      onPressed: onPressed,
+      constraints: BoxConstraints.tightFor(
+        width: tt.buttonHeight,
+        height: tt.buttonHeight,
+      ),
+      style: IconButton.styleFrom(
+        backgroundColor: isSelected == true ? tt.selection : tt.card,
+        foregroundColor: tt.icon,
+        disabledBackgroundColor: tt.inset,
+        disabledForegroundColor: tt.textFaint,
+        iconSize: tt.controlIconSize,
+      ),
+    ),
+  );
+}
+
 /// Floating camera recovery actions for the Constellation map (UI-08).
 class ConstellationCameraControls extends StatelessWidget {
   const ConstellationCameraControls({
@@ -111,52 +147,49 @@ class ConstellationCameraControls extends StatelessWidget {
         final canArrange = cubit.canArrange;
         final arranging =
             maybeConstellationSelection(context)?.state.arranging ?? false;
-        final buttonSize = BoxConstraints.tightFor(
-          width: tt.buttonHeight,
-          height: tt.buttonHeight,
-        );
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton.filledTonal(
+            constellationCameraButton(
+              context,
               key: TestIds.key(TestIds.constellationFitAll),
               tooltip: l10n.constellationFitAll,
               onPressed: enabled
                   ? () => cubit.fitWholeField(insets: viewportInsets)
                   : null,
               icon: const Icon(Icons.fit_screen),
-              constraints: buttonSize,
             ),
             SizedBox(height: tt.tightGap * 2),
-            IconButton.filledTonal(
+            constellationCameraButton(
+              context,
               key: TestIds.key(TestIds.constellationCenterOnMe),
               tooltip: l10n.graphCenterView,
               onPressed: enabled
                   ? () => cubit.centerOnEgo(insets: viewportInsets)
                   : null,
               icon: const Icon(Icons.my_location),
-              constraints: buttonSize,
             ),
             if (context.windowClass != WindowClass.compact) ...[
               SizedBox(height: tt.tightGap * 2),
-              IconButton.filledTonal(
+              constellationCameraButton(
+                context,
                 tooltip: l10n.constellationZoomIn,
                 onPressed: enabled ? cubit.graphController.zoomIn : null,
                 icon: const Icon(Icons.zoom_in),
-                constraints: buttonSize,
               ),
               SizedBox(height: tt.tightGap * 2),
-              IconButton.filledTonal(
+              constellationCameraButton(
+                context,
                 tooltip: l10n.constellationZoomOut,
                 onPressed: enabled ? cubit.graphController.zoomOut : null,
                 icon: const Icon(Icons.zoom_out),
-                constraints: buttonSize,
               ),
             ],
             if (arrangeV2Enabled) ...[
               if (canArrange && !tagViewActive && !arranging) ...[
                 SizedBox(height: tt.tightGap * 2),
-                IconButton.filledTonal(
+                constellationCameraButton(
+                  context,
                   key: const Key('constellation.camera.arrange'),
                   tooltip: l10n.constellationArrangingTitle,
                   isSelected: arranging,
@@ -167,7 +200,6 @@ class ConstellationCameraControls extends StatelessWidget {
                       : null,
                   // open_with reads as move/reposition; keep Filters on tune (#1036).
                   icon: const Icon(Icons.open_with),
-                  constraints: buttonSize,
                 ),
               ],
             ] else if (state.hasUserPlacements) ...[
@@ -177,28 +209,28 @@ class ConstellationCameraControls extends StatelessWidget {
               Tooltip(
                 message: l10n.constellationRearrange,
                 excludeFromSemantics: true,
-                child: IconButton.filledTonal(
+                child: constellationCameraButton(
+                  context,
                   key: TestIds.key(TestIds.constellationRearrange),
                   onPressed: enabled ? cubit.rearrangeFreeNodes : null,
                   icon: Icon(
                     Icons.auto_fix_high,
                     semanticLabel: l10n.constellationRearrange,
                   ),
-                  constraints: buttonSize,
                 ),
               ),
               SizedBox(height: tt.tightGap * 2),
               Tooltip(
                 message: l10n.constellationResetPositions,
                 excludeFromSemantics: true,
-                child: IconButton.filledTonal(
+                child: constellationCameraButton(
+                  context,
                   key: const Key('constellation.camera.reset_positions'),
                   onPressed: enabled ? () => _confirmReset(context) : null,
                   icon: Icon(
                     Icons.restart_alt,
                     semanticLabel: l10n.constellationResetPositions,
                   ),
-                  constraints: buttonSize,
                 ),
               ),
             ],

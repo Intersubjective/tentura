@@ -1445,6 +1445,9 @@ Blocking for every Field bead:
 | F5 | List view, notices, link proposals, sheets, legend/person panels on B2 surfaces | medium | U4, U7, F1 | (1) `ConstellationTextView` section uses `TenturaSectionHeader` and its rows sit inside one `TenturaTechCard` per person (structural finder test). (2) Pin/Unpin widgets keep their keys and positions (existing tests pass). (3) No `surfaceContainerHigh`/`Highest` left in the files listed in change 5 (verifier grep). (4) Link-proposal actions keep their keys and callbacks |
 | F6 | Re-toned person-tag palette (DS) | simple | owner Q1, U1 | (1) `TenturaTagColors` has 8 slots with the same ids; contrast test: `onContainer`/`container` ≥ 4.5:1 and `accent`/`container` ≥ 3:1 in both themes. (2) Hue-distance test: no slot accent within ΔE2000 < 20 of `attention` in either theme. (3) People tag and Field hull tests pass |
 
+The [Field style close audit](redesign-b2-field-close.md) records widget reuse,
+localization cleanup and structural test coverage.
+
 Field visual QA is folded into theme U12: a light/dark × 390/1440 screenshot sweep of the Map at default zoom, the zoomed-in labels zoom, Arranging mode, minimap open, List view and RU 375. Defects go back to the matching F bead.
 
 ### Cross-cutting note for the theme plan (important)

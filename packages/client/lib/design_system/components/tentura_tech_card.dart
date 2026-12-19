@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../tentura_shadows.dart';
 import '../tentura_tokens.dart';
 
 /// Tonal record card with no border or elevation by default.
@@ -12,6 +13,7 @@ class TenturaTechCard extends StatelessWidget {
     this.excludeTapSemantics = false,
     this.padding,
     this.showShadow = false,
+    this.floating = false,
     this.surfaceOverride,
     this.borderOverride,
     this.radius,
@@ -28,6 +30,7 @@ class TenturaTechCard extends StatelessWidget {
   }) : _attention = true,
        isOwned = false,
        showShadow = false,
+       floating = false,
        excludeTapSemantics = false,
        borderOverride = null,
        radius = null,
@@ -44,6 +47,7 @@ class TenturaTechCard extends StatelessWidget {
       excludeTapSemantics = false,
       padding = null,
       showShadow = false,
+      floating = false,
       surfaceOverride = null,
       borderOverride = null,
       radius = null;
@@ -56,6 +60,9 @@ class TenturaTechCard extends StatelessWidget {
   final bool excludeTapSemantics;
   final EdgeInsetsGeometry? padding;
   final bool showShadow;
+
+  /// Use the shared floating elevation for overlay chrome.
+  final bool floating;
   final bool _attention;
   final bool _sliver;
 
@@ -83,14 +90,14 @@ class TenturaTechCard extends StatelessWidget {
     final borderColor =
         borderOverride ?? (isOwned ? tt.info.withValues(alpha: 0.3) : null);
     final content = Padding(padding: padding ?? tt.cardPadding, child: child);
-    return Material(
+    final card = Material(
       color: surface,
       textStyle: _attention
           ? Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: tt.onAttentionContainer,
             )
           : null,
-      shadowColor: showShadow
+      shadowColor: showShadow && !floating
           ? Colors.black.withValues(alpha: 0.04)
           : Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -107,6 +114,14 @@ class TenturaTechCard extends StatelessWidget {
               excludeFromSemantics: excludeTapSemantics,
               child: content,
             ),
+    );
+    if (!floating) return card;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: TenturaShadows.floating(Theme.of(context).brightness),
+      ),
+      child: card,
     );
   }
 }

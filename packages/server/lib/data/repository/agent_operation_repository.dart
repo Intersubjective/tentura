@@ -102,9 +102,8 @@ FOR UPDATE
       final storedPath = current.readNullable<String>('confirmation_path');
       switch (current.read<String>('state')) {
         case 'done':
-          if (confirmation?.proof != null) {
-            return const AgentOperationAwaitingConfirmation();
-          }
+          // Resending the confirming call replays the stored result; the
+          // matching hash already bound it to these business arguments.
           return AgentOperationDone(_readResult(current));
         case 'awaiting_confirmation':
           return _resumeConfirmation(key, hash, current, confirmation);
@@ -364,6 +363,7 @@ WHERE $_keyWhere ORDER BY chunk_index, effect_index
     AgentOperationResult result, {
     String? undoHandle,
     List<AgentOperationEffect> effects = const [],
+    int chunkIndex = 0,
   }) async {
     if (effects.isNotEmpty && !_database.isInAmbientMutatingTransaction) {
       throw StateError('Single-batch effects must commit with their mutation');
@@ -386,7 +386,7 @@ WHERE $_keyWhere AND $_liveFence
       ],
     );
     if (updated != 1) throw const AgentOperationStaleFence();
-    if (effects.isNotEmpty) await _insertEffects(key, 0, effects);
+    if (effects.isNotEmpty) await _insertEffects(key, chunkIndex, effects);
   }
 
   @override

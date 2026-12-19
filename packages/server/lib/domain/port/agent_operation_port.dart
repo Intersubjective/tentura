@@ -1,3 +1,5 @@
+import 'package:tentura_root/domain/contact_import_limits.dart';
+
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 final _entityId = RegExp(r'^[A-Z]{1,4}[0-9a-f]{12}$');
 final _tool = RegExp(r'^[a-z][a-z0-9_]{0,95}$');
@@ -155,7 +157,7 @@ final class AgentOperationEffect {
 }
 
 /// The durable result is an audit summary, not arbitrary tool output.
-/// Keep only IDs, counts, revisions, and the canonical read receipt timestamp.
+/// Keep only IDs, counts, bounded row indexes, revisions, and the canonical read receipt timestamp.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -177,6 +179,16 @@ final class AgentOperationResult {
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
+    if (const {
+          'changed_email_rows',
+          'shared_address_rows',
+          'cap_reached_rows',
+        }.contains(field) &&
+        value is List<Object?> &&
+        value.length <= kContactImportMaxRows &&
+        value.every((i) => i is int && i >= 0 && i < kContactImportMaxRows)) {
+      return List<Object?>.unmodifiable(value);
+    }
     if (field == 'revision' && value is String) {
       final revision = int.tryParse(value);
       if (revision != null && revision >= 0 && revision.toString() == value) {
@@ -238,6 +250,7 @@ abstract interface class AgentOperationPort {
     AgentOperationResult result, {
     String? undoHandle,
     List<AgentOperationEffect> effects = const [],
+    int chunkIndex = 0,
   });
 
   /// Makes a claim that dispatched no effect eligible for retry.

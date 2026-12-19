@@ -12,6 +12,7 @@ import 'package:tentura/features/graph/ui/util/graph_scene_ids.dart';
 import 'package:tentura/ui/test_ids.dart';
 import '../../support/phone_surface.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/floating_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'dart:math' as math;
@@ -220,6 +221,99 @@ final class _NonLinearTextScaler extends TextScaler {
 }
 
 void main() {
+  group(floatingFieldTestGroup, () {
+    for (final brightness in Brightness.values) {
+      for (final size in floatingFieldSurfaces) {
+        testWidgets(
+          'camera tools keep 48 px targets and neutral floating surfaces (${brightness.name}, ${size.width})',
+          (tester) async {
+            final cubit = await loadReferenceCubit();
+            addTearDown(cubit.close);
+            await pumpConstellationBody(
+              tester,
+              cubit,
+              size: size,
+              theme: floatingFieldTheme(brightness),
+              arrangeV2Enabled: true,
+              disableAnimations: true,
+            );
+            final graph = cubit.graphController;
+            graph.zoomBy(1.2 / graph.cameraScale);
+            graph.jumpToPosition(
+              graph.viewportLocalToScene(Offset.zero) +
+                  const Offset(2400, 1800),
+            );
+            await tester.pumpAndSettle();
+            const toggleKey = Key('constellation.minimap.toggle');
+            final toggle = find.byKey(toggleKey);
+            final minimap = find.byKey(const Key('constellation.minimap'));
+            if (minimap.evaluate().isNotEmpty) {
+              await tester.tap(toggle);
+              await tester.pumpAndSettle();
+            }
+            expect(minimap, findsNothing);
+
+            final observed = <String, Object>{};
+            final expected = <String, Object>{};
+            void checkControl(Key key, {bool active = false}) {
+              final control = find.byKey(key);
+              final context = tester.element(control);
+              final icon = tester.element(
+                find.descendant(of: control, matching: find.byType(Icon)),
+              );
+              final glyph =
+                  (icon.widget as Icon).color ?? IconTheme.of(icon).color;
+              final bounds = tester.getRect(control);
+              final matchingBounds = find
+                  .ancestor(of: control, matching: floatingSurfaceWidgets())
+                  .evaluate()
+                  .where((e) {
+                    final box = e.findRenderObject();
+                    return box is RenderBox &&
+                        box.hasSize &&
+                        (box.localToGlobal(Offset.zero) & box.size) == bounds;
+                  })
+                  .toSet();
+              final surfaces = [
+                ...floatingSurfaces(floatingControlSurfaces(control)),
+                ...floatingSurfaces(
+                  find.byElementPredicate(matchingBounds.contains),
+                ),
+              ];
+              final name = active ? '$key (expanded)' : '$key';
+              observed[name] = [
+                bounds.size,
+                glyph,
+                surfaces.map((s) => s.fill),
+                surfaces.map((s) => s.shadows),
+              ];
+              expected[name] = [
+                const Size.square(48),
+                context.tt.icon,
+                contains(active ? context.tt.selection : context.tt.card),
+                paintsFloatingShadow(brightness),
+              ];
+            }
+
+            for (final key in [
+              TestIds.key(TestIds.constellationFitAll),
+              TestIds.key(TestIds.constellationCenterOnMe),
+              const Key('constellation.camera.arrange'),
+              toggleKey,
+            ]) {
+              checkControl(key);
+            }
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+            expect(minimap, findsOneWidget);
+            checkControl(toggleKey, active: true);
+            expect(observed, expected);
+          },
+        );
+      }
+    }
+  });
+
   group('ConstellationCameraControls', () {
     testWidgets('cameraViewportInsets leaves a gap past the FAB column (#1034)', (
       tester,

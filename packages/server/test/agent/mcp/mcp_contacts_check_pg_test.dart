@@ -17,6 +17,7 @@ import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
+import 'mcp_people_read_pg_fixture.dart' show JsonObject, readToolOutput;
 import 'mcp_transport_fixture.dart';
 
 const _tool = 'tentura_contacts_check';
@@ -161,6 +162,100 @@ WHERE owner_id = @owner
       requireResult(await call(emails, access: access, via: via)),
       emails,
     );
+
+    group('Selected circle discovery', () {
+      tearDown(() async {
+        final changes = await db.query(
+          'SELECT (SELECT count(*) FROM public.vote_user WHERE subject = @owner), '
+          '(SELECT count(*) FROM public.phantom WHERE owner_id = @owner)',
+          {'owner': owner},
+        );
+        expect(changes.single.toList(), [
+          0,
+          0,
+        ], reason: 'Discovery creates neither trust nor people');
+      });
+
+      Future<JsonObject> keyed(List<JsonObject> contacts) async =>
+          readToolOutput(
+            await probe.post(
+              'tools/call',
+              token: token,
+              revision: legacyRevision,
+              params: {
+                'name': _tool,
+                'arguments': {'contacts': contacts},
+              },
+            ),
+          );
+
+      test(
+        'echoes each key even for duplicates and preserves the exact legacy response',
+        () async {
+          const contacts = [
+            {'client_key': 'k1', 'email': _matchedEmail},
+            {'client_key': 'k2', 'email': _missingEmail},
+            {'client_key': 'k3', 'email': _matchedEmail},
+          ];
+          expect(await keyed(contacts), {
+            'results': [
+              {...contacts[0], 'result': _onTentura},
+              {...contacts[1], 'result': _notFound},
+              {...contacts[2], 'result': _onTentura},
+            ],
+          });
+          expect(readToolOutput(await call([_matchedEmail, _missingEmail])), {
+            'results': [
+              {'email': _matchedEmail, 'result': _onTentura},
+              {'email': _missingEmail, 'result': _notFound},
+            ],
+          });
+          expect(await usage(), 2);
+        },
+      );
+
+      test(
+        'a cached match after email discovery opt-out is indistinguishable from an absent email',
+        () async {
+          expect((await check([_matchedEmail])).single.result, _onTentura);
+          await db.query(
+            'UPDATE public.user_privacy_setting SET enabled = false WHERE user_id = @id',
+            {'id': _matchedAccount},
+          );
+          addTearDown(() async {
+            await db.query(
+              'UPDATE public.user_privacy_setting SET enabled = true WHERE user_id = @id',
+              {'id': _matchedAccount},
+            );
+          });
+          const contacts = [
+            {'client_key': 'known', 'email': _matchedEmail},
+            {'client_key': 'other', 'email': _missingEmail},
+          ];
+          expect(await keyed(contacts), {
+            'results': [
+              for (final row in contacts) {...row, 'result': _notFound},
+            ],
+          });
+        },
+      );
+
+      test(
+        'a keyed check after the last daily debit returns unknown, never a miss',
+        () async {
+          await limit(1);
+          expect((await check([_missingEmail])).single.result, _notFound);
+          const contact = {'client_key': 'k1', 'email': _matchedEmail};
+          expect(await keyed([contact]), {
+            'results': [
+              {...contact, 'result': _unknown},
+            ],
+          });
+          expect(await usage(), 1);
+          await expectCachedEmails([_missingEmail]);
+        },
+      );
+    });
 
     test(
       'returns a match and a miss by input email and charges two checks',

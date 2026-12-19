@@ -74,3 +74,36 @@ void main() {
     );
   });
 }
+
+Future<IntegrationFixture> checkPersonMenuEdge(WidgetTester tester) async {
+  await launchApp(app.main);
+  final fixture = await bootstrapFixture(runId: uniqueRunId('people-edges'));
+  await loginAs(tester, fixture.authorEmail);
+  await goToPath(tester, kPathNetwork);
+  final card = find.byWidgetPredicate(
+    (w) => w is NetworkPersonCard && w.profile.id == fixture.helperUserId,
+  );
+  await pumpUntilVisible(tester, card);
+  final menu = find.descendant(
+    of: card,
+    matching: find.byIcon(Icons.more_vert),
+  );
+  final entry = find.text(L10n.of(tester.element(card))!.peopleTagsAddToTag);
+  await tester.tapAt(
+    tester.getCenter(menu) - const Offset(23, 0),
+  );
+  await pumpUntilVisible(tester, entry);
+  expect(find.byType(ProfileViewScreen), findsNothing);
+  Navigator.of(tester.element(entry)).pop();
+  await pumpSettleBounded(tester);
+  await tester.tapAt(
+    tester.getRect(card).centerLeft + const Offset(1, 0),
+  );
+  final detail = find.byType(ProfileViewScreen);
+  await pumpUntilVisible(tester, detail);
+  final profile = tester.widget<ProfileViewScreen>(detail);
+  expect(profile.id, fixture.helperUserId);
+  expect(profile.entry, kProfileEntryPeople);
+  expect(entry, findsNothing);
+  return fixture;
+}

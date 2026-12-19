@@ -28,6 +28,9 @@ class TenturaNotice extends StatelessWidget {
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
        leading = null,
+       trailing = null,
+       padding = null,
+       messageStyle = null,
        _surface = _NoticeSurface.plain;
 
   const TenturaNotice.card({
@@ -43,6 +46,9 @@ class TenturaNotice extends StatelessWidget {
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
        leading = null,
+       trailing = null,
+       padding = null,
+       messageStyle = null,
        _surface = _NoticeSurface.card;
 
   const TenturaNotice.inset({
@@ -55,6 +61,9 @@ class TenturaNotice extends StatelessWidget {
     this.tone = TenturaTone.neutral,
     this.messageKey,
     this.messageMaxLines,
+    this.trailing,
+    this.padding,
+    this.messageStyle,
     super.key,
   }) : assert(tone != TenturaTone.attention, _unsupportedToneMessage),
        leading = null,
@@ -77,6 +86,9 @@ class TenturaNotice extends StatelessWidget {
          icon == null || leading == null,
          'A notice bar takes either an icon or a custom leading widget.',
        ),
+       trailing = null,
+       padding = null,
+       messageStyle = null,
        _surface = _NoticeSurface.bar;
 
   static const _unsupportedToneMessage =
@@ -86,8 +98,16 @@ class TenturaNotice extends StatelessWidget {
 
   /// An alternative to the bar icon, for statuses with ongoing progress.
   final Widget? leading;
+
+  /// Inline control for an inset notice that already reserves space at the end.
+  final Widget? trailing;
+  final EdgeInsetsGeometry? padding;
+
   final String? title;
   final String? message;
+
+  /// Typography override for an inset notice; the copy stays muted.
+  final TextStyle? messageStyle;
   final String? actionLabel;
   final VoidCallback? onAction;
   final Widget? child;
@@ -103,50 +123,62 @@ class TenturaNotice extends StatelessWidget {
     final leadingWidget = glyph == null
         ? leading
         : Icon(glyph, size: tt.iconSize, color: tenturaToneColor(tt, tone));
-    final content = Row(
+    final copy = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title case final heading?)
+          Text(heading, style: TenturaText.titleSmall(tt.text)),
+        if (message case final body?) ...[
+          if (title != null) SizedBox(height: tt.tightGap),
+          Text(
+            body,
+            key: messageKey,
+            maxLines: messageMaxLines,
+            style:
+                messageStyle?.copyWith(color: tt.textMuted) ??
+                TenturaText.bodySmall(tt.textMuted),
+          ),
+        ],
+        if ((actionLabel, onAction) case (final label?, final callback?))
+          TenturaTextAction(
+            label: label,
+            onPressed: callback,
+            flushStart: true,
+            minInteractive: true,
+          ),
+        if (child case final extra?) ...[
+          SizedBox(height: tt.tightGap),
+          extra,
+        ],
+      ],
+    );
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: trailing == null
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
         if (leadingWidget != null) ...[
           leadingWidget,
           SizedBox(width: tt.iconTextGap),
         ],
         Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (title case final heading?)
-                Text(heading, style: TenturaText.titleSmall(tt.text)),
-              if (message case final body?) ...[
-                if (title != null) SizedBox(height: tt.tightGap),
-                Text(
-                  body,
-                  key: messageKey,
-                  maxLines: messageMaxLines,
-                  style: TenturaText.bodySmall(tt.textMuted),
-                ),
-              ],
-              if ((actionLabel, onAction) case (final label?, final callback?))
-                TenturaTextAction(
-                  label: label,
-                  onPressed: callback,
-                  flushStart: true,
-                  minInteractive: true,
-                ),
-              if (child case final extra?) ...[
-                SizedBox(height: tt.tightGap),
-                extra,
-              ],
-            ],
-          ),
+          fit: trailing == null ? FlexFit.loose : FlexFit.tight,
+          // A height-capped inset notice (the Field hold hint) scrolls its
+          // copy and keeps the trailing control in place.
+          child: trailing == null
+              ? copy
+              : SingleChildScrollView(primary: false, child: copy),
         ),
+        ?trailing,
       ],
     );
     return switch (_surface) {
       _NoticeSurface.plain => content,
       _NoticeSurface.card => TenturaTechCard(child: content),
       _NoticeSurface.inset => TenturaInsetBox(
+        padding: padding,
         child: Material(type: MaterialType.transparency, child: content),
       ),
       _NoticeSurface.bar => SizedBox(

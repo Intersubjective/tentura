@@ -537,6 +537,29 @@ class _PersonRequestGroup extends StatelessWidget {
     final posts = cubit.postsForPerson(authorId);
     final paths = cubit.state.paths;
 
+    final rows = <Widget>[
+      for (final request in eligible)
+        if (visibleIds.contains(request.id))
+          _RequestTile(
+            request: request,
+            selected: selectedRequestId == request.id,
+            connectionLabel: suppressConnections || paths == null
+                ? null
+                : constellationConnectionLabelText(
+                    l10n,
+                    throughPeerName: _throughPeerName(cubit, request),
+                  ),
+            loadedAt: loadedAt,
+            onSelect: () => onSelectRequest(request.id),
+          ),
+      for (final post in posts)
+        _PostTile(
+          post: post,
+          selected: selectedRequestId == post.id,
+          onSelect: () => onSelectRequest(post.id),
+        ),
+    ];
+
     return Semantics(
       container: true,
       header: true,
@@ -567,38 +590,31 @@ class _PersonRequestGroup extends StatelessWidget {
                 maxLines: 3,
               ),
             ),
-          for (final request in eligible)
-            if (visibleIds.contains(request.id))
-              _RequestTile(
-                request: request,
-                selected: selectedRequestId == request.id,
-                connectionLabel: suppressConnections || paths == null
-                    ? null
-                    : constellationConnectionLabelText(
-                        l10n,
-                        throughPeerName: _throughPeerName(cubit, request),
+          TenturaTechCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) Divider(height: tt.tightGap, color: tt.divider),
+                  rows[i],
+                ],
+                if (hiddenCount > 0)
+                  Padding(
+                    padding: EdgeInsetsDirectional.only(top: tt.tightGap),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstellationOverflowGroup(
+                        authorId: authorId,
+                        authorName: shownName,
+                        hiddenCount: hiddenCount,
+                        textOnly: true,
                       ),
-                loadedAt: loadedAt,
-                onSelect: () => onSelectRequest(request.id),
-              ),
-          for (final post in posts)
-            _PostTile(
-              post: post,
-              selected: selectedRequestId == post.id,
-              onSelect: () => onSelectRequest(post.id),
+                    ),
+                  ),
+              ],
             ),
-          if (hiddenCount > 0)
-            Padding(
-              padding: EdgeInsets.only(top: tt.tightGap),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstellationOverflowGroup(
-                  authorId: authorId,
-                  authorName: shownName,
-                  hiddenCount: hiddenCount,
-                ),
-              ),
-            ),
+          ),
         ],
       ),
     );
@@ -726,16 +742,6 @@ class _PersonRow extends StatelessWidget {
   }
 }
 
-TextStyle _constellationFieldListBeaconTitleStyle(
-  ThemeData theme, {
-  required bool hasUnread,
-}) {
-  final base = theme.textTheme.bodyMedium!;
-  return base.copyWith(
-    fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400,
-  );
-}
-
 /// Title line with optional trailing unread dot (#256 xdle.5).
 class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
   const _ConstellationFieldListBeaconTitleRow({
@@ -752,7 +758,6 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final tt = context.tt;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -760,9 +765,8 @@ class _ConstellationFieldListBeaconTitleRow extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: _constellationFieldListBeaconTitleStyle(
-              theme,
-              hasUnread: hasUnread,
+            style: TenturaText.titleSmall(tt.text).copyWith(
+              fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400,
             ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -810,9 +814,8 @@ class _PostTile extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         key: Key('constellation.text.post.${post.id}'),
-        color: selected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
-            : theme.colorScheme.surfaceContainerHighest,
+        type: selected ? MaterialType.canvas : MaterialType.transparency,
+        color: selected ? tt.selection : null,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         child: Padding(
           padding: tt.cardPadding,
@@ -898,7 +901,6 @@ class _RequestTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final theme = Theme.of(context);
     final held = constellationHeldAnnotation(l10n, request);
     final card = constellationRequestCardText(
       l10n,
@@ -935,9 +937,8 @@ class _RequestTile extends StatelessWidget {
       ].join('. '),
       child: Material(
         key: Key('constellation.text.request.${request.id}'),
-        color: selected
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.35)
-            : theme.colorScheme.surfaceContainerHighest,
+        type: selected ? MaterialType.canvas : MaterialType.transparency,
+        color: selected ? tt.selection : null,
         borderRadius: BorderRadius.circular(tt.cardRadius),
         child: Padding(
           padding: tt.cardPadding,
@@ -971,9 +972,7 @@ class _RequestTile extends StatelessWidget {
                             if (meta != null)
                               Text(
                                 meta,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
+                                style: TenturaText.meta(tt.textMuted),
                               ),
                           ],
                         ),
@@ -996,9 +995,7 @@ class _RequestTile extends StatelessWidget {
                   child: Text(
                     connectionLabel!,
                     key: Key('constellation.text.connection.${request.id}'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                    style: TenturaText.meta(tt.textMuted),
                   ),
                 ),
               ],

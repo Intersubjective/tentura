@@ -6,6 +6,14 @@ import '../entity/phantom_invite.dart';
 import '../exception.dart';
 import 'owner_graph_transaction_port.dart';
 
+/// Only input addresses are returned. A null element represents a saved
+/// address not present in the selection, including a hash-only contact.
+typedef ImportedPerson = ({
+  String id,
+  String? keyDigest,
+  Set<String?> emails,
+});
+
 typedef PhantomImportedContact = ({
   String id,
   bool? alreadyOnTentura,
@@ -97,6 +105,20 @@ abstract interface class PhantomRepositoryPort {
     List<String> normalizedEmails, {
     String? phantomId,
   });
+
+  Future<List<ImportedPerson>> findImportMatches(
+    OwnerGraphScope scope,
+    String ownerId,
+    Set<String> keyDigests,
+    Set<String> emails,
+  );
+
+  Future<void> bindImportKey(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+    String keyDigest,
+  );
 
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {

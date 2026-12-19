@@ -324,6 +324,90 @@ ORDER BY p.id LIMIT 1
   }
 
   @override
+  Future<List<ImportedPerson>> findImportMatches(
+    OwnerGraphScope scope,
+    String ownerId,
+    Set<String> keyDigests,
+    Set<String> emails,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // Use the same versioned hashes as findImportedPerson, including contacts
+    // whose owner chose not to retain the plaintext address.
+    final candidates = {
+      for (final email in emails)
+        for (final hash in _contactKeys.candidateHashesForNormalizedEmail(
+          email,
+          _contactKeys.versions,
+        ))
+          hash: email,
+    };
+    final addresses = {
+      for (final entry in candidates.entries)
+        entry.key.digest.toString(): entry.value,
+    };
+    final rows = await _database
+        .customSelect(
+          '''
+WITH matched AS (
+  SELECT contact.phantom_id
+  $phantomEmailMatchRowsSql
+  UNION
+  SELECT phantom_id FROM public.phantom_client_key
+  WHERE owner_id = \$3 AND key_digest = ANY(\$4::text[])
+)
+SELECT p.id, k.key_digest, encode(c.match_hmac, 'hex') AS digest
+FROM matched m JOIN public.phantom p ON p.id = m.phantom_id
+LEFT JOIN public.phantom_client_key k ON k.phantom_id = p.id
+LEFT JOIN public.phantom_contact_point c ON c.phantom_id = p.id AND c.kind = 'email'
+WHERE p.owner_id = \$3 AND p.merged_at IS NULL
+ORDER BY p.id
+''',
+          variables: [
+            for (final parameter in emailMatchParameters(
+              candidates.keys.toList(),
+            ))
+              Variable(parameter),
+            Variable.withString(ownerId),
+            Variable(TypedValue(Type.textArray, keyDigests.toList())),
+          ],
+        )
+        .get();
+    final people = <String, ImportedPerson>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final person = people.putIfAbsent(
+        id,
+        () => (
+          id: id,
+          keyDigest: row.readNullable<String>('key_digest'),
+          emails: <String?>{},
+        ),
+      );
+      if (row.readNullable<String>('digest') case final digest?) {
+        person.emails.add(addresses[digest]);
+      }
+    }
+    return people.values.toList();
+  }
+
+  @override
+  Future<void> bindImportKey(
+    OwnerGraphScope scope,
+    String ownerId,
+    String id,
+    String keyDigest,
+  ) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    await _database.customStatement(
+      r'''
+INSERT INTO public.phantom_client_key (owner_id, phantom_id, key_digest)
+VALUES ($1, $2, $3)
+''',
+      [ownerId, id, keyDigest],
+    );
+  }
+
+  @override
   Future<void> saveImportedContactPoints(
     OwnerGraphScope scope, {
     required String ownerId,

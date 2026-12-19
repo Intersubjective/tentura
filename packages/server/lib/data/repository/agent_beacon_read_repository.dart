@@ -1,7 +1,12 @@
+import 'package:postgres/postgres.dart' show Type, TypedValue;
+import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
+
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import 'constellation_field_repository.dart' show readCustomSelectTimestamptz;
 
 final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
   const AgentBeaconReadRepository(this._db);
@@ -18,6 +23,7 @@ b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
     required String viewerId,
     required String? after,
     required int limit,
+    AgentRequestSearch? search,
   }) async {
     final rows = await _db
         .customSelect(
@@ -33,14 +39,22 @@ WITH relations AS (
 ), involved AS (
   SELECT id, min(priority) AS priority FROM relations GROUP BY id
 )
-SELECT b.id, b.title, b.user_id, u.display_name, involved.priority
+SELECT b.id, b.title, b.user_id, u.display_name, b.status, involved.priority
 FROM involved
 JOIN public.beacon b ON b.id = involved.id
 LEFT JOIN public."user" u ON u.id = b.user_id
 '''
-          'WHERE $_readableRequest'
+          'WHERE ($_readableRequest'
           r'''
+  OR ($5 AND b.kind = 0 AND b.status = 3 AND b.user_id = $1))
   AND ($2::text IS NULL OR b.id COLLATE "C" > $2)
+  AND ($6::int IS NULL OR b.status = $6)
+  AND ($7::int IS NULL OR involved.priority = $7)
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest($8::text[]) word
+    WHERE strpos(replace(lower(b.title || ' ' || b.description), 'ё', 'е'),
+                 word) = 0
+  )
 ORDER BY b.id COLLATE "C"
 LIMIT $3
 ''',
@@ -49,6 +63,12 @@ LIMIT $3
             Variable<String>(after),
             Variable.withInt(limit),
             Variable.withInt(RoomAccessBits.admitted),
+            Variable.withBool(search != null),
+            Variable<int>(search?.status?.smallintValue),
+            Variable<int>(search?.relation?.index),
+            Variable(
+              TypedValue(Type.textArray, search?.words ?? const <String>[]),
+            ),
           ],
         )
         .get();
@@ -59,6 +79,7 @@ LIMIT $3
           title: row.read<String>('title'),
           authorId: row.readNullable<String>('user_id'),
           authorName: row.readNullable<String>('display_name'),
+          status: BeaconStatus.fromSmallint(row.read<int>('status')),
           relation: AgentBeaconRelation.values[row.read<int>('priority')],
         ),
     ];
@@ -91,5 +112,93 @@ WHERE b.id = \$2 AND $_readableRequest
       authorId: row.readNullable<String>('user_id'),
       authorName: row.readNullable<String>('display_name'),
     );
+  }
+
+  @override
+  Future<AgentRequestState?> readRequestState({
+    required String beaconId,
+    required String viewerId,
+  }) async {
+    final row = await _db
+        .customSelect(
+          '''
+SELECT b.id, b.status, b.created_at, b.updated_at, b.status_changed_at,
+  b.start_at, b.end_at, b.deadline_date::text AS deadline_date,
+  public.beacon_access_level(b.id, \$1) AS access_level,
+  public.beacon_access_reasons(b.id, \$1) AS access_reasons,
+  public.beacon_get_viewer_can_forward(
+    b, json_build_object('x-hasura-user-id', \$1)
+  ) AS viewer_can_forward
+FROM public.beacon b
+WHERE b.id = \$2 AND $_readableRequest
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    // Drift cannot read<DateTime> a customSelect timestamptz.
+    DateTime? instant(String column) =>
+        readCustomSelectTimestamptz(row.data[column]);
+    DateTime required(String column) =>
+        DateTime.parse(row.read<String>(column)).toUtc();
+    return (
+      id: row.read<String>('id'),
+      status: BeaconStatus.fromSmallint(row.read<int>('status')),
+      accessLevel: BeaconAccessLevel.fromInt(
+        row.readNullable<int>('access_level'),
+      ),
+      accessReasons: BeaconAccessReason.decode(
+        row.readNullable<int>('access_reasons') ?? 0,
+      ),
+      viewerCanForward: row.read<bool>('viewer_can_forward'),
+      createdAt: required('created_at'),
+      updatedAt: required('updated_at'),
+      statusChangedAt: instant('status_changed_at'),
+      startAt: instant('start_at'),
+      endAt: instant('end_at'),
+      deadlineDate: row.readNullable<String>('deadline_date'),
+    );
+  }
+
+  @override
+  Future<List<AgentRequestImage>> listRequestImages({
+    required String beaconId,
+    required AgentRequestImageKey? after,
+    required int limit,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT bi.position, i.id::text AS id, i.width, i.height
+FROM public.beacon_image bi
+JOIN public.image i ON i.id = bi.image_id
+WHERE bi.beacon_id = $1
+  AND ($2::int IS NULL
+    OR (bi.position, bi.image_id::text) > ($2::int, $3::text))
+ORDER BY bi.position, bi.image_id::text
+LIMIT $4
+''',
+          variables: [
+            Variable.withString(beaconId),
+            Variable<int>(after?.position),
+            Variable<String>(after?.id),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (
+          key: (
+            position: row.read<int>('position'),
+            id: row.read<String>('id'),
+          ),
+          width: row.read<int>('width'),
+          height: row.read<int>('height'),
+        ),
+    ];
   }
 }

@@ -5,6 +5,9 @@ import 'dart:math' show max;
 import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
@@ -19,6 +22,7 @@ import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
@@ -30,6 +34,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/util/search_words.dart';
 
 import '../tag_evidence_json.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
@@ -58,6 +63,7 @@ final class McpPeopleReads {
     required this._voteToward,
     required this._candidateFamiliarity,
     required this._beacons,
+    required this._hierarchy,
     required this._room,
     required this._coordination,
     required this._settings,
@@ -77,6 +83,7 @@ final class McpPeopleReads {
   final Future<int> Function(String, String) _voteToward;
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
+  final BeaconHierarchyRepositoryPort _hierarchy;
   final BeaconRoomCase _room;
   final CoordinationCase _coordination;
   final Uri _settings;
@@ -89,7 +96,14 @@ final class McpPeopleReads {
     'limit': {'type': 'integer', 'minimum': 1, 'maximum': _maxLimit},
   };
   static final _historyScopes = RoomHistoryScope.values.asNameMap();
+  static final _stateSections = _RequestStateSection.values.asNameMap();
   static const _statuses = ['none', 'live', 'merged'];
+  // Deleted Requests are never readable, so they are not a search filter.
+  static final _searchStatuses = {
+    for (final status in BeaconStatus.values)
+      if (status != BeaconStatus.deleted) status.name: status,
+  };
+  static final _relations = AgentBeaconRelation.values.asNameMap();
 
   Map<String, McpPrincipalTool> get tools => {
     'tentura_overview': _readTool(
@@ -155,6 +169,20 @@ final class McpPeopleReads {
       outputFields: const ['items', 'nextCursor'],
       properties: _pageProperties,
     ),
+    'tentura_request_search': _readTool(
+      'Search my Requests and drafts by text, status and relation',
+      _searchRequests,
+      outputFields: const ['items', 'nextCursor'],
+      properties: {
+        'query': const {
+          'type': 'string',
+          'maxLength': kMaxFactSearchQueryChars,
+        },
+        'status': {'enum': _searchStatuses.keys.toList()},
+        'relation': {'enum': _relations.keys.toList()},
+        ..._pageProperties,
+      },
+    ),
     'tentura_request_get': _readTool(
       'Read Request details',
       _request,
@@ -163,6 +191,23 @@ final class McpPeopleReads {
       },
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'title', 'description'],
+    ),
+    'tentura_request_state': _readTool(
+      'Read actionable Request state with selected sections',
+      _requestState,
+      properties: {
+        'request_id': const {'type': 'string'},
+        'expand': {
+          'type': 'array',
+          'items': {'enum': _stateSections.keys.toList()},
+        },
+        for (final section in _RequestStateSection.values)
+          if (section.paged)
+            for (final MapEntry(:key, :value) in _pageProperties.entries)
+              '${section.name}_$key': value,
+      },
+      requiredFields: const ['request_id'],
+      outputFields: const ['id', 'status', 'relation'],
     ),
     'tentura_discussion_read': _readTool(
       'Read discussion or Questions history without marking it read',
@@ -208,6 +253,45 @@ final class McpPeopleReads {
           {
             'id': row.id,
             'title': _authored(row.title, row.authorId, row.authorName),
+            'relation': row.relation.name,
+          },
+      ],
+      'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _searchRequests(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final folded = foldSearchQuery(_stringArgument(arguments, 'query') ?? '');
+    if (folded.runes.length > kMaxFactSearchQueryChars) {
+      throw const FormatException('Query is too long');
+    }
+    final search = (
+      words: searchWords(folded).take(kMaxFactSearchWords).toList(),
+      status: _enumArgument(arguments, 'status', _searchStatuses),
+      relation: _enumArgument(arguments, 'relation', _relations),
+    );
+    // An unfiltered search is tentura_requests_list.
+    if (search case (words: [], status: null, relation: null)) {
+      throw const FormatException('Expected query, status or relation');
+    }
+    final page = _pageRequest(agent, arguments, 'mcp-request-search');
+    final rows = await _beacons.listRequests(
+      viewerId: agent.user.id,
+      after: page.after,
+      limit: page.limit + 1,
+      search: search,
+    );
+    final (:items, :nextCursor) = _page(page, rows, (row) => row.id);
+    return {
+      'items': [
+        for (final row in items)
+          {
+            'id': row.id,
+            'title': _authored(row.title, row.authorId, row.authorName),
+            'status': row.status.name,
             'relation': row.relation.name,
           },
       ],
@@ -263,6 +347,142 @@ final class McpPeopleReads {
               jsonEncode([items.last['createdAt'], items.last['id']]),
             )
           : null,
+    };
+  }
+
+  Future<_Json> _requestState(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final beaconId = _requestId(arguments);
+    final expand = switch (arguments['expand']) {
+      null => const <_RequestStateSection>{},
+      final List<Object?> names => {
+        for (final name in names)
+          _stateSections[name] ??
+              (throw const FormatException('Invalid expand')),
+      },
+      _ => throw const FormatException('Invalid expand'),
+    };
+    // Every page argument is checked before any data is read.
+    _PageRequest page(_RequestStateSection section) => _pageRequest(
+      agent,
+      arguments,
+      'mcp-request-state:${section.name}:$beaconId',
+      prefix: '${section.name}_',
+    );
+    final media = page(_RequestStateSection.media);
+    final links = page(_RequestStateSection.links);
+    page(_RequestStateSection.requirements);
+    page(_RequestStateSection.obligations);
+    final viewerId = agent.user.id;
+    final state = await _beacons.readRequestState(
+      beaconId: beaconId,
+      viewerId: viewerId,
+    );
+    if (state == null) throw const FormatException('Request is unavailable');
+    final isAuthor = state.accessReasons.contains(BeaconAccessReason.author);
+    return {
+      'id': state.id,
+      'status': state.status.name,
+      'relation': {
+        'accessLevel': state.accessLevel.name,
+        'accessReasons': [
+          for (final reason in BeaconAccessReason.values)
+            if (state.accessReasons.contains(reason)) reason.name,
+        ],
+      },
+      for (final section in expand)
+        section.name: switch (section) {
+          // Later rows own these slices; their page shape is already fixed.
+          _RequestStateSection.requirements ||
+          _RequestStateSection.obligations => _emptyPage,
+          _RequestStateSection.media => await _requestMedia(beaconId, media),
+          _RequestStateSection.links => await _requestLinks(
+            beaconId,
+            viewerId,
+            links,
+          ),
+          _RequestStateSection.timing => {
+            'createdAt': state.createdAt.toIso8601String(),
+            'updatedAt': state.updatedAt.toIso8601String(),
+            'statusChangedAt': state.statusChangedAt?.toIso8601String(),
+            'startAt': state.startAt?.toIso8601String(),
+            'endAt': state.endAt?.toIso8601String(),
+            'deadlineDate': state.deadlineDate,
+          },
+          // The rules BeaconCase.update, ClosureCase.close and the forward
+          // policy apply to this principal.
+          _RequestStateSection.permissions => [
+            if (isAuthor && state.status.allowsEdit) 'edit',
+            if (isAuthor && state.status.isOpenFamily) 'close',
+            if (state.viewerCanForward) 'forward',
+          ],
+        },
+    };
+  }
+
+  Future<_Json> _requestMedia(String beaconId, _PageRequest page) async {
+    final after = switch (page.after) {
+      null => null,
+      final String payload => switch (jsonDecode(payload)) {
+        [final int position, final String id] => (position: position, id: id),
+        _ => throw const FormatException('Invalid cursor'),
+      },
+    };
+    final rows = await _beacons.listRequestImages(
+      beaconId: beaconId,
+      after: after,
+      limit: page.limit + 1,
+    );
+    final items = rows.take(page.limit).toList();
+    return {
+      'items': [
+        for (final image in items)
+          {'id': image.key.id, 'width': image.width, 'height': image.height},
+      ],
+      'nextCursor': rows.length > page.limit
+          ? _cursor(
+              page.cursorDomain,
+              page.grantId,
+              jsonEncode([items.last.key.position, items.last.key.id]),
+            )
+          : null,
+    };
+  }
+
+  /// Child Requests the viewer may read, in the order the Request screen
+  /// lists its active children.
+  Future<_Json> _requestLinks(
+    String beaconId,
+    String viewerId,
+    _PageRequest page,
+  ) async {
+    final children = await _hierarchy.listChildren(
+      parentBeaconId: beaconId,
+      viewerId: viewerId,
+      group: BeaconHierarchyChildGroup.active,
+      first: page.limit,
+      after: page.after,
+    );
+    return {
+      'items': [
+        for (final child in children.summaries)
+          {
+            'id': child.beaconId,
+            'kind': 'child',
+            'title': _authored(
+              child.title ?? '',
+              child.owner?.id,
+              child.owner?.displayName,
+            ),
+            'status': child.status.name,
+          },
+      ],
+      'nextCursor': switch (children.nextCursor) {
+        null => null,
+        final String next => _cursor(page.cursorDomain, page.grantId, next),
+      },
     };
   }
 
@@ -733,13 +953,14 @@ final class McpPeopleReads {
   _PageRequest _pageRequest(
     AuthenticatedAgent agent,
     _Json arguments,
-    String cursorDomain,
-  ) {
-    final limit = arguments['limit'] ?? 50;
+    String cursorDomain, {
+    String prefix = '',
+  }) {
+    final limit = arguments['${prefix}limit'] ?? 50;
     if (limit is! int || limit < 1 || limit > _maxLimit) {
       throw const FormatException('Invalid limit');
     }
-    final cursor = _stringArgument(arguments, 'cursor');
+    final cursor = _stringArgument(arguments, '${prefix}cursor');
     final grantId = agent.principal.grantId;
     return (
       limit: limit,
@@ -807,6 +1028,23 @@ _Json _fieldNode(
   'pinned': position != null,
 };
 
+/// Sections of tentura_request_state a caller selects with `expand`.
+enum _RequestStateSection {
+  requirements(paged: true),
+  media(paged: true),
+  timing(paged: false),
+  obligations(paged: true),
+  permissions(paged: false),
+  links(paged: true);
+
+  const _RequestStateSection({required this.paged});
+
+  /// Has its own `<name>_cursor` and `<name>_limit`.
+  final bool paged;
+}
+
+const _emptyPage = <String, Object?>{'items': <Object?>[], 'nextCursor': null};
+
 String _requestId(_Json arguments) {
   final id = _stringArgument(arguments, 'request_id')?.trim();
   if (id == null || id.isEmpty) {
@@ -820,6 +1058,13 @@ String? _stringArgument(_Json arguments, String name) =>
       null => null,
       final String value => value,
       _ => throw FormatException('Invalid $name'),
+    };
+
+T? _enumArgument<T>(_Json arguments, String name, Map<String, T> values) =>
+    switch (_stringArgument(arguments, name)) {
+      null => null,
+      final String value =>
+        values[value] ?? (throw FormatException('Invalid $name')),
     };
 
 _Json _authored(String text, String? authorId, String? author) => {

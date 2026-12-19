@@ -28,14 +28,13 @@ class GraphLegendPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final tt = context.tt;
-    final scheme = Theme.of(context).colorScheme;
 
     if (!expanded) {
       return Semantics(
         button: true,
         label: l10n.graphLegendOpen,
         child: Material(
-          color: scheme.surfaceContainerHigh,
+          color: tt.card,
           elevation: 2,
           borderRadius: BorderRadius.circular(tt.cardRadius),
           child: InkWell(
@@ -55,7 +54,7 @@ class GraphLegendPanel extends StatelessWidget {
     }
 
     return Material(
-      color: scheme.surfaceContainerHigh,
+      color: tt.card,
       elevation: 4,
       borderRadius: BorderRadius.circular(tt.cardRadius),
       child: ConstrainedBox(

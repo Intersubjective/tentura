@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
@@ -8,6 +10,7 @@ import '../../support/field_arrange_pg_fixture.dart';
 import '../trust/mcp_trust_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_transport_fixture.dart';
 
 Future<void> main() {
   const scopes = ['people.write', 'trust.write'];
@@ -109,6 +112,70 @@ Future<void> main() {
       });
 
       group('Request read scope challenges', () {
+        test(
+          'Request state is hidden and challenges grants without tentura.read',
+          () async {
+            const tool = 'tentura_request_state';
+            final harness = fixture();
+            final people = PeopleReadPgFixture(harness);
+            final author = await people.createUser('Garden organizer');
+            final id = await people.createRequest(author, 'Plant new trees');
+            final token = await people.token(author, scopes: ['people.write']);
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, token)),
+              isNot(contains(tool)),
+            );
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'request_id': id,
+            });
+            expectMcpScopeDenial(denied, 'scope="tentura.read"');
+            requireNoRpcResult(denied);
+          },
+        );
+
+        test(
+          'Request search (tentura_request_search) is hidden and challenges '
+          'grants without tentura.read',
+          () async {
+            const tool = 'tentura_request_search';
+            final harness = fixture();
+            final people = PeopleReadPgFixture(harness);
+            final author = await people.createUser('Garden organizer');
+            await people.createRequest(author, 'Plant new trees');
+            final token = await people.token(author, scopes: ['people.write']);
+            // Independent consents in one test reuse the fixture OAuth state.
+            await harness.oauth.query('DELETE FROM public.oauth_authorize_tx');
+            final full = await people.token(author);
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, full)),
+              contains(tool),
+            );
+            expect(
+              listedMcpToolNames(await listMcpTools(harness.probe, token)),
+              isNot(contains(tool)),
+            );
+            final denied = await callPeopleReadTool(harness, token, tool, {
+              'query': 'trees',
+            });
+            expectMcpScopeDenial(denied, 'scope="tentura.read"');
+            requireNoRpcResult(denied);
+            // The same denial the Request list gives this token.
+            final listed = await callPeopleReadTool(
+              harness,
+              token,
+              'tentura_requests_list',
+              {},
+            );
+            expectMcpScopeDenial(listed, 'scope="tentura.read"');
+            expect(denied.statusCode, listed.statusCode);
+            expect(
+              denied.headers['www-authenticate'],
+              listed.headers['www-authenticate'],
+            );
+            expect(_withoutRpcId(denied.body), _withoutRpcId(listed.body));
+          },
+        );
+
         for (final (label, tool) in [
           ('Request list', 'tentura_requests_list'),
           ('Request detail', 'tentura_request_get'),
@@ -173,4 +240,17 @@ Future<void> main() {
     },
     requestContext: method.requestContext,
   );
+}
+
+/// A response body with its per-call JSON-RPC id removed, for comparing two
+/// denials of different calls.
+Object? _withoutRpcId(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    return decoded is Map<String, Object?>
+        ? ({...decoded}..remove('id'))
+        : decoded;
+  } on FormatException {
+    return body;
+  }
 }

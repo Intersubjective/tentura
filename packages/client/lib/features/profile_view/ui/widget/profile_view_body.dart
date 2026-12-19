@@ -593,7 +593,7 @@ class _SeenHelpingWithSection extends StatelessWidget {
         >(
           selector: (state) => state.subjectiveTags,
           builder: (context, subjectiveTags) => Padding(
-            padding: kPaddingSmallT,
+            padding: EdgeInsets.only(top: context.tt.rowGap),
             child: SeenHelpingWithStrip(projections: subjectiveTags),
           ),
         );

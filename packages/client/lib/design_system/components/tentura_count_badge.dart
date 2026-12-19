@@ -66,9 +66,15 @@ class TenturaCountBadge extends StatelessWidget {
             heightFactor: 1,
             child: Text(
               text ?? label(count),
-              style: _labelStyle(
-                _attention ? tt.onAttentionCounter : tt.onNeutralCounter,
-              ),
+              // Qualified copy shares a line with bodySmall metadata. Match
+              // its font metrics even when the enclosing Wrap changes runs.
+              style: text == null
+                  ? _labelStyle(
+                      _attention ? tt.onAttentionCounter : tt.onNeutralCounter,
+                    )
+                  : TenturaText.withTabular(
+                      TenturaText.labelLarge(tt.onNeutralCounter),
+                    ),
             ),
           ),
         ),

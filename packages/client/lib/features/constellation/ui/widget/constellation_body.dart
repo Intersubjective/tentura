@@ -4702,31 +4702,17 @@ class _ConstellationFieldHoldHintBanner extends StatelessWidget {
         }
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        final theme = Theme.of(context);
-        return Material(
+        return TenturaNotice.inset(
           key: const Key('constellation.field_hold_hint'),
-          color: theme.colorScheme.surfaceContainerHighest,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: tt.screenHPadding,
-              vertical: tt.tightGap,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Text(
-                      l10n.constellationFieldHoldHint,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: cubit.dismissFieldHoldHint,
-                  child: Text(l10n.buttonOk),
-                ),
-              ],
-            ),
+          message: l10n.constellationFieldHoldHint,
+          messageStyle: TenturaText.bodyMedium(tt.textMuted),
+          padding: EdgeInsetsDirectional.symmetric(
+            horizontal: tt.screenHPadding,
+            vertical: tt.tightGap,
+          ),
+          trailing: TextButton(
+            onPressed: cubit.dismissFieldHoldHint,
+            child: Text(l10n.buttonOk),
           ),
         );
       },

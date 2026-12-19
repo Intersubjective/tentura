@@ -417,7 +417,9 @@ final class McpToolCall {
           'retry_after_seconds': retryAfterSeconds,
         }, error: true);
       case AgentOperationIdReused():
-        return _operationIdReused;
+        // A form answer is signed over the business arguments: different
+        // arguments fail that proof, whatever the stored claim holds.
+        return formAttempt ? _refused : _operationIdReused;
     }
   }
 

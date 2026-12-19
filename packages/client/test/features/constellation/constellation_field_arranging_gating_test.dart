@@ -28,6 +28,7 @@ import '../../support/remote_wire_harness.dart';
 import 'fixtures/constellation_arrange_harness.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/floating_field_test_harness.dart';
 
 const _egoOnlyWire = {
   '__typename': 'query_root',
@@ -166,6 +167,64 @@ class _FakeTabsRouter extends Fake with ChangeNotifier implements TabsRouter {
 }
 
 void main() {
+  group(floatingFieldTestGroup, () {
+    for (final brightness in Brightness.values) {
+      testWidgets(
+        'English compact touch hold hint uses the body medium inset and can be dismissed (${brightness.name})',
+        (tester) async {
+          final cubit = await loadReferenceCubit();
+          addTearDown(cubit.close);
+          const phone = Size(390, 844);
+          await pumpConstellationBody(
+            tester,
+            cubit,
+            size: phone,
+            locale: const Locale('en'),
+            theme: floatingFieldTheme(brightness),
+            arrangeV2Enabled: true,
+            stabilizeFieldChrome: false,
+          );
+          await tester.pumpAndSettle();
+          expect(tester.binding.mouseTracker.mouseIsConnected, isFalse);
+
+          final hint = find.byKey(const Key('constellation.field_hold_hint'));
+          expect(hint, findsOneWidget);
+          final context = tester.element(hint);
+          expect(MediaQuery.sizeOf(context), phone);
+          final l10n = L10n.of(context)!;
+          final message = find.descendant(
+            of: hint,
+            matching: find.text(l10n.constellationFieldHoldHint),
+          );
+          final dismiss = find.descendant(
+            of: hint,
+            matching: find.text(l10n.buttonOk),
+          );
+          final tt = context.tt;
+          final mutedBodyMedium = TenturaText.bodyMedium(tt.textMuted);
+          final expectedStyle = DefaultTextStyle.of(tester.element(message))
+              .style.merge(mutedBodyMedium);
+          final style = paintedFieldTextStyle(tester, message);
+          final dismissColor = paintedFieldTextStyle(tester, dismiss).color;
+          final primary = Theme.of(context).colorScheme.primary;
+          final fills = floatingSurfaces(floatingControlSurfaces(hint))
+              .map((surface) => surface.fill).toList();
+
+          expect(cubit.state.visibility.fieldHoldHintDismissed, isFalse);
+          await tester.tap(dismiss);
+          await tester.pumpAndSettle();
+          expect(cubit.state.visibility.fieldHoldHintDismissed, isTrue);
+          expect(hint, findsNothing);
+          expect(tester.takeException(), isNull);
+          expect(
+            [fills, style, dismissColor],
+            [contains(tt.inset), expectedStyle, primary],
+          );
+        },
+      );
+    }
+  });
+
   test('ego-only wire field has no contacts for the viewer', () async {
     final mapped = mapConstellationFieldFromFieldFetch(
       GConstellationFieldFetchData.fromJson(_egoOnlyWire)!.constellationField,
