@@ -70,6 +70,8 @@ import 'package:tentura_server/domain/use_case/dev_account_case.dart';
 import 'package:tentura_server/domain/use_case/dev_notification_evidence_case.dart';
 import 'package:tentura_server/domain/use_case/dev_request_deadline_case.dart';
 import 'package:tentura_server/domain/use_case/dev_login_link_case.dart';
+import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
+import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
@@ -582,6 +584,9 @@ class RootRouter {
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
       votesToward: peopleReadRepository.votesToward,
+      forwards: GetIt.I<ForwardCase>(),
+      forwardCandidates: GetIt.I<ForwardCandidatesCase>(),
+      forwardContext: GetIt.I<ForwardCandidateContextCase>(),
       candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),

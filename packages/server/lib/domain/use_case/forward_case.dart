@@ -668,17 +668,51 @@ final class ForwardCase extends UseCaseBase {
   Future<bool> canForwardRequestNow({
     required String beaconId,
     required String senderId,
+  }) async =>
+      await forwardableRequestContext(
+        beaconId: beaconId,
+        senderId: senderId,
+      ) !=
+      null;
+
+  /// Null is a refusal; the empty string is the default visibility context.
+  Future<String?> forwardableRequestContext({
+    required String beaconId,
+    required String senderId,
   }) async {
     try {
       final beacon = await _requireForwardableBeacon(beaconId, senderId);
       final endAt = beacon.endAt;
-      return beacon.kind == BeaconKind.request &&
-          (endAt == null || endAt.isAfter(DateTime.now()));
+      if (beacon.kind != BeaconKind.request ||
+          endAt != null && !endAt.isAfter(DateTime.now())) {
+        return null;
+      }
+      return beacon.context ?? '';
     } on UnauthorizedException {
-      return false;
+      return null;
     } on IdNotFoundException {
-      return false;
+      return null;
+    } on PostNotOpenException {
+      return null;
     }
+  }
+
+  /// For a preview only. [forward] checks the live recipients again.
+  Future<({Set<String> alreadyShared, Set<String> dismissed})>
+  recipientRestrictions({
+    required String beaconId,
+    required String senderId,
+  }) async {
+    final edges = await _forwardEdgeRepository.fetchByBeaconId(beaconId);
+    return (
+      alreadyShared: {
+        for (final edge in edges)
+          if (edge.senderId == senderId) edge.recipientId,
+      },
+      dismissed: (await _inboxRepository.fetchRejectedUserIdsByBeacon(
+        beaconId,
+      )).toSet(),
+    );
   }
 
   /// Checks an outgoing Request under the caller's transaction locks. The

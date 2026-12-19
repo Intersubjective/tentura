@@ -22,6 +22,103 @@ const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
 void main() {
+  group('Request recipient selection', () {
+    const tool = 'tentura_request_forward_candidates';
+    const evidence = 'packages/server/test/agent/parity/b04_pg_test.dart';
+    const actions = [
+      'gql.ForwardCandidatesFetch',
+      'gql.ForwardCandidateContextFetch',
+      'screen.ForwardBeaconScreen',
+    ];
+
+    test(
+      'the inventory traces both reads and the forward screen to the tool and schemas',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final id in actions) {
+          final row = rows[id]!;
+          expect(names(row, 'tools'), contains(tool), reason: id);
+          // visibleUnder applies to every tool on a row. A read-only grant
+          // cannot advertise the screen's write tool as well as its preview.
+          expect(
+            names(row, 'visibleUnder'),
+            unorderedEquals([
+              'full',
+              if (id != 'screen.ForwardBeaconScreen') 'tentura.read',
+            ]),
+            reason: id,
+          );
+          expect(row['status'], isIn(['full', 'partial']), reason: id);
+          for (final field in ['inputSchema', 'outputSchema']) {
+            expect(row[field], contains(tool), reason: '$id $field');
+          }
+          expect(row['testPath'], contains(evidence), reason: id);
+        }
+        expect(
+          names(rows['screen.ForwardBeaconScreen']!, 'tools'),
+          contains('tentura_request_share'),
+        );
+      },
+    );
+
+    test(
+      'the published coverage links candidate and context actions to regression evidence',
+      () {
+        final report = coverageArtifact('md');
+        final start = report.indexOf('### B04 ');
+        expect(start, isNonNegative);
+        final end = report.indexOf('\n### ', start + 1);
+        final section = report.substring(start, end < 0 ? null : end);
+        for (final item in [tool, evidence, ...actions]) {
+          expect(section, contains(item));
+        }
+      },
+    );
+
+    test(
+      'candidate discovery is recorded beside the original share contract',
+      () {
+        final snapshot =
+            jsonDecode(
+                  File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+                )
+                as InventoryJson;
+        final tools = snapshot['tools']! as InventoryJson;
+        final share = tools['tentura_request_share']! as InventoryJson;
+        final input = share['inputSchema']! as InventoryJson;
+        final output = share['outputSchema']! as InventoryJson;
+        expect(input['required'], ['request_id', 'recipients']);
+        expect(
+          (input['properties']! as InventoryJson).keys,
+          unorderedEquals([
+            'request_id',
+            'recipients',
+            'notes',
+            'preapprove',
+            'operation_id',
+            'confirm',
+          ]),
+        );
+        expect(output['required'], [
+          'delivered',
+          'pending',
+          'skipped',
+          'performed_count',
+        ]);
+        expect(tools, contains(tool));
+        final candidates = tools[tool]! as InventoryJson;
+        expect(
+          candidates['inputSchema'],
+          containsPair('required', ['request_id']),
+        );
+        expect(candidates['outputSchema'], containsPair('type', 'object'));
+        expect(candidates['legacyCalls'], contains(contains('request_id')));
+      },
+    );
+  });
+
   test('Request state traces the read alongside frozen Request details', () {
     final snapshot =
         jsonDecode(

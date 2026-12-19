@@ -12,6 +12,62 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Request recipient selection', () {
+    for (final lang in languages) {
+      test(
+        '$lang explains reach, restrictions and sharing only with approved recipients',
+        () {
+          final page = File(
+            'assets/agent_guide/$lang/requests.md',
+          ).readAsStringSync();
+          expect(page, contains('tentura_request_forward_candidates'));
+          for (final code in [
+            'direct',
+            'via_connection',
+            'shared_request',
+            'wider',
+            'already_shared',
+            'dismissed',
+          ]) {
+            expect(
+              page,
+              matches(RegExp('\\b$code\\b')),
+              reason: '$lang: explain $code',
+            );
+          }
+          final paragraphs = page.toLowerCase().split(RegExp(r'\n\s*\n'));
+          expect(
+            paragraphs,
+            anyElement(
+              lang == 'en'
+                  ? allOf(
+                      matches(RegExp(r'\b(only|exact|exactly)\b')),
+                      matches(RegExp('approv|confirm|authoriz')),
+                      matches(RegExp('recipient|people|person|user id')),
+                      matches(RegExp('shar|forward|send')),
+                    )
+                  : allOf(
+                      matches(RegExp('только|ровно|исключительно')),
+                      matches(
+                        RegExp('одобр|подтвер|подтверж|согласова|разреш'),
+                      ),
+                      matches(
+                        RegExp('получател|адресат|люд|человек|тем, кого'),
+                      ),
+                      matches(
+                        RegExp(
+                          'перешл|пересыл|пересл|отправ|делит|поделит|tentura_request_share',
+                        ),
+                      ),
+                    ),
+            ),
+            reason: '$lang: limit sharing to the recipients the user approved',
+          );
+        },
+      );
+    }
+  });
+
   for (final lang in languages) {
     test('Request state guidance in $lang names the tool and its sections', () {
       final pages = Directory('assets/agent_guide/$lang')

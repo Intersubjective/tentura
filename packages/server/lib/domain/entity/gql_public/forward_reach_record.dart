@@ -5,16 +5,19 @@ import 'user_public_record.dart';
 /// Why `forwardCandidates` suggests a person, strongest reason first.
 enum ForwardReachKind {
   /// The viewer trusts the candidate directly.
-  direct,
+  direct('direct'),
 
   /// At least one of the viewer's direct connections trusts the candidate.
-  viaConnection,
+  viaConnection('via_connection'),
 
   /// No voucher, but the viewer and the candidate share an active Request.
-  sharedRequest,
+  sharedRequest('shared_request'),
 
   /// Any other path.
-  wider,
+  wider('wider');
+
+  const ForwardReachKind(this.wireValue);
+  final String wireValue;
 }
 
 /// A Request the viewer and a candidate share and the viewer can read.

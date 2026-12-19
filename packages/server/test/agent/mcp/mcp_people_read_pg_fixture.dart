@@ -72,6 +72,47 @@ final class PeopleReadPgFixture {
 
   final McpPgFixture harness;
 
+  /// Disposable databases lack the external MeritRank functions used
+  /// by the forward picker. Empty until a test supplies rows in test_scores.
+  Future<void> installForwardGraph() async {
+    final db = harness.oauth;
+    await db.query(
+      'CREATE TABLE test_scores (viewer text, peer text, ctx text)',
+    );
+    await db.query(r'''
+CREATE FUNCTION public.mr_mutual_scores(text, text) RETURNS TABLE (
+  src text, dst text, score_value_of_src double precision, score_value_of_dst double precision
+) LANGUAGE sql STABLE AS $scores$
+  SELECT viewer, peer, 0.618::double precision, 0.723::double precision
+  FROM test_scores WHERE viewer = $1 AND ctx = $2
+$scores$
+''');
+    await db.query('''
+CREATE FUNCTION public.mr_node_score(text, text, text)
+RETURNS TABLE (score_value_of_src double precision) LANGUAGE sql STABLE AS
+  'SELECT 0::double precision WHERE false'
+''');
+    // As in the GraphQL path-ordering suite, control just the external
+    // graph feed. A wrong Request context must not produce the path.
+    await db.query(r'''
+CREATE OR REPLACE FUNCTION public.mr_graph(
+  ego text, focus text, context text DEFAULT '',
+  positive_only boolean DEFAULT false, index bigint DEFAULT 0, count bigint DEFAULT 16
+) RETURNS TABLE (
+  src text, dst text, weight double precision,
+  score_value_of_dst double precision, score_value_of_ego double precision,
+  score_cluster_of_dst integer, score_cluster_of_ego integer
+) LANGUAGE sql STABLE AS $snapshot$
+  SELECT e.subject, e.object, e.target_w, 0::double precision,
+         0::double precision, 0::integer, 0::integer
+  FROM public.user_trust_edge e
+  WHERE e.target_w > 0 AND context = 'gardening'
+  ORDER BY (e.object = focus), e.subject, e.object
+  LIMIT $6 OFFSET $5
+$snapshot$
+''');
+  }
+
   Future<String> createUser(String name) async {
     final id = generateId('U');
     await harness.oauth.query(

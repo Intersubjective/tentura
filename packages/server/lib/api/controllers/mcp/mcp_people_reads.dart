@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
+import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
@@ -33,6 +34,9 @@ import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
+import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
+import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
+import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -41,6 +45,7 @@ import 'package:tentura_server/domain/util/search_words.dart';
 import '../tag_evidence_json.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
+import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
 
 typedef _Json = Map<String, Object?>;
@@ -63,6 +68,9 @@ final class McpPeopleReads {
     required this._attention,
     required this._contactChecksToday,
     required this._votesToward,
+    required this._forwards,
+    required this._forwardCandidates,
+    required this._forwardContext,
     required this._candidateFamiliarity,
     required this._beacons,
     required this._hierarchy,
@@ -83,6 +91,9 @@ final class McpPeopleReads {
   final AttentionQueryPort _attention;
   final Future<int> Function(String) _contactChecksToday;
   final Future<Map<String, int>> Function(String, List<String>) _votesToward;
+  final ForwardCase _forwards;
+  final ForwardCandidatesCase _forwardCandidates;
+  final ForwardCandidateContextCase _forwardContext;
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
   final BeaconHierarchyRepositoryPort _hierarchy;
@@ -246,6 +257,17 @@ final class McpPeopleReads {
       requiredFields: const ['request_id', 'scope'],
       outputFields: const ['items', 'nextCursor'],
     ),
+    'tentura_request_forward_candidates': _readTool(
+      'List possible Request recipients or explain one candidate’s path',
+      _requestRecipients,
+      properties: const {
+        'request_id': {'type': 'string'},
+        'candidate_id': {'type': 'string'},
+        ..._pageProperties,
+      },
+      requiredFields: const ['request_id'],
+      outputFields: const ['items', 'nextCursor', 'context'],
+    ),
     'tentura_candidate_assess': _readTool(
       'Assess a candidate for my Request',
       (agent, arguments) => _assessCandidate(agent.user.id, arguments),
@@ -321,6 +343,77 @@ final class McpPeopleReads {
           },
       ],
       'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _requestRecipients(
+    AuthenticatedAgent agent,
+    _Json arguments,
+  ) async {
+    final viewerId = agent.user.id;
+    final beaconId = shareRequestId(arguments['request_id']);
+    final context = await _forwards.forwardableRequestContext(
+      beaconId: beaconId,
+      senderId: viewerId,
+    );
+    if (context == null) throw requestShareUnavailable;
+
+    final candidateId = _stringArgument(arguments, 'candidate_id');
+    if (candidateId != null) {
+      final path = await _forwardContext.load(
+        viewerId: viewerId,
+        candidateId: candidateId,
+        context: context,
+      );
+      return {
+        ..._emptyPage,
+        'context': {
+          'status': switch (path.status) {
+            ForwardCandidateContextStatus.path => 'path',
+            ForwardCandidateContextStatus.longPath => 'long_path',
+            ForwardCandidateContextStatus.unavailable => 'unavailable',
+          },
+          'nodes': [
+            for (final node in path.nodes) {'id': node.id},
+          ],
+        },
+      };
+    }
+
+    final page = _pageRequest(agent, arguments, 'mcp-recipients:$beaconId');
+    final peers = await _forwardCandidates.fetch(
+      viewerId: viewerId,
+      context: context,
+    );
+    // Keep the domain's order, not the ID sort used by _page.
+    final start = page.after == null
+        ? 0
+        : peers.indexWhere((p) => p.id == page.after) + 1;
+    if (page.after != null && start == 0) {
+      throw const FormatException('Stale cursor');
+    }
+    final items = peers.skip(start).take(page.limit).toList();
+    final (:alreadyShared, :dismissed) = await _forwards.recipientRestrictions(
+      beaconId: beaconId,
+      senderId: viewerId,
+    );
+    return {
+      'items': [
+        for (final peer in items)
+          {
+            'id': peer.id,
+            'displayName': peer.displayName,
+            'reason': peer.forwardReach?.kind.wireValue,
+            'restrictions': [
+              if (alreadyShared.contains(peer.id)) 'already_shared',
+              if (dismissed.contains(peer.id)) 'dismissed',
+            ],
+          },
+      ],
+      'nextCursor': start + items.length < peers.length
+          ? _cursor(page.cursorDomain, page.grantId, items.last.id)
+          : null,
+      'context': null,
     };
   }
 

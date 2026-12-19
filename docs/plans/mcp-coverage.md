@@ -46,15 +46,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 15 |
-| partial | 63 |
-| missing | 291 |
+| partial | 64 |
+| missing | 290 |
 | excluded | 112 |
 
 Total rows: 481.
 
 By surface:
 
-- GraphQL: full 12, partial 43, missing 263, excluded 15
+- GraphQL: full 12, partial 44, missing 262, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 18, missing 17, excluded 47
 - MCP-only: full 1, partial 0, missing 0, excluded 10
@@ -124,10 +124,12 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 - `gql.BeaconLineageForwardSuggestions` missing: Beacon Lineage Forward Suggestions (query, forward)
 - `gql.ForwardCandidateContextFetch` partial: Forward Candidate Context Fetch (query, forward_candidate_context)
-- `gql.ForwardCandidatesFetch` missing: Forward Candidates Fetch (query, forward)
+- `gql.ForwardCandidatesFetch` partial: Forward Candidates Fetch (query, forward)
 - `gql.ForwardContext` missing: Forward Context (query, capability)
 - `screen.ForwardBeaconScreen` partial: Open Forward Beacon Screen (navigation)
 - `screen.PersonForwardScreen` missing: Open Person Forward Screen (navigation)
+
+`tentura_request_forward_candidates` (`tentura.read`) takes `request_id` and optional `limit`/`cursor`. For a forwardable Request it returns `items` in `ForwardCandidatesCase` order with ID, display name, reach reason and restrictions, plus `nextCursor`. Supply `candidate_id` instead of paging for the authorized `ForwardCandidateContextCase` status and path IDs in `context`. Both reads use the Request’s visibility context. The screen also uses `tentura_request_share` (`requests.write`) to recheck only the approved recipients. Evidence: `packages/server/test/agent/parity/b04_pg_test.dart` (HTTP and PostgreSQL, including share replay). Still partial: this Request-specific projection omits profile details, voucher previews and ranking signals; it does not reproduce the other suggestion and person-first flows above.
 
 ### B05 Prepare real Request drafts
 
