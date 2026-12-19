@@ -59,10 +59,6 @@ const _clusters = <String, List<Offset>>{
 /// Fractions along the segment between two dots.
 const _fractions = [0.25, 0.4, 0.6, 0.75];
 
-/// A point this close (px) to being equidistant from two centres is a tie and
-/// is not asked about.
-const _tieMarginPx = 0.75;
-
 ConstellationField _clusterField(List<Offset> offsetsPx) {
   final base = syntheticConstellationField(size: offsetsPx.length);
   final projection = base.anchorProjection!;
