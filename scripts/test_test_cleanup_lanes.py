@@ -109,6 +109,36 @@ class TestCleanupLanes(unittest.TestCase):
                 files = [a for a in argv.read_text().split() if a.endswith(".dart")]
                 self.assertEqual(sorted(files), expected)
 
+    def test_ci_pool_one_pg_step_compiles_tagged_files_in_batches(self):
+        # CI's step-1 command, verbatim: one compiler for the whole pg
+        # inventory keeps every kernel and fills a RAM-backed TMPDIR.
+        server = self.repo.root / "packages/server"
+        calls = self.repo.root / "dart-calls"
+        self.repo.write_command(
+            "dart",
+            "#!/bin/sh\n"
+            f'{{ echo "pool=$TENTURA_TEST_PG_POOL_SIZE"; printf "%s\\n" "$@"; '
+            f"echo ---; }} >> {calls}\n",
+        )
+        worker, log = self.repo.start(
+            "pool-one", "bash", str(self.repo.root / WRAPPER), "--timeout", "8s",
+            "--", "env", "TENTURA_TEST_PG_POOL_SIZE=1", "dart", "test",
+            "--tags", "pg", "--exclude-tags", "mr,multi-connection",
+            cwd=server, env={"TENTURA_TEST_CHUNK": "2"},
+        )
+        self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+        batches = [b.split() for b in calls.read_text().split("---") if b.strip()]
+        self.assertEqual(len(batches), 2, log.read_text())
+        for batch in batches:
+            self.assertEqual(batch[0], "pool=1")
+            self.assertIn("--tags", batch)
+            self.assertEqual(batch[batch.index("--tags") + 1], "pg")
+        files = [a for b in batches for a in b if a.endswith(".dart")]
+        self.assertEqual(sorted(files), [
+            "test/mr_test.dart", "test/multi_test.dart",
+            "test/pg_test.dart", "test/rss_test.dart",
+        ])
+
     def test_cleanup_reaps_only_orphans_from_its_own_lane(self):
         executable = self.repo.root / "process-fixture"
         subprocess.run(["cc", "-O2", "-Wall", "-Wextra", "-Werror",

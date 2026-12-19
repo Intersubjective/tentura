@@ -363,6 +363,7 @@ WHERE $_keyWhere ORDER BY chunk_index, effect_index
     AgentOperationResult result, {
     String? undoHandle,
     List<AgentOperationEffect> effects = const [],
+    int chunkIndex = 0,
   }) async {
     if (effects.isNotEmpty && !_database.isInAmbientMutatingTransaction) {
       throw StateError('Single-batch effects must commit with their mutation');
@@ -385,7 +386,7 @@ WHERE $_keyWhere AND $_liveFence
       ],
     );
     if (updated != 1) throw const AgentOperationStaleFence();
-    if (effects.isNotEmpty) await _insertEffects(key, 0, effects);
+    if (effects.isNotEmpty) await _insertEffects(key, chunkIndex, effects);
   }
 
   @override

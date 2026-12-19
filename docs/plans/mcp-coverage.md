@@ -27,7 +27,7 @@ Removed tools are caught: a tool in the frozen snapshot that tools/list no longe
 
 Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:
 
-- `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
+- `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. The optional `contacts` form echoes the caller's opaque `client_key` for each email; `emails` still returns unkeyed results. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
 
 Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`negative_manifest.json`) is a manifest copy that omits the advertised tool `tentura_contacts_check`, adds `gql.NegativeFixtureUnevidenced` without evidence, and blanks the `exclusionReason` of `gql.AgentGrantRevoke`. CI runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`, so the job fails if the audit ever accepts it.
 
@@ -35,9 +35,9 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 12 |
-| partial | 60 |
-| missing | 297 |
+| full | 15 |
+| partial | 58 |
+| missing | 296 |
 | excluded | 112 |
 
 Total rows: 481.
@@ -129,12 +129,6 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.PostSummary` missing: Post Summary (query, inbox)
 - `gql.PostUpdateDraft` missing: Post Update Draft (mutation, beacon)
 - `screen.PostCreateScreen` missing: Open Post Create Screen (navigation)
-
-### B07 Resolve a selected circle safely
-
-- `gql.MyEffectiveLimits` missing: My Effective Limits (query, phantoms)
-- `gql.PhantomCreate` partial: Phantom Create (mutation, phantoms)
-- `gql.PhantomCreateBatch` partial: Phantom Create Batch (mutation, phantoms)
 
 ### B08 Prepare personal invitations and resume delivery
 
@@ -546,6 +540,8 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `screen.SettingsScreen` missing: Open Settings Screen (navigation)
 
 ## Evidence
+
+`tentura_people_add` (`people.write`) resolves the selected rows against the owner's active private people, not account discovery. Keys are stable per owner; conflicting addresses are skipped. The preview and write report the owner's `active_phantom_cap`, `active_phantom_remaining` and `contact_check_daily` from the same limits policy as MyEffectiveLimits. Preview leaves capacity unchanged. Run `scripts/run_tests.sh server-files test/agent/mcp/mcp_circle_resolve_pg_test.dart test/agent/mcp/mcp_contacts_check_pg_test.dart test/agent/mcp/mcp_people_add_pg_test.dart` for HTTP, GraphQL, PostgreSQL and legacy evidence.
 
 - `packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart`: row contract, every client operation, route, screen and device call site listed, owners and exclusions valid, totals reconcile, omissions detected.
 - `packages/server/test/agent/mcp/mcp_coverage_inventory_pg_test.dart`: tools/list equality under the full and each single-scope grant, aliases, switches, baselines unchanged, omitted tool detected, documented command.

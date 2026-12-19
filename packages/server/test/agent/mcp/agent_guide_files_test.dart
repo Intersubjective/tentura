@@ -12,6 +12,112 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Selected circle guidance', () {
+    for (final lang in languages) {
+      test(
+        '$lang explains keyed checks, previews and how to handle conflicts and limits',
+        () {
+          final pages = Directory('assets/agent_guide/$lang')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((file) => file.path.endsWith('.md'))
+              .map((file) => file.readAsStringSync())
+              .toList();
+          // Look for instructions in the paragraphs that mention each field.
+          // Tool names, JSON keys and a bare list of outcomes aren't prose.
+          void explain(String tool, String field, String en, String ru) {
+            final paragraphs = pages
+                .where((page) => page.contains(tool))
+                .expand((page) => page.split(RegExp(r'\n\s*\n')))
+                .where((text) => RegExp('\\b$field\\b').hasMatch(text))
+                .map(
+                  (text) => text
+                      .toLowerCase()
+                      .replaceAll(RegExp(r'\b[a-z]+(?:_[a-z]+)+\b|[`*]'), '')
+                      .replaceAll(RegExp(r'\s+'), ' '),
+                );
+            expect(
+              paragraphs,
+              contains(matches(lang == 'en' ? en : ru)),
+              reason: 'Explain $field for $tool in $lang',
+            );
+          }
+
+          const check = 'tentura_contacts_check';
+          const add = 'tentura_people_add';
+          explain(
+            check,
+            'contacts',
+            r'\b(send|pass|supply|provide|use|check|select)\b',
+            'отправ|переда|укаж|использ|провер|выбра',
+          );
+          explain(
+            check,
+            'client_key',
+            'echo|return|match|pair|map|correlate|associate|same key',
+            'верн|возвращ|сопостав|связ|соотнес|соответств|тот же ключ',
+          );
+          explain(
+            check,
+            'unknown',
+            'quota|budget|limit|retry|later|unanswered|inconclusive|no answer|no evidence|does not mean|no proof',
+            'квот|лимит|позже|повтор|нет ответа|ответа нет|неизвест|не означает|не доказыва',
+          );
+          explain(
+            check,
+            'not_found',
+            "opted out|opt.out|privacy|hidden|no (visible |discoverable )?match|(not |never |no |cannot |n't ).{0,55}(absen|account|exist|proof|evidence|registered|conclude|infer|assume|mean)",
+            'скры|отключ|приватн|совпадени|не .{0,55}(отсутств|аккаунт|учётн|учетн|доказ|означа|говорит|счита|делайте вывод)|нельзя .{0,45}(судить|счита|утверж|вывод)',
+          );
+          explain(
+            add,
+            'client_key',
+            'stable|reuse|same (key|person)|keep|consistent',
+            'стабильн|постоянн|повтор|сохран|тот же|один и тот же',
+          );
+          explain(
+            add,
+            'dry_run',
+            "(without|no |not |n't |nothing ).{0,35}(writ|creat|sav|chang|add|stored|written|persist)",
+            'без .{0,30}(запис|создан|сохран|измен|добав)|не .{0,20}(запис|созда|сохран|измен|меня|добав)',
+          );
+          for (final conflict in ['changed_email', 'shared_address']) {
+            explain(
+              add,
+              conflict,
+              "skip|review|verify|ask|clarify|resolve|check with|(not |never |n't ).{0,20}(merge|overwrite|replace)",
+              'пропуст|пропуск|проверь|спрос|уточн|разбер|не .{0,20}(объедин|слива|перезапис|замен)',
+            );
+          }
+          explain(
+            add,
+            'cap_reached',
+            'stop|pause|defer|wait|later|retry|free|reduce|smaller|skip|refus|not added',
+            'останов|отлож|подожд|позже|повтор|освобод|уменьш|сократ|пропуст|отказ|не добав',
+          );
+          explain(
+            add,
+            'limits',
+            'remain|left|available|slots|room for',
+            'оста[вл]|оста[её]|доступн|свободн|мест',
+          );
+          explain(
+            add,
+            'active_phantom_cap',
+            'active|maximum|limit|how many|capacity|private people',
+            'активн|максим|лимит|сколько|личн|частн',
+          );
+          explain(
+            add,
+            'contact_check_daily',
+            'daily|per day|each day|a day|today',
+            'день|сутки|суточн|ежеднев|дневн|сегодня',
+          );
+        },
+      );
+    }
+  });
+
   group('Reading person tag evidence', () {
     const tool = 'tentura_person_tag_evidence';
     for (final lang in languages) {

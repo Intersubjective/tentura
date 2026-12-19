@@ -24,8 +24,10 @@
 # first has TENTURA_TEST_TMP_MIN_MB free (default 3072); if neither has, the
 # run refuses to start rather than fall back to disk. scripts/run_tests.sh
 # keeps server runs within that by running big file lists in chunks. The
-# wrapper batches direct pool-size-one PostgreSQL runs with explicit files and
-# uses CI's file selector for the serial multi-connection PostgreSQL check.
+# wrapper batches pool-size-one PostgreSQL runs (also CI's `env
+# TENTURA_TEST_PG_POOL_SIZE=1 dart test --tags pg ...` without paths, given
+# CI's file selector) and uses that selector for the serial multi-connection
+# PostgreSQL check.
 # Every `dart test` / `flutter test` it runs, also nested ones (`env X=1 ...`,
 # `bash -c '...'`, scripts: scripts/test_runner_shims on PATH), excludes the
 # `timing` tag unless scripts/run_tests.sh timing-sweep launched it.
@@ -911,13 +913,29 @@ exclude_timing_tests() {
 }
 
 # The pool-size-one check may pass the entire PG inventory to one dart test.
-# Only split the options whose behavior is preserved across independent runs.
+# CI's step 1 (`env TENTURA_TEST_PG_POOL_SIZE=1 dart test --tags pg ...`)
+# names no paths, so Dart would compile every suite under test/ in one run;
+# give it the same candidates as CI (files that mention the tag), as for the
+# multi-connection check. Only split the options whose behavior is preserved
+# across independent runs.
 batch_pool_one_pg_tests() {
   local -n command_args="$1"
-  local first_file=2 pg=0 file
+  local runner=0 pg=0 file files
+  local pool="${TENTURA_TEST_PG_POOL_SIZE:-}"
   local chunk_size="${TENTURA_TEST_CHUNK:-80}"
-  [[ "${TENTURA_TEST_PG_POOL_SIZE:-}" == 1 &&
-     "${command_args[0]##*/}" == dart && "${command_args[1]:-}" == test &&
+  if [[ "${command_args[0]##*/}" == env ]]; then
+    runner=1
+    while [[ "${command_args[runner]:-}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+      if [[ "${command_args[runner]}" == TENTURA_TEST_PG_POOL_SIZE=* ]]; then
+        pool="${command_args[runner]#*=}"
+      fi
+      runner=$((runner + 1))
+    done
+  fi
+  local first_file=$((runner + 2))
+  [[ "$pool" == 1 &&
+     "${command_args[runner]##*/}" == dart &&
+     "${command_args[runner+1]:-}" == test &&
      "$chunk_size" =~ ^[1-9][0-9]*$ ]] || return 0
   while (( first_file < ${#command_args[@]} )); do
     case "${command_args[first_file]}" in
@@ -928,7 +946,17 @@ batch_pool_one_pg_tests() {
     esac
     first_file=$((first_file + 2))
   done
-  (( pg && ${#command_args[@]} - first_file > chunk_size )) || return 0
+  (( pg )) || return 0
+  if (( first_file == ${#command_args[@]} )); then
+    [[ "$PWD" -ef "${SELF%/*}/../packages/server" ]] || return 0
+    files="$(python3 "${SELF%/*}/ci_select_tests.py" test --tag pg)" || return
+    if [[ -z "$files" ]]; then
+      log "No server test files mention the pg tag."
+      return 79
+    fi
+    mapfile -t -O "$first_file" command_args <<< "$files"
+  fi
+  (( ${#command_args[@]} - first_file > chunk_size )) || return 0
   for file in "${command_args[@]:first_file}"; do
     [[ "$file" == *_test.dart && "$file" != -* && -f "$file" ]] || return 0
   done

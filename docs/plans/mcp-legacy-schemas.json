@@ -219,6 +219,28 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "contacts": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "client_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "email": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "client_key",
+                "email"
+              ],
+              "additionalProperties": false
+            }
+          },
           "emails": {
             "type": "array",
             "maxItems": 100,
@@ -227,8 +249,17 @@
             }
           }
         },
-        "required": [
-          "emails"
+        "oneOf": [
+          {
+            "required": [
+              "emails"
+            ]
+          },
+          {
+            "required": [
+              "contacts"
+            ]
+          }
         ]
       },
       "outputSchema": {
@@ -239,6 +270,11 @@
             "items": {
               "type": "object",
               "properties": {
+                "client_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
                 "email": {
                   "type": "string"
                 },
@@ -1267,6 +1303,9 @@
           "operation_id": {
             "type": "string"
           },
+          "dry_run": {
+            "type": "boolean"
+          },
           "rows": {
             "type": "array",
             "minItems": 1,
@@ -1276,6 +1315,11 @@
               "properties": {
                 "name": {
                   "type": "string"
+                },
+                "client_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
                 },
                 "emails": {
                   "type": "array",
@@ -1324,7 +1368,26 @@
               "type": "object",
               "properties": {
                 "rowIndex": {
-                  "type": "integer"
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "rowIndex"
+              ]
+            }
+          },
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rowIndex": {
+                  "type": "integer",
+                  "minimum": 0
                 },
                 "id": {
                   "type": "string"
@@ -1336,28 +1399,81 @@
               ]
             }
           },
-          "existing": {
+          "conflicts": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
                 "rowIndex": {
-                  "type": "integer"
+                  "type": "integer",
+                  "minimum": 0
                 },
                 "id": {
                   "type": "string"
+                },
+                "reason": {
+                  "enum": [
+                    "changed_email",
+                    "shared_address"
+                  ]
                 }
               },
               "required": [
                 "rowIndex",
-                "id"
+                "reason"
               ]
             }
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "rowIndex": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "enum": [
+                    "cap_reached"
+                  ]
+                }
+              },
+              "required": [
+                "rowIndex",
+                "reason"
+              ]
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "active_phantom_cap": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "active_phantom_remaining": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "contact_check_daily": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "active_phantom_cap",
+              "active_phantom_remaining",
+              "contact_check_daily"
+            ]
           }
         },
         "required": [
           "created",
-          "existing"
+          "existing",
+          "conflicts",
+          "refused",
+          "limits"
         ]
       },
       "legacyCalls": [

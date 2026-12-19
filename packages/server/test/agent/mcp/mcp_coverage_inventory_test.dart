@@ -21,6 +21,26 @@ const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
 void main() {
+  group('Selected circle evidence', () {
+    for (final operation in [
+      'PhantomCreate',
+      'PhantomCreateBatch',
+      'MyEffectiveLimits',
+    ]) {
+      test(
+        '$operation traces the authorized import tool to its resolution checks',
+        () {
+          final row = inventoryRows(readInventory()).singleWhere(
+            (entry) => entry['id'] == 'gql.$operation',
+          );
+          expect(names(row, 'tools'), contains('tentura_people_add'));
+          expect(names(row, 'visibleUnder'), contains('people.write'));
+          expect(row['testPath'], endsWith('/mcp_circle_resolve_pg_test.dart'));
+        },
+      );
+    }
+  });
+
   test(
     'each action traces UI, transport, live handler, rights, schemas and test evidence',
     () {

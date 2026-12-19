@@ -4713,15 +4713,22 @@
       "operation": "MyEffectiveLimits",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_my_effective_limits.dart#QueryMyEffectiveLimits.fieldForViewer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MyEffectiveLimits in packages/client/lib/features/phantoms/data/gql/my_effective_limits.graphql",
-      "outputSchema": "selection set of MyEffectiveLimits (myEffectiveLimits) in packages/client/lib/features/phantoms/data/gql/my_effective_limits.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "B07",
-      "testPath": "packages/server/test/api/controllers/graphql/phantom_mutations_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_my_effective_limits.dart#QueryMyEffectiveLimits.fieldForViewer; MCP tentura_people_add (packages/server/lib/api/controllers/mcp/mcp_people_add.dart#mcpPeopleAdd)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of query MyEffectiveLimits in packages/client/lib/features/phantoms/data/gql/my_effective_limits.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run)",
+      "outputSchema": "selection set of MyEffectiveLimits (myEffectiveLimits) in packages/client/lib/features/phantoms/data/gql/my_effective_limits.graphql; tools/list outputSchema of tentura_people_add (created, existing, conflicts, refused and effective limits)",
+      "tools": [
+        "tentura_people_add"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/mcp/mcp_circle_resolve_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyHelpOffer",
@@ -5494,8 +5501,8 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_people_add (packages/server/lib/api/controllers/mcp/mcp_people_add.dart#mcpPeopleAdd)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add",
-      "outputSchema": "selection set of PhantomCreate (phantomCreate) in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list outputSchema of tentura_people_add",
+      "inputSchema": "variables of mutation PhantomCreate in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run)",
+      "outputSchema": "selection set of PhantomCreate (phantomCreate) in packages/client/lib/features/phantoms/data/gql/phantom_create.graphql; tools/list outputSchema of tentura_people_add (created, existing, conflicts, refused and effective limits)",
       "tools": [
         "tentura_people_add"
       ],
@@ -5506,9 +5513,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "B07",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_add_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/mcp/mcp_circle_resolve_pg_test.dart"
     },
     {
       "id": "gql.PhantomCreateBatch",
@@ -5519,8 +5525,8 @@
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_people_add (packages/server/lib/api/controllers/mcp/mcp_people_add.dart#mcpPeopleAdd)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PhantomCreateBatch in packages/client/lib/features/phantoms/data/gql/phantom_create_batch.graphql; tools/list inputSchema of tentura_people_add",
-      "outputSchema": "selection set of PhantomCreateBatch (phantomCreateBatch) in packages/client/lib/features/phantoms/data/gql/phantom_create_batch.graphql; tools/list outputSchema of tentura_people_add",
+      "inputSchema": "variables of mutation PhantomCreateBatch in packages/client/lib/features/phantoms/data/gql/phantom_create_batch.graphql; tools/list inputSchema of tentura_people_add (optional client_key per row and dry_run)",
+      "outputSchema": "selection set of PhantomCreateBatch (phantomCreateBatch) in packages/client/lib/features/phantoms/data/gql/phantom_create_batch.graphql; tools/list outputSchema of tentura_people_add (created, existing, conflicts, refused and effective limits)",
       "tools": [
         "tentura_people_add"
       ],
@@ -5531,9 +5537,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "B07",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_add_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/mcp/mcp_circle_resolve_pg_test.dart"
     },
     {
       "id": "gql.PhantomDelete",
@@ -9561,8 +9566,8 @@
       "transport": "MCP tools/call over POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_contacts_check.dart#mcpContactsCheck",
       "authorization": "MCP OAuth scope tentura.read",
-      "inputSchema": "tools/list inputSchema of tentura_contacts_check",
-      "outputSchema": "tools/list outputSchema of tentura_contacts_check",
+      "inputSchema": "tools/list inputSchema of tentura_contacts_check (emails or keyed contacts)",
+      "outputSchema": "tools/list outputSchema of tentura_contacts_check (optional client_key echoed per result)",
       "tools": [
         "tentura_contacts_check"
       ],
