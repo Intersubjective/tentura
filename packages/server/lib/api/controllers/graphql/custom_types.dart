@@ -2709,9 +2709,20 @@ final gqlTypePersonTagMembers = GraphQLObjectType('PersonTagMembers', null)
       GraphQLListType(graphQLString.nonNullable()).nonNullable(),
     ),
     field(
+      'members',
+      GraphQLListType(gqlTypePersonTagMember.nonNullable()).nonNullable(),
+    ),
+    field(
       'inherited',
       GraphQLListType(gqlTypePersonTagInherited.nonNullable()).nonNullable(),
     ),
+  ]);
+
+/// A tag member and the source of the membership.
+final gqlTypePersonTagMember = GraphQLObjectType('PersonTagMember', null)
+  ..fields.addAll([
+    field('personId', graphQLString.nonNullable()),
+    field('source', graphQLInt.nonNullable()),
   ]);
 
 /// A tag member put there automatically, with their direct inviter.

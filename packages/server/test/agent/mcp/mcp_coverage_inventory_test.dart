@@ -706,6 +706,190 @@ void main() {
     }
   });
 
+  group('Organizing invited people evidence', () {
+    const b09 = 'packages/server/test/agent/parity/b09_pg_test.dart';
+    const tagsApply = 'tentura_tags_apply';
+    const personUpdate = 'tentura_person_update';
+    const arrange = 'tentura_field_arrange';
+    const restore = 'tentura_field_restore';
+    const rowTools = {
+      'gql.PersonTagCreate': (tool: tagsApply, scope: 'people.write'),
+      'gql.PersonTagMembersApply': (tool: tagsApply, scope: 'people.write'),
+      'gql.PhantomUpdate': (tool: personUpdate, scope: 'people.write'),
+      'gql.ConstellationAnchorsApply': (tool: arrange, scope: 'field.write'),
+      'gql.ConstellationLayoutSnapshotRestore': (
+        tool: restore,
+        scope: 'field.write',
+      ),
+    };
+
+    test(
+      'the tag, person, arrangement and restore actions trace to their tools and the organizing regression entrypoint',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final MapEntry(key: id, value: (:tool, :scope))
+            in rowTools.entries) {
+          final row = rows[id];
+          expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+          expect(row!['status'], isIn(['full', 'partial']), reason: id);
+          expect(names(row, 'tools'), contains(tool), reason: id);
+          expect(names(row, 'visibleUnder'), contains(scope), reason: id);
+          for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
+            expect(row[field], contains(tool), reason: '$id $field');
+          }
+          expect(row['testPath'], contains(b09), reason: id);
+        }
+      },
+    );
+
+    test(
+      'the coverage markdown section names the organizing tools, scopes, conflict and evidence path',
+      () {
+        final markdown = coverageArtifact('md');
+        final start = markdown.indexOf('### B09 ');
+        expect(start, isNonNegative, reason: 'No B09 section');
+        final end = markdown.indexOf('\n### ', start + 1);
+        final section = markdown.substring(start, end < 0 ? null : end);
+        for (final tool in [tagsApply, personUpdate, arrange, restore]) {
+          expect(section, contains('`$tool`'), reason: tool);
+        }
+        expect(section, contains('people.write'));
+        expect(section, contains('field.write'));
+        expect(section, contains('`unpinned_only`'));
+        expect(section, contains('`conflict`'));
+        expect(
+          section,
+          matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b09)}')),
+        );
+      },
+    );
+
+    List<String> paragraphs(String language) => File(
+      'assets/agent_guide/$language/tags-and-field.md',
+    ).readAsStringSync().split(RegExp(r'\n\s*\n'));
+
+    // A statement holds when one sentence of a passage says all its parts.
+    bool says(String passage, List<RegExp> parts) => passage
+        .split(RegExp(r'(?<=[.!?;])\s+'))
+        .any((sentence) => parts.every(sentence.contains));
+
+    // Each guide must state the rule, not only name the tool.
+    RegExp ci(String pattern) => RegExp(pattern, caseSensitive: false);
+    final statements = {
+      'en': (
+        invited: ci('invit'),
+        overlap: ci('more than one tag|several tags|overlapping tags'),
+        privateNote: ci('private note'),
+        pinned: ci('pinned|pins'),
+        staysPut: ci(
+          'stay|keep|remain|unchanged|in place|(do|does|will) not move|never move',
+        ),
+        preview: ci(r'\bpreview'),
+        stale: ci(r'\bstale\b|\boutdated\b|out of date'),
+        restoring: ci(r'\brestor'),
+        keep: ci(
+          [
+            '(do|does|will) not (delete|remove|change|undo|touch)',
+            r'never (delete|remove|change|undo|touch)e?s?\b',
+          ].join('|'),
+        ),
+        tags: ci(r'\btags?\b'),
+        notes: ci(r'\bnotes?\b'),
+        later: ci(
+          '(after|since) the snapshot|(made|added|edited|written) later',
+        ),
+      ),
+      'ru': (
+        invited: ci('приглаш'),
+        overlap: ci('нескольк[а-я]* метк|пересекающ[а-я]* метк'),
+        privateNote: ci('личн[а-я]* заметк|приватн[а-я]* заметк'),
+        pinned: ci('закреп'),
+        staysPut: ci(
+          'оста[её]тся|остаются|на месте|не сдвига|не перемещ|сохраня',
+        ),
+        preview: ci('предпросмотр|превью'),
+        stale: ci('устаревш|устарел'),
+        restoring: ci('восстанов'),
+        keep: ci('не удаля|не меня|не трога|не затрагива|не отменя'),
+        tags: ci('метк'),
+        notes: ci('заметк'),
+        later: ci('после снимка|(сделан|добавлен|изменён|изменен)[а-я]* позже'),
+      ),
+    };
+
+    for (final language in ['en', 'ru']) {
+      final rule = statements[language]!;
+
+      test(
+        'the $language Field guide explains organizing invited people with overlapping tags and private notes',
+        () {
+          final passage = paragraphs(language).where(
+            (p) =>
+                ['`$tagsApply`', '`$personUpdate`'].every(p.contains) &&
+                says(p, [rule.invited]) &&
+                says(p, [rule.overlap]) &&
+                says(p, [rule.privateNote]),
+          );
+          expect(
+            passage,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must say how to put invited '
+                'people in overlapping tags with `$tagsApply` and keep a '
+                'private note with `$personUpdate`',
+          );
+        },
+      );
+
+      test(
+        'the $language Field guide explains that arranging keeps pinned people in place and refuses a stale preview as a conflict',
+        () {
+          final passage = paragraphs(language).where(
+            (p) =>
+                ['`$arrange`', '`unpinned_only`'].every(p.contains) &&
+                says(p, [rule.pinned, rule.staysPut]) &&
+                says(p, [RegExp('`conflict`'), rule.stale, rule.preview]),
+          );
+          expect(
+            passage,
+            isNotEmpty,
+            reason:
+                '$language guide: one passage must say `$arrange` with '
+                '`unpinned_only` leaves pinned people where they are, and in '
+                'one sentence that a stale preview is refused with `conflict`',
+          );
+        },
+      );
+
+      test(
+        'the $language Field guide explains that restoring a snapshot keeps tags and notes made later',
+        () {
+          final passage = paragraphs(language).where(
+            (p) =>
+                p.contains('`$restore`') &&
+                says(p, [
+                  rule.restoring,
+                  rule.keep,
+                  rule.tags,
+                  rule.notes,
+                  rule.later,
+                ]),
+          );
+          expect(
+            passage,
+            isNotEmpty,
+            reason:
+                '$language guide: one sentence must say that restoring with '
+                '`$restore` does not delete or change tags and notes made '
+                'after the snapshot',
+          );
+        },
+      );
+    }
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

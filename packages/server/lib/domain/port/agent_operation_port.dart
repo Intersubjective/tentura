@@ -255,4 +255,9 @@ abstract interface class AgentOperationPort {
 
   /// Makes a claim that dispatched no effect eligible for retry.
   Future<void> releaseForRetry(AgentOperationKey key, int fence);
+
+  /// Removes a claim refused because its target is unavailable to the caller,
+  /// before any effect, so the refusal leaves no operation behind. A claim
+  /// taken over by a newer fence is left alone.
+  Future<void> withdraw(AgentOperationKey key, int fence);
 }

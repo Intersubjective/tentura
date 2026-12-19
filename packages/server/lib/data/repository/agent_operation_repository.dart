@@ -404,6 +404,22 @@ WHERE $_keyWhere AND $_liveFence
     if (updated != 1) throw const AgentOperationStaleFence();
   }
 
+  @override
+  Future<void> withdraw(AgentOperationKey key, int fence) =>
+      _database.customUpdate(
+        '''
+DELETE FROM public.agent_operation o
+WHERE $_keyWhere AND fence = \$4 AND state IN ('running', 'failed')
+  AND confirmation_path IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM public.agent_operation_effect e
+    WHERE e.grant_id = o.grant_id AND e.tool = o.tool
+      AND e.operation_id = o.operation_id
+  )
+''',
+        variables: [..._keyVariables(key), Variable.withInt(fence)],
+      );
+
   List<Variable<Object>> _keyVariables(AgentOperationKey key) => [
     Variable.withString(key.grantId),
     Variable.withString(key.tool),

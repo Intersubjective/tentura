@@ -81,14 +81,22 @@ McpPrincipalTool mcpPersonUpdate(
         operations,
         key,
         arguments,
-        (claim) => updates.commit(
-          agent.user.id,
-          edit,
-          operations,
-          key,
-          claim,
-          preparePhoto: photo == null ? null : () => photo.prepare(fetcher),
-        ),
+        (claim) async {
+          try {
+            return await updates.commit(
+              agent.user.id,
+              edit,
+              operations,
+              key,
+              claim,
+              preparePhoto: photo == null ? null : () => photo.prepare(fetcher),
+            );
+          } on IdNotFoundException {
+            // A refusal for an unavailable person leaves no operation behind.
+            await operations.withdraw(key, claim.fence);
+            rethrow;
+          }
+        },
         completesInTransaction: photo != null,
       );
       return result.fields;

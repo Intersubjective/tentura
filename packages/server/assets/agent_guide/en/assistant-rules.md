@@ -40,6 +40,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.
+- `snapshot_not_found`: The Field snapshot is not yours or no longer exists. Nothing changed; use a `snapshot_id` returned to this user or arrange again.
 - `invalid_window_cursor`: The attention cursor is unknown or expired. Start again without a cursor.
 - `invalid_receipt_id`: A receipt ID is empty or not text. Send the receipt IDs exactly as the attention read returned them.
 - `window_not_complete`: The attention window cannot be acknowledged yet. Read the window again to its end, then acknowledge it.

@@ -40,7 +40,7 @@ SELECT m.tag_id, m.person_id, m.source, false AS is_phantom
   FROM public.person_tag_member m
  WHERE m.owner_id = \$1 AND $_notBlockedSql
 UNION ALL
-SELECT p.tag_id, p.phantom_id, NULL::smallint, true
+SELECT p.tag_id, p.phantom_id, p.source, true
   FROM ($activePhantomTagMembersSql) p
 ''';
 
@@ -634,13 +634,15 @@ WHERE p.id = ANY($2::text[]) AND p.owner_id = $3
           ],
         )
         .get();
-    if (known.length != peopleToAdd.length + phantomIds.length ||
-        operations.any(
-          (entry) =>
-              entry.isPhantom &&
-              entry.op.add &&
-              entry.op.source != kPersonTagSourceManual,
-        )) {
+    if (known.length != peopleToAdd.length + phantomIds.length) {
+      throw PeopleTagsPersonUnavailableException();
+    }
+    if (operations.any(
+      (entry) =>
+          entry.isPhantom &&
+          entry.op.add &&
+          entry.op.source != kPersonTagSourceManual,
+    )) {
       throw PeopleTagsException(
         peopleTagsCode: PeopleTagsExceptionCode.invalidTag,
       );
@@ -732,6 +734,10 @@ SELECT t.id AS tag_id,
            FILTER (WHERE m.person_id IS NOT NULL),
          '{}'::text[]) AS person_ids,
        coalesce(
+         array_agg(m.source::integer ORDER BY m.person_id)
+           FILTER (WHERE m.person_id IS NOT NULL),
+         '{}'::integer[]) AS sources,
+       coalesce(
          array_agg(m.person_id ORDER BY m.person_id)
            FILTER (WHERE m.source = $kPersonTagSourceInherited),
          '{}'::text[]) AS inherited_ids,
@@ -757,7 +763,10 @@ SELECT t.id AS tag_id,
       for (final r in rows)
         PersonTagMembers(
           tagId: r.read<String>('tag_id'),
-          personIds: r.read<List<dynamic>>('person_ids').cast<String>(),
+          members: _membersOf(
+            r.read<List<dynamic>>('person_ids').cast<String>(),
+            r.read<List<dynamic>>('sources').cast<int>(),
+          ),
           inherited: _inheritedOf(
             r.read<List<dynamic>>('inherited_ids').cast<String>(),
             r.read<List<dynamic>>('inviter_ids').cast<String?>(),
@@ -765,6 +774,13 @@ SELECT t.id AS tag_id,
         ),
     ];
   }
+
+  static List<PersonTagMember> _membersOf(
+    List<String> personIds,
+    List<int> sources,
+  ) => [
+    for (final (i, id) in personIds.indexed) (personId: id, source: sources[i]),
+  ];
 
   static List<PersonTagInherited> _inheritedOf(
     List<String> personIds,

@@ -21,6 +21,7 @@ import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
@@ -1162,7 +1163,7 @@ final class McpPeopleReads {
   Future<_Json> _tagList(UserEntity owner) async {
     final members = {
       for (final entry in await _tags.memberships(ownerId: owner.id))
-        entry.tagId: entry.personIds,
+        entry.tagId: entry.members,
     };
     return {
       'tags': [
@@ -1170,7 +1171,14 @@ final class McpPeopleReads {
           {
             'id': tag.id,
             'name': _authored(tag.name, owner.id, owner.displayName),
-            'memberIds': members[tag.id] ?? const <String>[],
+            'memberIds': [
+              for (final m in members[tag.id] ?? const <PersonTagMember>[])
+                m.personId,
+            ],
+            'members': [
+              for (final m in members[tag.id] ?? const <PersonTagMember>[])
+                m.toJson(),
+            ],
             'memberCount': members[tag.id]?.length ?? 0,
           },
       ],

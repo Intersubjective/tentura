@@ -55,6 +55,7 @@
     "layout_write_failed",
     "not_on_field",
     "too_many_ids",
+    "snapshot_not_found",
     "invalid_window_cursor",
     "invalid_receipt_id",
     "window_not_complete"
@@ -335,6 +336,7 @@
         "layout_write_failed",
         "not_on_field",
         "too_many_ids",
+        "snapshot_not_found",
         "stale_fence"
       ]
     },
@@ -865,6 +867,7 @@
       "reasonCodes": [
         "operation_id_reused",
         "operation_in_progress",
+        "person_unavailable",
         "stale_fence"
       ]
     },
@@ -3323,7 +3326,7 @@
       },
       "status": "partial",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_field_arrange_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
     },
     {
       "id": "gql.ConstellationAnchorsFetch",
@@ -3449,7 +3452,7 @@
       },
       "status": "partial",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_field_arrange_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
     },
     {
       "id": "gql.ConstellationLayoutSnapshotSave",
@@ -5350,7 +5353,7 @@
       },
       "status": "partial",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_tags_apply_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
     },
     {
       "id": "gql.PersonTagDelete",
@@ -5392,7 +5395,7 @@
       },
       "status": "partial",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_tags_apply_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
     },
     {
       "id": "gql.PersonTagMemberships",
@@ -5955,7 +5958,7 @@
       },
       "status": "partial",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/people/mcp_person_update_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
     },
     {
       "id": "gql.PollingAct",

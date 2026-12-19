@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 
@@ -119,12 +120,17 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
           !args.keys.every(const {'groups', 'mode', 'scope'}.contains)) {
         throw const FormatException('Expected Field groups, mode and scope');
       }
-      final preview = await field.preview(
-        viewerId: owner,
-        groups: [for (final group in groups) _group(group)],
-        mode: mode,
-        scope: scope,
-      );
+      final FieldPreview preview;
+      try {
+        preview = await field.preview(
+          viewerId: owner,
+          groups: [for (final group in groups) _group(group)],
+          mode: mode,
+          scope: scope,
+        );
+      } on FieldInvalidNodes catch (error) {
+        throw _notOnField(error);
+      }
       return {
         'preview_token': preview.previewToken,
         'positions': preview.positions.map((id, p) => MapEntry(id, _point(p))),
@@ -257,10 +263,7 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
               ),
           };
         } on FieldInvalidNodes catch (error) {
-          throw McpPrivateWriteRefusal({
-            'code': 'not_on_field',
-            'rejectedIds': error.ids,
-          });
+          throw _notOnField(error);
         }
       },
     ),
@@ -295,6 +298,9 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
     ),
   ),
 };
+
+McpPrivateWriteRefusal _notOnField(FieldInvalidNodes error) =>
+    McpPrivateWriteRefusal({'code': 'not_on_field', 'rejectedIds': error.ids});
 
 Map<String, double> _point(ConstellationPoint p) => {
   'xUnits': p.x,
@@ -352,6 +358,14 @@ Future<Map<String, Object?>> _write(
     } on AgentOperationStaleFence {
       rethrow;
     } on Exception catch (error, stack) {
+      if (error case PeopleTagsException(
+        peopleTagsCode: PeopleTagsExceptionCode.snapshotNotFound,
+      )) {
+        // Another owner's snapshot and a missing ID are refused alike, and
+        // leave no operation behind.
+        await operations.withdraw(key, claim.fence);
+        throw const McpPrivateWriteRefusal({'code': 'snapshot_not_found'});
+      }
       // The write and its fenced completion roll back together.
       await operations.releaseForRetry(key, claim.fence);
       switch (error) {
