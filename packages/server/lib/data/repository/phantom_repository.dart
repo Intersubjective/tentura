@@ -359,7 +359,8 @@ SELECT p.id, k.key_digest, encode(c.match_hmac, 'hex') AS digest
 FROM matched m JOIN public.phantom p ON p.id = m.phantom_id
 LEFT JOIN public.phantom_client_key k ON k.phantom_id = p.id
 LEFT JOIN public.phantom_contact_point c ON c.phantom_id = p.id AND c.kind = 'email'
-WHERE p.owner_id = \$3 AND p.merged_at IS NULL
+WHERE p.owner_id = \$3
+  AND (p.merged_at IS NULL OR k.key_digest = ANY(\$4::text[]))
 ORDER BY p.id
 ''',
           variables: [
@@ -398,13 +399,20 @@ ORDER BY p.id
     String keyDigest,
   ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    await _database.customStatement(
-      r'''
+    try {
+      await _database.customStatement(
+        r'''
 INSERT INTO public.phantom_client_key (owner_id, phantom_id, key_digest)
 VALUES ($1, $2, $3)
 ''',
-      [ownerId, id, keyDigest],
-    );
+        [ownerId, id, keyDigest],
+      );
+    } on ServerException catch (error) {
+      if (error.code == '23505') {
+        throw const IdWrongException(description: 'Client key already in use');
+      }
+      rethrow;
+    }
   }
 
   @override
