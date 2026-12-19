@@ -8,12 +8,15 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:tentura/domain/entity/beacon_kind.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_create/ui/bloc/beacon_create_cubit.dart';
+import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/radius_recipient_selection.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/constellation_composer_screen_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_create/fake_beacon_ports.dart';
 
@@ -71,6 +74,226 @@ void main() {
     await settle();
     return composer.forwardCubit!;
   }
+
+  group('verified composer candidates', () {
+    for (final peer in const [
+      ConstellationPerson(id: 'blocked', pinState: 'blockedByMe'),
+      ConstellationPerson(
+        id: 'contact-only',
+        fieldMembership: ConstellationFieldMembership.contactOnly,
+      ),
+      ConstellationPerson(
+        id: 'temporary',
+        fieldMembership: ConstellationFieldMembership.temporary,
+      ),
+      ConstellationPerson(id: 'tombstone', pinState: 'tombstone'),
+    ]) {
+      test(
+        '${peer.id} cannot join by manual tap, circle drop or restore',
+        () async {
+          final field = await loadComposerHarnessCubit(
+            ComposerHarnessRepository(
+              () => ConstellationField(
+                loadedAt: DateTime.utc(2026, 10, 9),
+                context: '',
+                peers: [peer],
+              ),
+            ),
+            forward: ComposerHarnessForwardRepository(
+              candidateIds: const ['verified'],
+            ),
+          );
+          // Supply a drop point even for peers the composing scene would hide.
+          // Eligibility comes only from the actual Field candidate loader.
+          final session = buildComposerHarnessComposer(
+            eligible: const {},
+            peopleSnapshot: () async {
+              final people = await field.composerPeople();
+              return (
+                positions: {peer.id: Offset.zero},
+                eligible: people.eligible,
+              );
+            },
+          )..start(BeaconKind.request, Offset.zero);
+          await settle();
+          expect(session.selection.isInCircle(peer.id), isTrue);
+          expect(
+            session.selection.eligible,
+            isNot(contains(peer.id)),
+            reason: 'a Field peer absent from candidates is never eligible',
+          );
+          expect(session.selection.eligible, {'verified'});
+          expect(session.selection.selected, isEmpty);
+          session
+            ..toggleManualSelection()
+            ..toggleMapRecipient(peer.id);
+          expect(session.selection.selected, isEmpty, reason: 'manual tap');
+          session.personDropped(peer.id);
+          expect(session.selection.selected, isEmpty, reason: 'inside drop');
+          session.restoreRecipients({peer.id}, const {});
+          expect(
+            session.selection.selected,
+            isEmpty,
+            reason: 'full form return',
+          );
+        },
+      );
+    }
+
+    for (final ids in const [
+      <String>[],
+      ['ego'],
+    ]) {
+      testWidgets('a successful $ids response leaves no recipients or retry', (
+        tester,
+      ) async {
+        final forward = ComposerHarnessForwardRepository(candidateIds: ids);
+        final session = (await loadCandidateComposer(
+          forward,
+          peers: const [ConstellationPerson(id: 'field-peer')],
+        )).composer..start(BeaconKind.post, Offset.zero);
+        await pumpCandidateSheet(tester, session);
+        await tester.pump();
+        expectNoCandidateLoadFailure(tester);
+        expect(composerCandidatesLoad(session), isA<ForwardCandidatesEmpty>());
+        expect(session.selection.eligible, isEmpty);
+        expect(
+          composerCreateButton(tester).onPressed,
+          isNotNull,
+          reason: 'an empty verified load is loaded, not pending',
+        );
+        session
+          ..toggleManualSelection()
+          ..toggleMapRecipient('field-peer')
+          ..personDropped('field-peer');
+        expect(session.selection.selected, isEmpty);
+      });
+    }
+
+    test(
+      'a failed read is a typed error state, not a Field fallback',
+      () async {
+        final (:field, composer: session) = await loadCandidateComposer(
+          ComposerHarnessForwardRepository(
+            load: () async => throw Exception('network unavailable'),
+          ),
+          peers: const [ConstellationPerson(id: 'field-peer')],
+        );
+        expect(field.state.field?.peers.map((p) => p.id), ['field-peer']);
+        session.start(BeaconKind.post, Offset.zero);
+        await settle();
+        expectTypedCandidateFailure(session);
+        expect(session.selection.eligible, isEmpty);
+        session
+          ..toggleManualSelection()
+          ..toggleMapRecipient('field-peer');
+        expect(session.selection.selected, isEmpty);
+      },
+    );
+
+    test(
+      'an unresolved read is typed as loading and offers no Field peer',
+      () async {
+        final pending = Completer<Iterable<Profile>>();
+        final session = (await loadCandidateComposer(
+          ComposerHarnessForwardRepository(load: () => pending.future),
+          peers: const [ConstellationPerson(id: 'field-peer')],
+        )).composer..start(BeaconKind.post, Offset.zero);
+        await settle();
+        expect(
+          composerCandidatesLoad(session),
+          isA<ForwardCandidatesLoading>(),
+        );
+        expect(session.selection.eligible, isNot(contains('field-peer')));
+        expect(session.selection.eligible, isEmpty);
+        pending.complete(const [Profile(id: 'mr-reachable-1')]);
+        await settle();
+        expect(composerCandidatesLoad(session), isA<ForwardCandidatesReady>());
+        expect(session.selection.eligible, {'mr-reachable-1'});
+      },
+    );
+
+    test('refresh revokes a recipient still present on the Field', () async {
+      final ids = ['a', 'b'];
+      final forward = ComposerHarnessForwardRepository(candidateIds: ids);
+      final session = (await loadCandidateComposer(
+        forward,
+        peers: const [
+          ConstellationPerson(id: 'a'),
+          ConstellationPerson(id: 'b'),
+        ],
+      )).composer..start(BeaconKind.post, Offset.zero);
+      await settle();
+      expect(session.selection.eligible, {'a', 'b'});
+      session
+        ..toggleManualSelection()
+        ..restoreRecipients({'b'}, const {});
+      expect(session.selection.selected, {'b'});
+      ids.remove('b');
+      session.refreshPeople();
+      await settle();
+      expect(session.selection.eligible, {'a'});
+      expect(session.selection.selected, isNot(contains('b')));
+      session.toggleMapRecipient('b');
+      expect(session.selection.selected, isNot(contains('b')));
+    });
+
+    test('only the newest refresh can publish eligibility and names', () async {
+      final older = Completer<Iterable<Profile>>();
+      final newer = Completer<Iterable<Profile>>();
+      final reads = [
+        Future<Iterable<Profile>>.value(const [Profile(id: 'initial')]),
+        older.future,
+        newer.future,
+      ];
+      final (:field, composer: session) = await loadCandidateComposer(
+        ComposerHarnessForwardRepository(load: () => reads.removeAt(0)),
+        peers: const [],
+      );
+      session.start(BeaconKind.post, Offset.zero);
+      await settle();
+      expect(session.selection.eligible, {'initial'});
+      session
+        ..refreshPeople()
+        ..refreshPeople();
+      newer.complete(const [Profile(id: 'new', displayName: 'Nina')]);
+      await settle();
+      expect(session.selection.eligible, {'new'});
+      expect(field.composerPersonName('new'), 'Nina');
+      older.complete(const [Profile(id: 'old', displayName: 'Olga')]);
+      await settle();
+      expect(session.selection.eligible, {'new'});
+      expect(field.composerPersonName('old'), 'old');
+      expect(field.composerPersonName('new'), 'Nina');
+    });
+
+    test(
+      'a cancelled session cannot overwrite the next audience or names',
+      () async {
+        final first = Completer<Iterable<Profile>>();
+        final second = Completer<Iterable<Profile>>();
+        final reads = [first.future, second.future];
+        final (:field, composer: session) = await loadCandidateComposer(
+          ComposerHarnessForwardRepository(load: () => reads.removeAt(0)),
+          peers: const [],
+        );
+        session.start(BeaconKind.post, Offset.zero);
+        await settle();
+        await session.cancel();
+        await session.finish();
+        session.start(BeaconKind.post, Offset.zero);
+        second.complete(const [Profile(id: 'b1', displayName: 'Bob')]);
+        await settle();
+        expect(session.selection.eligible, {'b1'});
+        expect(field.composerPersonName('b1'), 'Bob');
+        first.complete(const [Profile(id: 'a1', displayName: 'Alice')]);
+        await settle();
+        expect(session.selection.eligible, {'b1'});
+        expect(field.composerPersonName('a1'), 'a1');
+        expect(field.composerPersonName('b1'), 'Bob');
+      },
+    );
+  });
 
   group('ForwardCubit.setSelection', () {
     test('replaces the selected set and keeps every stored note until the draft resets (#893)', () {

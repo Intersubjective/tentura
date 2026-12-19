@@ -594,6 +594,135 @@ Future<void> main() async {
     },
   );
 
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'verified composer candidates: retry then choose a person by touch and '
+      'keyboard after reload at $window $locale',
+      (tester) async {
+        // Emulate the window and locale, then cold-boot the app (a reload
+        // after emulation, not an in-place resize).
+        final (person, _, network) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+        );
+        final mounted = tester.element(find.byType(ConstellationBody));
+        expect(MediaQuery.sizeOf(mounted), window, reason: 'reloaded at size');
+        expect(Localizations.localeOf(mounted).languageCode, locale);
+        final cubit = readConstellationCubit(tester);
+        final pin = _position(tester, person);
+        final away = pin + const Offset(0, 160);
+        cubit.panCameraTo(away);
+        await pumpSettleBounded(tester, step: _frame);
+        network
+          ..clear()
+          ..rejectNextOperation(
+            'ForwardCandidatesFetch',
+            'Candidates unavailable',
+          );
+        await startMapComposerAt(tester, scene: away);
+        final sheet = find.byType(ConstellationComposerSheet);
+        final retry = find.descendant(
+          of: sheet,
+          matching: find.text(lookupL10n(Locale(locale)).myWorkRetry),
+        );
+        await pumpUntilVisible(tester, retry);
+        final create = find.byKey(
+          const Key('constellation.composer.create_button'),
+        );
+        expect(tester.widget<TextButton>(create).onPressed, isNull);
+        await _tapFieldControl(tester, retry);
+        final composer = _composer(tester);
+        await pumpUntil(
+          tester,
+          () =>
+              composer.selection.eligible.contains(person.id) &&
+              tester.widget<TextButton>(create).onPressed != null,
+          label: 'candidate verified after retry',
+        );
+        final fetched = network.entries.lastWhere(
+          (entry) =>
+              entry['operation'] == 'ForwardCandidatesFetch' &&
+              entry['completed'] == true &&
+              entry['failed'] == false,
+        );
+        expect(
+          fetched['response'],
+          containsPair(
+            'data',
+            containsPair(
+              'forwardCandidates',
+              contains(containsPair('id', person.id)),
+            ),
+          ),
+          reason: 'the pinned person is also in the real candidate response',
+        );
+        final chip = find.byKey(
+          Key('constellation.composer.chip.${person.id}'),
+        );
+        final marker = _node(person);
+        // Clear an automatic radius pick before testing explicit selection.
+        if (finderHasMatch(chip)) {
+          await removeMapComposerRecipient(tester, person.id);
+        }
+        await _tapFieldControl(
+          tester,
+          find.byKey(const Key('constellation.composer.add_person')),
+        );
+        cubit.panCameraTo(pin);
+        await pumpSettleBounded(tester, step: _frame);
+        expect(chip, findsNothing);
+        // startGesture's default pointer kind is touch.
+        final touch = await tester.startGesture(
+          tester.getCenter(marker.hitTestable()),
+        );
+        await touch.up();
+        await pumpUntilVisible(tester, chip);
+        expect(composer.selection.selected, contains(person.id));
+        await removeMapComposerRecipient(tester, person.id);
+
+        // The helper is the only non-viewer marker on this composing map.
+        bool focused() =>
+            Focus.maybeOf(
+              tester.element(marker),
+              createDependency: false,
+            )?.hasPrimaryFocus ??
+            false;
+        // Upper bound on Tab presses to reach the marker: every focusable
+        // control on the composing screen fits well inside it.
+        const maxTabStops = 60;
+        var tabs = 0;
+        while (!focused() && tabs < maxTabStops) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          tabs++;
+        }
+        expect(
+          focused(),
+          isTrue,
+          reason: 'helper marker not reached in $maxTabStops Tab presses',
+        );
+        expect(chip, findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await pumpUntilVisible(tester, chip);
+        expect(composer.selection.selected, contains(person.id));
+        await _tapFieldControl(
+          tester,
+          find.byKey(const Key('constellation.app_bar.cancel_composer')),
+        );
+        await pumpUntil(
+          tester,
+          () => !cubit.state.isComposing,
+          label: 'composer closed',
+        );
+      },
+    );
+  }
+
   registerFieldRapidFitAllWithDiagonalPins();
 
   testWidgets(

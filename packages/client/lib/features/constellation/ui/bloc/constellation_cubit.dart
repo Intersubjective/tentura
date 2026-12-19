@@ -445,6 +445,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   };
 
   Map<String, ConstellationPerson> _composerPeople = const {};
+
+  /// Epoch of the newest [composerPeople] read.
+  int _composerPeopleLoad = 0;
+
   final Set<String> _composerPlacedPersonIds = {};
   final Map<String, Offset> _composerPersonPositions = {};
 
@@ -2409,20 +2413,18 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     return target;
   }
 
-  /// People the composer may address (field peers and forward candidates,
+  /// People the composer may address (the verified forward candidates,
   /// except the viewer) and their current scene positions; people the graph
-  /// does not show have none.
+  /// does not show have none. A Field position alone authorises no one.
+  /// Throws when the candidates cannot be read. Only the newest read updates
+  /// the candidates' names.
   Future<({Map<String, Offset> positions, Set<String> eligible})>
   composerPeople() async {
-    final eligible = <String>{
-      for (final p in state.field?.peers ?? const <ConstellationPerson>[]) p.id,
-    };
-    try {
-      final candidates = await _forwardCase.fetchForwardCandidates(
-        context: state.field?.context ?? '',
-      );
-      final profiles = candidates.toList();
-      eligible.addAll(profiles.map((p) => p.id));
+    final load = ++_composerPeopleLoad;
+    final profiles = (await _forwardCase.fetchForwardCandidates(
+      context: state.field?.context ?? '',
+    )).toList();
+    if (load == _composerPeopleLoad) {
       _composerPeople = {
         for (final p in profiles)
           p.id: ConstellationPerson(
@@ -2432,10 +2434,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
             image: p.image,
           ),
       };
-    } on Object {
-      // The field peers alone are still a usable audience.
     }
-    eligible.remove(_viewer.id);
+    final eligible = {
+      for (final p in profiles)
+        if (p.id != _viewer.id) p.id,
+    };
     final snapshot = graphController.renderSnapshot;
     final positions = <String, Offset>{};
     for (final id in eligible) {

@@ -4,6 +4,7 @@
 // circle is sized to the first people placed, so the composer opens with the
 // three nearest selected, as for people already on the field (tentura-rcp1).
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -24,6 +25,34 @@ double _distance(LPoint a, LPoint b) =>
     (Offset(a.x, a.y) - Offset(b.x, b.y)).distance;
 
 void main() {
+  testWidgets(
+    'verified composer candidates: an unplaced person can be picked before '
+    'layout without selecting a Field-only peer',
+    (tester) async {
+      const id = 'mr-reachable-1';
+      final (:composer, field: _) = await loadCandidateComposer(
+        ComposerHarnessForwardRepository(candidateIds: const [id]),
+      );
+      composer.start(BeaconKind.post, Offset.zero);
+      await pumpCandidateSheet(tester, composer);
+      expect(composer.selection.positions.containsKey(id), isFalse);
+      expect(composer.selection.eligible, contains(id));
+      final chip = find.byKey(const Key('constellation.composer.chip.$id'));
+      expect(chip, findsNothing);
+      await tester.tap(
+        find.byKey(const Key('constellation.composer.add_person')),
+      );
+      await tester.pump();
+      expect(composer.selection.manualSelectionEnabled, isTrue);
+      composer.toggleMapRecipient(id);
+      await tester.pumpAndSettle();
+      expect(composer.selection.selected, contains(id));
+      expect(chip, findsOneWidget);
+      expect(composer.selection.eligible, {id});
+      expect(composer.selection.selected, {id});
+    },
+  );
+
   testWidgets(
     'candidates placed only after the composer opened are sized into the '
     'circle: the three nearest are selected',

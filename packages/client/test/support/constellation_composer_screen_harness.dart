@@ -9,6 +9,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/screen/constellation_screen.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/forward/ui/bloc/forward_cubit.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -17,6 +18,7 @@ import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.da
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/screen_load_error_panel.dart';
 
 import '../features/constellation/fixtures/constellation_field_test_harness.dart';
 import '../ui/effect/fake_ui_effect_port.dart';
@@ -76,7 +78,12 @@ final class ComposerHarnessRepository implements ConstellationRepositoryPort {
 
 /// Forward candidates the composer may address; counts how often they are read.
 final class ComposerHarnessForwardRepository implements ForwardRepository {
-  ComposerHarnessForwardRepository({this.candidateIds = const ['a']});
+  ComposerHarnessForwardRepository({
+    this.candidateIds = const ['a'],
+    this.load,
+  });
+
+  final Future<Iterable<Profile>> Function()? load;
 
   final List<String> candidateIds;
 
@@ -87,6 +94,7 @@ final class ComposerHarnessForwardRepository implements ForwardRepository {
     String context = '',
   }) async {
     candidateReads++;
+    if (load case final fetch?) return fetch();
     return [for (final id in candidateIds) Profile(id: id)];
   }
 
@@ -126,7 +134,7 @@ class ComposerHarnessContextCubit extends Cubit<GraphPersonContextState>
 /// Loads the field once and returns the cubit; closes it when the test ends.
 Future<ConstellationCubit> loadComposerHarnessCubit(
   ConstellationRepositoryPort repository, {
-  ComposerHarnessForwardRepository? forward,
+  ForwardRepository? forward,
   ConstellationStoreFixture? fixture,
 }) async {
   final cubit = ConstellationCubit(
@@ -179,6 +187,7 @@ ConstellationComposerCubit buildComposerHarnessComposer({
   Future<({Map<String, Offset> positions, Set<String> eligible})> Function()?
   peopleSnapshot,
   Set<String> eligible = const {'a'},
+  String Function(String)? personName,
 }) {
   final composer = ConstellationComposerCubit(
     positions: const {},
@@ -191,10 +200,135 @@ ConstellationComposerCubit buildComposerHarnessComposer({
     ),
     forwardCubitFactory: (id) =>
         ForwardCubit(beaconId: id, effects: FakeUiEffectPort()),
-    personName: (_) => 'Ann',
+    personName: personName ?? (_) => 'Ann',
   );
   addTearDown(composer.close);
   return composer;
+}
+
+/// The screen's real candidate loader and name lookup, before the composing
+/// scene has placed anyone. The normal Field remains independent of the feed.
+Future<({ConstellationCubit field, ConstellationComposerCubit composer})>
+loadCandidateComposer(
+  ForwardRepository forward, {
+  List<ConstellationPerson> peers = const [ConstellationPerson(id: 'map-only')],
+  bool trusted = false,
+}) async {
+  final field = await loadComposerHarnessCubit(
+    ComposerHarnessRepository(
+      () => ConstellationField(
+        loadedAt: DateTime.utc(2026, 10, 9),
+        context: '',
+        peers: peers,
+        edges: [
+          if (trusted)
+            for (final peer in peers)
+              ConstellationTrustEdgeEntity(
+                src: composerHarnessEgo.id,
+                dst: peer.id,
+                tier: 1,
+              ),
+        ],
+      ),
+    ),
+    forward: forward,
+  );
+  final composer = buildComposerHarnessComposer(
+    eligible: const {},
+    peopleSnapshot: field.composerPeople,
+    personName: field.composerPersonName,
+  );
+  return (field: field, composer: composer);
+}
+
+/// The composer's candidate read as the shared typed load state
+/// (`ForwardCandidatesLoad`: loading, ready, empty or error), read the way the
+/// sheet reads it. Null while the composer exposes no such state, so the
+/// expectation names the missing state instead of a NoSuchMethodError.
+ForwardCandidatesLoad? composerCandidatesLoad(
+  ConstellationComposerCubit composer,
+) {
+  try {
+    final Object? load = (composer as dynamic).candidatesLoad;
+    return load is ForwardCandidatesLoad ? load : null;
+    // Absent getter: report "no typed state" through the expectation.
+    // ignore: avoid_catching_errors
+  } on NoSuchMethodError {
+    return null;
+  }
+}
+
+/// The failed read is published as [ForwardCandidatesError] carrying the
+/// cause, not thrown and not replaced by a Field-peer fallback.
+void expectTypedCandidateFailure(ConstellationComposerCubit composer) {
+  final load = composerCandidatesLoad(composer);
+  expect(
+    load,
+    isA<ForwardCandidatesError>().having(
+      (e) => e.error,
+      'error',
+      isNotNull,
+    ),
+    reason: 'composer.candidatesLoad must be a typed ForwardCandidatesError',
+  );
+  expect(load!.isLoaded, isFalse);
+}
+
+/// Create, the composer's confirmation action.
+TextButton composerCreateButton(WidgetTester tester) => tester.widget<TextButton>(
+  find.byKey(const Key('constellation.composer.create_button')),
+);
+
+/// The candidate read failed as typed state the user can act on: nothing was
+/// thrown past the composer, the shared load-error panel offers retry in
+/// [locale], and Create stays disabled.
+void expectCandidateLoadFailure(
+  WidgetTester tester, {
+  Locale locale = const Locale('en'),
+}) {
+  expect(tester.takeException(), isNull, reason: 'no raw exception escapes');
+  final panel = find.byType(ScreenLoadErrorPanel);
+  expect(panel, findsOneWidget, reason: 'typed failure, shared error panel');
+  expect(
+    find.descendant(
+      of: panel,
+      matching: find.text(lookupL10n(locale).myWorkRetry),
+    ),
+    findsOneWidget,
+  );
+  expect(composerCreateButton(tester).onPressed, isNull);
+}
+
+/// No candidate failure is shown: the read is pending or succeeded.
+void expectNoCandidateLoadFailure(WidgetTester tester) {
+  expect(tester.takeException(), isNull);
+  expect(find.byType(ScreenLoadErrorPanel), findsNothing);
+}
+
+/// Mount only the sheet so an unplaced candidate stays unplaced. Do not
+/// pumpAndSettle: a candidate request may deliberately still be pending.
+Future<void> pumpCandidateSheet(
+  WidgetTester tester,
+  ConstellationComposerCubit composer, {
+  Locale locale = const Locale('en'),
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      home: TenturaResponsiveScope(
+        child: Scaffold(
+          body: ConstellationComposerSheet(
+            composer: composer,
+            onOpenFullForm: (_) {},
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
 }
 
 Future<void> pumpComposerHarnessScreen(
@@ -202,12 +336,13 @@ Future<void> pumpComposerHarnessScreen(
   required ConstellationCubit cubit,
   required ConstellationComposerCubit composer,
   Size size = const Size(1280, 800),
+  Locale locale = const Locale('en'),
 }) async {
   await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,

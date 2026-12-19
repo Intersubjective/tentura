@@ -75,7 +75,10 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
     required this.forwardCubitFactory,
     this.peopleSnapshot,
     this.personName,
-  }) : super(
+  }) : _candidatesLoad = peopleSnapshot == null
+           ? const ForwardCandidatesReady()
+           : const ForwardCandidatesLoading(),
+       super(
          RadiusRecipientSelection(
            center: Offset.zero.lPoint,
            radius: kComposerMinRadius,
@@ -90,12 +93,21 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
 
   final String Function(String id)? personName;
 
-  /// Current people positions and eligibility, read when the composer starts;
-  /// without it the constructor's `positions` and `eligible` stay in force.
-  /// People without a position remain available for explicit selection.
+  /// Current people positions and verified eligibility, read when the
+  /// composer starts; without it the constructor's `positions` and `eligible`
+  /// stay in force. People without a position remain available for explicit
+  /// selection. A thrown read becomes [ForwardCandidatesError].
   final Future<({Map<String, Offset> positions, Set<String> eligible})>
   Function()?
   peopleSnapshot;
+
+  /// The [peopleSnapshot] read of this session. Until it is loaded nobody is
+  /// eligible and the composer cannot be confirmed.
+  ForwardCandidatesLoad get candidatesLoad => _candidatesLoad;
+  ForwardCandidatesLoad _candidatesLoad;
+
+  /// Epoch of the newest [peopleSnapshot] read; older results are dropped.
+  int _peopleLoad = 0;
 
   BeaconCreateCubit? _createCubit;
 
@@ -129,7 +141,12 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
     _cancelled = false;
     _sentInCircleIds = const {};
     _createCubit = createCubitFactory(kind);
-    final base = state.withCenter(scenePos.lPoint);
+    var base = state.withCenter(scenePos.lPoint);
+    if (peopleSnapshot != null) {
+      // No audience is carried over from an earlier session or read.
+      _candidatesLoad = const ForwardCandidatesLoading();
+      base = base.withEligible(const {});
+    }
     _sizedToPositions = base.positions.keys.any(base.eligible.contains);
     emit(
       base.withRadius(
@@ -144,7 +161,8 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
   }
 
   /// Re-reads who can be addressed, keeping the circle and the manual
-  /// overrides. Called when the field changes while the composer is open.
+  /// overrides. Called when the field changes while the composer is open,
+  /// and to retry a failed read.
   void refreshPeople() {
     final session = _createCubit;
     if (peopleSnapshot == null || session == null || _cancelled || isClosed) {
@@ -159,12 +177,31 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
     BeaconCreateCubit session, {
     bool first = true,
   }) async {
-    final snapshot = await peopleSnapshot!();
+    final load = ++_peopleLoad;
+    bool current() =>
+        !_cancelled &&
+        !isClosed &&
+        identical(session, _createCubit) &&
+        load == _peopleLoad;
+    final ({Map<String, Offset> positions, Set<String> eligible}) snapshot;
+    try {
+      snapshot = await peopleSnapshot!();
+    } on Object catch (error) {
+      if (!current()) return;
+      _candidatesLoad = ForwardCandidatesError(error);
+      emit(state.withEligible(const {}));
+      _push();
+      return;
+    }
+    if (!current()) return;
     final people = (
       positions: snapshot.positions.lPoints,
       eligible: snapshot.eligible,
     );
-    if (_cancelled || isClosed || !identical(session, _createCubit)) return;
+    final wasLoaded = _candidatesLoad.isLoaded;
+    _candidatesLoad = people.eligible.isEmpty
+        ? const ForwardCandidatesEmpty()
+        : const ForwardCandidatesReady();
     final known = state.eligible;
     // People the graph laid out only after the composer opened bring the
     // first positions; size the circle for them as for an initial snapshot.
@@ -174,6 +211,7 @@ class ConstellationComposerCubit extends Cubit<RadiusRecipientSelection> {
         if (!people.positions.containsKey(id) && !known.contains(id)) id,
     };
     if (first ||
+        !wasLoaded ||
         added.isNotEmpty ||
         !setEquals(known, people.eligible) ||
         !mapEquals(state.positions, people.positions)) {

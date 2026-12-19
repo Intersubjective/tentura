@@ -27,6 +27,8 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/beacon_create_case_factory.dart';
+import '../../support/constellation_composer_screen_harness.dart';
+import '../../support/phone_surface.dart';
 import '../../support/fake_app_navigator.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -190,6 +192,126 @@ void main() {
 
   const narrow = Size(420, 900);
   const wide = Size(1200, 900);
+
+  group('verified composer candidates', () {
+    TextButton createButton(WidgetTester tester) =>
+        composerCreateButton(tester);
+
+    testWidgets('a pending read disables Create until candidates arrive', (
+      tester,
+    ) async {
+      final pending = Completer<Iterable<Profile>>();
+      final forward = ComposerHarnessForwardRepository(
+        load: () => pending.future,
+      );
+      // The default Field holds one peer, 'map-only', absent from candidates.
+      final (:field, composer: session) = await loadCandidateComposer(forward);
+      expect(field.state.field?.peers.map((p) => p.id), ['map-only']);
+      session.start(BeaconKind.request, Offset.zero);
+      await pumpCandidateSheet(tester, session);
+      expect(
+        session.selection.eligible,
+        isNot(contains('map-only')),
+        reason: 'no Field-peer fallback while the read is pending',
+      );
+      expect(session.selection.eligible, isEmpty);
+      session
+        ..toggleManualSelection()
+        ..toggleMapRecipient('map-only');
+      await tester.pump();
+      expect(session.selection.selected, isEmpty);
+      expect(find.byKey(_chip('map-only')), findsNothing);
+      expectNoCandidateLoadFailure(tester);
+      expect(createButton(tester).onPressed, isNull);
+
+      pending.complete(const [Profile(id: 'mr-reachable-1')]);
+      await tester.pump();
+      await tester.pump();
+      expect(session.selection.eligible, {'mr-reachable-1'});
+      expect(createButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets(
+      'a new session cannot reuse the previous audience while loading',
+      (tester) async {
+        final pending = Completer<Iterable<Profile>>();
+        var first = true;
+        final forward = ComposerHarnessForwardRepository(
+          load: () async {
+            if (first) return const [Profile(id: 'map-only')];
+            return pending.future;
+          },
+        );
+        final session = (await loadCandidateComposer(forward)).composer
+          ..start(BeaconKind.post, Offset.zero);
+        await pumpCandidateSheet(tester, session);
+        expect(session.selection.eligible, {'map-only'});
+        await session.cancel();
+        await session.finish();
+        first = false;
+        session.start(BeaconKind.post, Offset.zero);
+        await tester.pump();
+        expect(session.selection.eligible, isEmpty);
+        expect(createButton(tester).onPressed, isNull);
+        pending.complete(const [Profile(id: 'mr-reachable-1')]);
+        await tester.pumpAndSettle();
+        expect(session.selection.eligible, {'mr-reachable-1'});
+      },
+    );
+
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      testWidgets(
+        'a failed read is a typed failure with retry instead of Create '
+        'in ${locale.languageCode}',
+        (tester) async {
+          if (locale.languageCode == 'ru') await usePhoneSurface(tester);
+          final forward = ComposerHarnessForwardRepository(
+            load: () async => throw Exception('network unavailable'),
+          );
+          final session = (await loadCandidateComposer(forward)).composer
+            ..start(BeaconKind.post, Offset.zero);
+          await pumpCandidateSheet(tester, session, locale: locale);
+          await tester.pump();
+          expectCandidateLoadFailure(tester, locale: locale);
+          expectTypedCandidateFailure(session);
+          expect(session.selection.eligible, isEmpty);
+          expect(find.byKey(_chip('map-only')), findsNothing);
+        },
+      );
+    }
+
+    testWidgets('retry reads again and re-enables Create after success', (
+      tester,
+    ) async {
+      var offline = true;
+      final forward = ComposerHarnessForwardRepository(
+        load: () async {
+          if (offline) throw Exception('offline');
+          return const [Profile(id: 'mr-reachable-1')];
+        },
+      );
+      final session = (await loadCandidateComposer(forward)).composer
+        ..start(BeaconKind.request, Offset.zero);
+      await pumpCandidateSheet(tester, session);
+      await tester.pump();
+      expectCandidateLoadFailure(tester);
+      expectTypedCandidateFailure(session);
+      final readsBeforeRetry = forward.candidateReads;
+      final retry = find.text(lookupL10n(const Locale('en')).myWorkRetry);
+      offline = false;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(
+        forward.candidateReads,
+        greaterThan(readsBeforeRetry),
+        reason: 'retry must read the candidates again',
+      );
+      expectNoCandidateLoadFailure(tester);
+      expect(retry, findsNothing);
+      expect(session.selection.eligible, {'mr-reachable-1'});
+      expect(createButton(tester).onPressed, isNotNull);
+    });
+  });
 
   group('composer sheet recipients', () {
     testWidgets('shows one chip per selected person and none for the rest', (

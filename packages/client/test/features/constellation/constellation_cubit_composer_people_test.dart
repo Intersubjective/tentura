@@ -1,10 +1,9 @@
-// The map composer must offer every reachable person as an addressee: both
-// the field's own (possibly capped, for graph-rendering performance) peers
-// and everyone else mutually visible via MeritRank / forward candidates —
-// not just whoever currently has a rendered node on the graph.
+// Positions are display data. Only a successful candidate read authorizes
+// recipients, including people beyond the normal Field's rendering cap.
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
@@ -12,6 +11,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 
+import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
 import '../../support/test_forward_case.dart';
 
@@ -51,8 +51,8 @@ class _FakeForwardRepository implements ForwardRepository {
 
 void main() {
   test(
-    'composerPeople unions field peers with forward candidates beyond the '
-    'capped graph, minus the viewer',
+    'the composing overlay places verified candidates beyond the capped '
+    'graph and restores the normal Field on exit',
     () async {
       final field = ConstellationField(
         loadedAt: DateTime.utc(2026, 9, 9),
@@ -150,31 +150,54 @@ void main() {
     },
   );
 
-  test(
-    'composerPeople falls back to field peers alone when forward candidates '
-    'fail to load',
-    () async {
-      final field = ConstellationField(
-        loadedAt: DateTime.utc(2026, 9, 9),
-        context: '',
-        peers: const [ConstellationPerson(id: 'graph-peer')],
+  group('verified composer candidates', () {
+    testWidgets('positions grant no eligibility and the viewer is excluded', (
+      tester,
+    ) async {
+      final field = await loadComposerHarnessCubit(
+        ComposerHarnessRepository(
+          () => composerHarnessField(
+            peers: ['graph-peer', 'map-only'],
+          ).copyWith(requests: const []),
+        ),
+        forward: ComposerHarnessForwardRepository(
+          candidateIds: const ['graph-peer', 'mr-reachable-1', 'ego'],
+        ),
       );
-      final cubit = ConstellationCubit(
-        case_: ConstellationStoreFixture(
-          _StubRepository(field),
-          accountId: 'ego',
-        ).store,
-        viewer: _ego,
-        forwardCase: buildTestForwardCase(_ThrowingForwardRepository()),
+      await pumpComposerHarnessScreen(
+        tester,
+        cubit: field,
+        composer: buildComposerHarnessComposer(eligible: const {}),
       );
-      addTearDown(cubit.close);
-      await cubit.stream.firstWhere((state) => state.status is StateIsSuccess);
+      await tester.pumpAndSettle();
+      final graph = field.graphController.renderSnapshot;
+      expect(graph.resolvePosition('fp:graph-peer'), isNotNull);
+      expect(graph.resolvePosition('fp:map-only'), isNotNull);
 
-      final snapshot = await cubit.composerPeople();
+      final people = await field.composerPeople();
+      expect(people.positions, contains('graph-peer'));
+      expect(people.eligible, {'graph-peer', 'mr-reachable-1'});
+    });
 
-      expect(snapshot.eligible, {'graph-peer'});
-    },
-  );
+    testWidgets(
+      'a failed read reports a typed error instead of authorizing peers',
+      (tester) async {
+        final (:composer, field: _) = await loadCandidateComposer(
+          _ThrowingForwardRepository(),
+          peers: const [ConstellationPerson(id: 'graph-peer')],
+        );
+        composer.start(BeaconKind.request, Offset.zero);
+        await pumpCandidateSheet(tester, composer);
+        await tester.pump();
+
+        expectCandidateLoadFailure(tester);
+        expectTypedCandidateFailure(composer);
+        expect(composer.selection.eligible, isNot(contains('graph-peer')));
+        expect(composer.selection.eligible, isEmpty);
+        expect(composer.selection.selected, isEmpty);
+      },
+    );
+  });
 }
 
 class _ThrowingForwardRepository implements ForwardRepository {

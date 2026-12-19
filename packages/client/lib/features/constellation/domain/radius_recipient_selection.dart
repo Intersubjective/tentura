@@ -121,6 +121,10 @@ final class RadiusRecipientSelection {
   RadiusRecipientSelection withCenter(LPoint center) =>
       _copyWith(center: center);
 
+  /// Replaces who may be selected; overrides for others stay but select no one.
+  RadiusRecipientSelection withEligible(Set<String> eligible) =>
+      _copyWith(eligible: eligible);
+
   RadiusRecipientSelection withPersonPositions(Map<String, LPoint> updated) =>
       RadiusRecipientSelection(
         center: center,
@@ -140,11 +144,12 @@ final class RadiusRecipientSelection {
     Set<String>? manualRemoved,
     Map<String, Set<String>>? tagMembers,
     bool? manualSelectionEnabled,
+    Set<String>? eligible,
   }) => RadiusRecipientSelection(
     center: center ?? this.center,
     radius: radius ?? this.radius,
     positions: positions,
-    eligible: eligible,
+    eligible: eligible ?? this.eligible,
     manualAdded: manualAdded ?? this.manualAdded,
     manualRemoved: manualRemoved ?? this.manualRemoved,
     tagMembers: tagMembers ?? this.tagMembers,
