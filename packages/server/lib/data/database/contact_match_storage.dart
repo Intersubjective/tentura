@@ -52,6 +52,8 @@ final class VerifiedContactRekey implements VerifiedContactRekeyPort {
   final MainDbPool _database;
   final ContactMatchKeyRing _keyRing;
 
+  /// Hashes verified emails that have no digest yet (accounts verified
+  /// before digests were stored) and rehashes those under an older key.
   @override
   Future<void> rekey() => _updateVerifiedEmailHashes(
     _database.pool,
@@ -87,8 +89,8 @@ SELECT id, value
 FROM public.$_verifiedContacts
 WHERE kind = 'email'
   AND (@after::text IS NULL OR id > @after)
-  AND CASE WHEN @backfill::boolean THEN match_hmac IS NULL
-           ELSE hmac_key_version < @version::smallint END
+  AND (match_hmac IS NULL
+       OR (NOT @backfill::boolean AND hmac_key_version < @version::smallint))
 ORDER BY id
 LIMIT 256
 FOR UPDATE
