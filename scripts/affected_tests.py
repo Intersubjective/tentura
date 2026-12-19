@@ -50,6 +50,15 @@ config); these rules cover those:
   * a test fixture (non-Dart file under test/) counts as a change to every
     Dart file under test/ that names it (its basename), when one does;
     otherwise the whole package;
+  * a file under the package's assets/ that a lib/ Dart file of the package
+    declares it reads (`// affected-tests-input: <path>`, a file or a
+    directory under that assets/) counts as a change to the declaring files
+    and to every Dart file of the package naming the declared entry or the
+    asset by its last path component (so a reader that spells the place
+    without declaring it is kept). An asset no lib file declares, or any
+    unusable asset declaration in the package (missing, not canonical, a
+    link on it or in it, not under the package's assets/), keeps the whole
+    package;
   * any other non-Dart file under the package's lib/, integration_test/,
     assets/, fonts/ or images/ selects the whole package;
   * any other non-Dart file of the package (web/, android/, README, ...)
@@ -292,6 +301,10 @@ class Graph:
         # listed paths that do not exist (the list is then ignored).
         self.declared_inputs: dict[str, tuple[str, ...]] = {}
         self.invalid_declarations: dict[str, list[str]] = {}
+        # Lib file -> the assets it declares it reads; package -> its unusable
+        # asset declarations (any one keeps every asset change whole-package).
+        self.asset_inputs: dict[str, list[str]] = {}
+        self.invalid_asset_declarations: dict[str, list[str]] = {}
         for f in self.files:
             text = self.text(f)
             for uri in DIRECTIVE.findall(text) + CONDITIONAL.findall(text):
@@ -310,6 +323,46 @@ class Graph:
                     self.invalid_declarations[f] = unusable
                 else:
                     self.declared_inputs[f] = tuple(entries)
+            elif (inputs := DECLARED_INPUT.findall(text)) and (
+                (owner := _owner(f)) is not None and f.startswith(f"{owner}/lib/")
+            ):
+                for i in inputs:
+                    entry, why = self._declared_entry(root, i)
+                    if not why and not entry.startswith(f"{owner}/assets/"):
+                        why = "not under the package's assets/"
+                    if why:
+                        self.invalid_asset_declarations.setdefault(owner, []).append(
+                            f"{f}: {i}" + ("" if why == "missing" else f" ({why})")
+                        )
+                    else:
+                        self.asset_inputs.setdefault(f, []).append(entry)
+
+    def asset_readers(self, pkg: str, path: str) -> set[str] | None:
+        """Dart files of [pkg] a change to the asset [path] counts as a change
+        to, or None (the whole package) when no lib file of [pkg] declares it
+        or any asset declaration of [pkg] is unusable. Besides the declaring
+        files, every Dart file of [pkg] that names the declared entry or the
+        asset by its last path component (`agent_guide`, `requests.md`) counts,
+        so a reader that spells the place without declaring it is kept."""
+        if self.invalid_asset_declarations.get(pkg):
+            return None
+
+        def hit(entry: str) -> bool:
+            return path.startswith(entry) if entry.endswith("/") else path == entry
+
+        declared = {
+            (f, entry) for f, entries in self.asset_inputs.items()
+            if f.startswith(f"{pkg}/") for entry in entries if hit(entry)
+        }
+        if not declared:
+            return None
+        names = {os.path.basename(path)} | {
+            os.path.basename(entry.rstrip("/")) for _, entry in declared
+        }
+        return {f for f, _ in declared} | {
+            f for f in self.files
+            if f.startswith(f"{pkg}/") and any(n in self.text(f) for n in names)
+        }
 
     @staticmethod
     def _declared_entry(root: Path, raw: str) -> tuple[str, str]:
@@ -1108,6 +1161,10 @@ def select(
                 seeds |= naming
             else:
                 whole(f"{rel} (fixture named by no test file)")
+        elif rel.startswith("assets/") and (
+            (readers := graph.asset_readers(pkg, path)) is not None
+        ):
+            seeds |= readers
         elif rel.startswith(("lib/", "integration_test/", "assets/", "fonts/", "images/")):
             whole(rel)
         else:

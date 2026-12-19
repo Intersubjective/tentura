@@ -1159,7 +1159,104 @@ class DeclaredInputsTest(unittest.TestCase):
         self.assertNotIn("release_checks_test.dart", self.names(graph, "scripts2/x.sh"))
 
 
+ASSET_READER = f"{SERVER}/lib/guide.dart"
+ASSET_FILES = {
+    ASSET_READER: (
+        "// affected-tests-input: packages/server/assets/guide/\n"
+        "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+    ),
+    f"{SERVER}/lib/router.dart": "import 'guide.dart';\n",
+    f"{SERVER}/lib/other.dart": "",
+    f"{SERVER}/test/router_test.dart": "import 'package:tentura_server/router.dart';\n",
+    f"{SERVER}/test/other_test.dart": "import 'package:tentura_server/other.dart';\n",
+    # Reads the files directly, without importing the reader.
+    f"{SERVER}/test/guide_files_test.dart": "import 'dart:io';\nfinal f = File('assets/guide/en/a.md');\n",
+    # Names one asset by its file name only.
+    f"{SERVER}/test/topic_test.dart": "const topic = 'b.md';\n",
+    f"{SERVER}/assets/guide/en/a.md": "a\n",
+    f"{SERVER}/assets/guide/en/b.md": "b\n",
+    f"{SERVER}/assets/logo.png": "",
+}
+
+
+class AssetInputsTest(unittest.TestCase):
+    """A lib file declaring the asset it reads narrows an asset change from the
+    whole package to the declaring file's importers and the files naming it."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def select(self, files, *changed):
+        for path, text in files.items():
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_text(text)
+        return select(Graph(self.root), SERVER, list(changed), absent, absent)
+
+    def names(self, sel):
+        return sorted(Path(t).name for t in sel.tests)
+
+    def test_declared_asset_selects_importers_of_the_reader_and_files_naming_it(self):
+        sel = self.select(ASSET_FILES, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, [])
+        self.assertEqual(self.names(sel), ["guide_files_test.dart", "router_test.dart"])
+
+    def test_file_naming_the_changed_asset_is_selected(self):
+        sel = self.select(ASSET_FILES, f"{SERVER}/assets/guide/en/b.md")
+        self.assertEqual(
+            self.names(sel), ["guide_files_test.dart", "router_test.dart", "topic_test.dart"]
+        )
+
+    def test_undeclared_asset_selects_the_whole_package(self):
+        sel = self.select(
+            ASSET_FILES, f"{SERVER}/assets/guide/en/a.md", f"{SERVER}/assets/logo.png"
+        )
+        self.assertEqual(sel.fallbacks, ["assets/logo.png"])
+        self.assertIn(f"{SERVER}/test/other_test.dart", sel.tests)
+
+    def test_unusable_asset_declaration_keeps_every_asset_whole_package(self):
+        for bad in (
+            "packages/server/assets/gone/",
+            "packages/server/assets/./guide/",
+            "packages/server/lib/other.dart",
+        ):
+            with self.subTest(bad=bad):
+                files = dict(ASSET_FILES)
+                files[f"{SERVER}/lib/other.dart"] = f"// affected-tests-input: {bad}\n"
+                sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+                self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_symlinked_asset_directory_keeps_the_whole_package(self):
+        files = dict(ASSET_FILES)
+        sel = self.select(files)  # write the tree
+        (self.root / SERVER / "assets/guide/link").symlink_to(self.root / SERVER / "lib")
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+    def test_declaration_in_a_test_file_does_not_narrow_assets(self):
+        files = dict(ASSET_FILES)
+        files[ASSET_READER] = "import 'dart:io';\nfinal d = Directory('assets/guide/');\n"
+        files[f"{SERVER}/test/guide_files_test.dart"] = (
+            "// affected-tests-input: packages/server/assets/guide/\n"
+        )
+        sel = self.select(files, f"{SERVER}/assets/guide/en/a.md")
+        self.assertEqual(sel.fallbacks, ["assets/guide/en/a.md"])
+
+
 class RealTreeTest(unittest.TestCase):
+    def test_agent_guide_change_selects_its_readers_not_the_package(self):
+        graph = Graph(REPO)
+        self.assertEqual(graph.invalid_asset_declarations, {})
+        sel = select(
+            graph, SERVER, [f"{SERVER}/assets/agent_guide/en/requests.md"],
+            lambda _p: None, lambda _p: None,
+        )
+        self.assertEqual(sel.fallbacks, [])
+        for suite in ("agent_guide_files_test.dart", "mcp_agent_guide_pg_test.dart"):
+            self.assertIn(f"{SERVER}/test/agent/mcp/{suite}", sel.tests, suite)
+        self.assertLess(len(sel.tests), len(graph.tests(SERVER)))
+
     def test_real_declarations_name_existing_paths(self):
         graph = Graph(REPO)
         self.assertEqual(graph.invalid_declarations, {})
