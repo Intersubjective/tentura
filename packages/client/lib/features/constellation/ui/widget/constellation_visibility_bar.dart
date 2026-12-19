@@ -182,31 +182,50 @@ class ConstellationVisibilityBar extends StatelessWidget {
   }
 }
 
-/// Scrolls the focused stop of [child] into view when focus enters it. Tab
-/// reveals a stop only in its own direction (forward: never back up or to
-/// the start), so after Tab has passed the chips and wrapped round, the
-/// actions before them would stay scrolled out of the strip and the capped
-/// top chrome.
-class _RevealOnFocus extends StatelessWidget {
+/// Reveals each newly focused action, including moves between actions while
+/// this group already has focus. Tab's default reveal only scrolls in the
+/// traversal direction, but the strip may have been scrolled the other way.
+class _RevealOnFocus extends StatefulWidget {
   const _RevealOnFocus({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    onFocusChange: (focused) {
-      final stop = FocusManager.instance.primaryFocus?.context;
-      if (!focused || stop == null || !stop.mounted) return;
-      // Whichever side it is clipped on.
-      for (final policy in const [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        Scrollable.ensureVisible(stop, alignmentPolicy: policy);
-      }
-    },
-    child: child,
+  State<_RevealOnFocus> createState() => _RevealOnFocusState();
+}
+
+class _RevealOnFocusState extends State<_RevealOnFocus> {
+  final _group = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_revealFocusedAction);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_revealFocusedAction);
+    _group.dispose();
+    super.dispose();
+  }
+
+  void _revealFocusedAction() {
+    if (!_group.hasFocus) return;
+    final stop = FocusManager.instance.primaryFocus?.context;
+    if (stop == null || !stop.mounted) return;
+    // Reveal whichever edge is clipped without moving an already visible stop.
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(stop, alignmentPolicy: policy);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus.withExternalFocusNode(
+    focusNode: _group,
+    child: widget.child,
   );
 }

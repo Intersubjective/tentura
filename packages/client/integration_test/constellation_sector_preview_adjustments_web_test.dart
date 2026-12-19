@@ -214,6 +214,19 @@ void main() {
           _expectMovedAlong(before, draft(), dx, dy, '$key by touch');
         }
 
+        if (window.width < 600) {
+          // Panning the shared strip to the visibility filters can leave
+          // keyboard focus in the actions, even though they are now clipped.
+          await tabTo(_sizeDown);
+          final strip = Scrollable.of(
+            tester.element(find.byKey(_sizeDown)),
+            axis: Axis.horizontal,
+          ).position;
+          strip.jumpTo(strip.maxScrollExtent);
+          await pumpSettleBounded(tester);
+          expect(find.byKey(_sizeUp).hitTestable(), findsNothing);
+        }
+
         // Keyboard alone.
         before = draft();
         await tabTo(_sizeUp);
