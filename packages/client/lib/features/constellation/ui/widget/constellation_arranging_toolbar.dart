@@ -10,7 +10,6 @@ import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
 import 'constellation_arrange_actions.dart';
 import 'constellation_selection_layers.dart';
-import 'constellation_tidied_snack_bar.dart';
 
 /// Field «Arranging» toolbar (#938); default top chrome on the map body.
 class ConstellationArrangingToolbar extends StatelessWidget {
@@ -36,109 +35,113 @@ class ConstellationArrangingToolbar extends StatelessWidget {
   Widget build(BuildContext context) {
     final selection = maybeConstellationSelection(context);
     if (selection == null) return const SizedBox.shrink();
-    return BlocBuilder<
-      ConstellationSelectionCubit,
-      ConstellationMultiSelection
-    >(
-      bloc: selection,
-      builder: (context, state) {
-        if (!state.arranging || cubit.state.isComposing) {
-          return const SizedBox.shrink();
-        }
-        final tt = context.tt;
-        final l10n = L10n.of(context)!;
-        final theme = Theme.of(context);
-        final enabled =
-            cubit.state.placementPhase == ConstellationPlacementPhase.idle;
-        final showSelectionRow = !state.isEmpty || state.sector != null;
-        final inStrip = sharedRow == WindowClass.compact;
-        final inline = sharedRow == WindowClass.expanded;
-        final outerPadding = inStrip
-            ? EdgeInsets.zero
-            : topEmbedded
-            ? EdgeInsets.symmetric(
-                horizontal: tt.screenHPadding,
-                vertical: inline ? 0 : tt.tightGap,
-              )
-            : EdgeInsets.all(tt.rowGap);
-        final tools = showSelectionRow
-            ? ConstellationSelectionBar(
-                cubit: cubit,
-                peopleTagsEnabled: peopleTagsEnabled,
-                arrangingEmbedded: true,
-                inline: inline,
-              )
-            : StreamBuilder<void>(
-                stream: cubit.arrangementHistoryChanges,
-                builder: (context, _) => _mainToolbarRow(
-                  context,
-                  cubit: cubit,
-                  selection: selection,
-                  enabled: enabled,
+    return BlocBuilder<ConstellationCubit, ConstellationState>(
+      bloc: cubit,
+      buildWhen: (before, after) =>
+          before.placementPhase != after.placementPhase ||
+          before.isComposing != after.isComposing,
+      builder: (context, field) =>
+          BlocBuilder<ConstellationSelectionCubit, ConstellationMultiSelection>(
+            bloc: selection,
+            builder: (context, state) {
+              if (!state.arranging || field.isComposing) {
+                return const SizedBox.shrink();
+              }
+              final tt = context.tt;
+              final l10n = L10n.of(context)!;
+              final theme = Theme.of(context);
+              final enabled =
+                  field.placementPhase == ConstellationPlacementPhase.idle;
+              final showSelectionRow = !state.isEmpty || state.sector != null;
+              final inStrip = sharedRow == WindowClass.compact;
+              final inline = sharedRow == WindowClass.expanded;
+              final outerPadding = inStrip
+                  ? EdgeInsets.zero
+                  : topEmbedded
+                  ? EdgeInsets.symmetric(
+                      horizontal: tt.screenHPadding,
+                      vertical: inline ? 0 : tt.tightGap,
+                    )
+                  : EdgeInsets.all(tt.rowGap);
+              final tools = showSelectionRow
+                  ? ConstellationSelectionBar(
+                      cubit: cubit,
+                      peopleTagsEnabled: peopleTagsEnabled,
+                      arrangingEmbedded: true,
+                      inline: inline,
+                    )
+                  : StreamBuilder<void>(
+                      stream: cubit.arrangementHistoryChanges,
+                      builder: (context, _) => _mainToolbarRow(
+                        context,
+                        cubit: cubit,
+                        selection: selection,
+                        enabled: enabled,
+                      ),
+                    );
+              final inner = DecoratedBox(
+                key: const Key('constellation.arranging.toolbar'),
+                decoration: topEmbedded
+                    ? const BoxDecoration()
+                    : BoxDecoration(
+                        color: tt.card,
+                        borderRadius: BorderRadius.circular(tt.cardRadius),
+                        boxShadow: TenturaShadows.floating(theme.brightness),
+                      ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: topEmbedded ? 0 : tt.screenHPadding,
+                    vertical: inStrip ? 0 : tt.tightGap,
+                  ),
+                  child: topEmbedded
+                      ? tools
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            tools,
+                            ListenableBuilder(
+                              listenable: RendererBinding.instance.mouseTracker,
+                              builder: (context, _) {
+                                final mouse = RendererBinding
+                                    .instance
+                                    .mouseTracker
+                                    .mouseIsConnected;
+                                return Padding(
+                                  padding: EdgeInsets.only(top: tt.tightGap),
+                                  child: Text(
+                                    mouse
+                                        ? l10n.constellationArrangingHintMouse
+                                        : l10n.constellationArrangingHintTouch,
+                                    key: const Key(
+                                      'constellation.arranging.hint',
+                                    ),
+                                    style: theme.textTheme.bodySmall,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                 ),
               );
-        final inner = DecoratedBox(
-          key: const Key('constellation.arranging.toolbar'),
-          decoration: topEmbedded
-              ? const BoxDecoration()
-              : BoxDecoration(
-                  color: tt.card,
-                  borderRadius: BorderRadius.circular(tt.cardRadius),
-                  boxShadow: TenturaShadows.floating(theme.brightness),
-                ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: topEmbedded ? 0 : tt.screenHPadding,
-              vertical: inStrip ? 0 : tt.tightGap,
-            ),
-            child: topEmbedded
-                ? tools
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      tools,
-                      ListenableBuilder(
-                        listenable: RendererBinding.instance.mouseTracker,
-                        builder: (context, _) {
-                          final mouse = RendererBinding
-                              .instance
-                              .mouseTracker
-                              .mouseIsConnected;
-                          return Padding(
-                            padding: EdgeInsets.only(top: tt.tightGap),
-                            child: Text(
-                              mouse
-                                  ? l10n.constellationArrangingHintMouse
-                                  : l10n.constellationArrangingHintTouch,
-                              key: const Key(
-                                'constellation.arranging.hint',
-                              ),
-                              style: theme.textTheme.bodySmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+              if (topEmbedded) {
+                return Padding(padding: outerPadding, child: inner);
+              }
+              return Padding(
+                padding: outerPadding,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: TenturaSpacing.listPaneWidth,
+                    ),
+                    child: inner,
                   ),
+                ),
+              );
+            },
           ),
-        );
-        if (topEmbedded) {
-          return Padding(padding: outerPadding, child: inner);
-        }
-        return Padding(
-          padding: outerPadding,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: TenturaSpacing.listPaneWidth,
-              ),
-              child: inner,
-            ),
-          ),
-        );
-      },
     );
   }
 
@@ -182,23 +185,6 @@ class ConstellationArrangingToolbar extends StatelessWidget {
         icon: Icon(Icons.redo, semanticLabel: l10n.constellationRedo),
       ),
     ];
-    final tidy = TextButton.icon(
-      key: const Key('constellation.arranging.tidy'),
-      onPressed: enabled
-          ? () async {
-              final count = await cubit.tidyUp();
-              if (count > 0 && context.mounted) {
-                showConstellationTidiedSnackBar(
-                  context,
-                  count: count,
-                  onUndo: cubit.undoArrangement,
-                );
-              }
-            }
-          : null,
-      icon: const Icon(Icons.auto_fix_high),
-      label: Text(l10n.constellationTidyUp),
-    );
     final select = TextButton.icon(
       key: const Key('constellation.arranging.select'),
       onPressed: enabled
@@ -235,17 +221,7 @@ class ConstellationArrangingToolbar extends StatelessWidget {
                   semanticLabel: l10n.constellationArrangingSelect,
                 ),
               ),
-              IconButton(
-                key: tidy.key,
-                tooltip: l10n.constellationTidyUp,
-                onPressed: tidy.onPressed,
-                icon: Icon(
-                  Icons.auto_fix_high,
-                  semanticLabel: l10n.constellationTidyUp,
-                ),
-              ),
             ] else ...[
-              tidy,
               select,
               overflow,
             ],

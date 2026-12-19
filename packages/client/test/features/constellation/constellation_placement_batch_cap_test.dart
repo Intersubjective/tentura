@@ -15,6 +15,9 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_layout_history_harness.dart';
+import 'fixtures/shape_apply_wire.dart';
+import 'fixtures/shape_preview.dart';
 
 /// One placement batch holds up to 400 operations (the server's anchor batch
 /// cap): a cluster or a queue of clusters that fits goes out as one batch, and
@@ -121,6 +124,8 @@ Future<void> _drain() async {
 }
 
 void main() {
+  group('Shape Apply', _shapeApply);
+
   late _AnchorRepository anchors;
   late ConstellationStoreFixture fixture;
   late ConstellationPlacementCase placement;
@@ -134,7 +139,7 @@ void main() {
     ],
   );
 
-  setUp(() async {
+  Future<void> setUpPlacement() async {
     anchors = _AnchorRepository();
     final clock = FakeClockPort(DateTime.utc(2026, 10, 24));
     final wakeUp = FakeWakeUpPort();
@@ -165,9 +170,10 @@ void main() {
       await placement.dispose();
     });
     await _drain();
-  });
+  }
 
   group('placement batch size', () {
+    setUp(setUpPlacement);
     test('one batch takes as many operations as the server accepts', () {
       expect(kConstellationPlacementBatchCap, _cap);
     });
@@ -227,4 +233,42 @@ void main() {
       );
     });
   });
+}
+
+void _shapeApply() {
+  for (final n in [144, 145]) {
+    testWidgets(
+      '256 people with $n pinned Requests use full batches and one Undo',
+      (tester) async {
+        final field = LayoutHistoryServer()..peerCount = 256;
+        final people = [
+          for (var i = 1; i <= 256; i++)
+            ConstellationAnchorTarget.person('p$i'),
+        ];
+        final requests = [
+          for (var i = 1; i <= n; i++) pinShapeRequest(field, i),
+        ];
+        final (:server, :h, :selection) = await openShapePreview(
+          tester,
+          field: field,
+          selected: people,
+        );
+        expect(selection.state.count, 256);
+        final count = paintedShapeLines(tester).length;
+        expect(h.cubit.canUndoArrangement, isFalse);
+        await applyShape(tester);
+        await tester.runAsync(h.placement.flushPendingPlacements);
+        await pumpShapeWire(tester);
+        expect(server.batches.map((ops) => ops.length), [400, if (n == 145) 1]);
+        expect(
+          server.batches.expand((b) => b).map((op) => op['targetId']),
+          unorderedEquals([...people, ...requests].map((t) => t.id)),
+        );
+        expect(server.snapshotSaves, 1);
+        expect(h.cubit.canUndoArrangement, isTrue);
+        expect(h.placement.history.length, 1);
+        expect(count, 256 + n, reason: 'every op had a ghost');
+      },
+    );
+  }
 }

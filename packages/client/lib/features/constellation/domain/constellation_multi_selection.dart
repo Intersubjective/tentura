@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_formation_arrangement.dart';
 
 import 'package:tentura_root/domain/constellation/constellation_sector_arrangement.dart';
 import 'package:tentura_root/domain/constellation/layout/layout_geometry.dart';
@@ -32,9 +33,40 @@ enum ConstellationSectorEdge {
   end,
 }
 
-/// The sector the user is editing before the arrangement is written (#644):
-/// a centre anywhere on the field, the inner and outer radius of the band the
-/// nodes go in, and the sector's direction and width.
+/// The selected nodes «Arrange in a sector» can place (drawn on the map and
+/// draggable), by graph node id with where they were drawn, and how many
+/// selected ones it cannot.
+typedef ConstellationSectorItems = ({
+  Map<String, ConstellationAnchorTarget> targets,
+  List<ConstellationSectorMember> members,
+  int skipped,
+});
+
+/// What a shape preview arranges, captured when it opens: the nodes, where
+/// each was drawn then, and the room each takes. Later moves of those nodes
+/// show on the map but do not change the preview or what Apply writes.
+@immutable
+final class ConstellationShapeInputs {
+  const ConstellationShapeInputs({
+    required this.items,
+    required this.minSpacing,
+  });
+
+  /// Nothing to arrange.
+  static const none = ConstellationShapeInputs(
+    items: (targets: {}, members: [], skipped: 0),
+    minSpacing: 0,
+  );
+
+  final ConstellationSectorItems items;
+  final double minSpacing;
+}
+
+/// The arrangement the user is editing before it is written (#644): its
+/// [formation], a centre anywhere on the field, the inner and outer radius of
+/// the band a sector fills, the direction it faces, the sector's width, the
+/// [spread] of a row, grid or circle, and the [inputs] it arranges, frozen
+/// when it opened.
 @immutable
 final class ConstellationSectorDraft {
   const ConstellationSectorDraft({
@@ -42,10 +74,32 @@ final class ConstellationSectorDraft {
     required this.radius,
     required this.direction,
     this.span = kConstellationSectorDefaultSpan,
+    this.inputs = ConstellationShapeInputs.none,
+    this.formation = ConstellationFormation.sector,
+    this.spread = 1,
     double outerRadius = 0,
     // A private field cannot be a named initializing formal.
     // ignore: prefer_initializing_formals
   }) : _outerRadius = outerRadius;
+
+  final ConstellationShapeInputs inputs;
+
+  final ConstellationFormation formation;
+
+  /// Neighbour spacing of a row, grid or circle in footprints
+  /// ([ConstellationShapeInputs.minSpacing]): 1 when it opens, scaled by
+  /// Size.
+  final double spread;
+
+  /// Neighbour spacing of a row, grid or circle, in scene units.
+  double get spacing => inputs.minSpacing * spread;
+
+  /// A row, grid or circle sized down so far that neighbours are closer
+  /// than the room a node takes.
+  bool get crowded =>
+      formation != ConstellationFormation.sector &&
+      inputs.items.members.length >= 2 &&
+      spread < 1 - 1e-9;
 
   /// Scene coordinates.
   final LPoint centre;
@@ -75,6 +129,9 @@ final class ConstellationSectorDraft {
   bool get isFullCircle => span >= kConstellationSectorMaxSpan - 1e-9;
 
   ConstellationSectorDraft copyWith({
+    ConstellationShapeInputs? inputs,
+    ConstellationFormation? formation,
+    double? spread,
     LPoint? centre,
     double? radius,
     double? outerRadius,
@@ -84,6 +141,9 @@ final class ConstellationSectorDraft {
     final inner = math.max(0, radius ?? this.radius).toDouble();
     return ConstellationSectorDraft(
       centre: centre ?? this.centre,
+      inputs: inputs ?? this.inputs,
+      formation: formation ?? this.formation,
+      spread: spread ?? this.spread,
       radius: inner,
       // An inner radius dragged past the outer one pushes it along.
       outerRadius: math.max(outerRadius ?? this.outerRadius, inner),
@@ -94,6 +154,14 @@ final class ConstellationSectorDraft {
       ),
     );
   }
+
+  /// Size: the inner and outer radius and the [spread] all scaled by
+  /// [factor]; the centre, heading and width stay.
+  ConstellationSectorDraft scaled(double factor) => copyWith(
+    radius: radius * factor,
+    outerRadius: outerRadius * factor,
+    spread: spread * factor,
+  );
 
   /// [edge] turned by [delta] radians while the other edge stays put, as
   /// when dragging one side of a pie slice. The width stops at its limits.
@@ -114,6 +182,9 @@ final class ConstellationSectorDraft {
   @override
   bool operator ==(Object other) =>
       other is ConstellationSectorDraft &&
+      other.inputs == inputs &&
+      other.formation == formation &&
+      other.spread == spread &&
       other.centre == centre &&
       other.radius == radius &&
       other.outerRadius == outerRadius &&
@@ -121,7 +192,16 @@ final class ConstellationSectorDraft {
       other.span == span;
 
   @override
-  int get hashCode => Object.hash(centre, radius, outerRadius, direction, span);
+  int get hashCode => Object.hash(
+    inputs,
+    formation,
+    spread,
+    centre,
+    radius,
+    outerRadius,
+    direction,
+    span,
+  );
 }
 
 double _clampSpan(double span) =>
@@ -130,6 +210,8 @@ double _clampSpan(double span) =>
 /// The foremost interaction owns taps and dismissal. Choose can cover any
 /// existing selection without changing its tools or targets.
 enum ConstellationSelectionMode { inspect, select, arrange, sector, choose }
+
+enum SectorSubmission { idle, preparing, failed }
 
 /// Field multi-selection (#642): people and Requests/Posts picked for a bulk
 /// action. Selecting never changes the person panel or the focus spotlight.
@@ -140,6 +222,7 @@ final class ConstellationMultiSelection {
     this.selecting = false,
     this.targets = const {},
     this.sector,
+    this.submission = SectorSubmission.idle,
     this.chooseTargets,
   });
 
@@ -156,6 +239,7 @@ final class ConstellationMultiSelection {
 
   /// Set while the user edits an «Arrange in sector».
   final ConstellationSectorDraft? sector;
+  final SectorSubmission submission;
 
   /// A caller's unconfirmed picks. Null means no Choose is in progress;
   /// an empty set is still a pending choice.
@@ -180,6 +264,7 @@ final class ConstellationMultiSelection {
     selecting: selecting,
     targets: targets,
     sector: sector,
+    submission: submission,
     chooseTargets: picks == null ? null : Set.unmodifiable(picks),
   );
 
@@ -207,7 +292,9 @@ final class ConstellationMultiSelection {
 
   /// Whether the selection can be arranged in a sector: people, Requests
   /// and Posts alike, at least two of them.
-  bool get canArrange => count >= 2 && count <= kConstellationSectorMaxItems;
+  bool get canArrange => canArrangeCount(count);
+
+  static bool canArrangeCount(int count) => count >= 2 && count <= kConstellationSectorMaxItems;
 
   ConstellationMultiSelection toggle(ConstellationAnchorTarget target) {
     final next = {...activeTargets};
@@ -218,6 +305,10 @@ final class ConstellationMultiSelection {
   ConstellationMultiSelection addAll(
     Iterable<ConstellationAnchorTarget> added,
   ) => _with(targets: {...activeTargets, ...added});
+
+  ConstellationMultiSelection removeAll(
+    Iterable<ConstellationAnchorTarget> removed,
+  ) => _with(targets: {...activeTargets}..removeAll(removed));
 
   /// The nodes of a rubber-band box, merged as [merge] says.
   ConstellationMultiSelection applyBox(
@@ -249,7 +340,9 @@ final class ConstellationMultiSelection {
     selecting: selecting,
   );
 
-  ConstellationMultiSelection withSector(ConstellationSectorDraft? sector) =>
+  ConstellationMultiSelection withSector(ConstellationSectorDraft? sector, {
+    SectorSubmission submission = SectorSubmission.idle,
+  }) =>
       choosing
       ? this
       : ConstellationMultiSelection(
@@ -257,6 +350,7 @@ final class ConstellationMultiSelection {
           selecting: selecting,
           targets: targets,
           sector: sector,
+          submission: submission,
         );
 
   /// A changed selection drops a sector being aimed at the old one.
@@ -287,6 +381,7 @@ final class ConstellationMultiSelection {
       other.arranging == arranging &&
       other.selecting == selecting &&
       other.sector == sector &&
+      other.submission == submission &&
       const SetEquality<ConstellationAnchorTarget>().equals(
         other.chooseTargets,
         chooseTargets,
@@ -301,6 +396,7 @@ final class ConstellationMultiSelection {
     arranging,
     selecting,
     sector,
+    submission,
     Object.hashAll(targets),
     const SetEquality<ConstellationAnchorTarget>().hash(chooseTargets),
   );

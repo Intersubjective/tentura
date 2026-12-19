@@ -1,3 +1,5 @@
+import '../../support/phone_surface.dart';
+import 'fixtures/field_layout_recovery_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,90 @@ Future<void> _dragPersonOne(
 }
 
 void main() {
+  for (final (platform, key) in [
+    (TargetPlatform.linux, LogicalKeyboardKey.control),
+    (TargetPlatform.macOS, LogicalKeyboardKey.meta),
+  ]) {
+    testWidgets(
+      'Recovery Reset is reversible and search undo and redo only edit text (widget events)',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final pins = {
+          arrangePersonOne: arrangePosition(0.65, -0.5),
+          arrangePersonTwo: arrangePosition(0.9, 0.5),
+          arrangePersonThree: arrangePosition(0.4, -1.3),
+        };
+        final h = await arrangeHarness(initial: pins);
+        final (:selection, tabs: _) = await mountFieldHome(
+          tester,
+          cubit: h.cubit,
+        );
+        final copy = fieldLayoutCopy(tester);
+        h.cubit.dismissFieldHoldHint();
+        await tester.pumpAndSettle();
+        await openLayoutRecovery(tester);
+        await tapLayoutControl(
+          tester,
+          find.text(copy.constellationResetPositions),
+        );
+        expect(h.anchors.resets, hasLength(1));
+        expect(h.anchors.anchors, isEmpty);
+        await tapLayoutControl(tester, arrangementUndo);
+        expect(h.anchors.anchors, pins);
+        await tapLayoutControl(tester, arrangementRedo);
+        expect(h.anchors.anchors, isEmpty);
+        await tapLayoutControl(tester, fieldExit);
+        expect(selection.state.arranging, isFalse);
+        expect(selection.state.isEmpty, isTrue);
+        await tester.tap(find.byType(InteractiveViewer));
+        await tester.pumpAndSettle();
+        await _press(tester, key);
+        expect(h.anchors.anchors, pins);
+        await _press(tester, key, shift: true);
+        expect(h.anchors.anchors, isEmpty);
+
+        final history = h.placement.history;
+        expect(history.length, 1);
+        final next = history.nextUndo;
+        final restores = h.anchors.restores.length;
+        Future<void> checkTextOnly(Finder input) async {
+          final text = tester.widget<EditableText>(input);
+          expect(text.focusNode.hasFocus, isTrue);
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.enterText(input, 'a');
+          await tester.pump(const Duration(milliseconds: 600));
+          expect(text.controller.text, 'a');
+          for (final redo in [false, true]) {
+            await _press(tester, key, shift: redo);
+            expect(text.controller.text, redo ? 'a' : '');
+            expect(history.length, 1);
+            expect(history.nextUndo, same(next));
+            expect(h.anchors.anchors, isEmpty);
+            expect(h.anchors.restores, hasLength(restores));
+          }
+        }
+
+        await openFieldSearch(tester);
+        await checkTextOnly(fieldSearchInput);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        h.cubit.setViewMode(ConstellationViewMode.text);
+        await tester.pumpAndSettle();
+        final listSearch = find.byKey(const Key('constellation.text.search'));
+        await tapLayoutControl(tester, listSearch);
+        await checkTextOnly(
+          find.descendant(of: listSearch, matching: find.byType(EditableText)),
+        );
+        h.cubit.setViewMode(ConstellationViewMode.map);
+        await tester.pumpAndSettle();
+        // A keyboard round trip through both searches must leave the empty
+        // selection able to reach the new menu as before.
+        await openAutomaticLayoutActions(tester);
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+  }
+
   for (final (name, modifier) in [
     ('Ctrl', LogicalKeyboardKey.control),
     ('Cmd', LogicalKeyboardKey.meta),

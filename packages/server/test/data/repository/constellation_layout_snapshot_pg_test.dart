@@ -808,6 +808,21 @@ query {
       },
     );
 
+    test(
+      'clearing the favourite keeps its layout as a history entry',
+      () async {
+        final favourite = await saveThenMove();
+
+        await restoreFavourite('', 'op1');
+
+        final demoted = (await snapshots.list(
+          viewer,
+        )).singleWhere((snapshot) => snapshot.id == favourite.id);
+        expect(demoted.kind, isNot(favouriteKind));
+        expect(positionsOf(demoted), savedPositions);
+      },
+    );
+
     test("another viewer's favourite id is not found", () async {
       final favourite = await saveThenMove();
       final foreign = await snapshots.save(

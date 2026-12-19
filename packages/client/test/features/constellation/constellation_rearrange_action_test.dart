@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+import 'fixtures/field_layout_recovery_controls.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -18,6 +20,7 @@ import 'package:tentura/features/constellation/domain/port/constellation_reposit
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/constellation/ui/scene/constellation_arrangement_layout.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_graph_scene.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_person_context_cubit.dart';
@@ -96,12 +99,14 @@ final class _HarnessAnchorRepository implements ConstellationWriteFake {
   Object? resetError;
 
   final savedHistory = <String>[];
+  VoidCallback? onSaveHistory;
 
   @override
   Future<String> saveLayoutSnapshot({
     required String reason,
     required String clientOpId,
   }) async {
+    onSaveHistory?.call();
     savedHistory.add(reason);
     return 'history-${savedHistory.length}';
   }
@@ -482,16 +487,22 @@ Future<Map<String, Offset>> _positionsAfterFreshPlacementAndRearrange(
   }
 }
 
-Future<void> _openArrange(WidgetTester tester, {bool arrangeV2Enabled = true}) async {
+Future<void> _openArrange(
+  WidgetTester tester, {
+  bool arrangeV2Enabled = true,
+}) async {
   if (arrangeV2Enabled) {
-    await openConstellationArrangeOverflowMenu(tester);
+    await openAutomaticLayoutActions(tester);
     return;
   }
   await tester.tap(find.byKey(const Key('constellation.camera.arrange')));
   await tester.pumpAndSettle();
 }
 
-Future<void> _tapRearrange(WidgetTester tester, {bool arrangeV2Enabled = true}) async {
+Future<void> _tapRearrange(
+  WidgetTester tester, {
+  bool arrangeV2Enabled = true,
+}) async {
   if (arrangeV2Enabled) {
     await tapConstellationArrangeOverflowAction(
       tester,
@@ -545,7 +556,190 @@ int _timesAnnounced(String text) => find.semantics
     })
     .fold(0, (sum, count) => sum + count);
 
+/// Supplies overlapping scene inputs without writing fake pins for free people.
+class _FixedTidyStart implements SceneLayoutAlgorithm {
+  _FixedTidyStart(this.positions);
+  final Map<String, Offset> positions;
+
+  @override
+  Stream<GraphLayoutFrame> layout(GraphLayoutRequest request) async* {
+    yield GraphLayoutFrame(
+      ticket: request.ticket,
+      sequence: 0,
+      isTerminal: true,
+      positions: {
+        for (final id in request.nodeIds)
+          id: ScenePoint(x: positions[id]!.dx, y: positions[id]!.dy),
+      },
+    );
+  }
+}
+
 void main() {
+  testWidgets(
+    'Deeper Rearrange saves once without moving pins or reading the Field',
+    (tester) async {
+      final h = await _harness();
+      addTearDown(h.cubit.close);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpShell(tester, h.cubit);
+      await _placeTwoNodes(tester, h.cubit);
+      final pins = _shownAnchors(h.cubit);
+      final fresh = _allNodePositions(h.cubit);
+      const free = 'fp:p3';
+      h.cubit.requestConstellationLayoutForTest(
+        algorithm: _FixedTidyStart({
+          ...fresh,
+          free: fresh[free]! + const Offset(80, 60),
+        }),
+      );
+      await tester.pumpAndSettle();
+      final positions = _allNodePositions(h.cubit);
+      expect(positions[free], isNot(fresh[free]));
+      final positionsAtSave = <Map<String, Offset>>[];
+      h.anchorRepo.onSaveHistory = () =>
+          positionsAtSave.add(_allNodePositions(h.cubit));
+      final applyCount = h.anchorRepo.applyCount;
+      final fetchCount = h.fieldRepo.fetchCount;
+      final snapshotCount = h.anchorRepo.savedHistory.length;
+      expect(pins, hasLength(2));
+      await openAutomaticLayoutActions(tester);
+      await tapLayoutControl(
+        tester,
+        find.text(fieldLayoutCopy(tester).constellationRearrange),
+      );
+      expect(_shownAnchors(h.cubit), pins);
+      for (final target in pins.keys) {
+        final id = constellationGraphNodeIdForTarget(target);
+        expect(
+          (_allNodePositions(h.cubit)[id]! - positions[id]!).distance,
+          lessThan(0.01),
+        );
+      }
+      expect(h.anchorRepo.applyCount, applyCount);
+      expect(h.fieldRepo.fetchCount, fetchCount);
+      expect(
+        positionsAtSave,
+        [positions],
+        reason: 'the old layout is still displayed when the snapshot is saved',
+      );
+      expect(_allNodePositions(h.cubit)[free], isNot(positions[free]));
+      expect(h.anchorRepo.savedHistory.skip(snapshotCount), ['rebuild']);
+    },
+  );
+
+  testWidgets(
+    'Deeper Tidy keeps pins, angular order and earlier spacing; snackbar Undo reverses it',
+    (tester) async {
+      const peers = [
+        ConstellationPerson(id: 'p1', displayName: 'Pin'),
+        ConstellationPerson(id: 'p2', displayName: 'Bea'),
+        ConstellationPerson(id: 'p3', displayName: 'Cal'),
+        ConstellationPerson(id: 'p4', displayName: 'Dee'),
+        ConstellationPerson(id: 'p5', displayName: 'Eli'),
+      ];
+      final pin = ConstellationAnchorTarget.person('p1');
+      final h = await _harness(
+        fields: [
+          _field(
+            peers: peers,
+            anchors: [
+              ConstellationAnchor(
+                target: pin,
+                position: const ConstellationAnchorPosition(
+                  xUnits: 1,
+                  yUnits: -2,
+                  coordinateSpaceVersion: 1,
+                ),
+                revision: ConstellationAnchorRevision(BigInt.one),
+                placedAt: _loadedAt,
+              ),
+            ],
+          ),
+        ],
+      );
+      final cubit = h.cubit;
+      addTearDown(cubit.close);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await _pumpShell(tester, cubit);
+      await tester.pumpAndSettle();
+      final graph = cubit.graphController;
+      final initial = _allNodePositions(cubit);
+      final ego = initial['fp:ego']!;
+      // Two pairs on opposite sides of ego. The earlier, targeted Tidy only
+      // separates Dee and Eli; the toolbar action must leave their offsets alone.
+      cubit.requestConstellationLayoutForTest(
+        algorithm: _FixedTidyStart({
+          ...initial,
+          'fp:p2': ego + const Offset(300, 30),
+          'fp:p3': ego + const Offset(300, 31),
+          'fp:p4': ego + const Offset(-300, -31),
+          'fp:p5': ego + const Offset(-300, -30),
+        }),
+      );
+      await tester.pumpAndSettle();
+      final overlapping = _allNodePositions(cubit);
+      expect(
+        await cubit.tidyUp(selection: {'p4', 'p5'}),
+        greaterThan(0),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      final before = _allNodePositions(cubit);
+      expect(before['fp:p4'], isNot(overlapping['fp:p4']));
+      expect(before['fp:p5'], isNot(overlapping['fp:p5']));
+      final expectedPin = _shownAnchors(cubit);
+      final preTidy = before;
+      final applies = h.anchorRepo.applyCount;
+      List<String> clockwise(Map<String, Offset> positions) {
+        final centre = positions['fp:ego']!;
+        double angle(String id) {
+          final p = positions[id]! - centre;
+          return math.atan2(p.dy, p.dx);
+        }
+
+        final ids = [for (final p in peers) 'fp:${p.id}']
+          ..sort((a, b) => angle(a).compareTo(angle(b)));
+        final first = ids.indexOf('fp:p1');
+        return [...ids.skip(first), ...ids.take(first)];
+      }
+
+      await openAutomaticLayoutActions(tester);
+      await tapLayoutControl(
+        tester,
+        find.text(fieldLayoutCopy(tester).constellationTidyUp),
+      );
+      final after = _allNodePositions(cubit);
+      expect(after['fp:p2'], isNot(preTidy['fp:p2']));
+      expect(after['fp:p3'], isNot(preTidy['fp:p3']));
+      for (final id in ['fp:p1', 'fp:p4', 'fp:p5']) {
+        expect(
+          (after[id]! - preTidy[id]!).distance,
+          lessThan(0.01),
+          reason: id,
+        );
+      }
+      expect(clockwise(after), clockwise(preTidy));
+      expect(_shownAnchors(cubit), expectedPin);
+      expect(h.anchorRepo.applyCount, applies);
+      final snackbar = find.byType(SnackBar);
+      await tapLayoutControl(
+        tester,
+        find.descendant(
+          of: snackbar,
+          matching: find.text(fieldLayoutCopy(tester).peopleTagsUndo),
+        ),
+      );
+      for (final e in preTidy.entries) {
+        expect(
+          (graph.getPositionForId(e.key) - e.value).distance,
+          lessThan(0.01),
+          reason: e.key,
+        );
+      }
+    },
+  );
+
   testWidgets('person selection after Tidy up preserves the layout', (
     tester,
   ) async {
@@ -966,7 +1160,7 @@ void main() {
         tester.element(find.byType(ConstellationBody)),
       )!.constellationRearrange;
 
-      await openConstellationArrangeOverflowMenu(tester);
+      await openAutomaticLayoutActions(tester);
       expect(label.trim(), isNotEmpty);
       expect(tester.getSemantics(_rearrangeButton()).label, contains(label));
       // Disposed here: the framework checks for open handles before teardowns.

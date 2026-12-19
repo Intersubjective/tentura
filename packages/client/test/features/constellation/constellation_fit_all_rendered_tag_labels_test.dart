@@ -8,17 +8,18 @@ import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_tag_magnet_repository.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
+import 'package:tentura/features/constellation/ui/util/constellation_presentation_frame.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_camera_controls.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_control.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_tag_magnet_layer.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 
-import '../../support/typography_expectations.dart';
 import '../../support/constellation_tag_lens_body_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 
 const _tag = PersonTag(
   id: 'T-qa',
@@ -128,13 +129,24 @@ Map<String, dynamic> _savedTagResponse() {
   };
 }
 
-final _magnetLayer = find.byType(ConstellationTagMagnetLayer);
+// Fit-all reserves the control's measured bounds even when phone overview
+// does not paint it. Only the framing checks look at offstage geometry.
+final _magnetLayer = find.byType(
+  ConstellationTagMagnetLayer,
+  skipOffstage: false,
+);
+
+final _visibleMagnetLabel = find.descendant(
+  of: find.byType(ConstellationTagMagnetLayer),
+  matching: find.text(_tag.name),
+);
 
 Future<void> _withField(
   WidgetTester tester,
   Size size,
   Future<void> Function(ConstellationCubit cubit) run, {
   bool restoreSavedTag = false,
+  List<PersonTagMembers>? memberList,
 }) async {
   if (size == kPhoneSurface) await usePhoneSurface(tester);
   final realtime = buildTestRealtimeSync();
@@ -157,6 +169,7 @@ Future<void> _withField(
               )
             : null,
         tagList: const [_tag],
+        memberList: memberList,
         surfaceSize: size,
         locale: const Locale('ru'),
         bodyBuilder: () => ConstellationBody(
@@ -196,15 +209,19 @@ EdgeInsets _buttonInsets(WidgetTester tester) => tester
 Rect _controlRect(WidgetTester tester) {
   final control = find.descendant(
     of: _magnetLayer,
-    matching: find.byType(ConstellationTagMagnetControl),
+    matching: find.byType(ConstellationTagMagnetControl, skipOffstage: false),
+    skipOffstage: false,
   );
   expect(control, findsOneWidget);
   for (final content in [
-    find.text(_tag.name),
-    find.text(_tag.glyph),
-    find.byIcon(Icons.more_vert),
+    find.text(_tag.name, skipOffstage: false),
+    find.text(_tag.glyph, skipOffstage: false),
+    find.byIcon(Icons.more_vert, skipOffstage: false),
   ]) {
-    expect(find.descendant(of: control, matching: content), findsOneWidget);
+    expect(
+      find.descendant(of: control, matching: content, skipOffstage: false),
+      findsOneWidget,
+    );
   }
   return tester.getRect(control).shift(-tester.getTopLeft(_magnetLayer));
 }
@@ -230,6 +247,11 @@ _Camera _camera(
 ) => (
   scale: cubit.graphController.cameraScale,
   centre: cubit.graphController.viewportLocalToScene(safe.center),
+);
+
+void _expectPhoneMagnetVisibility(double scale) => expect(
+  _visibleMagnetLabel,
+  scale < kConstellationDistrictDetailScale ? findsNothing : findsOneWidget,
 );
 
 typedef _Camera = ({double scale, Offset centre});
@@ -295,6 +317,7 @@ void main() {
 
         await _tapFitAll(tester);
         final desktopChip = _controlRect(tester);
+        expect(_visibleMagnetLabel, findsOneWidget);
         final desktopFailures = {
           ..._clippedNodes(cubit, desktopSafe),
           if (!_inside(desktopChip, desktopSafe)) 'Tag chip': desktopChip,
@@ -331,6 +354,7 @@ void main() {
         await _tapFitAll(tester);
         final first = _camera(cubit, safe);
         final firstChip = _controlRect(tester);
+        _expectPhoneMagnetVisibility(first.scale);
         final firstClippedNodes = _clippedNodes(cubit, safe);
 
         await _tapFitAll(tester);
@@ -391,6 +415,7 @@ void main() {
           await _tapFitAll(tester);
           expect(tester.takeException(), isNull);
           final chip = _controlRect(tester);
+          _expectPhoneMagnetVisibility(cubit.graphController.cameraScale);
           expect(
             _inside(chip, safe),
             isTrue,
@@ -398,6 +423,102 @@ void main() {
           );
         },
         restoreSavedTag: true,
+      );
+    },
+  );
+
+  testWidgets(
+    'Field tag and magnet labels follow the node zoom threshold only on phones',
+    (tester) async {
+      await _withField(
+        tester,
+        kPhoneSurface,
+        (cubit) async {
+          final graph = cubit.graphController;
+          final hullLabel = find.widgetWithText(TextButton, _tag.name);
+          final nodeLabel = find.byKey(
+            const ValueKey('constellation.label.fp:bob'),
+          );
+          final labels = {'tag hull': hullLabel, 'magnet': _visibleMagnetLabel};
+          final centre = constellationCanvasCentrePoint();
+          final focus = Offset.lerp(
+            Offset(centre.x, centre.y),
+            _tagScenePoint,
+            0.5,
+          )!;
+          const detail = kConstellationDistrictDetailScale + 0.01;
+          const overview = kConstellationDistrictDetailScale - 0.01;
+
+          Future<void> frameAt(double scale) async {
+            graph.fitToRect(
+              Rect.fromCenter(center: focus, width: 100, height: 100),
+              maxScale: scale,
+            );
+            await _settle(tester);
+            expect(graph.cameraScale, closeTo(scale, 1e-6));
+          }
+
+          Future<void> zoomTo(double scale) async {
+            graph.zoomBy(scale / graph.cameraScale);
+            await _settle(tester);
+            expect(graph.cameraScale, closeTo(scale, 1e-6));
+          }
+
+          void expectReadableLabels() {
+            for (final MapEntry(key: name, value: label) in labels.entries) {
+              expect(label.hitTestable(), findsOneWidget, reason: name);
+            }
+          }
+
+          Set<String> mountedMapLabels() => {
+            for (final MapEntry(key: name, value: label) in labels.entries)
+              if (label.evaluate().isNotEmpty) name,
+          };
+
+          await frameAt(detail);
+          expect(nodeLabel, findsOneWidget);
+          expectReadableLabels();
+
+          await zoomTo(overview);
+          expect(nodeLabel, findsNothing);
+          final overviewFromNear = mountedMapLabels();
+
+          await zoomTo(overview - 0.05);
+          await zoomTo(overview);
+          expect(nodeLabel, findsNothing);
+          final overviewFromFar = mountedMapLabels();
+
+          await zoomTo(detail);
+          expect(nodeLabel, findsOneWidget);
+          expectReadableLabels();
+
+          const desktop = Size(1280, 800);
+          await tester.binding.setSurfaceSize(desktop);
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await _settle(tester);
+          expect(tester.getSize(find.byType(Scaffold)), desktop);
+          await frameAt(detail);
+          expectReadableLabels();
+          await zoomTo(overview);
+          expect(nodeLabel, findsNothing);
+          expectReadableLabels();
+          expect(tester.takeException(), isNull);
+
+          expect(
+            {'zoomed out': overviewFromNear, 'zoomed in': overviewFromFar},
+            {'zoomed out': <String>{}, 'zoomed in': <String>{}},
+            reason:
+                'Phone overview hides both map captions at the same '
+                'scale that hides the node name, from either direction.',
+          );
+        },
+        restoreSavedTag: true,
+        memberList: [
+          PersonTagMembers(
+            tagId: _tag.id,
+            personIds: const ['ann', 'bob', 'cid'],
+          ),
+        ],
       );
     },
   );

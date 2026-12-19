@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import 'package:tentura_root/domain/constellation/constellation_rearrange_all.dart';
-import 'package:tentura/features/constellation/domain/constellation_rearrange_layout_jobs.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_layout_jobs.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 

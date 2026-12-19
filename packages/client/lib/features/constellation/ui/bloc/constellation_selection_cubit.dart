@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
+import 'package:tentura_root/domain/constellation/constellation_formation_arrangement.dart';
 
 import '../util/field_arranging_browser_back.dart';
 import '../../domain/constellation_multi_selection.dart';
@@ -99,6 +100,13 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     emit(state.addAll(targets));
   }
 
+  /// [targets] left the Field: they are no longer selected, and a sector
+  /// aimed at them closes.
+  void removeAll(Iterable<ConstellationAnchorTarget> targets) {
+    if (isClosed) return;
+    emit(state.removeAll(targets));
+  }
+
   /// A finished rubber-band box (#642).
   void applyBox(
     Iterable<ConstellationAnchorTarget> inside,
@@ -125,14 +133,16 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
   /// Starts editing «Arrange in sector» at [draft].
   void beginSector(ConstellationSectorDraft draft) {
     if (isClosed ||
-        !state.canArrange ||
+        !ConstellationMultiSelection.canArrangeCount(
+          draft.inputs == ConstellationShapeInputs.none ? state.count : draft.inputs.items.members.length,
+        ) ||
         canStartLayoutPreview?.call() == false) {
       return;
     }
     emit(state.withSector(draft.copyWith()));
   }
 
-  /// The sector being edited becomes [draft] (a handle was dragged).
+  /// The sector being edited becomes [draft] (its centre was moved).
   void editSector(ConstellationSectorDraft draft) {
     if (isClosed || state.sector == null) return;
     emit(state.withSector(draft.copyWith()));
@@ -143,6 +153,39 @@ class ConstellationSelectionCubit extends Cubit<ConstellationMultiSelection> {
     final sector = state.sector;
     if (isClosed || sector == null) return;
     emit(state.withSector(sector.copyWith(direction: direction, span: span)));
+  }
+
+  /// Lays the arrangement being edited out as [formation]; the centre,
+  /// direction and size stay.
+  void formSector(ConstellationFormation formation) {
+    final sector = state.sector;
+    if (isClosed || sector == null) return;
+    emit(state.withSector(sector.copyWith(formation: formation)));
+  }
+
+  /// Size: scales both radii of the sector being edited by [factor].
+  void scaleSector(double factor) {
+    final sector = state.sector;
+    if (isClosed || sector == null) return;
+    emit(state.withSector(sector.scaled(factor)));
+  }
+
+  /// Keep the proposal open until its history is ready. A replacement draft
+  /// is never dismissed by the previous submission.
+  Future<void> applySector(
+    ConstellationSectorDraft draft,
+    Future<bool> Function(bool Function() isCurrent) submit,
+  ) async {
+    bool current() => !isClosed && identical(state.sector, draft);
+    if (!current() || state.submission == SectorSubmission.preparing) return;
+    emit(state.withSector(draft, submission: SectorSubmission.preparing));
+    final queued = await submit(current);
+    if (isClosed || state.sector == null) return;
+    if (queued) {
+      if (current()) cancelSector();
+    } else {
+      emit(state.withSector(state.sector, submission: SectorSubmission.failed));
+    }
   }
 
   void cancelSector() {

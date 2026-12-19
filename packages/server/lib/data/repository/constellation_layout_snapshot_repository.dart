@@ -17,6 +17,20 @@ import 'owner_graph_unit_of_work.dart';
 /// History snapshots kept per viewer; older ones go in the writing transaction.
 const _historyLimit = 20;
 
+// A shape is prepared before the client rechecks its session, projection
+// and proposal. The existing per-viewer operation log publishes the snapshot
+// atomically with the first batch. No separate commit or cleanup RPC can be
+// lost on disconnect. Keep abandoned preparations out of the rolling history.
+const _published = '''
+(kind <> 1 OR reason <> 3 OR client_op_id IS NULL
+ OR client_op_id NOT LIKE '$kConstellationShapeOpPrefix%'
+ OR EXISTS (
+   SELECT 1 FROM public.constellation_anchor_op_log op
+   WHERE op.viewer_id = constellation_layout_snapshot.viewer_id
+     AND op.client_op_id = constellation_layout_snapshot.client_op_id
+ ))
+''';
+
 const _columns =
     'id, kind, reason, anchor_count, created_at::text AS created_at, '
     'anchors::text AS anchors, magnets::text AS magnets';
@@ -115,13 +129,16 @@ RETURNING $_columns
       .getSingle();
   await db
       .customSelect(
-        r'''
+        '''
 DELETE FROM public.constellation_layout_snapshot
-WHERE viewer_id = $1 AND kind = 1 AND id NOT IN (
-  SELECT id FROM public.constellation_layout_snapshot
-  WHERE viewer_id = $1 AND kind = 1
-  ORDER BY created_at DESC, id DESC
-  LIMIT $2
+WHERE viewer_id = \$1 AND id IN (
+  SELECT id FROM (
+    SELECT id, row_number() OVER (
+      PARTITION BY $_published ORDER BY created_at DESC, id DESC
+    ) AS rank
+    FROM public.constellation_layout_snapshot
+    WHERE viewer_id = \$1 AND kind = 1
+  ) ranked WHERE rank > \$2
 )
 RETURNING 1
 ''',
@@ -158,13 +175,14 @@ class ConstellationLayoutSnapshotRepository
           '''
 SELECT $_columns
 FROM public.constellation_layout_snapshot
-WHERE viewer_id = \$1
+WHERE viewer_id = \$1 AND $_published
 ORDER BY kind ASC, created_at DESC, id DESC
 ''',
           variables: [Variable<String>(viewerId)],
         )
         .get();
-    return rows.map(_fromRow).toList();
+    // A prepared row may have become visible since the last trim.
+    return rows.take(_historyLimit + (rows.firstOrNull?.read<int>('kind') == 0 ? 1 : 0)).map(_fromRow).toList();
   }
 
   @override
@@ -198,7 +216,7 @@ ORDER BY kind ASC, created_at DESC, id DESC
           '''
 SELECT $_columns
 FROM public.constellation_layout_snapshot
-WHERE id = \$1 AND viewer_id = \$2
+WHERE id = \$1 AND viewer_id = \$2 AND $_published
 ''',
           variables: [
             Variable<String>(snapshotId),
@@ -233,7 +251,7 @@ WHERE id = \$1 AND viewer_id = \$2
         : await _db
               .customSelect(
                 'SELECT $_columns FROM public.constellation_layout_snapshot '
-                r'WHERE viewer_id = $1 AND id = $2',
+                r'WHERE viewer_id = $1 AND id = $2 ' 'AND $_published',
                 variables: [
                   Variable<String>(viewerId),
                   Variable<String>(snapshotId),

@@ -216,6 +216,51 @@ void main() {
       expect(cubit.state.sector!.span, kConstellationSectorMinSpan);
     });
 
+    // The shape draft's Size: one factor for both radii (the bar's Size
+    // buttons step it up and down).
+    test('Size scales the inner and outer radius by the same factor and '
+        'keeps the centre, heading and span', () {
+      cubit.beginSector(draft.copyWith(outerRadius: 420, span: 1.2));
+      final start = cubit.state.sector!;
+      // Called by name: the Size step is new on the selection cubit.
+      (cubit as dynamic).scaleSector(1.25);
+      final bigger = cubit.state.sector!;
+      expect(bigger.radius, closeTo(start.radius * 1.25, 1e-9));
+      expect(bigger.outerRadius, closeTo(start.outerRadius * 1.25, 1e-9));
+      expect(bigger.centre, start.centre);
+      expect(bigger.direction, start.direction);
+      expect(bigger.span, start.span);
+
+      (cubit as dynamic).scaleSector(1 / 1.25);
+      final back = cubit.state.sector!;
+      expect(back.radius, closeTo(start.radius, 1e-9));
+      expect(back.outerRadius, closeTo(start.outerRadius, 1e-9));
+      expect(back.outerRadius, greaterThanOrEqualTo(back.radius));
+      expect(back.centre, start.centre);
+      expect(back.direction, start.direction);
+      expect(back.span, start.span);
+    });
+
+    test('rotating keeps the span and changing the span keeps the heading', () {
+      cubit.beginSector(draft.copyWith(outerRadius: 420, span: 1.2));
+      final start = cubit.state.sector!;
+      cubit.aimSector(direction: start.direction + math.pi / 12);
+      final turned = cubit.state.sector!;
+      expect(turned.direction, closeTo(start.direction + math.pi / 12, 1e-9));
+      expect(turned.span, start.span);
+      expect(turned.radius, start.radius);
+      expect(turned.outerRadius, start.outerRadius);
+      expect(turned.centre, start.centre);
+
+      cubit.aimSector(span: 2);
+      final wider = cubit.state.sector!;
+      expect(wider.span, closeTo(2, 1e-12));
+      expect(wider.direction, turned.direction);
+      expect(wider.radius, turned.radius);
+      expect(wider.outerRadius, turned.outerRadius);
+      expect(wider.centre, turned.centre);
+    });
+
     test('editing replaces the draft, and does nothing without one', () {
       cubit.editSector(draft);
       expect(cubit.state.sector, isNull);
@@ -275,6 +320,48 @@ void main() {
           expect(cubit.escape(), isFalse);
         },
       );
+    });
+
+    // The arrangement editor offers Sector, Row, Grid and Circle and always
+    // opens on Sector. The formation is read by name so that this cubit
+    // suite does not pin where the formation type is declared; choosing
+    // another formation and Cancel through the bar are covered by
+    // constellation_multi_select_test.dart.
+    String formationOf(ConstellationSectorDraft sector) =>
+        ((sector as dynamic).formation as Enum).name;
+
+    test('a fresh draft opens on the Sector formation', () {
+      cubit.beginSector(draft);
+      expect(formationOf(cubit.state.sector!), 'sector');
+    });
+
+    test('after turning, moving and resizing, Escape leaves the selection '
+        'and reopening from the same draft gives the first draft back, on '
+        'Sector, every time', () {
+      cubit.beginSector(draft);
+      final first = cubit.state.sector!;
+      expect(formationOf(first), 'sector');
+
+      for (var round = 0; round < 2; round++) {
+        cubit
+          ..aimSector(direction: first.direction + math.pi / 12)
+          ..editSector(
+            cubit.state.sector!.copyWith(
+              centre: (x: first.centre.x + 48, y: first.centre.y),
+            ),
+          );
+        cubit.scaleSector(1.25);
+        expect(cubit.state.sector, isNot(first), reason: 'adjusted');
+
+        expect(cubit.escape(), isTrue);
+        expect(cubit.state.sector, isNull, reason: 'the editor closes');
+        expect(cubit.state.targets, {_ann, _bob}, reason: 'selection kept');
+
+        cubit.beginSector(draft);
+        final again = cubit.state.sector!;
+        expect(again, first, reason: 'round $round reopens the first draft');
+        expect(formationOf(again), 'sector');
+      }
     });
 
     test('Escape backs out of the sector first, then the selection', () {

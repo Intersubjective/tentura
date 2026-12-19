@@ -164,7 +164,7 @@ class ConstellationVisibilityBar extends StatelessWidget {
                           if (leading case final actions?)
                             SizedBox(
                               width: constraints.maxWidth,
-                              child: actions,
+                              child: _RevealOnFocus(child: actions),
                             ),
                           for (final chip in chips)
                             SizedBox(width: width, child: chip),
@@ -180,4 +180,52 @@ class ConstellationVisibilityBar extends StatelessWidget {
       },
     );
   }
+}
+
+/// Reveals each newly focused action, including moves between actions while
+/// this group already has focus. Tab's default reveal only scrolls in the
+/// traversal direction, but the strip may have been scrolled the other way.
+class _RevealOnFocus extends StatefulWidget {
+  const _RevealOnFocus({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_RevealOnFocus> createState() => _RevealOnFocusState();
+}
+
+class _RevealOnFocusState extends State<_RevealOnFocus> {
+  final _group = FocusNode(canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_revealFocusedAction);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_revealFocusedAction);
+    _group.dispose();
+    super.dispose();
+  }
+
+  void _revealFocusedAction() {
+    if (!_group.hasFocus) return;
+    final stop = FocusManager.instance.primaryFocus?.context;
+    if (stop == null || !stop.mounted) return;
+    // Reveal whichever edge is clipped without moving an already visible stop.
+    for (final policy in const [
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    ]) {
+      Scrollable.ensureVisible(stop, alignmentPolicy: policy);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus.withExternalFocusNode(
+    focusNode: _group,
+    child: widget.child,
+  );
 }

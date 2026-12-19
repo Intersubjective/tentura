@@ -154,10 +154,19 @@ record_batch_count() {
   ' "$profile_dir/output" >> "$profile_dir/counts"
 }
 
+# Tests a green stamp vouches for when this run executed none itself.
+cached_executed=""
+
+profile_executed() {
+  awk '{sum += $1} END {print sum + 0}' "$profile_dir/counts"
+}
+
 finish_profile() {
-  local executed
-  executed=$(awk '{sum += $1} END {print sum + 0}' "$profile_dir/counts")
-  printf 'ALLOY_EVIDENCE component=%s executed=%s\n' "$profile" "$executed" >&2
+  if [[ -n "$cached_executed" ]]; then
+    printf 'ALLOY_EVIDENCE component=%s executed=%s cached=stamp\n' "$profile" "$cached_executed" >&2
+  else
+    printf 'ALLOY_EVIDENCE component=%s executed=%s\n' "$profile" "$(profile_executed)" >&2
+  fi
   rm -rf -- "$profile_dir"
 }
 
@@ -482,7 +491,7 @@ changed_in() {
 # selected tests passed.
 affected_tests() {
   local -n selected="$1"
-  local pkg="$2" list head s_head s_tree base
+  local pkg="$2" list head s_head s_tree s_count base
   local -a comparison=()
   if [[ -n "${ALLOY_GATE_BASE:-}" ]]; then
     if ! base="$(git -C "$ROOT" rev-parse --verify --quiet --end-of-options "${ALLOY_GATE_BASE}^{commit}")"; then
@@ -506,14 +515,17 @@ affected_tests() {
     else
       affected_snapshot="$head $affected_snapshot"
     fi
-    if [[ -n "$affected_snapshot" && -z "${AFFECTED_FULL:-}" && -f "$affected_stamp" ]] &&
-      read -r s_head s_tree < "$affected_stamp" && [[ "$s_head" == "$head" ]]; then
-      if [[ "$affected_snapshot" == "$s_head $s_tree" ]]; then
+    if [[ -n "$affected_snapshot" && -z "${AFFECTED_FULL:-}" && -z "${RUN_TESTS_EVIDENCE:-}" &&
+       -f "$affected_stamp" ]] &&
+      read -r s_head s_tree s_count < "$affected_stamp" && [[ "$s_head" == "$head" ]]; then
+      if [[ "$affected_snapshot" == "$s_head $s_tree" && "$s_count" =~ ^[0-9]+$ ]]; then
         log "$pkg: nothing changed since the last green affected run (AFFECTED_FULL=1 reruns)"
+        cached_executed="$s_count"
         selected=()
         return 0
       fi
-      comparison=(--since "$s_tree")
+      # A stamp without a count cannot vouch for the tree: select everything.
+      if [[ "$affected_snapshot" != "$s_head $s_tree" ]]; then comparison=(--since "$s_tree"); fi
       log "$pkg: selecting only what changed since the last green affected run on this HEAD (AFFECTED_FULL=1 for all)"
     fi
   fi
@@ -524,7 +536,7 @@ affected_tests() {
 affected_green() {
   (( dry_run )) && return 0
   [[ -n "$affected_snapshot" ]] || return 0
-  printf '%s\n' "$affected_snapshot" > "$affected_stamp"
+  printf '%s %s\n' "$affected_snapshot" "${cached_executed:-$(profile_executed)}" > "$affected_stamp"
 }
 
 # Green cache for whole profiles (see the header). The stamp holds
@@ -540,19 +552,20 @@ green_hit() {
   [[ "$GREEN_PROFILES" == *" $profile "* ]] || return 1
   (( dry_run )) && return 1
   [[ -z "${RUN_TESTS_FRESH:-}" ]] || return 1
-  local head snap s_head s_tree s_time age ttl
+  local head snap s_head s_tree s_time s_count age ttl
   head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)" || return 1
   snap="$(python3 "$ROOT/scripts/affected_tests.py" --snapshot 2>/dev/null)" || return 1
   [[ -n "$head" && -n "$snap" ]] || return 1
   green_key="$head $snap"
   green_stamp="$(git -C "$ROOT" rev-parse --git-path "tentura-green-$profile" 2>/dev/null)" || return 1
   [[ "$green_stamp" == /* ]] || green_stamp="$ROOT/$green_stamp"
-  [[ -f "$green_stamp" ]] && read -r s_head s_tree s_time < "$green_stamp" || return 1
-  [[ "$s_head $s_tree" == "$green_key" && "$s_time" =~ ^[0-9]+$ ]] || return 1
+  [[ -f "$green_stamp" ]] && read -r s_head s_tree s_time s_count < "$green_stamp" || return 1
+  [[ "$s_head $s_tree" == "$green_key" && "$s_time" =~ ^[0-9]+$ && "$s_count" =~ ^[0-9]+$ ]] || return 1
   age=$(( $(date +%s) - s_time ))
   ttl=$(( ${RUN_TESTS_GREEN_TTL_MIN:-240} * 60 ))
   (( age >= 0 && age <= ttl )) || return 1
   log "$profile: passed on this exact tree $(( age / 60 )) min ago; not run again (RUN_TESTS_FRESH=1 reruns)"
+  printf 'ALLOY_EVIDENCE component=%s executed=%s cached=stamp\n' "$profile" "$s_count" >&2
 }
 
 green_store() {
@@ -564,7 +577,7 @@ green_store() {
     log "$profile changed the tree while it ran; not caching its result"
     return 0
   fi
-  { printf '%s %s\n' "$green_key" "$(date +%s)" > "$green_stamp"; } 2>/dev/null || true
+  { printf '%s %s %s\n' "$green_key" "$(date +%s)" "$(profile_executed)" > "$green_stamp"; } 2>/dev/null || true
 }
 
 touches_mr_area() {

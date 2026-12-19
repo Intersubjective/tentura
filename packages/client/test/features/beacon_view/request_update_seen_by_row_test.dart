@@ -55,6 +55,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 
 import '../../domain/use_case/fake_beacon_hierarchy_ports.dart';
+import '../../support/attention_case_factory.dart';
 import '../../support/beacon_create_case_factory.dart';
 import '../../support/phone_surface.dart';
 import '../../support/test_realtime_sync.dart';
@@ -263,6 +264,7 @@ Future<_Session> _openRequestView(
         env: const Env(),
         logger: Logger('test'),
         presenceRepository: quietTestPresenceRepository(),
+        attentionCase: buildAttentionCase(),
       );
       final cubit = BeaconViewCubit(
         id: _beaconId,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/env.dart';
@@ -15,6 +16,8 @@ import '../../support/constellation_store_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_realtime_sync.dart';
+import 'fixtures/constellation_arrange_harness.dart';
+import 'fixtures/shape_apply_wire.dart';
 
 /// Drags and unpins made through the placement case are recorded in the
 /// screen-session arrangement history, and undo / redo go back through the
@@ -132,11 +135,13 @@ Future<void> _drain() async {
 }
 
 void main() {
+  group('Shape Apply', _shapeApply);
+
   late _AnchorRepository anchors;
   late ConstellationStoreFixture fixture;
   late ConstellationPlacementCase placement;
 
-  setUp(() async {
+  Future<void> setUpPlacement() async {
     anchors = _AnchorRepository();
     final clock = FakeClockPort(DateTime.utc(2026, 10, 24));
     final wakeUp = FakeWakeUpPort();
@@ -167,7 +172,7 @@ void main() {
       await placement.dispose();
     });
     await _drain();
-  });
+  }
 
   Future<void> settleAll({bool reject = false}) async {
     await _drain();
@@ -180,6 +185,7 @@ void main() {
   }
 
   group('placement arrangement history', () {
+    setUp(setUpPlacement);
     test(
       'an asynchronous restore failure returns false without history',
       () async {
@@ -361,4 +367,105 @@ void main() {
       expect(anchors.applies.last.single.position, _at(7, 8));
     });
   });
+}
+
+void _shapeApply() {
+  testWidgets(
+    'a failed pre-action snapshot preserves the existing Undo command and listed history',
+    (tester) async {
+      final (:server, :h, :selection) = await openShapePreview(tester);
+      await applyShape(tester);
+      await tester.runAsync(h.placement.flushPendingPlacements);
+      await pumpShapeWire(tester);
+      expect(h.cubit.canUndoArrangement, isTrue);
+      final saved = (await tester.runAsync(
+        h.cubit.listLayoutSnapshots,
+      ))!.map((s) => s.id).toList();
+      expect(saved, hasLength(1));
+      final written = server.batches.length;
+      expect(written, 1);
+      final arrange = find.byKey(
+        const Key('constellation.selection.arrange'),
+      );
+      await tester.ensureVisible(arrange);
+      await tester.pumpAndSettle();
+      await tester.tap(arrange);
+      await tester.pumpAndSettle();
+      expect(selection.state.sector, isNotNull);
+      server.rejectSnapshot = true;
+      final gate = server.snapshotGate = shapeResponseGate();
+      await applyShape(tester);
+      expect(
+        server.mutationRequests.where(
+          (m) => m == 'ConstellationLayoutSnapshotSave',
+        ),
+        hasLength(2),
+      );
+      gate.complete();
+      await pumpShapeWire(tester);
+      expect(server.batches, hasLength(written));
+      expect(
+        (await tester.runAsync(
+          h.cubit.listLayoutSnapshots,
+        ))!.map((s) => s.id),
+        saved,
+      );
+      expect(h.cubit.canUndoArrangement, isTrue);
+      expect(h.placement.history.length, 1);
+      expect(selection.state.sector, isNotNull);
+    },
+  );
+
+  testWidgets('a null snapshot leaves no entry in either history', (
+    tester,
+  ) async {
+    final (:server, :h, :selection) = await openShapePreview(tester);
+    expect(await tester.runAsync(h.cubit.listLayoutSnapshots), isEmpty);
+    final gate = server.snapshotGate = shapeResponseGate();
+    await applyShape(tester);
+    expect(server.snapshotSaves, 1);
+    // A generation change invalidates the response to the in-flight save.
+    h.placement.history.clear();
+    gate.complete();
+    await pumpShapeWire(tester);
+    expect(server.batches, isEmpty);
+    expect(h.cubit.canUndoArrangement, isFalse);
+    expect(await tester.runAsync(h.cubit.listLayoutSnapshots), isEmpty);
+    expect(selection.state.sector, isNotNull);
+  });
+
+  testWidgets(
+    'a partial acknowledgement creates exactly one Undo for the accepted target alone',
+    (tester) async {
+      final (:server, :h, :selection) = await openShapePreview(tester);
+      expect(selection.state.count, 2);
+      final previous = server.anchors[arrangePersonOne]!;
+      final remote = arrangePosition(2, -1);
+      server.onApply = () {
+        server
+          ..onApply = null
+          ..moveRemotely(arrangePersonTwo, remote)
+          ..refusals[arrangePersonTwo] = 'conflict';
+      };
+      await applyShape(tester);
+      await tester.runAsync(h.placement.flushPendingPlacements);
+      await pumpShapeWire(tester);
+      expect(server.batches.first, hasLength(2));
+      expect(server.anchors[arrangePersonTwo], remote);
+      expect(h.placement.history.length, 1);
+      expect(h.cubit.canUndoArrangement, isTrue);
+      expect(await tester.runAsync(h.cubit.undoArrangement), isTrue);
+      await pumpShapeWire(tester);
+      expect(server.batches, hasLength(2));
+      expect(server.batches.last.single['targetId'], arrangePersonOne.id);
+      expect(server.anchors[arrangePersonOne], previous);
+      expect(server.anchors[arrangePersonTwo], remote);
+      expect(h.cubit.canUndoArrangement, isFalse);
+      expect(await tester.runAsync(h.cubit.undoArrangement), isFalse);
+      await pumpShapeWire(tester);
+      expect(server.batches, hasLength(2));
+      expect(server.anchors[arrangePersonOne], previous);
+      expect(server.anchors[arrangePersonTwo], remote);
+    },
+  );
 }

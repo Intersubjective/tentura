@@ -7,6 +7,8 @@
 // `personTag` hint) over a fake magnet repository that behaves like the
 // server: it stores what is saved and lists it back.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -98,16 +100,22 @@ final class _FieldRepository implements ConstellationRepositoryPort {
 /// The server side of the magnet API: stores what is saved, lists it back.
 final class _MagnetServer implements ConstellationTagMagnetRepositoryPort {
   List<ConstellationTagMagnet> stored = [];
-  List<ConstellationTagMagnet>? nextRead;
+  Future<List<ConstellationTagMagnet>>? _inFlight;
+  Completer<void>? holdNextRead;
   int listCalls = 0;
   int upserts = 0;
 
   @override
-  Future<List<ConstellationTagMagnet>> list() async {
+  Future<List<ConstellationTagMagnet>> list() => _inFlight ??= _read();
+
+  Future<List<ConstellationTagMagnet>> _read() async {
     listCalls++;
-    final response = nextRead ?? stored;
-    nextRead = null;
-    return [...response];
+    final response = [...stored];
+    final hold = holdNextRead;
+    holdNextRead = null;
+    await hold?.future;
+    _inFlight = null;
+    return response;
   }
 
   @override
@@ -258,7 +266,7 @@ void main() {
     });
 
     testWidgets(
-      'an older position read after a move leaves the camera and magnet in place through route return',
+      'an older read completing after a move leaves the camera and magnet in place through route return',
       (tester) async {
         final server = _MagnetServer();
         final realtime = buildTestRealtimeSync();
@@ -300,6 +308,15 @@ void main() {
         _expectAt(cubit.tagMagnets[tag.id], a, reason: 'initial drop');
         expect(server.upserts, 1);
         final older = server.stored.single;
+        // A fresh server query would see the committed move. Only an HTTP
+        // read already in flight can yield the old snapshot to a new caller.
+        final releaseOldRead = Completer<void>();
+        server.holdNextRead = releaseOldRead;
+        final beforeOldRead = server.listCalls;
+        realtime.port.emitChange(_personTagHint(2));
+        await _pumpFrames(tester, 120);
+        expect(server.listCalls, greaterThan(beforeOldRead));
+        expect(server.holdNextRead, isNull);
         final chip = fieldMagnet(tag.name);
         final destination = map.topRight + const Offset(-160, 170);
         final b = graph.globalToScene(destination)!;
@@ -312,10 +329,9 @@ void main() {
           reason: 'drag of the placed magnet',
         );
         expect(chip.hitTestable(), findsOneWidget);
-        server.nextRead = [older];
         expect(server.upserts, 2);
         expect(
-          server.nextRead!.single.revision,
+          older.revision,
           lessThan(server.stored.single.revision),
         );
         final camera = graph.cameraRevision.value;
@@ -325,8 +341,13 @@ void main() {
         final lists = server.listCalls;
         realtime.port.emitChange(_personTagHint(3));
         await _pumpFrames(tester, 180);
-        expect(server.listCalls, greaterThan(lists));
-        expect(server.nextRead, isNull);
+        releaseOldRead.complete();
+        await _pumpFrames(tester, 180);
+        expect(
+          server.listCalls,
+          greaterThan(lists),
+          reason: 'the new hint needs a fresh read, not the in-flight answer',
+        );
         _expectAt(
           cubit.tagMagnets[tag.id],
           b,

@@ -26,7 +26,7 @@ import 'package:tentura_root/domain/constellation/constellation_gather.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
 import '../../domain/constellation_drag_cluster.dart';
 import '../../domain/constellation_pin_position.dart';
-import '../../domain/constellation_rearrange_layout_jobs.dart';
+import 'package:tentura_root/domain/constellation/constellation_rearrange_layout_jobs.dart';
 import '../../domain/constellation_tidy_action.dart';
 import '../../domain/constellation_tidy_offset_layer.dart';
 import '../../domain/entity/constellation_layout_snapshot.dart';
@@ -217,7 +217,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _storeSub = _case.changes.listen(_onStoreChanged);
     _placementSub = _placementCase?.changes.listen(_onPlacementChanged);
     _magnetHintSub = _tagMagnetCase?.changes.listen(
-      (_) => unawaited(_loadTagMagnets()),
+      (_) => _loadTagMagnets(),
     );
     // Test hook: [GraphController.scene] is visible for layout-outcome wiring.
     // ignore: invalid_use_of_visible_for_testing_member
@@ -1093,9 +1093,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   int _magnetEpoch = 0;
   int _pendingMagnetWrites = 0;
 
-  // A read started *after* a successful move can still return the earlier
-  // write. Revisions belong to a single tag and restart after deletion.
-  final _magnetRevisions = <String, int>{};
+  // Let the previous request finish before refetching, or Ferry can share its
+  // stale snapshot with a newer refresh. Row revisions restart on recreation.
+  bool _magnetReadInFlight = false;
+  bool _magnetRefreshQueued = false;
 
   /// The account changed: the next applied Field reads the magnets again.
   bool _magnetsStale = false;
@@ -1114,15 +1115,39 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _dropTagMagnet(String tagId) {
     _tagMagnets.remove(tagId);
-    _magnetRevisions.remove(tagId);
     if (_tagMagnets.isEmpty) _magnetBasePositions = const {};
   }
 
-  Future<void> _loadTagMagnets() async {
+  void _loadTagMagnets() {
+    _magnetEpoch++;
+    _magnetRefreshQueued = true;
+    _flushMagnetRefresh();
+  }
+
+  void _flushMagnetRefresh() {
     final magnetCase = _tagMagnetCase;
-    if (magnetCase == null || isClosed) return;
+    if (magnetCase == null ||
+        isClosed ||
+        !_magnetRefreshQueued ||
+        _magnetReadInFlight ||
+        _pendingMagnetWrites > 0) {
+      return;
+    }
+    _magnetRefreshQueued = false;
     _magnetsStale = false;
-    final epoch = ++_magnetEpoch;
+    _magnetReadInFlight = true;
+    unawaited(
+      _readTagMagnets(magnetCase, _magnetEpoch).whenComplete(() {
+        _magnetReadInFlight = false;
+        _flushMagnetRefresh();
+      }),
+    );
+  }
+
+  Future<void> _readTagMagnets(
+    ConstellationTagMagnetCase magnetCase,
+    int epoch,
+  ) async {
     final List<ConstellationTagMagnet> saved;
     try {
       saved = await magnetCase.list();
@@ -1130,14 +1155,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       // The magnets already shown stay; the next hint or load reads again.
       return;
     }
-    if (isClosed || epoch != _magnetEpoch || _pendingMagnetWrites > 0) return;
+    if (isClosed || epoch != _magnetEpoch) return;
     final remaining = _tagMagnets.keys.toSet();
     var changed = false;
     for (final magnet in saved) {
       final id = magnet.tagId;
       remaining.remove(id);
-      if (magnet.revision < (_magnetRevisions[id] ?? 0)) continue;
-      _magnetRevisions[id] = magnet.revision;
       // Compare in server units to avoid moving the camera on a round-trip
       // that changes only the last bit of the decoded scene position.
       final shown = _tagMagnets[id];
@@ -1178,14 +1201,11 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _magnetEpoch++;
     _pendingMagnetWrites++;
     try {
-      final saved = await magnetCase.save(
+      await magnetCase.save(
         tagId: tagId,
         xUnits: units.xUnits,
         yUnits: units.yUnits,
       );
-      if (!isClosed && _tagMagnets[tagId] == position) {
-        _magnetRevisions[tagId] = saved.revision;
-      }
     } on Object {
       if (!isClosed && _tagMagnets[tagId] == position) {
         if (previous == null) {
@@ -1197,7 +1217,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
     } finally {
       _pendingMagnetWrites--;
-      _magnetEpoch++;
+      _flushMagnetRefresh();
     }
   }
 
@@ -1216,7 +1236,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       }
     } finally {
       _pendingMagnetWrites--;
-      _magnetEpoch++;
+      _flushMagnetRefresh();
     }
   }
 
@@ -1935,7 +1955,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         emit(state.copyWith(status: const StateIsSuccess(), loadError: error));
       }
     }
-    unawaited(_loadTagMagnets());
+    _loadTagMagnets();
     final fieldAfterLoad = state.field;
     final needsSharedHiddenCount =
         state.hiddenSharedPlaceholderCount > 0 ||
@@ -1989,7 +2009,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     _armExpiry(field);
     _shownAsOfUtc = _case.nowUtc();
-    if (_magnetsStale) unawaited(_loadTagMagnets());
+    if (_magnetsStale) _loadTagMagnets();
     _placementAwaitingStore = false;
     final labelBudget = _currentLabelBudget();
     final loadedField = _adoptStoreField(field);
@@ -2196,7 +2216,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     cancelPersonFocusTimeout();
     _tagMagnets.clear();
-    _magnetRevisions.clear();
+    _magnetRefreshQueued = false;
     _magnetBasePositions = const {};
     _magnetTagsOf = _noTagViewOwnTags;
     _fieldOwnTagIdsOf = _ownTagIdsOfInjected ?? _noTagViewOwnTags;
@@ -2826,15 +2846,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (spans.isEmpty) _dropReflowSpans = null;
   }
 
-  Future<void> onExistingNodeDrop({
+  /// Commits the cluster and returns the number of unplaceable group members.
+  Future<int> onExistingNodeDrop({
     required ConstellationAnchorTarget target,
     required Offset sceneCentre,
   }) async {
-    if (isClosed || _interaction.suppressLateGestureEnd) return;
+    if (isClosed || _interaction.suppressLateGestureEnd) return 0;
     if (_isRevokedWhileHeld(target)) {
       // The viewer can no longer see the node, so the drop is not written.
       _cancelUnsentPlacement(write: false, suppressLateGestureEnd: false);
-      return;
+      return 0;
     }
     final draggable = ConstellationPerf.startSpan(
       'constellation.drop→draggable',
@@ -2896,6 +2917,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
             ConstellationAnchorPosition position,
           })
         >[];
+    var skipped = 0;
     final droppedCompanionGraphIds = <GraphNodeId>[];
     for (final entry in _interaction.placementClusterTargets.entries) {
       if (entry.key == parentGraphId) {
@@ -2926,6 +2948,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       // returns to where it was.
       if (isGroupMember &&
           !constellationPointWithinEnvelope((x: centre.dx, y: centre.dy))) {
+        skipped++;
         droppedCompanionGraphIds.add(entry.key);
         continue;
       }
@@ -2974,18 +2997,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     if (_releaseFreeze() && _placementCase != null) {
       _placementAwaitingStore = true;
     }
+    return skipped;
   }
 
-  /// Whether a store publication held during the drag no longer has [target]
-  /// on the viewer's field.
+  /// Check the current Field, not the frozen scene: a local hide or explicit
+  /// reload can remove a member without a deferred store publication.
   bool _isRevokedWhileHeld(ConstellationAnchorTarget target) {
     final field = _case.current.field;
-    if (!_storeInputHeld || field == null) return false;
+    if (field == null) return false;
     final projection = field.resolvedAnchorProjection;
     return switch (target.kind) {
       ConstellationAnchorTargetKind.person =>
-        !field.peers.any((p) => p.id == target.id) &&
-            !projection.pinnedPeers.any((p) => p.id == target.id),
+        state.hiddenPersonIds.contains(target.id) ||
+            (!field.peers.any((p) => p.id == target.id) &&
+                !projection.pinnedPeers.any((p) => p.id == target.id)),
       ConstellationAnchorTargetKind.beacon =>
         !field.requests.any((r) => r.id == target.id) &&
             !field.posts.any((p) => p.id == target.id) &&
@@ -3192,6 +3217,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     TimelineTask? ackSpan,
     TimelineTask? reflowSpan,
     bool saveManualHistory = true,
+    bool rollbackOnRejection = false,
+    String? preparedOpId,
     List<
           ({
             ConstellationAnchorTarget target,
@@ -3220,6 +3247,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       position: position,
       companions: companions,
       saveManualHistory: saveManualHistory,
+      rollbackOnRejection: rollbackOnRejection,
+      preparedOpId: preparedOpId,
       tagMagnetsBefore: hasMagnets ? tagMagnetsBefore : null,
       tagMagnetsAfter: hasMagnets ? tagMagnetsAfter : null,
     );
@@ -3855,6 +3884,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     Map<String, Offset> fittedTags = const {},
   }) {
     _fieldInitialFrameCompleted = true;
+    _cameraHeldByLayoutRestore = false;
     _userInputRevisionAtLastProgrammaticFrame =
         graphController.userCameraInputRevision.value;
     _fieldPeerIdsAtLastProgrammaticFrame = _fieldPeerIdsExceptViewer();
@@ -3893,7 +3923,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     };
   }
 
+  /// A layout restore leaves the camera to the viewer, as a camera move does,
+  /// so the reloads it causes never re-fit it.
+  bool _cameraHeldByLayoutRestore = false;
+
   bool get _userMovedCameraSinceProgrammaticFrame {
+    if (_cameraHeldByLayoutRestore) return true;
     final atFrame = _userInputRevisionAtLastProgrammaticFrame;
     return atFrame != null &&
         graphController.userCameraInputRevision.value != atFrame;
@@ -3901,6 +3936,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   void _resetFieldAutomaticFramingState() {
     _fieldInitialFrameCompleted = false;
+    _cameraHeldByLayoutRestore = false;
     _userInputRevisionAtLastProgrammaticFrame = null;
     _fieldPeerIdsAtLastProgrammaticFrame = null;
     _lastFieldFit.value = null;
@@ -4352,11 +4388,16 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   Future<List<ConstellationLayoutSnapshot>> listLayoutSnapshots() =>
       _placementCase?.listLayoutSnapshots() ?? Future.value(const []);
 
-  Future<void> saveFavouriteLayout() async {
+  /// See [ConstellationPlacementCase.saveFavourite]; null when there is
+  /// nothing to report.
+  Future<FavouriteSaveOutcome?> saveFavouriteLayout({
+    String expectedId = '',
+  }) async {
     try {
-      await _placementCase?.saveFavourite();
+      return await _placementCase?.saveFavourite(expectedId: expectedId);
     } on Object catch (error, stackTrace) {
       if (!isClosed) addError(error, stackTrace);
+      return const FavouriteSaveFailed();
     }
   }
 
@@ -4515,6 +4556,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _positionsBeforeLayoutPreview = null;
     _layoutPreviewAlgorithm = null;
     _clearArrangementPriors();
+    // A restore moves anchors only; the camera stays where the viewer has it.
+    _cameraHeldByLayoutRestore = true;
     await _case.requestRefresh(ConstellationRefreshReason.catchUp);
     if (isClosed) return false;
     _reconcileLayout(immediateHandoff: true);
@@ -4798,6 +4841,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         position: writes.first.position,
         companions: writes.sublist(1),
         saveManualHistory: false,
+        rollbackOnRejection: true,
       );
     }
     // Everyone has a new place, so the old camera may frame empty canvas:
@@ -4866,26 +4910,20 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
   }
 
-  /// «Arrange in sector» (#644): stores [targets] (scene centres of people,
-  /// Requests and Posts) as user placements. A target outside the
-  /// stored-position envelope is placed at its edge instead, held to the
-  /// bounds a drag holds a node to, so the server never refuses the batch.
-  /// A moved person's pinned Requests and Posts that are not arranged
-  /// themselves follow their author by the same delta, as on a drag (one that
-  /// cannot get inside the envelope stays where it is); an arranged Request
-  /// or Post goes to its own target. Everything goes to the outbox together,
-  /// in batches of [kConstellationPlacementBatchCap] based on the anchor revision the user
-  /// sees: a reset made after it rejects them, and «Сбросить позиции» undoes
-  /// them. Nodes that cannot be dragged are left out. False when nothing
-  /// was written.
+  /// Gather and direct placements still use the same resolver as the editor.
   bool placeArrangement(Map<ConstellationAnchorTarget, Offset> targets) {
-    final placement = _placementCase;
-    if (isClosed ||
-        placement == null ||
-        state.isComposing ||
-        state.placementPhase != ConstellationPlacementPhase.idle) {
-      return false;
-    }
+    if (!_canPlaceArrangement) return false;
+    final resolved = resolveArrangement(targets);
+    if (resolved.isEmpty) return false;
+    unawaited(submitArrangement(resolved));
+    return true;
+  }
+
+  /// Explicit destinations win over satellites. Resolve once per draft, so a
+  /// later map update cannot change the deltas or add an unseen companion.
+  Map<ConstellationAnchorTarget, Offset> resolveArrangement(
+    Map<ConstellationAnchorTarget, Offset> targets,
+  ) {
     final snapshot = graphController.renderSnapshot;
     Offset? drawnAt(ConstellationAnchorTarget target) {
       final point = snapshot.resolvePosition(
@@ -4909,7 +4947,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
           target: constellationClampToDragBounds(centre.lPoint).offset,
     };
     if (arranged.isEmpty || arranged.length > kConstellationSectorMaxItems) {
-      return false;
+      return const {};
     }
     final companions = <ConstellationAnchorTarget, Offset>{};
     for (final MapEntry(key: target, value: centre) in arranged.entries) {
@@ -4924,7 +4962,7 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       )) {
         final companion = ConstellationAnchorTarget.beacon(beaconId);
         final start = drawnAt(companion);
-        if (arranged.containsKey(companion) || start == null) continue;
+        if (arranged.containsKey(companion) || start == null || !draggable(companion)) continue;
         final rest = constellationCompanionPosition(
           companionStart: start.lPoint,
           parentDelta: delta.lPoint,
@@ -4935,37 +4973,54 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         companions[companion] = rest.offset;
       }
     }
-    final writes = [
-      for (final MapEntry(key: target, value: centre) in {
-        ...arranged,
-        ...companions,
-      }.entries)
-        (
-          target: target,
-          position: constellationPointToV1Anchor(centre.lPoint),
-        ),
-    ];
-    if (writes.any(
-      (write) =>
-          ConstellationAnchorPosition.validate(
-                xUnits: write.position.xUnits,
-                yUnits: write.position.yUnits,
-                coordinateSpaceVersion: write.position.coordinateSpaceVersion,
-              )
-              is! ConstellationAnchorPositionValid,
-    )) {
-      return false;
-    }
-    unawaited(() async {
-      if (!await _saveBulkHistory('rebuild') || isClosed) return;
+    if (!arranged.values.every((p) => constellationPointWithinEnvelope(p.lPoint))) return const {};
+    return Map.unmodifiable({...arranged, ...companions});
+  }
+
+  bool _preparingArrangement = false;
+  bool get _canPlaceArrangement => !isClosed && _placementCase != null &&
+      !state.isComposing && state.placementPhase == ConstellationPlacementPhase.idle;
+
+  /// Queue exactly the previewed map, after checking the same account,
+  /// projection and proposal still own the pre-action snapshot.
+  Future<bool> submitArrangement(
+    Map<ConstellationAnchorTarget, Offset> resolved, {
+    bool Function()? isCurrent,
+  }) async {
+    if (!_canPlaceArrangement || _preparingArrangement || resolved.isEmpty) return false;
+    _preparingArrangement = true;
+    final generation = _case.current.generation;
+    final revision = _case.current.field?.resolvedAnchorProjection.revision;
+    try {
+      final String? preparedOpId;
+      try {
+        preparedOpId = await _placementCase?.prepareArrangement();
+      } on Object catch (error, stackTrace) {
+        if (!isClosed) addError(error, stackTrace);
+        return false;
+      }
+      if (preparedOpId == null || !_canPlaceArrangement ||
+          _case.current.generation != generation ||
+          _case.current.field?.resolvedAnchorProjection.revision != revision ||
+          isCurrent?.call() == false) {
+        return false;
+      }
+      final writes = [
+        for (final MapEntry(key: target, value: centre) in resolved.entries)
+          (target: target, position: constellationPointToV1Anchor(centre.lPoint)),
+      ];
       _submitUpsert(
         target: writes.first.target,
         position: writes.first.position,
         companions: writes.sublist(1),
         saveManualHistory: false,
+        preparedOpId: preparedOpId,
+        rollbackOnRejection: isCurrent == null,
       );
-    }());
-    return true;
+      return true;
+    } finally {
+      _preparingArrangement = false;
+    }
   }
 
   bool canPinTarget(ConstellationAnchorTarget target) {
