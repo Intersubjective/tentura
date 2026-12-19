@@ -157,7 +157,7 @@ final class AgentOperationEffect {
 }
 
 /// The durable result is an audit summary, not arbitrary tool output.
-/// Keep only IDs, counts, bounded row indexes, revisions, and the canonical read receipt timestamp.
+/// Keep only IDs, counts, bounded row indexes, revisions, and canonical read receipt or expiry timestamps.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -195,7 +195,9 @@ final class AgentOperationResult {
         return value;
       }
     }
-    if (field == 'seen_at' && value is String && value.length <= 27) {
+    if ((field == 'seen_at' || field == 'expires_at') &&
+        value is String &&
+        value.length <= 27) {
       final timestamp = DateTime.tryParse(value);
       if (timestamp != null && timestamp.toUtc().toIso8601String() == value) {
         return value;

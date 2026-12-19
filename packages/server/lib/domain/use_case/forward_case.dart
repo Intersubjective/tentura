@@ -56,13 +56,11 @@ final class ForwardCase extends UseCaseBase {
     this._guard, {
     required super.env,
     required super.logger,
-    PostLockPort? postLock,
+    this._postLock,
     this._preapprovals,
-    AttentionIntentCase? attentionIntents,
-    TransactionalAttentionCase? attention,
-  }) : _postLock = postLock,
-       _attentionIntents = attentionIntents,
-       _attention = attention;
+    this._attentionIntents,
+    this._attention,
+  });
 
   final ForwardEdgeRepositoryPort _forwardEdgeRepository;
   final ForwardAttributionRepositoryPort _forwardAttributionRepository;
@@ -649,6 +647,24 @@ final class ForwardCase extends UseCaseBase {
     return batchResult;
   }
 
+  /// Recipient side of the Post gate, usable before the author opens a
+  /// draft. Publication repeats the full check under the Post lock.
+  Future<Set<String>> eligiblePostRecipients({
+    required String senderId,
+    required String beaconId,
+    required Iterable<String> recipientIds,
+  }) async {
+    final visible = await _personVisibilityRepository.personVisiblePeerIds(
+      viewerId: senderId,
+      peerIds: recipientIds,
+      context: '',
+    );
+    return visible.difference(await _dismissedRecipients(beaconId));
+  }
+
+  Future<Set<String>> _dismissedRecipients(String beaconId) async =>
+      (await _inboxRepository.fetchRejectedUserIdsByBeacon(beaconId)).toSet();
+
   /// Runs the refusals of a Post [forward] without writing, so a publish can
   /// refuse before it commits the Post's status. The forward repeats them
   /// under the Post lock.
@@ -709,9 +725,7 @@ final class ForwardCase extends UseCaseBase {
         for (final edge in edges)
           if (edge.senderId == senderId) edge.recipientId,
       },
-      dismissed: (await _inboxRepository.fetchRejectedUserIdsByBeacon(
-        beaconId,
-      )).toSet(),
+      dismissed: await _dismissedRecipients(beaconId),
     );
   }
 
@@ -810,9 +824,7 @@ final class ForwardCase extends UseCaseBase {
       }
       // #730: a person who dismissed the request is not forwarded it again;
       // the author can still invite them (People › Invite, a separate path).
-      final dismissed = (await _inboxRepository.fetchRejectedUserIdsByBeacon(
-        beaconId,
-      )).toSet();
+      final dismissed = await _dismissedRecipients(beaconId);
       if (recipients.any(dismissed.contains)) {
         throw const UnauthorizedException(
           description: 'Recipient dismissed this request',

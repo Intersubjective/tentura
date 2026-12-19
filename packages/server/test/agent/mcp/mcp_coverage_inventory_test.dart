@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:graphql_parser2/graphql_parser2.dart' as gql;
 import 'package:test/test.dart';
 
@@ -22,6 +23,298 @@ const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
 void main() {
+  group('Post tools document access, preserve schemas and defer media', () {
+    const evidence = 'packages/server/test/agent/parity/b06_pg_test.dart';
+    const draft = 'tentura_post_draft';
+    const getPost = 'tentura_post_get';
+    const list = 'tentura_post_list';
+    const recipients = 'tentura_post_recipients';
+    const publish = 'tentura_post_publish';
+    const tools = [draft, getPost, list, recipients, publish];
+    const actions = {
+      'gql.MyPosts': [list],
+      'gql.PostSummary': [getPost],
+      'gql.PostUpdateDraft': [draft],
+      'gql.PostPublish': [publish],
+      'screen.PostCreateScreen': [draft, recipients, publish],
+    };
+
+    test(
+      'each Post action points to its live tools, scopes and regression evidence; attachments stay with media',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final MapEntry(key: id, value: expected) in actions.entries) {
+          final row = rows[id]!;
+          expect(row['owner'], 'B06', reason: id);
+          expect(row['status'], isIn(['partial', 'full']), reason: id);
+          expect(row['testPath'], contains(evidence), reason: id);
+          expect(names(row, 'tools'), containsAll(expected), reason: id);
+          // A mixed screen needs both scopes, not either reduced grant alone.
+          final scope = switch (id) {
+            'screen.PostCreateScreen' => 'full',
+            'gql.MyPosts' || 'gql.PostSummary' => 'tentura.read',
+            _ => 'requests.write',
+          };
+          expect(names(row, 'visibleUnder'), contains(scope), reason: id);
+          for (final tool in expected) {
+            for (final field in ['inputSchema', 'outputSchema']) {
+              expect(row[field], contains(tool), reason: '$id $field');
+            }
+          }
+        }
+        for (final id in [
+          'gql.PostDraftAttachmentAdd',
+          'gql.PostDraftAttachmentRemove',
+        ]) {
+          final row = rows[id]!;
+          expect(row['owner'], 'M02', reason: id);
+          expect(
+            names(row, 'tools').where(tools.contains),
+            isEmpty,
+            reason: id,
+          );
+        }
+      },
+    );
+
+    test(
+      'the Post coverage section documents both grants and links each action to evidence',
+      () {
+        final md = coverageArtifact('md');
+        final start = md.indexOf('### B06 ');
+        expect(start, isNonNegative);
+        final end = md.indexOf('\n### ', start + 1);
+        final section = md.substring(start, end < 0 ? null : end);
+        for (final item in [
+          ...tools,
+          'tentura.read',
+          'requests.write',
+          evidence,
+          ...actions.keys,
+        ]) {
+          expect(section, contains(item));
+        }
+        for (final action in actions.keys) {
+          expect(
+            section,
+            matches(RegExp('${RegExp.escape(action)}`? (partial|full)')),
+          );
+        }
+      },
+    );
+
+    test(
+      'the frozen schemas add text-only Post tools without changing earlier contracts',
+      () {
+        final snapshot =
+            jsonDecode(
+                  File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+                )
+                as InventoryJson;
+        final registry = snapshot['tools']! as InventoryJson;
+        const fields = {
+          draft: [
+            'operation_id',
+            'post_id',
+            'body',
+            'forward_policy',
+            'lifetime_hours',
+          ],
+          getPost: ['post_id'],
+          list: ['limit', 'cursor'],
+          recipients: ['post_id'],
+          publish: [
+            'operation_id',
+            'post_id',
+            'body',
+            'recipient_ids',
+            'notes',
+          ],
+        };
+        for (final tool in tools) {
+          expect(registry, contains(tool));
+          final schema = registry[tool]! as InventoryJson;
+          final input = schema['inputSchema']! as InventoryJson;
+          final properties = input['properties']! as InventoryJson;
+          expect(properties.keys, containsAll(fields[tool]!), reason: tool);
+          expect(
+            properties.keys.where(
+              (name) => RegExp(
+                'attachment|media|image|file',
+                caseSensitive: false,
+              ).hasMatch(name),
+            ),
+            isEmpty,
+          );
+          expect(schema['outputSchema'], containsPair('type', 'object'));
+        }
+
+        // SHA-256 of each pre-Post [inputSchema, outputSchema] with sorted
+        // object keys. Independent of reformatting, example calls and additions.
+        Object? canonical(Object? value) => switch (value) {
+          InventoryJson map => {
+            for (final key in map.keys.toList()..sort())
+              key: canonical(map[key]),
+          },
+          List<Object?> items => items.map(canonical).toList(),
+          _ => value,
+        };
+        const legacy = {
+          'tentura_attention':
+              '3004c346ecf610d0ba83e244b337003efb26eb1546ca2d053d573ada6d55c888',
+          'tentura_attention_ack':
+              '2d6c038db91795b05e81abacd9fecb0eb568db4a4bae839bd9f3c64ef62d607b',
+          'tentura_block':
+              '7058fc840ce70d68e65d68208edef7eeb0f616b4fefe8438de23038a33c22646',
+          'tentura_candidate_assess':
+              '100651f76e4cc0a90cd4b91273826ab2627dfdbee5c59b4e1f39bca52c1dbb2c',
+          'tentura_cant_help':
+              'e0e0f6c044e7b281e4f7c2094b7b61487081144261603e73e0c2d8e74196af0a',
+          'tentura_connect':
+              '7058fc840ce70d68e65d68208edef7eeb0f616b4fefe8438de23038a33c22646',
+          'tentura_contacts_check':
+              '784b92a3dc15cef38f84e5481c9a88523a107d53b2a393de36d6e1352fb700e2',
+          'tentura_disconnect':
+              '7058fc840ce70d68e65d68208edef7eeb0f616b4fefe8438de23038a33c22646',
+          'tentura_discussion_act':
+              'eff646e99602dc9155e0bb84918da855c8c0e967c3000b42a27489d6dbff9bff',
+          'tentura_discussion_delete':
+              '747ef93aa6cca1879a9be64a2f761274acf3115517988d5ccaa15a18666b80c9',
+          'tentura_discussion_post':
+              'abf1c9a7d574a2c1998de694b3f7377c1f6aad73e82f8f473b71ca3c8ba977d4',
+          'tentura_discussion_read':
+              '3c2c1d11fe64cf8c289c57b2a8bf5330db2eecc406682ea5c281aeb8d0c55608',
+          'tentura_field_arrange':
+              'e6a666ef516ac63c4cb0f38e74c6692b220265ce3196ed876d9f9232363463a7',
+          'tentura_field_get':
+              '8f57c1c29e7744f64c8a07e201d841aaceeb389162b4adcb80206903cf46d6b9',
+          'tentura_field_pin':
+              '36724ff5136316543f5eb74f439abf077c076708ef5dea2bcd461008b3d80d44',
+          'tentura_field_restore':
+              'd47194cfa9c1b44301b6cdb2cc103ae9bbf68db5d3883421f1e73c6823152670',
+          'tentura_field_unpin':
+              '77144953dd312740c1cf58423e788579d28f6b12705140cc7cbc895144aa8523',
+          'tentura_guide':
+              '0a0bb01180b30e57dec3c74ed55e0dedfad0f985083b565abf669c226c094c20',
+          'tentura_invites_prepare':
+              '08786b702b096c1c8f58038a69fdd7e436accc4bb5bbfde6c4e10a129f9140fc',
+          'tentura_member_remove':
+              'fd8bbb393a32fb7ee54a62b58006ed1c44c886886a66233bbc727768b0f58e39',
+          'tentura_offer_accept':
+              '6205bef52da06b8f07b079dfcc217f392a3e49eb176beec8affd3f302fd2802d',
+          'tentura_offer_decline':
+              'fd8bbb393a32fb7ee54a62b58006ed1c44c886886a66233bbc727768b0f58e39',
+          'tentura_offer_help':
+              '5203e8a4d2fd8267937dad344b9405244974e0fb20ac0bb826461b77968f3d4a',
+          'tentura_offer_withdraw':
+              '1c5043f6988e081dcc9044da2bbf6970fd702c5525b05861f76290686a0be6dc',
+          'tentura_overview':
+              '059332478615c1dc582b4f7a5cfb3b77a16a2962d619ea4f66d0657123dca246',
+          'tentura_people_add':
+              '1e441b047ba6e991a1a71f7d4ebbb8f6a926ddbe45feced9daad4315ba185ebe',
+          'tentura_people_context':
+              '2b4c5b22167fb7926b319f7e62563cf1994c06a30e03d5d7575534a192f75e8f',
+          'tentura_people_list':
+              'fd7d3219589185ef515ceefb6bc70c674c76f8e4342d73d1906f37a6f60fb653',
+          'tentura_person_explain_reachability':
+              'f76fc4d6d98680050219e973afa3937efb6a192eb4afe5b463353ce830b228d1',
+          'tentura_person_get':
+              '3b0f5ac776a94599e2964073593423958e30253a808aadad0c9228d222f61c8b',
+          'tentura_person_remove':
+              'db3618effda09a6ce760ce7ecd78c905214d2bd9100c2f81bebca08db800b7a9',
+          'tentura_person_tag_evidence':
+              '1d0ac4ff56e547a7ab4b4e37f3490edf109c5ea49c11e516b8f604f3669241ff',
+          'tentura_person_update':
+              'c04a9b234f9d0ccfea2f000bfb78e4a22b33c377643d68f643e2ee215e3345c0',
+          'tentura_profile_update':
+              '63dd424e06a447a2e28bd8907330c623d851fdcce1fc8121e2e883cd7136ce84',
+          'tentura_request_close':
+              'c9ec02c66ce5f8d4600fb798c9fa453a78c63a5e7a1939f764872535787bfe3d',
+          'tentura_request_discard':
+              '588d2501ed30d854378286e50fc1bbf8f3e1d5907c6412cab9aac3ddd03891b9',
+          'tentura_request_draft':
+              '9bab003a5d1c757c6c9efc0eb5328f4b8944c4c114f458db89cfb005b0f5c801',
+          'tentura_request_forward_candidates':
+              'b7059e16594807d268bbcd170beca92bf05a9608081df01280623305750deb19',
+          'tentura_request_get':
+              '86f14e1f287f556fd3fc8696901965c2db127979ce0c8f6aabe0ca6df631f226',
+          'tentura_request_publish':
+              'e0e0f6c044e7b281e4f7c2094b7b61487081144261603e73e0c2d8e74196af0a',
+          'tentura_request_reopen':
+              'c9ec02c66ce5f8d4600fb798c9fa453a78c63a5e7a1939f764872535787bfe3d',
+          'tentura_request_search':
+              '12e2766b32f711eaaacc48108ed6198601a0d85794dcf6361d991660d4710176',
+          'tentura_request_share':
+              'ffc0ca6e620da8ac49c5941b678554d70794cb7194abc5954ccb98575c36d111',
+          'tentura_request_state':
+              '41ee73a85bfcef049ed4756654705f126fab596904a07c7b7c6b14fc6187aa5d',
+          'tentura_request_update':
+              '508df758c72899dfb3c81d2ee421f97cd4c287468c11642f41f16031eb354731',
+          'tentura_requests_list':
+              'fe68e44cd7c23a2bfc7ec9f3166b41438f5b764a29bfd7362d3cbc42b0fab7eb',
+          'tentura_share_cancel':
+              'c8385f0c18df5a5778afacf4497c848175f74afae49ca6f27cfe4fcf63b9f874',
+          'tentura_tags_apply':
+              'c555748d1304a886ad772c672d940055ce476824c19a13e2de2166e9184db817',
+          'tentura_tags_list':
+              'c0984a3f33665fabbdca1d39c1077ed8fdd81b4fe0444216e49e4144de15942a',
+          'tentura_ties_set':
+              'cf7b5a37778ce30c6390212a200ebf945949c636ef8ded3691102786bac43cc9',
+          'tentura_unblock':
+              '7058fc840ce70d68e65d68208edef7eeb0f616b4fefe8438de23038a33c22646',
+        };
+        for (final MapEntry(key: name, value: expected) in legacy.entries) {
+          final tool = registry[name]! as InventoryJson;
+          final encoded = jsonEncode(
+            canonical([tool['inputSchema'], tool['outputSchema']]),
+          );
+          expect(
+            sha256.convert(utf8.encode(encoded)).toString(),
+            expected,
+            reason: name,
+          );
+        }
+      },
+    );
+
+    for (final language in ['en', 'ru']) {
+      test(
+        'the $language guide explains the Post workflow and deferred media support',
+        () {
+          final guides = Directory('assets/agent_guide/$language')
+              .listSync()
+              .whereType<File>()
+              .where((file) => file.path.endsWith('.md'))
+              .map((file) => file.readAsStringSync())
+              .where((text) => tools.any(text.contains))
+              .join('\n');
+          for (final tool in tools) {
+            expect(guides, contains(tool));
+          }
+          final media = language == 'en'
+              ? r'media|attach|photo|image'
+              : r'медиа|вложен|прикреп|фото|изображен';
+          final deferred = language == 'en'
+              ? r'later|not yet|not supported|unavailable|not available|future|M02|deferred|text.only'
+              : r'позже|позднее|пока|недоступ|не поддерж|M02|только текст';
+          // A separate media section may explain the text-only limitation.
+          expect(
+            guides,
+            matches(RegExp(media, caseSensitive: false)),
+            reason: 'Describe Post media or attachments',
+          );
+          expect(
+            guides,
+            matches(RegExp(deferred, caseSensitive: false)),
+            reason: 'Explain that Post attachments are not available yet',
+          );
+        },
+      );
+    }
+  });
+
   group('Request draft preparation evidence', () {
     const b05 = 'packages/server/test/agent/parity/b05_pg_test.dart';
     const draft = 'tentura_request_draft';

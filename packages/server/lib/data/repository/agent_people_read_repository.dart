@@ -24,6 +24,25 @@ WHERE user_id = $1 AND day = public.utc_today()
     return row?.read<int>('count') ?? 0;
   }
 
+  /// Real accounts only, before the Post forward gate. Use the uncapped
+  /// Field population so the picker also works on explicit ties without MR.
+  Future<Map<String, String>> postCandidates(String ownerId) async {
+    final rows = await _db
+        .customSelect(
+          '''
+WITH $fieldPopulationCtesSql
+SELECT u.id, u.display_name FROM population p JOIN public."user" u ON u.id = p.id
+WHERE u.id <> \$1 AND NOT public.block_hides(\$1, u.id)
+''',
+          variables: [Variable.withString(ownerId), Variable.withString('')],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('id'): row.read<String>('display_name'),
+    };
+  }
+
   /// Use the same uncapped people population and block filter as Field search.
   Future<bool> isVisible(String ownerId, String personId) async {
     final row = await _db

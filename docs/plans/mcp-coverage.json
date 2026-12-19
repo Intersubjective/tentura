@@ -58,7 +58,13 @@
     "snapshot_not_found",
     "invalid_window_cursor",
     "invalid_receipt_id",
-    "window_not_complete"
+    "window_not_complete",
+    "post_unavailable",
+    "invalid_lifetime",
+    "invalid_post",
+    "invalid_recipients",
+    "invalid_note",
+    "recipients_unavailable"
   ],
   "restrictions": [
     "scope",
@@ -915,6 +921,81 @@
         "operation_in_progress",
         "rate_limited",
         "person_unavailable"
+      ]
+    },
+    "tentura_post_draft": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable",
+        "invalid_lifetime"
+      ]
+    },
+    "tentura_post_publish": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "post_unavailable",
+        "invalid_post",
+        "invalid_recipients",
+        "invalid_note",
+        "recipients_unavailable"
+      ]
+    },
+    "tentura_post_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_post_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
+      ]
+    },
+    "tentura_post_recipients": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
       ]
     }
   },
@@ -4863,15 +4944,23 @@
       "operation": "MyPosts",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/posts_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post.dart#QueryPost.myPosts",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MyPosts in packages/client/lib/features/inbox/data/gql/my_posts.graphql",
-      "outputSchema": "selection set of MyPosts (myPosts) in packages/client/lib/features/inbox/data/gql/my_posts.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post.dart#QueryPost.myPosts; MCP tentura_post_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; Post author or authorized recipient for reads, author only for composition",
+      "inputSchema": "variables of query MyPosts in packages/client/lib/features/inbox/data/gql/my_posts.graphql; tools/list inputSchema of tentura_post_list",
+      "outputSchema": "selection set of MyPosts (myPosts) in packages/client/lib/features/inbox/data/gql/my_posts.graphql; tools/list outputSchema of tentura_post_list",
+      "tools": [
+        "tentura_post_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "B06",
-      "testPath": "packages/server/test/api/controllers/graphql/query_post_test.dart"
+      "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyPrivateLabelsForUser",
@@ -6111,15 +6200,23 @@
       "operation": "PostPublish",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/post_publish_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postPublish",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PostPublish in packages/client/lib/features/beacon/data/gql/post_publish.graphql",
-      "outputSchema": "selection set of PostPublish (postPublish) in packages/client/lib/features/beacon/data/gql/post_publish.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postPublish; MCP tentura_post_publish (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; Post author or authorized recipient for reads, author only for composition",
+      "inputSchema": "variables of mutation PostPublish in packages/client/lib/features/beacon/data/gql/post_publish.graphql; tools/list inputSchema of tentura_post_publish",
+      "outputSchema": "selection set of PostPublish (postPublish) in packages/client/lib/features/beacon/data/gql/post_publish.graphql; tools/list outputSchema of tentura_post_publish",
+      "tools": [
+        "tentura_post_publish"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "partial",
       "owner": "B06",
-      "testPath": "packages/server/test/api/controllers/graphql/missing_post_request_error_code_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PostReturn",
@@ -6162,15 +6259,24 @@
       "operation": "PostSummary",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/posts_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post.dart#QueryPost.postSummary",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PostSummary in packages/client/lib/features/inbox/data/gql/post_summary.graphql",
-      "outputSchema": "selection set of PostSummary (postSummary) in packages/client/lib/features/inbox/data/gql/post_summary.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post.dart#QueryPost.postSummary; MCP tentura_post_get, tentura_post_recipients (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; Post author or authorized recipient for reads, author only for composition; recipient preview author only",
+      "inputSchema": "variables of query PostSummary in packages/client/lib/features/inbox/data/gql/post_summary.graphql; tools/list inputSchema of tentura_post_get, tentura_post_recipients",
+      "outputSchema": "selection set of PostSummary (postSummary) in packages/client/lib/features/inbox/data/gql/post_summary.graphql; tools/list outputSchema of tentura_post_get, tentura_post_recipients",
+      "tools": [
+        "tentura_post_get",
+        "tentura_post_recipients"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "B06",
-      "testPath": "packages/server/test/api/controllers/graphql/missing_post_request_error_code_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PostUpdateDraft",
@@ -6179,15 +6285,23 @@
       "operation": "PostUpdateDraft",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postUpdateDraft",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PostUpdateDraft in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql",
-      "outputSchema": "selection set of PostUpdateDraft (postUpdateDraft) in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postUpdateDraft; MCP tentura_post_draft (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; Post author or authorized recipient for reads, author only for composition",
+      "inputSchema": "variables of mutation PostUpdateDraft in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql; tools/list inputSchema of tentura_post_draft",
+      "outputSchema": "selection set of PostUpdateDraft (postUpdateDraft) in packages/client/lib/features/beacon/data/gql/post_update_draft.graphql; tools/list outputSchema of tentura_post_draft",
+      "tools": [
+        "tentura_post_draft"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "partial",
       "owner": "B06",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_post_update_draft_test.dart"
+      "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ProfileCoCommitted",
@@ -8755,15 +8869,24 @@
       "screen": "PostCreateScreen",
       "uiEntry": "packages/client/lib/features/beacon_create/ui/screen/post_create_screen.dart#PostCreateScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon_create/ui/screen/post_create_screen.dart#PostCreateScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/beacon_create/ui/screen/post_create_screen.dart#PostCreateScreen; MCP tentura_post_draft, tentura_post_recipients, tentura_post_publish (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites, packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "signed-in client session; MCP OAuth requests.write, tentura.read; Post author or authorized recipient for reads, author only for composition",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_post_draft, tentura_post_recipients, tentura_post_publish",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_post_draft, tentura_post_recipients, tentura_post_publish",
+      "tools": [
+        "tentura_post_draft",
+        "tentura_post_recipients",
+        "tentura_post_publish"
+      ],
+      "visibleUnder": [
+        "full"
+      ],
+      "status": "partial",
       "owner": "B06",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.PostViewHostScreen",

@@ -83,6 +83,7 @@ import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
+import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import 'package:tentura_server/domain/use_case/session_case.dart';
@@ -120,6 +121,7 @@ import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
+import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
 import 'controllers/mcp/mcp_request_writes.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
@@ -574,6 +576,8 @@ class RootRouter {
       GetIt.I<PeopleTagsCase>(),
     );
     late final peopleReads = McpPeopleReads(
+      posts: GetIt.I<PostCase>(),
+      postCandidates: peopleReadRepository.postCandidates,
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
       capabilities: GetIt.I<CapabilityProjectionCase>(),
@@ -636,6 +640,13 @@ class RootRouter {
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
+          ...mcpPostWrites(
+            GetIt.I<BeaconCase>(),
+            GetIt.I<PostCase>(),
+            GetIt.I<ForwardCase>(),
+            GetIt.I<MutatingUnitOfWorkPort>(),
+            operations,
+          ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
           mcpDiscussionActName: mcpDiscussionAct(
             GetIt.I<BeaconRoomCase>(),

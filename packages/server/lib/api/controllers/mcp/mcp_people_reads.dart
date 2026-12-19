@@ -41,9 +41,11 @@ import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/search_words.dart';
 
 import '../tag_evidence_json.dart';
+import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
@@ -60,6 +62,8 @@ typedef _PageRequest = ({
 final class McpPeopleReads {
   McpPeopleReads({
     required this._field,
+    required this._posts,
+    required this._postCandidates,
     required this._tags,
     required this._capabilities,
     required this._notes,
@@ -83,6 +87,8 @@ final class McpPeopleReads {
        _tagEvidenceCursor = TagEvidenceCursorCodec(secret);
 
   final ConstellationFieldCase _field;
+  final PostCase _posts;
+  final Future<Map<String, String>> Function(String) _postCandidates;
   final PeopleTagsCase _tags;
   final CapabilityProjectionCase _capabilities;
   final PersonNoteCase _notes;
@@ -258,6 +264,31 @@ final class McpPeopleReads {
       requiredFields: const ['request_id', 'scope'],
       outputFields: const ['items', 'nextCursor'],
     ),
+    'tentura_post_get': _readTool(
+      'Read an addressed Post summary',
+      _post,
+      properties: const {
+        'post_id': {'type': 'string'},
+      },
+      requiredFields: const ['post_id'],
+      outputFields: const ['post_id', 'authorId', 'rootExcerpt', 'expiresAt'],
+    ),
+    'tentura_post_list': _readTool(
+      'List my Posts, including my drafts',
+      _postList,
+      properties: _pageProperties,
+      outputFields: const ['items', 'nextCursor'],
+    ),
+    'tentura_post_recipients': _readTool(
+      'Preview eligible recipients of my Post',
+      (agent, args) => _post(agent, args, recipients: true),
+      properties: const {
+        'post_id': {'type': 'string'},
+        ..._pageProperties,
+      },
+      requiredFields: const ['post_id'],
+      outputFields: const ['items', 'nextCursor'],
+    ),
     'tentura_request_forward_candidates': _readTool(
       'List possible Request recipients or explain one candidate’s path',
       _requestRecipients,
@@ -286,6 +317,74 @@ final class McpPeopleReads {
       ],
     ),
   };
+
+  Future<_Json> _postList(AuthenticatedAgent agent, _Json args) async {
+    final page = _pageRequest(agent, args, 'mcp-posts');
+    final rows = await _posts.myPosts(agent.user.id);
+    final (:items, :nextCursor) = _page(page, rows, (row) => row.id);
+    return {
+      'items': [
+        for (final post in items)
+          {'post_id': post.id, 'status': post.status.smallintValue},
+      ],
+      'nextCursor': nextCursor,
+    };
+  }
+
+  Future<_Json> _post(
+    AuthenticatedAgent agent,
+    _Json args, {
+    bool recipients = false,
+  }) async {
+    final id = _stringArgument(args, 'post_id');
+    if (id == null) throw const FormatException('Expected post_id');
+    final viewer = agent.user.id;
+    final post = await _posts.postSummary(viewerId: viewer, beaconId: id);
+    if (post == null || recipients && !post.isAuthor) {
+      throw postUnavailable;
+    }
+    if (recipients) {
+      final page = _pageRequest(agent, args, 'mcp-post-recipients:$id');
+      final peers = await _postCandidates(viewer);
+      final eligible = await _forwards.eligiblePostRecipients(
+        senderId: viewer,
+        beaconId: id,
+        recipientIds: peers.keys,
+      );
+      final (:items, :nextCursor) = _page(
+        page,
+        peers.entries.where((p) => eligible.contains(p.key)),
+        (p) => p.key,
+      );
+      return {
+        'items': [
+          for (final p in items)
+            {'id': p.key, 'displayName': _authored(p.value, p.key, p.value)},
+        ],
+        'nextCursor': nextCursor,
+      };
+    }
+    return {
+      'post_id': post.id,
+      'authorId': post.authorId,
+      'authorName': _authored(post.authorName, post.authorId, post.authorName),
+      'authorAvatar': post.authorAvatar,
+      'forwardedById': post.forwardedById,
+      'forwardedByName': switch (post.forwardedByName) {
+        final name? => _authored(name, post.forwardedById, name),
+        null => null,
+      },
+      'rootExcerpt': switch (post.rootExcerpt) {
+        final text? => _authored(text, post.authorId, post.authorName),
+        null => null,
+      },
+      'rootImageUrl': post.rootImageUrl,
+      'rootImageUrls': post.rootImageUrls,
+      'rootImageCount': post.rootImageCount,
+      'status': post.status.smallintValue,
+      'expiresAt': post.expiresAt?.toUtc().toIso8601String(),
+    };
+  }
 
   Future<_Json> _requests(AuthenticatedAgent agent, _Json arguments) async {
     final page = _pageRequest(agent, arguments, 'mcp-requests-list');

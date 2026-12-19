@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
@@ -213,13 +214,16 @@ final class McpToolCall {
       }
     }
     final recipientField = switch (name) {
-      'request_forward' => 'recipient_ids',
+      'request_forward' || mcpPostPublishName => 'recipient_ids',
       mcpRequestShareName => 'recipients',
       _ => null,
     };
     final units = recipientField == null
         ? 1
-        : _recipientCount(business[recipientField]);
+        : _recipientCount(
+            business[recipientField],
+            allowEmpty: name == mcpPostPublishName,
+          );
     final AgentConfirmationProof? proof;
     if (formAttempt) {
       final signature = state?.group(2);
@@ -282,7 +286,9 @@ final class McpToolCall {
               final response =
                   prepared?.output ??
                   await tool.invoke(
-                    shares || name == mcpDiscussionPostName
+                    shares ||
+                            name == mcpDiscussionPostName ||
+                            name == mcpPostPublishName
                         ? {...business, 'operation': key}
                         : business,
                   );
@@ -450,9 +456,9 @@ final class McpToolCall {
     }
   }
 
-  static int _recipientCount(Object? value) {
+  static int _recipientCount(Object? value, {required bool allowEmpty}) {
     if (value is! List<Object?> ||
-        value.isEmpty ||
+        (!allowEmpty && value.isEmpty) ||
         !value.every(
           (recipient) => recipient is String && recipient.isNotEmpty,
         )) {

@@ -46,17 +46,17 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 15 |
-| partial | 64 |
-| missing | 290 |
+| partial | 69 |
+| missing | 285 |
 | excluded | 112 |
 
 Total rows: 481.
 
 By surface:
 
-- GraphQL: full 12, partial 44, missing 262, excluded 15
+- GraphQL: full 12, partial 48, missing 258, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 18, missing 17, excluded 47
+- non-GQL: full 0, partial 19, missing 16, excluded 47
 - MCP-only: full 1, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -142,11 +142,13 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 ### B06 Prepare addressed Posts
 
-- `gql.MyPosts` missing: My Posts (query, inbox)
-- `gql.PostPublish` missing: Post Publish (mutation, beacon)
-- `gql.PostSummary` missing: Post Summary (query, inbox)
-- `gql.PostUpdateDraft` missing: Post Update Draft (mutation, beacon)
-- `screen.PostCreateScreen` missing: Open Post Create Screen (navigation)
+- `gql.MyPosts` partial: My Posts (query, inbox)
+- `gql.PostPublish` partial: Post Publish (mutation, beacon)
+- `gql.PostSummary` partial: Post Summary (query, inbox)
+- `gql.PostUpdateDraft` partial: Post Update Draft (mutation, beacon)
+- `screen.PostCreateScreen` partial: Open Post Create Screen (navigation)
+
+`tentura_post_list` and `tentura_post_get` (`tentura.read`) project `PostCase.myPosts` and `postSummary` for the caller, not public search. `tentura_post_recipients` (`tentura.read`) previews real accounts for the author using Field candidates and the Post forward gate. Both lists use `limit` and `cursor`. `tentura_post_draft` (`requests.write`) saves or edits a private text draft. Only `tentura_post_publish` (`requests.write`) opens it and delivers to the approved IDs, with optional notes. No phantom delivery or Request substitution. Both writes use `operation_id`. Partial: compact summaries, text only; attachment add/remove and publication with images stay with M02. HTTP/PostgreSQL evidence: `packages/server/test/agent/parity/b06_pg_test.dart`.
 
 ### B08 Prepare personal invitations and resume delivery
 
