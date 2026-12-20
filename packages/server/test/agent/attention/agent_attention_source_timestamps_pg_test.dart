@@ -96,15 +96,23 @@ SELECT created_at FROM public.$table WHERE beacon_id = @request AND $predicate
       final people = PeopleReadPgFixture(f.api);
       await people.voteFor(f.owner, f.peer);
       final phantom = await people.createPhantom(f.owner, 'Pat');
+      final merges = getIt<PhantomMergeCase>();
+      expect(
+        await merges.link(ownerId: f.owner, phantomId: phantom, userId: f.peer),
+        isTrue,
+      );
+      final proposal = (await merges.pendingLinkProposalIds(f.peer)).single;
+      // The merge happens when the account answers «That's me». Its owner
+      // transaction omits the answering account's identity.
       final start = await getIt<OwnerGraphTransactionPort>().run(
         {f.owner},
-        f.owner,
-        (_) => delayedWrite(f.owner, () async {
+        '',
+        (_) => delayedWrite('', () async {
           expect(
-            await getIt<PhantomMergeCase>().link(
-              ownerId: f.owner,
-              phantomId: phantom,
+            await merges.answerLinkProposal(
+              id: proposal,
               userId: f.peer,
+              confirm: true,
             ),
             isTrue,
           );

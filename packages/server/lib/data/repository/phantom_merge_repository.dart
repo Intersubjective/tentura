@@ -496,15 +496,22 @@ SELECT public.emit_realtime_entity_change_strict(
 ''',
       [ownerId, phantomId, userId, origin.code, mergeId],
     );
-    if (origin == PhantomMergeOrigin.manualLink) {
-      await _database.customStatement(
-        r'''
-INSERT INTO public.phantom_link_proposal (id, merge_id, owner_id, user_id)
-SELECT $1, id, owner_id, user_id FROM public.phantom_merge WHERE id = $2
+    await _database.customStatement(
+      r'''
+UPDATE public.phantom_link_proposal
+SET state = CASE WHEN $4 THEN 'confirmed' ELSE 'withdrawn' END,
+    merge_id = CASE WHEN $4 THEN $5 ELSE merge_id END
+WHERE owner_id = $1 AND phantom_id = $2 AND state = 'pending'
+  AND (NOT $4 OR user_id = $3)
 ''',
-        [generateId('LP'), mergeId],
-      );
-    }
+      [
+        ownerId,
+        phantomId,
+        userId,
+        origin == PhantomMergeOrigin.manualLink,
+        mergeId,
+      ],
+    );
     await _attention.recordPersonMerged(
       ownerId: ownerId,
       phantomId: phantomId,
@@ -536,25 +543,77 @@ SELECT $1, id, owner_id, user_id FROM public.phantom_merge WHERE id = $2
     );
   }
 
+  @override
+  Future<void> propose(OwnerGraphScope scope, PhantomMergeTarget target) async {
+    final (:ownerId, :phantomId, :userId) = target;
+    await withdrawLinkProposal(scope, ownerId: ownerId, phantomId: phantomId);
+    // The phantom trigger refreshes the owner's map. The same transaction
+    // invalidates the account's review.
+    await _database.customStatement(
+      r'''
+WITH proposed AS (
+  INSERT INTO public.phantom_link_proposal (id, owner_id, phantom_id, user_id)
+  VALUES ($4, $1, $2, $3)
+  RETURNING user_id
+), touched AS (
+  UPDATE public.phantom SET revision = revision + 1, updated_at = now()
+  WHERE owner_id = $1 AND id = $2
+)
+SELECT public.emit_realtime_entity_change_strict(
+  'phantom', user_id, 'update', ARRAY[user_id]
+) FROM proposed
+''',
+      [ownerId, phantomId, userId, generateId('LP')],
+    );
+  }
+
+  @override
+  Future<bool> withdrawLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String phantomId,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // The phantom trigger refreshes the owner's map; the account's review
+    // drops the proposal.
+    final rows = await _database
+        .customSelect(
+          r'''
+WITH withdrawn AS (
+  UPDATE public.phantom_link_proposal SET state = 'withdrawn'
+  WHERE owner_id = $1 AND phantom_id = $2 AND state = 'pending'
+  RETURNING user_id
+), touched AS (
+  UPDATE public.phantom SET revision = revision + 1, updated_at = now()
+  WHERE owner_id = $1 AND id = $2 AND EXISTS (SELECT 1 FROM withdrawn)
+)
+SELECT public.emit_realtime_entity_change_strict(
+  'phantom', user_id, 'update', ARRAY[user_id]
+) FROM withdrawn
+''',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(phantomId),
+          ],
+        )
+        .get();
+    return rows.isNotEmpty;
+  }
+
   static const _pendingLinkProposalsSql = r'''
 SELECT id, owner_id FROM public.phantom_link_proposal
 WHERE user_id = $1 AND state = 'pending'
 ''';
 
   @override
-  Future<List<({String id, String ownerId})>> pendingLinkProposals(
-    String userId,
-  ) async {
+  Future<List<String>> pendingLinkProposalIds(String userId) async {
     final rows = await _database
         .customSelect(
           '$_pendingLinkProposalsSql ORDER BY id',
           variables: [Variable.withString(userId)],
         )
         .get();
-    return [
-      for (final row in rows)
-        (id: row.read<String>('id'), ownerId: row.read<String>('owner_id')),
-    ];
+    return [for (final row in rows) row.read<String>('id')];
   }
 
   @override
@@ -603,67 +662,139 @@ ORDER BY entry.id
     return (owners: owners, pendingProposals: pendingProposals);
   }
 
-  @override
-  Future<bool> answerLinkProposal({
-    required String id,
-    required String userId,
-    required bool confirm,
-  }) async {
-    final count = await _database.customUpdate(
-      r'''
-UPDATE public.phantom_link_proposal
-SET state = CASE WHEN $3 THEN 'confirmed' ELSE 'rejected' END
+  static const _answerableProposalSql = r'''
+FROM public.phantom_link_proposal
 WHERE id = $1 AND user_id = $2 AND state = 'pending'
   AND NOT public.block_hides(user_id, owner_id)
-''',
-      variables: [
-        Variable.withString(id),
-        Variable.withString(userId),
-        Variable.withBool(confirm),
-      ],
-    );
-    return count == 1;
+''';
+
+  @override
+  Future<String?> linkProposalOwner({
+    required String id,
+    required String userId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          'SELECT owner_id $_answerableProposalSql',
+          variables: [Variable.withString(id), Variable.withString(userId)],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('owner_id');
   }
 
   @override
-  Future<Set<String>> rejectLinkProposalsForRemoval(
+  Future<({PhantomMergeTarget target, String? mergeId})?> lockLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required String userId,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    final row = await _database
+        .customSelect(
+          'SELECT phantom_id, merge_id $_answerableProposalSql'
+          r' AND owner_id = $3 FOR UPDATE',
+          variables: [
+            Variable.withString(id),
+            Variable.withString(userId),
+            Variable.withString(ownerId),
+          ],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            target: (
+              ownerId: ownerId,
+              phantomId: row.read<String>('phantom_id'),
+              userId: userId,
+            ),
+            mergeId: row.readNullable<String>('merge_id'),
+          );
+  }
+
+  @override
+  Future<void> settleLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required bool confirmed,
+  }) async {
+    requireOwnerGraphScope(_database, scope, ownerId);
+    // The phantom trigger refreshes the owner's map.
+    await _database.customStatement(
+      r'''
+WITH settled AS (
+  UPDATE public.phantom_link_proposal
+  SET state = CASE WHEN $3 THEN 'confirmed' ELSE 'rejected' END
+  WHERE owner_id = $1 AND id = $2 AND state = 'pending'
+  RETURNING phantom_id
+)
+UPDATE public.phantom SET revision = revision + 1, updated_at = now()
+WHERE owner_id = $1 AND id IN (SELECT phantom_id FROM settled)
+''',
+      [ownerId, id, confirmed],
+    );
+  }
+
+  @override
+  Future<Set<String>> removeFromMaps(
     OwnerGraphScope scope, {
     required String userId,
   }) async {
-    for (final ownerId in scope.ownerIds) {
-      requireOwnerGraphScope(_database, scope, ownerId);
-    }
-    // Check the owner coverage in the same snapshot as the rejecting write.
-    final rows = await _database
+    final links = await _database
         .customSelect(
           r'''
-WITH unlocked_owners AS (
-  SELECT DISTINCT owner_id FROM public.phantom_link_proposal
-  WHERE user_id = $1 AND state = 'pending'
-    AND NOT (owner_id = ANY($2::text[]))
-), rejected AS (
-  UPDATE public.phantom_link_proposal
-  SET state = 'rejected'
-  WHERE user_id = $1 AND state = 'pending'
-    AND NOT EXISTS (SELECT 1 FROM unlocked_owners)
-  RETURNING merge_id, owner_id
-), marked AS (
-  UPDATE public.phantom AS p
-  SET removal_requested_at = now()
-  FROM rejected AS r
-  JOIN public.phantom_merge AS m ON m.id = r.merge_id AND m.owner_id = r.owner_id
-  WHERE p.id = m.phantom_id AND p.owner_id = m.owner_id
-    AND p.removal_requested_at IS NULL
-)
-SELECT owner_id FROM unlocked_owners
+SELECT owner_id, NULL AS phantom_id FROM public.phantom_link_proposal
+WHERE user_id = $1 AND state = 'pending'
+UNION ALL
+SELECT owner_id, id FROM public.phantom
+WHERE merged_user_id = $1 AND merged_at IS NOT NULL
+ORDER BY owner_id, phantom_id
 ''',
-          variables: [
-            Variable.withString(userId),
-            Variable(TypedValue(Type.textArray, scope.ownerIds.toList())),
-          ],
+          variables: [Variable.withString(userId)],
         )
         .get();
-    return {for (final row in rows) row.read<String>('owner_id')};
+    final unlockedOwners = {
+      for (final row in links)
+        if (!scope.ownerIds.contains(row.read<String>('owner_id')))
+          row.read<String>('owner_id'),
+    };
+    if (unlockedOwners.isNotEmpty) return unlockedOwners;
+
+    // Each affected entry gets a mark visible only to its owner.
+    await _database.customStatement(
+      r'''
+WITH rejected AS (
+  UPDATE public.phantom_link_proposal SET state = 'rejected'
+  WHERE user_id = $1 AND state = 'pending'
+  RETURNING owner_id, phantom_id
+), merged AS (
+  SELECT owner_id, id AS phantom_id FROM public.phantom
+  WHERE merged_user_id = $1 AND merged_at IS NOT NULL
+)
+UPDATE public.phantom AS p SET removal_requested_at = now()
+WHERE (p.owner_id, p.id) IN (
+  SELECT owner_id, phantom_id FROM rejected
+  UNION SELECT owner_id, phantom_id FROM merged
+) AND p.removal_requested_at IS NULL
+''',
+      [userId],
+    );
+    for (final row in links) {
+      final ownerId = row.read<String>('owner_id');
+      final phantomId = row.readNullable<String>('phantom_id');
+      if (phantomId == null) continue;
+      final mergeId = await lockCurrentMerge(
+        scope,
+        ownerId: ownerId,
+        phantomId: phantomId,
+      );
+      if (mergeId != null) {
+        await unmerge(scope, ownerId: ownerId, mergeId: mergeId);
+      }
+    }
+    return const {};
   }
 
   @override

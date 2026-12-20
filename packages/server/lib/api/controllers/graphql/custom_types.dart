@@ -1534,6 +1534,7 @@ final gqlTypeConstellationPhantom =
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
         field('removalRequested', graphQLBoolean.nonNullable()),
+        field('pendingLinkUserId', graphQLString),
         field(
           'removalRequests',
           GraphQLListType(

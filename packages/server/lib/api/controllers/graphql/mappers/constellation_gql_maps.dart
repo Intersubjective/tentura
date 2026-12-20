@@ -50,6 +50,7 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'inviteCreatedAt': phantom.inviteCreatedAt?.toIso8601String(),
         'createdAt': phantom.createdAt.toIso8601String(),
         'removalRequested': phantom.removalRequested,
+        'pendingLinkUserId': phantom.pendingLinkUserId,
         'removalRequests': [
           for (final request in phantom.removalRequests)
             {

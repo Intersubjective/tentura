@@ -72,6 +72,7 @@ class PhantomRecord {
     this.privateAvatarObjectKey,
     this.removalRequested = false,
     this.removalRequests = const [],
+    this.pendingLinkUserId,
   });
 
   final String id;
@@ -84,6 +85,9 @@ class PhantomRecord {
   final String? privateAvatarObjectKey;
   final bool removalRequested;
   final List<({String askerId, String askerDisplayName})> removalRequests;
+
+  /// The account a pending manual link waits for.
+  final String? pendingLinkUserId;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 

@@ -19,6 +19,7 @@ import 'package:tentura_server/env.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/hasura_pg_jwt_keys.dart';
 import '../../../support/isolated_hasura_session.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -106,15 +107,19 @@ VALUES ('$_person', '$_owner', 'Anna K.')
 
     Future<Map<String, Object?>> mutate(
       String query,
-      Map<String, String> variables,
-    ) async {
+      Map<String, Object?> variables, {
+      String? actor,
+    }) async {
+      final token = actor == null
+          ? ownerToken
+          : getIt<AuthCase>().issueAccessToken(actor).rawToken;
       final reply = await handler(
         Request(
           'POST',
           Uri.parse('$_origin/api/v2/graphql'),
           headers: {
             'content-type': 'application/json',
-            'authorization': 'Bearer $ownerToken',
+            'authorization': 'Bearer $token',
           },
           body: jsonEncode({'query': query, 'variables': variables}),
         ),
@@ -238,6 +243,9 @@ VALUES ('$_owner', '$_contact', 1)
       );
       expect(link['errors'], isNull, reason: jsonEncode(link));
       expect(link['data'], {'phantomLink': true});
+      await confirmPendingLink(
+        (query, variables) => mutate(query, variables, actor: _contact),
+      );
       expect(
         await writer.execute('''
 SELECT id FROM public.invitation

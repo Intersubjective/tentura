@@ -20,6 +20,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
@@ -1022,6 +1023,9 @@ mutation RemoveNote($userId: String, $phantomId: String) {
       actor: actor,
     );
     _expectSuccess(reply, 'phantomLink');
+    await confirmPendingLink(
+      (query, variables) => _post(query, variables, actor: _person),
+    );
   }
 
   Future<void> unlink(String phantomId) async {

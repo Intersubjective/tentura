@@ -33,6 +33,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../support/account_limit_override_fixture.dart';
 import '../../support/disposable_pg_target.dart';
+import '../../support/link_proposal_confirm.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/pg_wait.dart';
@@ -1164,6 +1165,9 @@ final class _UnlinkApi {
     expect(reply, {
       'data': {'phantomLink': true},
     });
+    await confirmPendingLink(
+      (query, variables) => _post(query, variables, actor: user),
+    );
   }
 
   Future<String> ensureInvite(String phantom) async {

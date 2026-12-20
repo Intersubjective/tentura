@@ -21,7 +21,15 @@ final class PhantomMerged implements PhantomMergeResult {
   final List<PhantomForwardClaim> _claimedForwards;
 }
 
-enum PhantomMergeGuardFailure implements PhantomMergeResult {
+sealed class _MergeGuard {}
+
+final class _MergeAllowed implements _MergeGuard {
+  const _MergeAllowed(this.displayName);
+
+  final String displayName;
+}
+
+enum PhantomMergeGuardFailure implements PhantomMergeResult, _MergeGuard {
   deleted,
   inactive,
   self,
@@ -52,63 +60,98 @@ final class PhantomMergeCase {
   final Logger _logger;
   final LockStepHook? _lockStepHook;
 
+  /// An owner linking an entry from their Field proposes the link. The entry
+  /// merges only when the account answers «That's me».
   Future<bool> link({
     required String ownerId,
     required String phantomId,
     required String userId,
   }) async {
-    final result = await merge(
-      ownerId: ownerId,
-      phantomId: phantomId,
-      userId: userId,
-    );
-    return switch (result) {
-      PhantomMerged() => true,
-      PhantomMergeGuardFailure() => throw IdNotFoundException(id: phantomId),
-    };
+    final target = (ownerId: ownerId, phantomId: phantomId, userId: userId);
+    final guard = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      final guard = await _guardMerge(scope, target, null);
+      if (guard is _MergeAllowed) await _merges.propose(scope, target);
+      return guard;
+    });
+    if (guard is PhantomMergeGuardFailure) {
+      throw IdNotFoundException(id: phantomId);
+    }
+    return true;
   }
 
-  Future<List<String>> pendingLinkProposalIds(String userId) async => [
-    for (final proposal in await _merges.pendingLinkProposals(userId))
-      proposal.id,
-  ];
+  Future<List<String>> pendingLinkProposalIds(String userId) =>
+      _merges.pendingLinkProposalIds(userId);
 
   Future<PhantomJoinerReview> joinerReview(String userId) =>
       _merges.joinerReview(userId);
 
   static final _linkProposalId = RegExp(r'^LP[0-9a-f]{12}$');
 
+  /// «That's me» merges the entry for its owner; «Not me» leaves it a
+  /// placeholder.
   Future<bool> answerLinkProposal({
     required String id,
     required String userId,
     required bool confirm,
   }) async {
-    if (!_linkProposalId.hasMatch(id) ||
-        !await _merges.answerLinkProposal(
-          id: id,
-          userId: userId,
-          confirm: confirm,
-        )) {
-      throw const IdNotFoundException(description: 'Link proposal not found');
+    const notFound = IdNotFoundException(
+      description: 'Link proposal not found',
+    );
+    final ownerId = _linkProposalId.hasMatch(id)
+        ? await _merges.linkProposalOwner(id: id, userId: userId)
+        : null;
+    if (ownerId == null) throw notFound;
+    // Owner invalidations must omit the answering account's identity.
+    final answer = await _ownerGraph.run({ownerId}, '', (scope) async {
+      final proposal = await _merges.lockLinkProposal(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        userId: userId,
+      );
+      if (proposal == null) return null;
+      if (confirm && proposal.mergeId == null) {
+        return (
+          merged: await _mergeInScope(
+            scope,
+            proposal.target,
+            PhantomMergeOrigin.manualLink,
+          ),
+        );
+      }
+      await _merges.settleLinkProposal(
+        scope,
+        ownerId: ownerId,
+        id: id,
+        confirmed: confirm,
+      );
+      // A proposal stored before m0399 already carries its merge.
+      final mergeId = proposal.mergeId;
+      if (!confirm && mergeId != null) {
+        await _merges.unmerge(scope, ownerId: ownerId, mergeId: mergeId);
+      }
+      return (merged: null);
+    });
+    if (answer == null || answer.merged is PhantomMergeGuardFailure) {
+      throw notFound;
     }
+    await _deliverMergedForwards(answer.merged);
     return true;
   }
 
   Future<bool> removeFromMaps(String userId) async {
-    final pending = await _merges.pendingLinkProposals(userId);
-    final owners = {for (final proposal in pending) proposal.ownerId};
-    while (owners.isNotEmpty) {
+    final owners = <String>{};
+    while (true) {
       // Owner invalidations must omit the requesting account's identity.
       final unlockedOwners = await _ownerGraph.run(
-        owners,
+        Set.of(owners),
         '',
-        (scope) => _merges.rejectLinkProposalsForRemoval(scope, userId: userId),
+        (scope) => _merges.removeFromMaps(scope, userId: userId),
       );
-      if (unlockedOwners.isEmpty) break;
+      if (unlockedOwners.isEmpty) return true;
       // Acquire the expanded set in order in a fresh transaction.
       owners.addAll(unlockedOwners);
     }
-    return true;
   }
 
   Future<bool> unmerge({
@@ -121,6 +164,16 @@ final class PhantomMergeCase {
       ownerId: ownerId,
       phantomId: phantomId,
     );
+    if (currentMergeId == null &&
+        mergeId == null &&
+        await _merges.withdrawLinkProposal(
+          scope,
+          ownerId: ownerId,
+          phantomId: phantomId,
+        )) {
+      // Unlinking a link the account has not answered yet withdraws it.
+      return true;
+    }
     if (currentMergeId == null ||
         (mergeId != null && mergeId != currentMergeId)) {
       throw IdNotFoundException(id: phantomId);
@@ -158,6 +211,50 @@ final class PhantomMergeCase {
     PhantomMergeTarget target,
     PhantomMergeOrigin? authorizedOrigin,
   ) async {
+    final String displayName;
+    switch (await _guardMerge(scope, target, authorizedOrigin)) {
+      case final PhantomMergeGuardFailure failure:
+        return failure;
+      case _MergeAllowed(displayName: final name):
+        displayName = name;
+    }
+    final (:ownerId, :phantomId, :userId) = target;
+    final origin = authorizedOrigin ?? PhantomMergeOrigin.manualLink;
+    final mergeId = await _merges.merge(
+      scope,
+      target,
+      origin: origin,
+      displayName: displayName,
+    );
+    if (origin == PhantomMergeOrigin.manualLink &&
+        await _blocks.isBlockedPair(a: ownerId, b: userId)) {
+      await _pendingForwards.lapseBlocked(
+        scope,
+        phantomId: phantomId,
+        senderId: ownerId,
+      );
+      return PhantomMerged(mergeId);
+    }
+    final claimedForwards = await _pendingForwards.assignForMerge(
+      scope,
+      phantomId: phantomId,
+      senderId: ownerId,
+      mergeId: mergeId,
+      recipientId: userId,
+      source: origin == PhantomMergeOrigin.manualLink
+          ? PhantomForwardDeliverySource.manualOffer
+          : PhantomForwardDeliverySource.inviteClaim,
+    );
+    return PhantomMerged(mergeId, claimedForwards);
+  }
+
+  /// Checks a merge, or the manual link that proposes one. [authorizedOrigin]
+  /// is null when the owner picks the account from their Field.
+  Future<_MergeGuard> _guardMerge(
+    OwnerGraphScope scope,
+    PhantomMergeTarget target,
+    PhantomMergeOrigin? authorizedOrigin,
+  ) async {
     final (:ownerId, :phantomId, :userId) = target;
     final origin = authorizedOrigin ?? PhantomMergeOrigin.manualLink;
     if (origin == PhantomMergeOrigin.manualLink) {
@@ -185,33 +282,7 @@ final class PhantomMergeCase {
         !await _merges.isInFieldPopulation(scope, target)) {
       throw IdNotFoundException(id: userId);
     }
-
-    final mergeId = await _merges.merge(
-      scope,
-      target,
-      origin: origin,
-      displayName: entry.displayName,
-    );
-    if (origin == PhantomMergeOrigin.manualLink &&
-        await _blocks.isBlockedPair(a: ownerId, b: userId)) {
-      await _pendingForwards.lapseBlocked(
-        scope,
-        phantomId: phantomId,
-        senderId: ownerId,
-      );
-      return PhantomMerged(mergeId);
-    }
-    final claimedForwards = await _pendingForwards.assignForMerge(
-      scope,
-      phantomId: phantomId,
-      senderId: ownerId,
-      mergeId: mergeId,
-      recipientId: userId,
-      source: origin == PhantomMergeOrigin.manualLink
-          ? PhantomForwardDeliverySource.manualOffer
-          : PhantomForwardDeliverySource.inviteClaim,
-    );
-    return PhantomMerged(mergeId, claimedForwards);
+    return _MergeAllowed(entry.displayName);
   }
 
   Future<void> runDue({
