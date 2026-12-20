@@ -9,12 +9,14 @@ import 'package:tentura_server/domain/port/constellation_anchor_repository_port.
 
 import 'gql_public_user_maps.dart';
 
-Map<String, String> phantomTieToGqlMap(PhantomTie tie) => {
-  'id': tie.id,
-  'fromId': tie.fromId,
-  'toId': tie.toId,
-  'kind': tie.kind.value,
-};
+Map<String, Object> phantomTieToGqlMap(PhantomTie tie, {bool isMine = true}) =>
+    {
+      'isMine': isMine,
+      'id': tie.id,
+      'fromId': tie.fromId,
+      'toId': tie.toId,
+      'kind': tie.kind.value,
+    };
 
 Map<String, dynamic> constellationFieldToGqlMap(
   ConstellationFieldSnapshot snapshot, {
@@ -77,7 +79,10 @@ Map<String, dynamic> constellationFieldToGqlMap(
         },
       },
   ],
-  'ties': snapshot.ties.map(phantomTieToGqlMap).toList(growable: false),
+  'ties': [
+    for (final tie in snapshot.ties)
+      phantomTieToGqlMap(tie, isMine: snapshot.ownTieIds.contains(tie.id)),
+  ],
   'posts': snapshot.posts.map(_postToGqlMap).toList(growable: false),
   'memberWebs': snapshot.memberWebs
       .map(constellationMemberWebToGqlMap)

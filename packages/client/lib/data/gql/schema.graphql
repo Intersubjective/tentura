@@ -4201,6 +4201,7 @@ type mutation_root {
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
+  phantomTieDelete(id: String!): Boolean!
   phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!
   pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
   postClose(id: String!): Boolean!
@@ -8511,6 +8512,7 @@ type v2_ConstellationLinkHint {
 }
 
 type v2_PhantomTie {
+  isMine: Boolean
   id: String!
   fromId: String!
   toId: String!

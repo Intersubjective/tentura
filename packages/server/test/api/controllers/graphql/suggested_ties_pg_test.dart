@@ -259,6 +259,44 @@ Future<void> main() async {
     });
 
     test(
+      'an exact duplicate returns a duplicate error but another kind saves',
+      () async {
+        final first = await api.create(_ownEntry, _peer);
+        final duplicate = await api.createResponse(
+          _ownEntry,
+          _peer,
+          kind: _knowEachOther,
+        );
+        final second = await api.create(_ownEntry, _peer, kind: _fromVouchesTo);
+        expect(second, isNot(first));
+        expect(
+          _snapshotTies(await api.fieldSnapshot()),
+          unorderedEquals([
+            _listedTie(first, _ownEntry, _peer),
+            _listedTie(second, _ownEntry, _peer, kind: _fromVouchesTo),
+          ]),
+        );
+        _expectRefusal(duplicate, 'phantomTieCreate');
+        expect(
+          duplicate['errors'],
+          [
+            containsPair(
+              'message',
+              matches(
+                RegExp(
+                  r'\bduplicate\b|already (?:have|exists?|suggested|saved|added)|existing tie',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+          ],
+          reason:
+              'The refusal identifies a duplicate, not a generic save failure',
+        );
+      },
+    );
+
+    test(
       'the author can store and read all three kinds of suggested tie',
       () async {
         final trustBefore = await fixtures.trustCounts();

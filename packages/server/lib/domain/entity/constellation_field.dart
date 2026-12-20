@@ -25,6 +25,7 @@ class ConstellationFieldSnapshot {
     this.phantoms = const [],
     this.foreignPhantoms = const [],
     this.ties = const [],
+    this.ownTieIds = const {},
     ConstellationAnchorProjection? anchorProjection,
   }) : anchorProjection =
            anchorProjection ?? ConstellationAnchorProjection.empty;
@@ -51,6 +52,7 @@ class ConstellationFieldSnapshot {
   final List<PhantomRecord> phantoms;
   final List<ForeignPhantomRecord> foreignPhantoms;
   final List<PhantomTie> ties;
+  final Set<String> ownTieIds;
   final ConstellationAnchorProjection anchorProjection;
 }
 

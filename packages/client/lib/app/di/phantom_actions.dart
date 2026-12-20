@@ -119,6 +119,8 @@ final class PhantomActions {
     required String userId,
   }) => _people.hintDismiss(phantomId: phantomId, userId: userId);
 
+  Future<void> deleteTie(String id) => _people.deleteTie(id);
+
   Future<String> createTie({
     required String fromId,
     required String toId,

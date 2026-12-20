@@ -299,6 +299,7 @@ final class ConstellationFieldSnapshotReader {
       linkHints: linkHints,
       phantoms: phantoms,
       foreignPhantoms: foreignPhantoms,
+      ownTieIds: {for (final entry in ties) if (entry.isOwn) entry.tie.id},
       ties: [
         for (final (:isOwn, :tie) in ties)
           if (isOwn ||

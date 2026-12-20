@@ -5807,6 +5807,31 @@
       "testPath": "packages/server/test/agent/people/mcp_ties_set_pg_test.dart"
     },
     {
+      "id": "gql.PhantomTieDelete",
+      "action": "Phantom Tie Delete (mutation, phantoms)",
+      "surface": "GraphQL",
+      "operation": "PhantomTieDelete",
+      "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_tie_fields.dart#PhantomTieFields.delete; MCP tentura_ties_set (packages/server/lib/api/controllers/mcp/mcp_ties_set.dart#mcpTiesSet)",
+      "authorization": "user session JWT; only the tie author; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomTieDelete in packages/client/lib/features/phantoms/data/gql/phantom_tie_delete.graphql; tools/list inputSchema of tentura_ties_set",
+      "outputSchema": "selection set of PhantomTieDelete (phantomTieDelete) in packages/client/lib/features/phantoms/data/gql/phantom_tie_delete.graphql; tools/list outputSchema of tentura_ties_set",
+      "tools": [
+        "tentura_ties_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
+      "owner": "N02",
+      "testPath": "packages/server/test/agent/people/mcp_ties_set_pg_test.dart"
+    },
+    {
       "id": "gql.PhantomUnhide",
       "action": "Phantom Unhide (mutation, phantoms)",
       "surface": "GraphQL",

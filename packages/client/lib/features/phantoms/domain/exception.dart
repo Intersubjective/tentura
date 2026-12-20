@@ -13,6 +13,10 @@ base class PhantomWriteRefusedException implements Exception {
   String toString() => cause.toString();
 }
 
+final class PhantomTieDuplicateException extends PhantomWriteRefusedException {
+  const PhantomTieDuplicateException(super.cause);
+}
+
 final class PhantomCapReachedException extends PhantomWriteRefusedException {
   const PhantomCapReachedException(super.cause);
 }

@@ -11063,6 +11063,11 @@
   "@constellationPhantomStatus": {
     "context": "Status of a person without an account in the Field List and search"
   },
+  "suggestedTieHeading": "Ties",
+  "suggestedTieExisting": "Already tied",
+  "suggestedTieDuplicate": "You already have this tie",
+  "suggestedTieDelete": "Delete tie",
+  "suggestedTieDeleteError": "Couldn’t delete the tie. Try again.",
   "suggestedTieAction": "Suggest a tie",
   "suggestedTieSheetTitle": "Suggest a tie",
   "suggestedTieChoosePerson": "Choose who to connect with",

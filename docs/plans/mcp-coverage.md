@@ -46,15 +46,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 15 |
-| partial | 58 |
+| partial | 59 |
 | missing | 296 |
 | excluded | 112 |
 
-Total rows: 481.
+Total rows: 482.
 
 By surface:
 
-- GraphQL: full 9, partial 40, missing 269, excluded 15
+- GraphQL: full 12, partial 39, missing 268, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 18, missing 17, excluded 47
 - MCP-only: full 1, partial 0, missing 0, excluded 10
@@ -459,6 +459,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.PhantomLinkProposalRemoveMe` missing: Phantom Link Proposal Remove Me (mutation, phantoms)
 - `gql.PhantomRequestRemoval` missing: Phantom Request Removal (mutation, phantoms)
 - `gql.PhantomTieCreate` partial: Phantom Tie Create (mutation, phantoms)
+- `gql.PhantomTieDelete` partial: Phantom Tie Delete (mutation, phantoms)
 - `gql.PhantomUnhide` missing: Phantom Unhide (mutation, phantoms)
 - `gql.PhantomUnmerge` missing: Phantom Unmerge (mutation, phantoms)
 - `gql.PhantomUpdate` partial: Phantom Update (mutation, phantoms)

@@ -10,6 +10,7 @@ import 'package:tentura/features/phantoms/domain/entity/phantom.dart';
 import '../../domain/constellation_anchor_composition.dart';
 import '../../domain/constellation_consts.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
+import 'package:tentura_root/domain/entity/phantom_tie.dart';
 import 'package:tentura_root/domain/constellation/constellation_path_resolution.dart';
 import '../../domain/constellation_post_fade.dart';
 import '../../domain/constellation_trust_chain.dart';
@@ -1059,7 +1060,7 @@ class ConstellationSceneController {
       required String dstId,
       required ConstellationEdgeKind kind,
       double? fade,
-      String? tieId,
+      PhantomTie? tie,
     }) {
       // Only suggested ties can target a phantom. Keep their existing
       // precedence without letting a phantom shadow an account elsewhere.
@@ -1073,7 +1074,7 @@ class ConstellationSceneController {
       if (src == null || dst == null) {
         return;
       }
-      final kindName = tieId == null ? kind.name : '${kind.name}:$tieId';
+      final kindName = tie == null ? kind.name : '${kind.name}:${tie.id}';
       final edge = EdgeDetails(
         source: src,
         destination: dst,
@@ -1096,7 +1097,9 @@ class ConstellationSceneController {
         pattern: kind == ConstellationEdgeKind.suggestedTie
             ? GraphEdgePattern.dotted
             : GraphEdgePattern.solid,
-        arrowAtDestination: kind == ConstellationEdgeKind.helpBranch,
+        arrowAtDestination:
+            kind == ConstellationEdgeKind.helpBranch ||
+            (tie != null && tie.kind != PhantomTieKind.knowEachOther),
         semanticId:
             '${tenturaGraphNodeId(src)}->${tenturaGraphNodeId(dst)}#$kindName',
       );
@@ -1375,11 +1378,12 @@ class ConstellationSceneController {
     }
 
     for (final tie in field.ties) {
+      final reverse = tie.kind == PhantomTieKind.toVouchesFrom;
       addEdge(
-        srcId: tie.fromId,
-        dstId: tie.toId,
+        srcId: reverse ? tie.toId : tie.fromId,
+        dstId: reverse ? tie.fromId : tie.toId,
         kind: ConstellationEdgeKind.suggestedTie,
-        tieId: tie.id,
+        tie: tie,
       );
     }
 

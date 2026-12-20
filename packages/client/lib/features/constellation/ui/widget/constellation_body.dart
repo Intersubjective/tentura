@@ -1110,6 +1110,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ConstellationSelectionCubit.modifierHeld)) {
       return;
     }
+    if (selection?.state.arranging != true &&
+        selectFieldTieAt(context, cubit, scene)) {
+      return;
+    }
     if (widget.peopleTagsEnabled &&
         state.tagView == null &&
         selection?.state.arranging != true) {
@@ -1409,6 +1413,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         SharedPhantomContextPanel(
           key: ValueKey(placeholder.id),
           person: placeholder,
+          ties: fieldTieSection(context, cubit, placeholder.id),
           cubit: cubit,
           onChanged: cubit.refreshAfterPhantomWrite,
           onClose: () => cubit.selectPhantom(null),
@@ -1426,6 +1431,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           builder: (context, _) => PhantomContextPanel(
             key: ValueKey(personWithoutAccount.id),
             person: personWithoutAccount,
+            ties: fieldTieSection(context, cubit, personWithoutAccount.id),
             tags: [
               for (final tag in peopleTags?.tags ?? const <PersonTag>[])
                 if (personWithoutAccount.ownTagIds.contains(tag.id)) tag,
@@ -1528,6 +1534,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (fieldTieSection(context, cubit, personId) case final ties?)
+                ties,
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
@@ -1763,6 +1771,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.selectedPhantomId != current.selectedPhantomId ||
               previous.selectedMapPlaceholder !=
                   current.selectedMapPlaceholder ||
+              previous.field?.ties != current.field?.ties ||
+              previous.field?.ownTieIds != current.field?.ownTieIds ||
               previous.field?.linkHints != current.field?.linkHints ||
               previous.field?.peers != current.field?.peers ||
               previous.visibility != current.visibility ||

@@ -423,6 +423,7 @@ class _V2RoutingLink extends Link {
     'PhantomLinkProposalAnswer',
     'PhantomLinkProposalRemoveMe',
     'PhantomTieCreate',
+    'PhantomTieDelete',
     'PhantomUnmerge',
     'PhantomHintDismiss',
     'ConstellationAnchorsFetch',

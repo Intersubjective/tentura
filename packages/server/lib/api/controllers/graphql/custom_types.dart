@@ -1587,6 +1587,7 @@ final gqlTypeConstellationForeignPhantom =
 
 final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
   ..fields.addAll([
+    field('isMine', graphQLBoolean.nonNullable()),
     field('id', graphQLString.nonNullable()),
     field('fromId', graphQLString.nonNullable()),
     field('toId', graphQLString.nonNullable()),

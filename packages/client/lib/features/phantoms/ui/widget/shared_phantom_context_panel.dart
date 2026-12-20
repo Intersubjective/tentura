@@ -13,6 +13,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
     required this.cubit,
     required this.onChanged,
     required this.onClose,
+    this.ties,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
   final ConstellationCubit cubit;
   final Future<void> Function() onChanged;
   final VoidCallback onClose;
+  final Widget? ties;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +54,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
               ),
               maxLines: null,
             ),
+            if (ties case final section?) section,
             SizedBox(height: tt.sectionGap),
             OutlinedButton(
               onPressed: () => context.read<ScreenCubit>().showComplaint(
