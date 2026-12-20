@@ -79,6 +79,12 @@ Future<void> main() => registerPostTests('post_drafts', (fixture) {
         containsPair('rootExcerpt', _edited),
       );
       // The composer reads these fields from Hasura, not the V2 inbox summary.
+      // The CI pg shards run in a container without Docker: skip there, like
+      // the other isolated-Hasura suites.
+      if (!await IsolatedHasuraSession.isDockerAvailable()) {
+        markTestSkipped('Docker not available');
+        return;
+      }
       final hasura = await IsolatedHasuraSession.start(
         databaseEnv: data.mcp.oauth.target.databaseEnv,
         jwtPublicPem: Env.kJwtPublicKey.replaceAll(r'\n', '\n'),
