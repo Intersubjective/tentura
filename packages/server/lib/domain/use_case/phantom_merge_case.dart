@@ -85,6 +85,28 @@ final class PhantomMergeCase {
   Future<PhantomJoinerReview> joinerReview(String userId) =>
       _merges.joinerReview(userId);
 
+  /// Acknowledges the shown part of the review so it stops prompting until a
+  /// new proposal or owner appears. Ids no longer in the review are dropped.
+  Future<bool> acknowledgeJoinerReview({
+    required String userId,
+    required Set<String> proposalIds,
+    required Set<String> ownerIds,
+  }) async {
+    final review = await _merges.joinerReview(userId);
+    await _merges.acknowledgeJoinerReview(
+      userId,
+      proposalIds: {
+        for (final proposal in review.pendingProposals)
+          if (proposalIds.contains(proposal.id)) proposal.id,
+      },
+      ownerIds: {
+        for (final owner in review.owners)
+          if (ownerIds.contains(owner.id)) owner.id,
+      },
+    );
+    return true;
+  }
+
   static final _linkProposalId = RegExp(r'^LP[0-9a-f]{12}$');
 
   /// «That's me» merges the entry for its owner; «Not me» leaves it a

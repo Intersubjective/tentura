@@ -420,6 +420,7 @@ class _V2RoutingLink extends Link {
     'PhantomInviteRotate',
     'PhantomLink',
     'JoinerReview',
+    'JoinerReviewAcknowledge',
     'PhantomLinkProposalAnswer',
     'PhantomLinkProposalRemoveMe',
     'PhantomTieCreate',

@@ -57,6 +57,16 @@ query MyJoinerReview {
 }
 ''';
 
+const _acknowledgedQuery = '''
+query MyJoinerReviewAcknowledgement {
+  joinerReview {
+    acknowledged
+    owners { id }
+    pendingProposals { id }
+  }
+}
+''';
+
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_JOINER_REVIEW_TEST_DB',
@@ -855,6 +865,182 @@ Future<void> main() async {
       _expectReview(await api.review());
     });
 
+    group('Joiner review acknowledgement', () {
+      test(
+        'is false until the account acknowledges what it was shown, then '
+        'true with the review unchanged',
+        () async {
+          await fixture.acceptInviteFrom(_boris);
+          final p1 = await fixture.proposeLink(_alice);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            false,
+            owners: [_boris],
+            proposals: [p1.id],
+          );
+
+          await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            true,
+            owners: [_boris],
+            proposals: [p1.id],
+          );
+          _expectReview(
+            await api.review(),
+            owners: [_boris],
+            proposals: {p1.id: _alice},
+          );
+          expect(await fixture.proposalStates(), {p1.id: 'pending'});
+        },
+      );
+
+      test('survives a new sign-in of the same account', () async {
+        await fixture.acceptInviteFrom(_boris);
+        final p1 = await fixture.proposeLink(_alice);
+        await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+        final token = fixture.newSignIn(_joiner);
+        _expectAcknowledged(
+          await api.acknowledgementWithToken(token),
+          true,
+          owners: [_boris],
+          proposals: [p1.id],
+        );
+      });
+
+      test(
+        'a new proposal reopens the review until it is acknowledged too',
+        () async {
+          await fixture.acceptInviteFrom(_boris);
+          final p1 = await fixture.proposeLink(_alice);
+          await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+          final p2 = await fixture.proposeLink(_chloe);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            false,
+            owners: [_boris],
+            proposals: [p1.id, p2.id],
+          );
+
+          await api.acknowledge(proposals: [p1.id, p2.id], owners: [_boris]);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            true,
+            owners: [_boris],
+            proposals: [p1.id, p2.id],
+          );
+        },
+      );
+
+      test('a new owner reopens the review with no new proposal', () async {
+        await fixture.acceptInviteFrom(_boris);
+        final p1 = await fixture.proposeLink(_alice);
+        await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+        await fixture.acceptInviteFrom(_chloe);
+
+        _expectAcknowledged(
+          await api.acknowledgement(),
+          false,
+          owners: [_boris, _chloe],
+          proposals: [p1.id],
+        );
+      });
+
+      test('covers only the proposals the account submitted', () async {
+        await fixture.acceptInviteFrom(_boris);
+        final p1 = await fixture.proposeLink(_alice);
+        final p2 = await fixture.proposeLink(_chloe);
+
+        await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+        _expectAcknowledged(
+          await api.acknowledgement(),
+          false,
+          owners: [_boris],
+          proposals: [p1.id, p2.id],
+        );
+      });
+
+      test('covers only the owners the account submitted', () async {
+        await fixture.acceptInviteFrom(_boris);
+        await fixture.acceptInviteFrom(_chloe);
+        final p1 = await fixture.proposeLink(_alice);
+
+        await api.acknowledge(proposals: [p1.id], owners: [_boris]);
+
+        _expectAcknowledged(
+          await api.acknowledgement(),
+          false,
+          owners: [_boris, _chloe],
+          proposals: [p1.id],
+        );
+      });
+
+      test(
+        'stays acknowledged when proposals are answered or withdrawn and a '
+        'merge is undone',
+        () async {
+          final borisEntry = await fixture.acceptInviteFrom(_boris);
+          await fixture.acceptInviteFrom(_diana);
+          final rejected = await fixture.proposeLink(_alice);
+          final withdrawn = await fixture.proposeLink(_chloe);
+          await api.acknowledge(
+            proposals: [rejected.id, withdrawn.id],
+            owners: [_boris, _diana],
+          );
+
+          await api.answer(rejected.id, confirm: false);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            true,
+            owners: [_boris, _diana],
+            proposals: [withdrawn.id],
+          );
+
+          await fixture.undo(owner: _chloe, entry: withdrawn.entry);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            true,
+            owners: [_boris, _diana],
+            proposals: [],
+          );
+
+          await fixture.undo(owner: _boris, entry: borisEntry);
+          _expectAcknowledged(
+            await api.acknowledgement(),
+            true,
+            owners: [_diana],
+            proposals: [],
+          );
+        },
+      );
+
+      test('is stored for each account separately', () async {
+        await fixture.acceptInviteFrom(_boris);
+        final mine = await fixture.proposeLink(_alice);
+        final theirs = await fixture.proposeLink(_chloe, recipient: _other);
+
+        await api.acknowledge(proposals: [mine.id], owners: [_boris]);
+
+        _expectAcknowledged(
+          await api.acknowledgement(),
+          true,
+          owners: [_boris],
+          proposals: [mine.id],
+        );
+        _expectAcknowledged(
+          await api.acknowledgement(actor: _other),
+          false,
+          owners: [],
+          proposals: [theirs.id],
+        );
+      });
+    });
+
     test(
       'the schema limits the caller’s review to public owner and proposal fields',
       () async {
@@ -874,7 +1060,12 @@ Future<void> main() async {
         );
         expect(
           reviewFields.keys,
-          unorderedEquals(['count', 'owners', 'pendingProposals']),
+          unorderedEquals([
+            'count',
+            'owners',
+            'pendingProposals',
+            'acknowledged',
+          ]),
         );
 
         final ownerType = reviewFields['owners']!['type']!;
@@ -952,6 +1143,26 @@ void _expectPrivateMapData(
   expect(record, containsPair('current_merge_id', isNull));
 }
 
+void _expectAcknowledged(
+  Map<String, Object?> reply,
+  bool acknowledged, {
+  required List<String> owners,
+  required List<String> proposals,
+}) {
+  expect(reply['errors'], isNull, reason: jsonEncode(reply));
+  expect(reply['data'], {
+    'joinerReview': {
+      'acknowledged': acknowledged,
+      'owners': unorderedEquals([
+        for (final owner in owners) {'id': owner},
+      ]),
+      'pendingProposals': unorderedEquals([
+        for (final proposal in proposals) {'id': proposal},
+      ]),
+    },
+  });
+}
+
 void _expectReview(
   Map<String, Object?> reply, {
   List<String> owners = const [],
@@ -1023,6 +1234,25 @@ final class _Api {
 
   Future<Map<String, Object?>> review({String? actor = _joiner}) =>
       _graphql(_reviewQuery, const {}, actor: actor);
+
+  Future<Map<String, Object?>> acknowledgement({String actor = _joiner}) =>
+      _graphql(_acknowledgedQuery, const {}, actor: actor);
+
+  Future<Map<String, Object?>> acknowledgementWithToken(String token) =>
+      _graphql(_acknowledgedQuery, const {}, actor: null, token: token);
+
+  Future<void> acknowledge({
+    required List<String> proposals,
+    required List<String> owners,
+    String actor = _joiner,
+  }) => mutate(
+    'joinerReviewAcknowledge',
+    r'mutation Acknowledge($proposalIds: [String!]!, $ownerIds: [String!]!) {'
+        r' joinerReviewAcknowledge(proposalIds: $proposalIds,'
+        r' ownerIds: $ownerIds) }',
+    {'proposalIds': proposals, 'ownerIds': owners},
+    actor: actor,
+  );
 
   Future<List<Object?>> fieldLinkNotices(String actor) async {
     final reply = await _graphql(
@@ -1184,16 +1414,22 @@ query ReviewSchemaType($name: String!) {
     String query,
     Map<String, Object?> variables, {
     required String? actor,
+    String? token,
   }) async {
+    final bearer =
+        token ??
+        switch (actor) {
+          final String actor =>
+            getIt<AuthCase>().issueAccessToken(actor).rawToken,
+          null => null,
+        };
     final response = await _handler(
       Request(
         'POST',
         Uri.parse('http://127.0.0.1:2080/api/v2/graphql'),
         headers: {
           'content-type': 'application/json',
-          if (actor != null)
-            'authorization':
-                'Bearer ${getIt<AuthCase>().issueAccessToken(actor).rawToken}',
+          if (bearer != null) 'authorization': 'Bearer $bearer',
         },
         body: jsonEncode({'query': query, 'variables': variables}),
       ),
@@ -1228,6 +1464,11 @@ VALUES (@blocker, @blocked, @origin)
       },
     );
   }
+
+  /// A new sign-in of [account]: a freshly issued access token, through the
+  /// same token path every other request in this file uses.
+  String newSignIn(String account) =>
+      getIt<AuthCase>().issueAccessToken(account).rawToken;
 
   Future<void> unblock({
     required String blocker,

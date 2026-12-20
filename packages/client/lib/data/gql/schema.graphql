@@ -4198,6 +4198,7 @@ type mutation_root {
   phantomInviteRotate(id: String!): String!
   phantomLink(phantomId: String!, userId: String!): Boolean!
   phantomLinkProposalAnswer(id: String!, confirm: Boolean!): Boolean!
+  joinerReviewAcknowledge(proposalIds: [String!], ownerIds: [String!]): Boolean!
   phantomLinkProposalRemoveMe: Boolean!
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
@@ -8611,6 +8612,7 @@ type v2_JoinerReview {
   count: Int!
   owners: [v2_JoinerReviewOwner!]!
   pendingProposals: [v2_JoinerReviewProposal!]!
+  acknowledged: Boolean!
 }
 
 type v2_JoinerReviewOwner {

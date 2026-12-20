@@ -12,6 +12,7 @@ import 'package:gql/language.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:logging/logging.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 // The federated plugin provides an in-memory backend for widget tests.
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -87,6 +88,10 @@ const _olgaId = 'U000000000003';
 const _reviewEntryKey = ValueKey('pending-joiner-review-entry');
 const _answerField = 'phantomLinkProposalAnswer';
 const _removeField = 'phantomLinkProposalRemoveMe';
+// Names shared with the server pg test (joiner_review_pg_test.dart).
+const _acknowledgeField = 'joinerReviewAcknowledge';
+const _acknowledgedMarker = 'acknowledged';
+const _legacyDismissedKey = 'joinerReview:dismissed:$_viewer';
 const _publicCopy = [_heading, _proposal, _accept, _reject, _continue, _remove];
 final _privateTerm = RegExp('phantom|фантом', caseSensitive: false);
 
@@ -267,12 +272,12 @@ void main() {
 
         await _catchUp(tester, sync.port, epoch: 2);
         _expectProfileWithoutReview();
-        expect(server.mutations, isEmpty);
+        _expectMutations(server, [_acknowledgeField]);
 
         server.pending[_secondProposal] = 'Ivan';
         await _catchUp(tester, sync.port, epoch: 3);
         _expectProposals(['Vadim', 'Ivan']);
-        expect(server.mutations, isEmpty);
+        _expectMutations(server, [_acknowledgeField]);
       }, reviewSync: sync);
     });
 
@@ -300,7 +305,7 @@ void main() {
       server.pending[_secondProposal] = 'Ivan';
       await _openApp(tester, server, (_) async {
         _expectProposals(['Vadim', 'Ivan']);
-        expect(server.mutations, isEmpty);
+        _expectMutations(server, [_acknowledgeField]);
       });
     });
 
@@ -327,7 +332,7 @@ void main() {
       server.pending[_firstProposal] = 'Oleg';
       await _openApp(tester, server, (_) async {
         _expectProposals(['Oleg']);
-        expect(server.mutations, isEmpty);
+        _expectMutations(server, [_acknowledgeField]);
       });
     });
 
@@ -340,12 +345,12 @@ void main() {
           _expectProposals(['Vadim']);
           await _tap(tester, find.text(_continue));
           _expectProfileWithoutReview();
-          expect(server.mutations, isEmpty);
+          _expectMutations(server, [_acknowledgeField]);
           await _openPendingReview(tester);
 
           await _tap(tester, find.text(answer));
-          expect(server.mutations.map((call) => call.$1), [_answerField]);
-          expect(server.mutations.single.$2, {
+          expect(server.answers.map((call) => call.$1), [_answerField]);
+          expect(server.answers.single.$2, {
             'id': _firstProposal,
             'confirm': confirm,
           });
@@ -372,7 +377,7 @@ void main() {
         await _openPendingReview(tester);
 
         await _removeFromMaps(tester);
-        expect(server.mutations.map((call) => call.$1), [_removeField]);
+        expect(server.answers.map((call) => call.$1), [_removeField]);
         expect(find.text(_proposal, findRichText: true), findsNothing);
         await _tap(tester, find.text(_continue));
         _expectProfileWithoutReview();
@@ -414,9 +419,196 @@ void main() {
           expect(find.text(l10n.joinerReviewQuestion), findsOneWidget);
           expect(find.text(l10n.joinerReviewConfirm), findsOneWidget);
           expect(find.text(l10n.joinerReviewReject), findsOneWidget);
-          expect(server.mutations, isEmpty);
+          _expectMutations(server, [_acknowledgeField]);
           expect(tester.takeException(), isNull);
         }, locale: locale);
+      },
+    );
+  });
+
+  group('Review acknowledgement stored on the account', () {
+    testWidgets(
+      'Continue acknowledges exactly the shown proposals and owners and '
+      'answers nothing',
+      (tester) async {
+        final server = _ReviewServer(
+          owners: {'U000000000001': 'Vadim'},
+          proposals: {_firstProposal: 'Oleg'},
+        );
+        await _signUp(tester, server, (_) async {
+          _expectReviewShowing('Oleg');
+          expect(server.mutations, isEmpty);
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+
+          expect(server.acknowledgements, hasLength(1));
+          expect(server.acknowledgements.single, {
+            'proposalIds': unorderedEquals([_firstProposal]),
+            'ownerIds': unorderedEquals(['U000000000001']),
+          });
+          _expectMutations(server, [_acknowledgeField]);
+          expect(server.pending, {_firstProposal: 'Oleg'});
+          expect(server.acknowledged, isTrue);
+        });
+      },
+    );
+
+    testWidgets(
+      'Continue on an owners-only review acknowledges the shown owners and no '
+      'proposals',
+      (tester) async {
+        final server = _ReviewServer(
+          owners: {'U000000000001': 'Vadim', 'U000000000002': 'Ivan'},
+        );
+        await _signUp(tester, server, (_) async {
+          expect(find.text(_heading, findRichText: true), findsOneWidget);
+          expect(server.mutations, isEmpty);
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+
+          expect(server.acknowledgements, hasLength(1));
+          expect(server.acknowledgements.single, {
+            'proposalIds': isEmpty,
+            'ownerIds': unorderedEquals(['U000000000001', 'U000000000002']),
+          });
+          _expectMutations(server, [_acknowledgeField]);
+          expect(server.acknowledged, isTrue);
+        });
+      },
+    );
+
+    testWidgets(
+      'A device with empty storage shows no review the account acknowledged',
+      (tester) async {
+        final server = _ReviewServer(
+          proposals: {_firstProposal: 'Vadim'},
+          acknowledged: true,
+        );
+        await _openApp(tester, server, (_) async {
+          expect(server.reviewReads, greaterThan(0));
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey).hitTestable(), findsOneWidget);
+          expect(server.mutations, isEmpty);
+        });
+      },
+    );
+
+    testWidgets(
+      'A new proposal after acknowledgement opens the review once on any '
+      'device',
+      (tester) async {
+        final server = _ReviewServer(
+          proposals: {_firstProposal: 'Vadim'},
+          acknowledged: true,
+        );
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+        });
+
+        server.pending[_secondProposal] = 'Ivan';
+        expect(server.acknowledged, isFalse);
+        _clearDeviceStorage();
+        await _openApp(tester, server, (_) async {
+          _expectProposals(['Vadim', 'Ivan']);
+          await _tap(tester, find.text(_continue));
+          expect(server.acknowledgements.last, {
+            'proposalIds': unorderedEquals([_firstProposal, _secondProposal]),
+            'ownerIds': isEmpty,
+          });
+        });
+
+        _clearDeviceStorage();
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey).hitTestable(), findsOneWidget);
+        });
+        _expectMutations(server, [_acknowledgeField]);
+        expect(server.pending.keys.toList(), [_firstProposal, _secondProposal]);
+      },
+    );
+
+    testWidgets(
+      'The device record does not hide a review when the server reports a '
+      'new owner',
+      (tester) async {
+        final owners = <String, String>{};
+        final server = _ReviewServer(
+          owners: owners,
+          proposals: {_firstProposal: 'Vadim'},
+        );
+        await _signUp(tester, server, (_) async {
+          _expectProposals(['Vadim']);
+          await _tap(tester, find.text(_continue));
+        });
+
+        owners['U000000000004'] = 'Nadia';
+        await _openApp(tester, server, (_) async {
+          _expectReviewShowing('Nadia');
+          _expectMutations(server, [_acknowledgeField]);
+        });
+      },
+    );
+
+    testWidgets(
+      'A legacy device record covering every proposal is moved to the '
+      'account once',
+      (tester) async {
+        await JoinerReviewDismissals().save(_viewer, {_firstProposal});
+        final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          expect(server.acknowledgements, [
+            {
+              'proposalIds': {_firstProposal},
+              'ownerIds': isEmpty,
+            },
+          ]);
+          _expectMutations(server, [_acknowledgeField]);
+        });
+
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+        });
+        _expectMutations(server, [_acknowledgeField]);
+      },
+    );
+
+    testWidgets(
+      'A legacy "seen" flag with no pending proposals is moved to the '
+      'account once',
+      (tester) async {
+        await SharedPreferencesAsync().setBool(_legacyDismissedKey, true);
+        final server = _ReviewServer(owners: {'U000000000001': 'Vadim'});
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          expect(server.acknowledgements, [
+            {
+              'proposalIds': isEmpty,
+              'ownerIds': {'U000000000001'},
+            },
+          ]);
+        });
+
+        await _openApp(tester, server, (_) async {
+          _expectProfileWithoutReview();
+        });
+        _expectMutations(server, [_acknowledgeField]);
+      },
+    );
+
+    testWidgets(
+      'A legacy device record missing a current proposal opens the review '
+      'without acknowledging it',
+      (tester) async {
+        await JoinerReviewDismissals().save(_viewer, {_firstProposal});
+        final server = _ReviewServer(
+          proposals: {_firstProposal: 'Vadim', _secondProposal: 'Ivan'},
+        );
+        await _openApp(tester, server, (_) async {
+          _expectProposals(['Vadim', 'Ivan']);
+          expect(server.mutations, isEmpty);
+          expect(server.acknowledged, isFalse);
+        });
       },
     );
   });
@@ -483,7 +675,7 @@ void main() {
       await _tap(tester, find.text(_continue));
       expect(find.text(_proposal, findRichText: true), findsNothing);
       expect(find.text(_profile).hitTestable(), findsOneWidget);
-      expect(server.mutations, isEmpty);
+      _expectMutations(server, [_acknowledgeField]);
 
       final review = await GetIt.I<PhantomRepositoryPort>()
           .fetchJoinerReview()
@@ -667,6 +859,16 @@ void main() {
       _expectPublicCopy();
     });
   });
+}
+
+/// The account's mutations so far, by name and in order.
+void _expectMutations(_ReviewServer server, List<String> names) =>
+    expect(server.mutations.map((call) => call.$1).toList(), names);
+
+/// A new browser profile or cleared site data.
+void _clearDeviceStorage() {
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
 }
 
 void _expectProfileWithoutReview() {
@@ -935,7 +1137,13 @@ final class _ReviewServer {
     this.failingField,
     this.withTies = false,
     this.offersMapInvite = false,
-  }) : pending = Map.of(proposals);
+    bool acknowledged = false,
+  }) : pending = Map.of(proposals) {
+    if (acknowledged) {
+      acknowledgedProposals = pending.keys.toSet();
+      acknowledgedOwners = owners.keys.toSet();
+    }
+  }
 
   final String viewer;
   final Map<String, String> owners;
@@ -946,6 +1154,94 @@ final class _ReviewServer {
   final mutations = <(String, Map<String, Object?>)>[];
   int reviewReads = 0;
   int acceptRequests = 0;
+
+  /// What the account acknowledged on the server; null until it does.
+  Set<String>? acknowledgedProposals;
+  Set<String>? acknowledgedOwners;
+
+  /// The account has acknowledged everything its review currently holds.
+  bool get acknowledged =>
+      acknowledgedProposals != null &&
+      pending.keys.every(acknowledgedProposals!.contains) &&
+      owners.keys.every(acknowledgedOwners!.contains);
+
+  bool _isAcknowledgement(String name) => name == _acknowledgeField;
+
+  /// Each acknowledge call's arguments as sets of ids.
+  List<Map<String, Set<String>>> get acknowledgements => [
+    for (final (name, args) in mutations)
+      if (_isAcknowledgement(name)) _acknowledgedIds(args),
+  ];
+
+  /// Mutations that answer or withdraw proposals (not acknowledgements).
+  List<(String, Map<String, Object?>)> get answers => [
+    for (final call in mutations)
+      if (call.$1 == _answerField || call.$1 == _removeField) call,
+  ];
+
+  /// `joinerReviewAcknowledge(proposalIds: [String!]!, ownerIds: [String!]!)`.
+  static Map<String, Set<String>> _acknowledgedIds(Map<String, Object?> args) {
+    expect(
+      args.keys,
+      unorderedEquals(['proposalIds', 'ownerIds']),
+      reason: '$_acknowledgeField takes the shown proposal and owner ids',
+    );
+    return {
+      for (final key in ['proposalIds', 'ownerIds'])
+        key: (args[key]! as List<Object?>).cast<String>().toSet(),
+    };
+  }
+
+  /// The review as the server returns it, with the acknowledged marker
+  /// when the query selects it.
+  Map<String, Object?> _reviewPayload(
+    SelectionSetNode? selections,
+    DocumentNode document,
+  ) => {
+    '__typename': 'v2_JoinerReview',
+    for (final field in _fields(selections, document))
+      if (field.name.value == _acknowledgedMarker)
+        field.alias?.value ?? field.name.value: acknowledged,
+    'count': owners.length,
+    'owners': [
+      for (final entry in owners.entries)
+        {
+          '__typename': 'v2_JoinerReviewOwner',
+          'id': entry.key,
+          'title': entry.value,
+        },
+    ],
+    'pendingProposals': [
+      for (final entry in pending.entries)
+        {
+          '__typename': 'v2_JoinerReviewProposal',
+          'id': entry.key,
+          'ownerTitle': entry.value,
+        },
+    ],
+  };
+
+  static Iterable<FieldNode> _fields(
+    SelectionSetNode? selections,
+    DocumentNode document,
+  ) sync* {
+    for (final selection in selections?.selections ?? const <SelectionNode>[]) {
+      switch (selection) {
+        case final FieldNode field:
+          yield field;
+        case InlineFragmentNode(:final selectionSet):
+          yield* _fields(selectionSet, document);
+        case FragmentSpreadNode(:final name):
+          yield* _fields(
+            document.definitions
+                .whereType<FragmentDefinitionNode>()
+                .singleWhere((fragment) => fragment.name.value == name.value)
+                .selectionSet,
+            document,
+          );
+      }
+    }
+  }
 
   Future<http.Response> respond(http.Request request) async {
     if (request.url.path.endsWith('/session/access-token')) {
@@ -972,35 +1268,29 @@ final class _ReviewServer {
       }
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final operation = parseString(
-      body['query'] as String,
-    ).definitions.whereType<OperationDefinitionNode>().single;
+    final document = parseString(body['query'] as String);
+    final operation = document.definitions
+        .whereType<OperationDefinitionNode>()
+        .single;
     final variables = (body['variables'] as Map<String, dynamic>?) ?? const {};
     final root = operation.selectionSet.selections
         .whereType<FieldNode>()
         .singleWhere((field) => field.name.value != '__typename');
     final name = root.name.value;
-    if (name == 'joinerReview' ||
-        name == _answerField ||
-        name == _removeField) {
+    final isMutation = operation.type == OperationType.mutation;
+    if (name == 'joinerReview' || isMutation) {
       expect(
         request.url.path,
         '/api/v2/graphql',
         reason: '${operation.name?.value} must use Tentura V2 GraphQL',
       );
     }
-    final isMutation = operation.type == OperationType.mutation;
     if (isMutation) {
       mutations.add((
         name,
         {
           for (final arg in root.arguments)
-            arg.name.value: switch (arg.value) {
-              VariableNode(:final name) => variables[name.value],
-              StringValueNode(:final value) => value,
-              BooleanValueNode(:final value) => value,
-              _ => throw StateError('Unexpected argument ${arg.name.value}'),
-            },
+            arg.name.value: _argument(arg.value, variables),
         },
       ));
     }
@@ -1016,26 +1306,7 @@ final class _ReviewServer {
     switch (name) {
       case 'joinerReview':
         reviewReads++;
-        payload = {
-          '__typename': 'v2_JoinerReview',
-          'count': owners.length,
-          'owners': [
-            for (final entry in owners.entries)
-              {
-                '__typename': 'v2_JoinerReviewOwner',
-                'id': entry.key,
-                'title': entry.value,
-              },
-          ],
-          'pendingProposals': [
-            for (final entry in pending.entries)
-              {
-                '__typename': 'v2_JoinerReviewProposal',
-                'id': entry.key,
-                'ownerTitle': entry.value,
-              },
-          ],
-        };
+        payload = _reviewPayload(root.selectionSet, document);
       case _answerField:
         payload = pending.remove(mutations.last.$2['id']) != null;
       case _removeField:
@@ -1066,6 +1337,14 @@ final class _ReviewServer {
                   'kind': 'know_each_other',
                 },
               ];
+      case _acknowledgeField:
+        final ids = _acknowledgedIds(mutations.last.$2);
+        acknowledgedProposals = ids['proposalIds'];
+        acknowledgedOwners = ids['ownerIds'];
+        final selections = root.selectionSet;
+        payload = selections == null || selections.selections.isEmpty
+            ? true
+            : _reviewPayload(selections, document);
       default:
         throw StateError('Unexpected GraphQL field $name');
     }
@@ -1076,6 +1355,23 @@ final class _ReviewServer {
       },
     });
   }
+
+  static Object? _argument(ValueNode value, Map<String, dynamic> variables) =>
+      switch (value) {
+        VariableNode(:final name) => variables[name.value],
+        StringValueNode(:final value) => value,
+        BooleanValueNode(:final value) => value,
+        IntValueNode(:final value) => int.parse(value),
+        NullValueNode() => null,
+        ListValueNode(:final values) => [
+          for (final item in values) _argument(item, variables),
+        ],
+        ObjectValueNode(:final fields) => {
+          for (final field in fields)
+            field.name.value: _argument(field.value, variables),
+        },
+        _ => throw StateError('Unexpected argument $value'),
+      };
 
   static http.Response _json(Map<String, Object?> body) => http.Response(
     jsonEncode(body),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:drift_postgres/drift_postgres.dart' show PgTypes;
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
@@ -637,8 +638,11 @@ WITH review_entries AS (
   UNION ALL
   SELECT owner_id, id, false FROM ($_pendingLinkProposalsSql) AS pending
 )
-SELECT entry.id, entry.is_owner, account.display_name AS title
+SELECT entry.id, entry.is_owner, account.display_name AS title,
+  COALESCE(entry.id = ANY(CASE WHEN entry.is_owner THEN ack.owner_ids
+    ELSE ack.proposal_ids END), false) AS acknowledged
 FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
+LEFT JOIN public.joiner_review_acknowledgement AS ack ON ack.user_id = \$1
 WHERE NOT public.block_hides(\$1, entry.owner_id)
 ORDER BY entry.id
 ''',
@@ -650,7 +654,9 @@ ORDER BY entry.id
         .get();
     final owners = <({String id, String title})>[];
     final pendingProposals = <({String id, String ownerTitle})>[];
+    var acknowledged = true;
     for (final row in rows) {
+      acknowledged &= row.read<bool>('acknowledged');
       final id = row.read<String>('id');
       final title = row.read<String>('title');
       if (row.read<bool>('is_owner')) {
@@ -659,8 +665,31 @@ ORDER BY entry.id
         pendingProposals.add((id: id, ownerTitle: title));
       }
     }
-    return (owners: owners, pendingProposals: pendingProposals);
+    return (
+      owners: owners,
+      pendingProposals: pendingProposals,
+      acknowledged: acknowledged,
+    );
   }
+
+  @override
+  Future<void> acknowledgeJoinerReview(
+    String userId, {
+    required Set<String> proposalIds,
+    required Set<String> ownerIds,
+  }) => _database.customUpdate(
+    r'''
+INSERT INTO public.joiner_review_acknowledgement (user_id, proposal_ids, owner_ids)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO UPDATE SET proposal_ids = excluded.proposal_ids,
+  owner_ids = excluded.owner_ids, updated_at = clock_timestamp()
+''',
+    variables: [
+      Variable.withString(userId),
+      Variable<List<String>>(proposalIds.toList(), PgTypes.textArray),
+      Variable<List<String>>(ownerIds.toList(), PgTypes.textArray),
+    ],
+  );
 
   static const _answerableProposalSql = r'''
 FROM public.phantom_link_proposal

@@ -38,9 +38,12 @@ typedef PhantomMergeJobLease = ({
   bool exhausted,
 });
 
+/// `acknowledged` holds when the account has acknowledged every listed
+/// owner and proposal.
 typedef PhantomJoinerReview = ({
   List<({String id, String title})> owners,
   List<({String id, String ownerTitle})> pendingProposals,
+  bool acknowledged,
 });
 
 abstract interface class PhantomMergeRepositoryPort {
@@ -84,6 +87,13 @@ abstract interface class PhantomMergeRepositoryPort {
   Future<List<String>> pendingLinkProposalIds(String userId);
 
   Future<PhantomJoinerReview> joinerReview(String userId);
+
+  /// Replaces what the account acknowledged of its joiner review.
+  Future<void> acknowledgeJoinerReview(
+    String userId, {
+    required Set<String> proposalIds,
+    required Set<String> ownerIds,
+  });
 
   /// The owner of a pending proposal [userId] may answer, or null.
   Future<String?> linkProposalOwner({

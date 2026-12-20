@@ -1,0 +1,3 @@
+mutation JoinerReviewAcknowledge($proposalIds: [String!]!, $ownerIds: [String!]!) {
+  joinerReviewAcknowledge(proposalIds: $proposalIds, ownerIds: $ownerIds)
+}

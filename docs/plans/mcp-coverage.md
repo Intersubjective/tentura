@@ -48,14 +48,14 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 |---|---|
 | full | 16 |
 | partial | 70 |
-| missing | 287 |
+| missing | 288 |
 | excluded | 111 |
 
-Total rows: 484.
+Total rows: 485.
 
 By surface:
 
-- GraphQL: full 12, partial 49, missing 260, excluded 15
+- GraphQL: full 12, partial 49, missing 261, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 19, missing 16, excluded 46
 - MCP-only: full 2, partial 0, missing 0, excluded 10
@@ -468,6 +468,7 @@ Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
 - `gql.InviteSeedPromptSkip` missing: Invite Seed Prompt Skip (mutation, capability)
 - `gql.InviteSeedPromptState` missing: Invite Seed Prompt State (query, capability)
 - `gql.JoinerReview` missing: Joiner Review (query, phantoms)
+- `gql.JoinerReviewAcknowledge` missing: Joiner Review Acknowledge (mutation, phantoms)
 - `gql.PhantomAddToMyMap` missing: Phantom Add To My Map (mutation, phantoms)
 - `gql.PhantomDelete` partial: Phantom Delete (mutation, phantoms)
 - `gql.PhantomHiddenEntries` missing: Phantom Hidden Entries (query, phantoms)

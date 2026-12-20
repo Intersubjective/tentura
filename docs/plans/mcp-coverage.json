@@ -4798,6 +4798,23 @@
       "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
     },
     {
+      "id": "gql.JoinerReviewAcknowledge",
+      "action": "Joiner Review Acknowledge (mutation, phantoms)",
+      "surface": "GraphQL",
+      "operation": "JoinerReviewAcknowledge",
+      "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.acknowledge",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of mutation JoinerReviewAcknowledge in packages/client/lib/features/phantoms/data/gql/joiner_review_acknowledge.graphql",
+      "outputSchema": "selection set of JoinerReviewAcknowledge (joinerReviewAcknowledge) in packages/client/lib/features/phantoms/data/gql/joiner_review_acknowledge.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "missing",
+      "owner": "N02",
+      "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
+    },
+    {
       "id": "gql.LikeBeaconById",
       "action": "Like Beacon By Id (mutation, like)",
       "surface": "GraphQL",

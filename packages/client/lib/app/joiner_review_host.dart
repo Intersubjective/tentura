@@ -13,7 +13,7 @@ import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.da
 
 import 'router/root_router.dart';
 
-/// Presents reviews with proposals the account has not seen.
+/// Presents a joiner review the account has not acknowledged.
 class JoinerReviewHost extends StatefulWidget {
   const JoinerReviewHost({
     required this.router,
@@ -30,7 +30,6 @@ class JoinerReviewHost extends StatefulWidget {
 
 class _JoinerReviewHostState extends State<JoinerReviewHost> {
   final _logger = Logger('JoinerReview');
-  final _shownProposals = <String, Set<String>>{};
   final _repository = GetIt.I.maybeGet<PhantomRepositoryPort>();
   final _dismissals = GetIt.I.maybeGet<JoinerReviewDismissals>();
   StreamSubscription<RealtimeCatchUp>? _catchUps;
@@ -130,21 +129,31 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         generation == _accountGeneration &&
         authCubit.state.currentAccountId == accountId;
     try {
-      final shown =
-          _shownProposals[accountId] ?? await _dismissals?.read(accountId);
-      if (!isCurrent()) return;
       final review = await repository.fetchJoinerReview();
       if (!isCurrent()) return;
       final hasPending = review.pendingProposals.isNotEmpty;
       _setHasPending(hasPending);
-      final proposalIds = review.pendingProposals.map(
-        (proposal) => proposal.id,
-      );
       if (openPending) {
         if (!hasPending) return;
-      } else if (review.isEmpty ||
-          (shown != null && proposalIds.every(shown.contains))) {
-        return;
+      } else {
+        if (review.isEmpty) return;
+        // Older clients recorded a closed review on the device only. Move that
+        // record to the account once, when it covers every pending proposal,
+        // and never read it again.
+        final shown = await _dismissals?.read(accountId);
+        if (!isCurrent()) return;
+        var acknowledged = review.acknowledged;
+        if (shown != null) {
+          if (!acknowledged &&
+              review.pendingProposals.every(
+                (proposal) => shown.contains(proposal.id),
+              )) {
+            await repository.acknowledgeJoinerReview(review);
+            acknowledged = true;
+          }
+          await _dismissals?.clear(accountId);
+        }
+        if (acknowledged || !isCurrent()) return;
       }
 
       var navigator = widget.router.navigatorKey.currentState;
@@ -170,9 +179,8 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
       _visibleReview = route;
       await navigator.push(route);
       _visibleReview = null;
-      if (isCurrent()) {
-        final seen = _shownProposals[accountId] = {...?shown, ...proposalIds};
-        await _dismissals?.save(accountId, seen);
+      if (isCurrent() && !review.acknowledged) {
+        await repository.acknowledgeJoinerReview(review);
       }
     } on Exception catch (error, trace) {
       _logger.warning('Could not check joiner review', error, trace);
