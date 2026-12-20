@@ -50,6 +50,27 @@ config); these rules cover those:
   * a test fixture (non-Dart file under test/) counts as a change to every
     Dart file under test/ that names it (its basename), when one does;
     otherwise the whole package;
+  * a file under the package's assets/ that a lib/ Dart file of the package
+    declares it reads (`// affected-tests-input: <path>`, a file or a
+    directory under that assets/) counts as a change to the declaring files
+    (their importers and the tests reading their source), to every Dart file
+    of the package naming the declared entry or the asset by its last path
+    component, and to every file naming the package's bin/ (it runs the
+    program). It is all or nothing across the changed assets: the whole
+    package is kept when an asset is not declared, when any asset
+    declaration of the package is unusable (missing, not canonical, a link
+    on it or in it, not under the package's assets/, outside lib/, or stale:
+    the declaring file's code no longer names the entry's last component),
+    when any `affected-tests-input` marker of the package does not parse
+    (empty value, trailing text, not a whole-line comment), or when another
+    file has a string naming assets/ as a path component without spelling
+    the declared entry or a sibling in full (`assets`, `assets/`,
+    `$root/assets/$dir`, `./` segments ignored), against every declaration
+    involved: it may read the declared assets unnamed. Accepted limit: a
+    path whose `assets` component is split across literals (`'as' 'sets'`,
+    `'ass' + 'ets'`) is not seen. The narrowing only serves the Alloy bead
+    gates (run_tests.sh *-affected); CI keeps its own package-level
+    selection (scripts/ci_changes.py), so such a reader still runs in CI;
   * any other non-Dart file under the package's lib/, integration_test/,
     assets/, fonts/ or images/ selects the whole package;
   * any other non-Dart file of the package (web/, android/, README, ...)
@@ -83,7 +104,8 @@ config); these rules cover those:
     a listed Dart file through imports (as if it imported it), touches a
     listed path or a path under a listed directory, reaches the test itself,
     or selects the whole package. A listed directory also matches its own
-    path. A listed path that does not exist, is not spelled canonically
+    path. A marker line that does not parse (empty value, trailing text)
+    makes the test selected by every change; a listed path that does not exist, is not spelled canonically
     (no `./`, `//`, `..`, absolute path or `/` after a file), or has a
     symbolic link on it or inside it voids the list (the guesses above
     apply, with a note on stderr), so a rename or a link cannot silently
@@ -154,6 +176,15 @@ REPO_FILES_TAG = re.compile(r"""['"]repo-files['"]""")
 IDENTIFIER = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
 # What a test declares it reads (see the module docstring).
 DECLARED_INPUT = re.compile(r"^[ \t]*//[ \t]*affected-tests-input:[ \t]*(\S+)[ \t]*$", re.M)
+# Any line carrying the marker; one that DECLARED_INPUT does not parse whole
+# (empty value, trailing text, not a whole-line comment) is malformed.
+DECLARED_MARKER = re.compile(r"^.*affected-tests-input.*$", re.M)
+# `assets` as a path component inside a string literal (start, `/`, `}` or
+# `$name` before it; end or `/` after it).
+# A string naming a Dart file under a bin/ directory (`bin/tentura.dart`,
+# `../bin/tentura.dart`, `$root/bin/utils/x.dart`): it runs the program.
+BIN_PATH = re.compile(r"(?:^|[/}])bin/[^'\"]+\.dart$")
+ASSETS_COMPONENT = re.compile(r"(?:^|[/}]|\$\w+/?)(assets(?:/|$))")
 ARB_READER = re.compile(r"\.arb\b|l10n/app_")
 L10N_SUBTYPE = re.compile(r"\b(?:implements|extends)\s+L10n\b")
 SKIP_DIRS = {"node_modules"}
@@ -292,14 +323,24 @@ class Graph:
         # listed paths that do not exist (the list is then ignored).
         self.declared_inputs: dict[str, tuple[str, ...]] = {}
         self.invalid_declarations: dict[str, list[str]] = {}
+        # Lib file -> the assets it declares it reads; package -> its unusable
+        # asset declarations (any one keeps every asset change whole-package).
+        self.asset_inputs: dict[str, list[str]] = {}
+        self.invalid_asset_declarations: dict[str, list[str]] = {}
+        # Tests with a marker that does not parse: always selected.
+        self.malformed_tests: set[str] = set()
         for f in self.files:
             text = self.text(f)
             for uri in DIRECTIVE.findall(text) + CONDITIONAL.findall(text):
                 target = _resolve(f, uri)
                 if target:
                     self.importers[target].add(f)
-            if f.endswith("_test.dart") and (inputs := DECLARED_INPUT.findall(text)):
-                entries, unusable = [], []
+            inputs, malformed = _declarations(text)
+            if f.endswith("_test.dart") and malformed:
+                # What it reads is unknown: it is selected by every change.
+                self.malformed_tests.add(f)
+            if f.endswith("_test.dart") and (inputs or malformed):
+                entries, unusable = [], [f"{m!r} (malformed)" for m in malformed]
                 for i in inputs:
                     entry, why = self._declared_entry(root, i)
                     if why:
@@ -310,6 +351,88 @@ class Graph:
                     self.invalid_declarations[f] = unusable
                 else:
                     self.declared_inputs[f] = tuple(entries)
+            elif inputs or malformed:
+                owner = _owner(f)
+                bad = self.invalid_asset_declarations.setdefault(owner, [])
+                bad += [f"{f}: {m!r} (malformed)" for m in malformed]
+                if not f.startswith(f"{owner}/lib/") or owner == ".":
+                    bad += [f"{f}: {i} (not in a package's lib/)" for i in inputs]
+                    continue
+                for i in inputs:
+                    entry, why = self._declared_entry(root, i)
+                    if not why and not entry.startswith(f"{owner}/assets/"):
+                        why = "not under the package's assets/"
+                    if not why and _leaf(entry) not in self.code(f):
+                        # A stale declaration: the reader no longer spells the
+                        # place it claims to read.
+                        why = f"the file's code does not name {_leaf(entry)!r}"
+                    if why:
+                        bad.append(f"{f}: {i}" + ("" if why == "missing" else f" ({why})"))
+                    else:
+                        self.asset_inputs.setdefault(f, []).append(entry)
+                if not bad:
+                    del self.invalid_asset_declarations[owner]
+
+    def asset_readers(self, pkg: str, paths: list[str]) -> set[str] | None:
+        """Dart files of [pkg] a change to the assets [paths] counts as a
+        change to, or None (the whole package). Narrowing needs every path
+        declared by a lib file of [pkg] and nothing in [pkg] that could read
+        the assets around the declaration (see _asset_blockers). The
+        declaring files count, plus every Dart file of [pkg] naming a
+        declared entry or a changed asset by its last path component, plus
+        every file naming the package's bin/ (it runs the program, which
+        reads the assets at runtime)."""
+        if self.invalid_asset_declarations.get(pkg):
+            return None
+        declared: set[tuple[str, str]] = set()
+        for path in paths:
+            hits = {
+                (f, entry) for f, entries in self.asset_inputs.items()
+                if f.startswith(f"{pkg}/") for entry in entries
+                if (path.startswith(entry) if entry.endswith("/") else path == entry)
+            }
+            if not hits:
+                return None
+            declared |= hits
+        entries = {entry for _, entry in declared}
+        declarers = {f for f, _ in declared}
+        if self._asset_blockers(pkg, entries, declarers):
+            return None
+        names = {os.path.basename(p) for p in paths} | {_leaf(e) for e in entries}
+        programs = {
+            os.path.basename(f) for f in self.files if f.startswith(f"{pkg}/bin/")
+        }
+        out = set(declarers)
+        for f in self.files:
+            if not f.startswith(f"{pkg}/"):
+                continue
+            text = self.text(f)
+            literals = [_normalise(lit) for lit in STRING.findall(self.code(f))]
+            runs_program = any(BIN_PATH.search(lit) for lit in literals) or (
+                "bin" in literals and not programs.isdisjoint(literals)
+            )
+            if runs_program or any(n in text for n in names):
+                out.add(f)
+        return out
+
+    def _asset_blockers(self, pkg: str, entries: set[str], declarers: set[str]) -> list[str]:
+        """Files of [pkg] (other than [declarers]) with a string that names
+        the package's assets/ as a path component without spelling one of
+        [entries] or a sibling of it in full: `assets`, `assets/`,
+        `$root/assets/$dir`, `assets/agent_` ... Such a file may read the
+        declared assets without naming them, so it keeps the whole package."""
+        rels = [e[len(pkg) + 1:].rstrip("/").split("/") for e in entries]
+        out = []
+        for f in self.files:
+            if not f.startswith(f"{pkg}/") or f in declarers:
+                continue
+            for lit in STRING.findall(self.code(f)):
+                for m in ASSETS_COMPONENT.finditer(lit):
+                    tail = _normalise(lit[m.start(1):])
+                    if all(_spells_or_leaves(tail, r) for r in rels):
+                        continue
+                    out.append(f"{f}: {lit!r}")
+        return out
 
     @staticmethod
     def _declared_entry(root: Path, raw: str) -> tuple[str, str]:
@@ -528,6 +651,45 @@ class Selection:
     fallbacks: list[str] = field(default_factory=list)
     # Why a narrower rule fell back to a wider set (stderr, not a fallback).
     notes: list[str] = field(default_factory=list)
+
+
+def _declarations(text: str) -> tuple[list[str], list[str]]:
+    """(declared values, malformed marker lines) of a Dart file."""
+    values, malformed = [], []
+    for line in DECLARED_MARKER.findall(text):
+        m = DECLARED_INPUT.fullmatch(line)
+        (values.append(m.group(1)) if m else malformed.append(line.strip()))
+    return values, malformed
+
+
+def _normalise(literal: str) -> str:
+    """[literal] without `./` path segments (`./assets/./x` -> `assets/x`)."""
+    parts = [p for p in literal.split("/") if p != "."]
+    return "/".join(parts) if parts else literal
+
+
+def _leaf(entry: str) -> str:
+    """The last path component of a declared entry (`agent_guide`)."""
+    return os.path.basename(entry.rstrip("/"))
+
+
+def _spells_or_leaves(tail: str, rel: list[str]) -> bool:
+    """Whether the path [tail] (from `assets` on) spells the declared
+    [rel] components in full, or leaves them at a literal component (a
+    sibling asset). A shorter path, or an interpolation before the paths
+    part, may reach the declared entry."""
+    parts = tail.split("/")
+    for n, want in enumerate(rel):
+        if n >= len(parts) or parts[n] == "":
+            return False
+        got = parts[n]
+        if "$" in got:
+            return False
+        if got != want:
+            # Diverges at a literal component: a sibling, unless the
+            # component is cut short of the declared one (`agent_`).
+            return n == len(parts) - 1 and not want.startswith(got) or n < len(parts) - 1
+    return True
 
 
 def _owner(path: str) -> str:
@@ -1022,6 +1184,7 @@ def select(
     migrations_changed: list[str] = []
     schema_changed = False
     schema_seeds: set[str] = set()
+    assets_changed: list[str] = []
 
     def whole(reason: str) -> None:
         sel.fallbacks.append(reason)
@@ -1108,6 +1271,8 @@ def select(
                 seeds |= naming
             else:
                 whole(f"{rel} (fixture named by no test file)")
+        elif rel.startswith("assets/"):
+            assets_changed.append(path)
         elif rel.startswith(("lib/", "integration_test/", "assets/", "fonts/", "images/")):
             whole(rel)
         else:
@@ -1117,6 +1282,18 @@ def select(
             if not naming and rel.startswith("web/"):
                 whole(f"{rel} (web file named by no Dart file)")
 
+    if assets_changed:
+        readers = graph.asset_readers(pkg, assets_changed)
+        if readers is None:
+            for path in assets_changed:
+                whole(path[len(pkg) + 1:])
+        else:
+            # As if each reader had changed: its importers and the tests
+            # reading its source.
+            seeds |= readers
+            sources_changed |= {
+                f[len(pkg) + 1:] for f in readers if f.startswith(f"{pkg}/lib/")
+            }
     if sel.fallbacks:
         sel.tests = set(all_tests)
         return sel
@@ -1151,6 +1328,7 @@ def select(
     if outside:
         sel.tests |= graph.tagged(pkg, REPO_FILES_TAG) - graph.declared_inputs.keys()
     sel.tests |= graph.declared_by(changed, compiled) & all_tests
+    sel.tests |= graph.malformed_tests & all_tests
     for test, missing in sorted(graph.invalid_declarations.items()):
         if test in all_tests:
             sel.notes.append(
