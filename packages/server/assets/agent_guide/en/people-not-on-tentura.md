@@ -24,6 +24,8 @@ When `tentura_request_share` puts a person in `pending`, its `invite_link` adds 
 
 After the person accepts the link, `tentura_invites_prepare` reports `joining` while the account is being linked and then `merged`, with no link. A pending Request reaches the new account. `not_found` covers an unknown ID and another user's person. Retry with the same operation_id to repeat the first outcome without new effects; it returns the current link, even if the user rotated it since.
 
+What the recipient sees: the link opens a page that names the user as the inviter and, for a Request link, shows the Request. They sign up or accept in the browser and the app without any assistant or AI. Accepting never admits them to a Request or offers help for them; on an open Request they may ask Questions before deciding whether to help. The user's private note and tags on the person are never shown to them. A deleted link only says that the invite is unavailable.
+
 ## Resume an onboarding run
 
 Use `tentura_onboarding_resume` to carry out an approved onboarding plan and to resume it in another session, also after 24 hours. Pass the same `run_key` and one stable `item_key` per selected person, with an existing `person_id` or a `name` (and optional `email`) for a new private person, plus `invite`, `tags`, a private `note`, one private `post` draft and `arrange`. Each call compares the plan with the user's current state and does only what is still missing. It never repeats a step or overwrites the user's edits. Pass a previous `revision` as `since` to get only the people whose state changed; the rest are counted in `unchanged`. Page long runs with `limit` and `cursor`.

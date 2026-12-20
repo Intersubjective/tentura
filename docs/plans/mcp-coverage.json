@@ -7389,12 +7389,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_preview_controller.dart#InvitePreviewController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to GET /api/v2/invite/<code>/preview",
-      "outputSchema": "HTTP response of InvitePreviewController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InvitePreviewResult.toJson (packages/server/lib/domain/entity/invite_preview_result.dart): codeStatus, callerStatus, suggestedAction, inviter {id, displayName} or null, optional beacon {id, kind, title, description, lapsed}",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.post.api-v2-invite-code-preview",
@@ -7406,12 +7415,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_preview_controller.dart#InvitePreviewController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to POST /api/v2/invite/<code>/preview",
-      "outputSchema": "HTTP response of InvitePreviewController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InvitePreviewResult.toJson (packages/server/lib/domain/entity/invite_preview_result.dart): codeStatus, callerStatus, suggestedAction, inviter {id, displayName} or null, optional beacon {id, kind, title, description, lapsed}",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.post.api-v2-session-access-token",
@@ -7707,12 +7725,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_accept_existing_controller.dart#InviteAcceptExistingController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to POST /api/v2/invite/<code>/accept-as-existing",
-      "outputSchema": "HTTP response of InviteAcceptExistingController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InviteAcceptExistingController.handler (packages/server/lib/api/controllers/invite_accept_existing_controller.dart): 200 {ok, requestLapsed}, 401 without a signed-in caller, 404 for an unknown, used, expired or deleted code",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.api-v2-accounts-me-credentials",
@@ -8312,11 +8339,20 @@
       "authorization": "signed-in client session",
       "inputSchema": "route parameters of the screen",
       "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/client/integration_test/invitee_journey_web_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.AuthLoginScreen",

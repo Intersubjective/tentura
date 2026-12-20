@@ -46,9 +46,9 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 17 |
+| full | 21 |
 | partial | 70 |
-| missing | 287 |
+| missing | 283 |
 | excluded | 111 |
 
 Total rows: 485.
@@ -56,8 +56,8 @@ Total rows: 485.
 By surface:
 
 - GraphQL: full 12, partial 49, missing 260, excluded 15
-- REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 19, missing 16, excluded 46
+- REST/media: full 5, partial 2, missing 8, excluded 40
+- non-GQL: full 1, partial 19, missing 15, excluded 46
 - MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -182,10 +182,11 @@ The registration banner and prompt entry are not part of the server onboarding c
 
 ### B13 Preserve the invitee journey
 
-- `route.get.api-v2-invite-code-preview` missing: Preview an invitation before signing up
-- `route.post.api-v2-invite-code-accept-as-existing` missing: Accept an invitation as an existing account
-- `route.post.api-v2-invite-code-preview` missing: Preview an invitation as a signed-in user
-- `screen.AcceptInviteScreen` missing: Open Accept Invite Screen (navigation)
+Rows `route.get.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-accept-as-existing` and `screen.AcceptInviteScreen` are full. The invitee previews and redeems a link through the landing and the app, without any assistant or agent grant. The assistant's side is `tentura_invites_prepare` (the personal or Request link) and `tentura_guide` (what the recipient sees on redemption). An assistant does not redeem a link for the invitee: that would be a new product action, not parity.
+
+The preview (`InvitePreviewResult`) names the inviter only while the policy allows it. An anonymous GET or a signed-in POST of a live link returns `available` with the inviter, and for a Request link the Request's title and description. A used link reads `consumed`, an expired basic link `expired`, a deleted link `invalid` with no inviter and no Request. Across a block in either direction a basic link reads exactly like an unknown code and a Request link reads `blocked`, both without inviter or Request. Signing up with a link befriends the inviter and consumes it. `accept-as-existing` returns `{ok, requestLapsed}` once, then 404; 401 without a signed-in caller; 404 for an expired or deleted link, with no friendship or Request delivery. Accepting a Request link admits nobody and creates no help offer or Chat membership; the invitee may ask Questions while the Request is open (read only once it closes, none across a block) before offering help. The inviter's private note and tags on the invited person never reach the invitee.
+
+Evidence: `packages/server/test/agent/parity/b13_pg_test.dart` (HTTP and PostgreSQL, with UI GraphQL invitation delete, note, tag, lobby and Questions reads and posts) and `packages/server/test/api/controllers/person_linked_invitation_pg_test.dart` (person-linked links, its own entry point). Browser: `packages/client/integration_test/invitee_journey_web_test.dart` (Accept Invite screen, Questions and a deleted link, EN and RU at 375×667, via `scripts/run_client_integration_web_local.sh`) and `scripts/e2e_invite_signup/invitee_journey_landing.test.mjs` (signed-out landing, email signup, signed-in landing, expired and deleted links, via `scripts/e2e_invite_signup/run.sh`).
 
 ### M01 Read structured conversations
 

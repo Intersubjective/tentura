@@ -1824,6 +1824,152 @@ void main({bool auditLiveCoverage = false}) {
     skip: shallowCiHistorySkip,
   );
 
+  group('Invitee journey evidence', () {
+    const b13 = 'packages/server/test/agent/parity/b13_pg_test.dart';
+    const browser =
+        'packages/client/integration_test/invitee_journey_web_test.dart';
+    const routes = [
+      'route.get.api-v2-invite-code-preview',
+      'route.post.api-v2-invite-code-preview',
+      'route.post.api-v2-invite-code-accept-as-existing',
+    ];
+    const screen = 'screen.AcceptInviteScreen';
+    const landing = 'packages/landing/test/invitee_journey_test.mjs';
+    const previewSchema =
+        'packages/server/lib/domain/entity/invite_preview_result.dart';
+    const acceptSchema =
+        'packages/server/lib/api/controllers/invite_accept_existing_controller.dart';
+
+    test(
+      'the invite preview, accept and Accept Invite rows record a status and cite the invitee journey evidence',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final id in [...routes, screen]) {
+          final row = rows[id];
+          expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+          expect(row!['owner'], 'B13', reason: id);
+          expect(
+            row['status'],
+            isIn(['full', 'partial', 'excluded']),
+            reason: '$id must leave missing',
+          );
+          if (row['status'] == 'excluded') {
+            expect(
+              row['exclusionReason'],
+              isA<String>().having((t) => t.trim(), 'reason', isNotEmpty),
+              reason: '$id needs a specific exclusion',
+            );
+          }
+          // A row cites one evidence file: the routes are proven over HTTP
+          // and Postgres, the screen in the browser.
+          expect(
+            row['testPath'],
+            id == screen ? browser : b13,
+            reason: id == screen
+                ? 'The Accept Invite screen is proven in the browser'
+                : id,
+          );
+        }
+      },
+    );
+
+    test('every evidence path the invitee journey rows cite exists', () {
+      final rows = {
+        for (final row in inventoryRows(readInventory())) row['id']: row,
+      };
+      for (final id in [...routes, screen]) {
+        final cited = RegExp(
+          r'packages/[\w./-]+\.(?:dart|mjs)',
+        ).allMatches('${rows[id]?['testPath'] ?? ''}').map((m) => m[0]!);
+        expect(cited, isNotEmpty, reason: id);
+        for (final path in cited) {
+          expect(
+            File('$repoRoot/$path').existsSync(),
+            isTrue,
+            reason: '$id cites $path, which does not exist',
+          );
+        }
+      }
+      for (final path in [b13, browser, landing]) {
+        expect(File('$repoRoot/$path').existsSync(), isTrue, reason: path);
+      }
+    });
+
+    test('the invite preview and accept rows name their response schema', () {
+      final rows = {
+        for (final row in inventoryRows(readInventory())) row['id']: row,
+      };
+      for (final (id, schema) in [
+        (routes[0], previewSchema),
+        (routes[1], previewSchema),
+        (routes[2], acceptSchema),
+      ]) {
+        expect(
+          rows[id]?['outputSchema'],
+          contains(schema),
+          reason: '$id must cite the response type the invitee receives',
+        );
+        expect(File('$repoRoot/$schema').existsSync(), isTrue, reason: schema);
+      }
+    });
+
+    for (final (lang, noAdmission, noAssistant) in [
+      (
+        'en',
+        RegExp(
+          r'\b(?:not|never|no)\b[^.]*\b(?:admit\w*|admission|offer\w* help)',
+          caseSensitive: false,
+        ),
+        RegExp(
+          r'\b(?:without|no|not need)\b[^.]*\b(?:assistant|AI)\b',
+          caseSensitive: false,
+        ),
+      ),
+      (
+        'ru',
+        RegExp(r'(?:^|\s)(?:не|никого)\s[^.]*(?:допус|предлож\S* помощ)'),
+        RegExp(r'(?:^|\s)(?:без|не нужен|не нужно)\s[^.]*(?:ассистент|ИИ)'),
+      ),
+    ]) {
+      test(
+        'the $lang agent guide explains what the recipient sees on redemption',
+        () {
+          final guide = File(
+            '$repoRoot/packages/server/assets/agent_guide/$lang/'
+            'people-not-on-tentura.md',
+          ).readAsStringSync();
+          expect(
+            guide,
+            matches(noAdmission),
+            reason:
+                'Accepting an invitation never admits the person to a '
+                'Request or offers help for them',
+          );
+          expect(
+            guide,
+            matches(noAssistant),
+            reason: 'The recipient accepts without any AI assistant',
+          );
+        },
+      );
+    }
+
+    test('the B13 section publishes the invitee journey evidence', () {
+      final section = RegExp(
+        r'^### B13[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+        multiLine: true,
+      ).firstMatch(coverageArtifact('md'))?.group(1);
+      expect(section, isNotNull, reason: 'No B13 section');
+      expect(section, matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b13)}')));
+      expect(section, contains(browser));
+      for (final id in [...routes, screen]) {
+        expect(section, isNot(contains('`$id` missing')), reason: id);
+      }
+    });
+  });
+
   group('Coverage audit diagnostics', () {
     for (final (field, pick) in <(String, bool Function(InventoryJson))>[
       for (final f in [
