@@ -263,6 +263,8 @@ WHERE $_keyWhere
       return;
     } on AgentOperationStaleFence {
       rethrow;
+    } on AgentChunkRefused {
+      rethrow;
     } on Object {
       await _recordChunkFailure(key, fence);
       rethrow;

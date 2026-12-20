@@ -1183,6 +1183,265 @@ void main() {
     }
   });
 
+  group('Resuming onboarding evidence', () {
+    const b10 = 'packages/server/test/agent/parity/b10_pg_test.dart';
+    const resume = 'tentura_onboarding_resume';
+    const row = 'mcp.$resume';
+    const writeScopes = ['people.write', 'field.write', 'requests.write'];
+    const statuses = ['done', 'pending', 'changed', 'conflict', 'unavailable'];
+    const interventions = [
+      'confirmation_required',
+      'conflict',
+      'person_unavailable',
+      'check_external_draft',
+    ];
+
+    test(
+      'the resume tool is an inventoried action with its write scopes and reason codes',
+      () {
+        final actions = readInventory()['actions']! as InventoryJson;
+        final action = actions[resume] as InventoryJson?;
+        expect(action, isNotNull, reason: 'No $resume action descriptor');
+        expect(
+          (action!['scopes']! as List<Object?>).cast<String>(),
+          containsAll(writeScopes),
+        );
+        expect(
+          (action['reasonCodes']! as List<Object?>).cast<String>(),
+          containsAll([
+            'rate_limited',
+            'cap_reached',
+            'operation_in_progress',
+            'confirmation_required',
+            'conflict',
+            'person_unavailable',
+            'check_external_draft',
+          ]),
+        );
+        expect(
+          documentedReasonCodes(readInventory()),
+          containsAll(
+            (action['reasonCodes']! as List<Object?>).cast<String>(),
+          ),
+        );
+      },
+    );
+
+    test(
+      'the resume tool has an inventory row with its status, live handler, schemas and the resume regression entrypoint',
+      () {
+        final rows = {
+          for (final r in inventoryRows(readInventory())) r['id']: r,
+        };
+        final entry = rows[row];
+        expect(
+          entry,
+          isNotNull,
+          reason: 'Missing $row in the action inventory',
+        );
+        expect(entry!['status'], isIn(['full', 'partial']));
+        if (entry['status'] != 'full') expect(entry['owner'], 'B10');
+        expect(names(entry, 'tools'), [resume]);
+        expect(names(entry, 'visibleUnder'), contains('full'));
+        expect(
+          entry['liveHandler'],
+          contains('packages/server/lib/api/controllers/mcp/'),
+        );
+        for (final field in ['inputSchema', 'outputSchema']) {
+          expect(entry[field], contains(resume), reason: field);
+        }
+        for (final scope in writeScopes) {
+          expect(entry['authorization'], contains(scope), reason: scope);
+        }
+        expect(entry['testPath'], contains(b10));
+      },
+    );
+
+    test(
+      'the coverage markdown has a B10 section naming the resume tool, its status, scopes, statuses and evidence path',
+      () {
+        final markdown = coverageArtifact('md');
+        // Any heading level naming B10; the section runs to the next heading
+        // of the same or a higher level.
+        final heading = RegExp(
+          r'^(#{2,4}) [^\n]*\bB10\b',
+          multiLine: true,
+        ).firstMatch(markdown);
+        expect(heading, isNotNull, reason: 'No B10 section');
+        final level = heading!.group(1)!.length;
+        final next = RegExp(
+          '^#{1,$level} ',
+          multiLine: true,
+        ).allMatches(markdown).where((m) => m.start > heading.start);
+        final section = markdown.substring(
+          heading.start,
+          next.isEmpty ? null : next.first.start,
+        );
+        expect(section, contains('`$resume`'));
+        expect(
+          section,
+          matches(RegExp('${RegExp.escape(row)}`? (partial|full)')),
+          reason: 'the inventory status of $row',
+        );
+        for (final scope in writeScopes) {
+          expect(section, contains(scope), reason: scope);
+        }
+        for (final word in [
+          '`run_key`',
+          '`item_key`',
+          '`intervention`',
+          for (final status in statuses) '`$status`',
+          for (final code in interventions) '`$code`',
+        ]) {
+          expect(section, contains(word), reason: word);
+        }
+        expect(section, contains(b10), reason: 'evidence path');
+      },
+    );
+
+    test(
+      'the frozen schemas add the resume tool and keep every earlier tool name and payload',
+      () {
+        final snapshot =
+            jsonDecode(
+                  File('$plans/mcp-legacy-schemas.json').readAsStringSync(),
+                )
+                as InventoryJson;
+        final registry = snapshot['tools']! as InventoryJson;
+        final added = registry[resume] as InventoryJson?;
+        expect(added, isNotNull, reason: 'No frozen schema for $resume');
+        expect(added!['inputSchema'], containsPair('type', 'object'));
+        expect(added['outputSchema'], containsPair('type', 'object'));
+
+        Object? canonical(Object? value) => switch (value) {
+          final InventoryJson map => {
+            for (final key in map.keys.toList()..sort())
+              key: canonical(map[key]),
+          },
+          final List<Object?> items => items.map(canonical).toList(),
+          _ => value,
+        };
+        // The 56 tools frozen before onboarding resume, and SHA-256 of their
+        // sorted-key [inputSchema, outputSchema] pairs together.
+        const earlier =
+            'tentura_attention,tentura_attention_ack,tentura_block,'
+            'tentura_candidate_assess,tentura_cant_help,tentura_connect,'
+            'tentura_contacts_check,tentura_disconnect,tentura_discussion_act,'
+            'tentura_discussion_delete,tentura_discussion_post,'
+            'tentura_discussion_read,tentura_field_arrange,tentura_field_get,'
+            'tentura_field_pin,tentura_field_restore,tentura_field_unpin,'
+            'tentura_guide,tentura_invites_prepare,tentura_member_remove,'
+            'tentura_offer_accept,tentura_offer_decline,tentura_offer_help,'
+            'tentura_offer_withdraw,tentura_overview,tentura_people_add,'
+            'tentura_people_context,tentura_people_list,'
+            'tentura_person_explain_reachability,tentura_person_get,'
+            'tentura_person_remove,tentura_person_tag_evidence,'
+            'tentura_person_update,tentura_post_draft,tentura_post_get,'
+            'tentura_post_list,tentura_post_publish,tentura_post_recipients,'
+            'tentura_profile_update,tentura_request_close,'
+            'tentura_request_discard,tentura_request_draft,'
+            'tentura_request_forward_candidates,tentura_request_get,'
+            'tentura_request_publish,tentura_request_reopen,'
+            'tentura_request_search,tentura_request_share,'
+            'tentura_request_state,tentura_request_update,'
+            'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
+            'tentura_tags_list,tentura_ties_set,tentura_unblock';
+        const digest =
+            'd9b69d0d943536b748a68132ce491004e28c1b3b012ab43f98043bb3f5c3d512';
+        final tools = earlier.split(',');
+        expect(registry.keys, containsAll(tools));
+        final frozen = {
+          for (final name in tools)
+            name: canonical([
+              (registry[name]! as InventoryJson)['inputSchema'],
+              (registry[name]! as InventoryJson)['outputSchema'],
+            ]),
+        };
+        expect(
+          sha256.convert(utf8.encode(jsonEncode(frozen))).toString(),
+          digest,
+        );
+      },
+    );
+
+    RegExp ci(String pattern) => RegExp(pattern, caseSensitive: false);
+    final rules = {
+      'en': (
+        resume: ci(r'\bresum'),
+        later: ci('24 hours|another session|later session|next session'),
+        external: ci('external draft|draft (outcome|id)'),
+        check: ci('check (it )?(first|before)|before retrying'),
+      ),
+      'ru': (
+        resume: ci('возобнов|продолж'),
+        later: ci('24 час|другой сессии|следующей сессии|позже'),
+        external: ci('внешн[а-я]* черновик'),
+        check: ci('провер[а-я]* (сначала|перед)|прежде чем повтор'),
+      ),
+    };
+
+    // Guide text split at headings: one section per topic.
+    List<String> guideSections(String language) => [
+      for (final file in Directory('assets/agent_guide/$language').listSync())
+        if (file is File && file.path.endsWith('.md'))
+          ...file.readAsStringSync().split(RegExp(r'\n(?=#{1,4} )')),
+    ];
+
+    for (final language in ['en', 'ru']) {
+      test(
+        'the $language guide explains resuming a run, its item statuses and intervention codes',
+        () {
+          final rule = rules[language]!;
+          final sections = guideSections(
+            language,
+          ).where((s) => s.contains('`$resume`')).toList();
+          expect(sections, isNotEmpty, reason: '$language: $resume');
+          final resuming = sections.where(
+            (s) =>
+                rule.resume.hasMatch(s) &&
+                rule.later.hasMatch(s) &&
+                [
+                  // Resuming means calling again with the same keys.
+                  '`run_key`',
+                  '`item_key`',
+                  for (final status in statuses) '`$status`',
+                  for (final code in interventions) '`$code`',
+                ].every(s.contains),
+          );
+          expect(
+            resuming,
+            isNotEmpty,
+            reason:
+                '$language: one section with $resume explains resuming later, '
+                'every status ($statuses) and intervention ($interventions)',
+          );
+        },
+      );
+
+      test(
+        'the $language guide explains checking an unknown external draft before retrying',
+        () {
+          final rule = rules[language]!;
+          final passages = [
+            for (final section in guideSections(language))
+              ...section.split(RegExp(r'\n\s*\n')),
+          ];
+          final external = passages.where(
+            (p) =>
+                rule.external.hasMatch(p) &&
+                rule.check.hasMatch(p) &&
+                p.contains('`check_external_draft`'),
+          );
+          expect(
+            external,
+            isNotEmpty,
+            reason: '$language: unknown external draft outcome',
+          );
+        },
+      );
+    }
+  });
+
   group('Selected circle evidence', () {
     for (final operation in [
       'PhantomCreate',

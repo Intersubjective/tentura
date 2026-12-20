@@ -38,6 +38,7 @@ Removed tools are caught: a tool in the frozen snapshot that tools/list no longe
 Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:
 
 - `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. The optional `contacts` form echoes the caller's opaque `client_key` for each email; `emails` still returns unkeyed results. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
+- `tentura_onboarding_resume` (row `mcp.tentura_onboarding_resume`). Provenance: the owner's own people, personal links, tags, notes, Field anchors and Post drafts, reconciled against what the same owner-scoped run recorded (only digests of the run and item keys, link codes, note and Post text). External draft keys and outcomes the assistant reports are read for that call only and never stored or returned. Access rules: needs `people.write`, `field.write` and `requests.write` together (visible under `full`), follows the grant's confirmation mode, charges each new personal link to the grant's daily outward budget, and keeps the active private-person cap and the daily contact-check limit. Another owner's, a deleted or an unknown person reads the same as an unknown ID.
 
 Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`negative_manifest.json`) is a manifest copy that omits the advertised tool `tentura_contacts_check`, adds `gql.NegativeFixtureUnevidenced` without evidence, and blanks the `exclusionReason` of `gql.AgentGrantRevoke`. CI runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`, so the job fails if the audit ever accepts it.
 
@@ -45,19 +46,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 15 |
+| full | 16 |
 | partial | 69 |
 | missing | 285 |
 | excluded | 112 |
 
-Total rows: 481.
+Total rows: 482.
 
 By surface:
 
 - GraphQL: full 12, partial 48, missing 258, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 19, missing 16, excluded 47
-- MCP-only: full 1, partial 0, missing 0, excluded 10
+- MCP-only: full 2, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -160,6 +161,12 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 ### B09 Organize the Field after inviting
 
 `tentura_tags_apply` (`people.write`) creates tags and puts the selected people in several overlapping tags in one call, keeping each membership's `source` as its evidence, which `tentura_tags_list` and the app's `personTagMemberships` read back as `members` with `personId` and `source`; `tentura_person_update` (`people.write`) keeps an owner-only private note on a phantom or an account. `tentura_field_arrange` (`field.write`) previews and applies the arrangement through `FieldArrangeCase`: with the default scope `unpinned_only` pinned people stay in place, and a preview taken before a later app move is refused as `conflict` with `changedNodes` and writes nothing. `tentura_field_restore` (`field.write`) moves people back to a snapshot's positions without deleting tags, notes or people added after it. Replays by `operation_id` return the first result without new rows and keep later app edits. After an invited phantom is accepted and merged, its tags, note and Field position belong to the account and the old ID is refused. Another owner's, a merged or a missing person is refused as `person_unavailable`, a person off the Field as `not_on_field`, and another owner's or a missing snapshot as `snapshot_not_found`, each without a write or an operation row. Nothing in the flow changes trust, MeritRank edges, Request admission or pending invitations. Evidence: `packages/server/test/agent/parity/b09_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL tag, note and anchor reads and mutations). The remaining Field and tag gaps stay with N02 and N03.
+
+### B10 Resume onboarding across sessions
+
+Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
+
+`tentura_onboarding_resume` (scopes `people.write`, `field.write` and `requests.write`) takes an assistant's whole onboarding plan under an owner-scoped `run_key` and one `item_key` per selected person: an existing `person_id` or a new private person by `name` (an `email` is checked first under the daily contact-check limit), a personal link, tags, a private note, one private Post draft for the run and the arrangement of the run's tags on the Field (unpinned people only). Each call reconciles the plan with the owner's current, authorized state and takes only the steps still missing, in the order person, invite, tags, note, post, arrange, each committed for one person with its operation effects. It works after the 24-hour `operation_id` replay window and under any grant of the same owner; another owner presenting the same keys gets the response of an unknown key. Each item reports `status`: `done`, `pending` (refused by a limit with `code` such as `cap_reached`, `rate_limited` or `operation_in_progress` and `retry_after_seconds` when known, or not attempted yet), `changed` (a rotated link, a joining or merged invitee), `conflict` (the owner changed the note, a tag, the Field position, the Post draft or deleted the link; the change is kept) or `unavailable`. Items that need the user carry an `intervention`: `conflict`, `person_unavailable`, `check_external_draft` (the assistant reported an unknown external draft outcome: check it before retrying; the link is kept and nothing is marked sent) or `confirmation_required`. `since` (a previous `revision`) reports only changed items and counts the rest as `unchanged`; `limit` and `cursor` page the items. External draft keys stay with the assistant and are never stored. Evidence: `packages/server/test/agent/parity/b10_pg_test.dart` (HTTP MCP and PostgreSQL with an injected clock and a crash after each step, with UI GraphQL note, tag, anchor, Post and link edits).
 
 ### B11 Teach one-prompt community onboarding
 

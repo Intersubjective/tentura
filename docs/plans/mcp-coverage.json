@@ -64,7 +64,10 @@
     "invalid_post",
     "invalid_recipients",
     "invalid_note",
-    "recipients_unavailable"
+    "recipients_unavailable",
+    "cap_reached",
+    "tag_limit_reached",
+    "check_external_draft"
   ],
   "restrictions": [
     "scope",
@@ -504,6 +507,32 @@
         "request_unavailable",
         "request_not_found",
         "invalid_withdraw_reason"
+      ]
+    },
+    "tentura_onboarding_resume": {
+      "kind": "outward",
+      "scopes": [
+        "people.write",
+        "field.write",
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "cap_reached",
+        "tag_limit_reached",
+        "conflict",
+        "person_unavailable",
+        "check_external_draft"
       ]
     },
     "tentura_overview": {
@@ -10066,6 +10095,28 @@
       "exclusion": "internal/dev",
       "exclusionReason": "Developer tool dev_notifications_rendered exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "mcp.tentura_onboarding_resume",
+      "action": "tentura onboarding resume (MCP tool without a UI twin)",
+      "surface": "MCP-only",
+      "uiEntry": "none (assistant only)",
+      "transport": "MCP tools/call over POST /mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_onboarding_resume.dart#mcpOnboardingResume (packages/server/lib/domain/use_case/agent_onboarding_resume.dart#AgentOnboardingResume)",
+      "authorization": "MCP OAuth scopes people.write, field.write and requests.write together; run and item keys are scoped to the grant's owner",
+      "inputSchema": "tools/list inputSchema of tentura_onboarding_resume (run_key, items with item_key, since, limit, cursor)",
+      "outputSchema": "tools/list outputSchema of tentura_onboarding_resume (revision, unchanged, next_cursor, post, items with status, code and intervention)",
+      "tools": [
+        "tentura_onboarding_resume"
+      ],
+      "visibleUnder": [
+        "full"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/b10_pg_test.dart"
     }
   ]
 }

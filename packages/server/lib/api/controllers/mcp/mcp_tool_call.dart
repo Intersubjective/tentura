@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_onboarding_resume.dart';
 import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
@@ -240,7 +241,10 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
-    final privateMatch = tool.openWorldHint && !trustWrite
+    // The onboarding resume only returns links, like preparing invitations:
+    // its notes and Post draft stay private and no text leaves Tentura.
+    final privateMatch =
+        tool.openWorldHint && !trustWrite && name != mcpOnboardingResumeName
         ? await _checkOutwardText(principal.userId, business.values)
         : null;
     final canPromptForm =
@@ -267,6 +271,26 @@ final class McpToolCall {
       ),
     );
     switch (claim) {
+      case AgentOperationAcquired(:final fence)
+          when name == mcpOnboardingResumeName:
+        // Each step commits with its own effects and budget charge.
+        final Map<String, Object?> output;
+        try {
+          output = await tool.invoke({
+            ...business,
+            'onboarding': (operation: key, fence: fence),
+          });
+        } on Object {
+          // Committed steps keep their effects; the run resumes after them.
+          await operations.releaseForRetry(key, fence);
+          rethrow;
+        }
+        await operations.complete(
+          key,
+          fence,
+          AgentOperationResult.fromToolOutput(output),
+        );
+        return _result(output);
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         final preparesInvites = name == mcpInvitesPrepareName;

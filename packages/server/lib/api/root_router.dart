@@ -14,6 +14,7 @@ import 'package:tentura_server/data/repository/agent_attention_repository.dart';
 import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
+import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart'
@@ -47,6 +48,7 @@ import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
+import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
@@ -116,6 +118,7 @@ import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_discussion_act.dart';
 import 'controllers/mcp/mcp_discussion_writes.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
+import 'controllers/mcp/mcp_onboarding_resume.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
@@ -627,6 +630,23 @@ class RootRouter {
             publicOrigin,
           ),
           mcpPeopleAddName: mcpPeopleAdd(GetIt.I<PhantomCase>(), operations),
+          mcpOnboardingResumeName: mcpOnboardingResume(
+            AgentOnboardingResume(
+              ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
+              work: GetIt.I<MutatingUnitOfWorkPort>(),
+              runs: OnboardingRunRepository(GetIt.I<TenturaDb>()),
+              people: GetIt.I<PhantomCase>(),
+              checks: GetIt.I<ContactCheckCase>(),
+              tags: GetIt.I<PeopleTagsCase>(),
+              notes: GetIt.I<PersonNoteCase>(),
+              beacons: GetIt.I<BeaconCase>(),
+              posts: GetIt.I<PostCase>(),
+              field: GetIt.I<FieldArrangeCase>(),
+              budget: AgentBudgetRepository(GetIt.I<TenturaDb>()),
+              operations: operations,
+            ),
+            publicOrigin,
+          ),
           mcpPersonUpdateName: mcpPersonUpdate(
             AgentPersonUpdate(
               GetIt.I<OwnerGraphTransactionPort>(),

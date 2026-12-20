@@ -1,0 +1,144 @@
+import 'owner_graph_transaction_port.dart';
+
+typedef OnboardingPoint = ({double x, double y});
+
+/// What a run recorded for one item, as the baseline its next resume checks
+/// the owner's current state against. Digests keep link codes and note text
+/// out of the run record.
+typedef OnboardingItemRecord = ({
+  String? personId,
+  String? invitationDigest,
+  List<String>? tagIds,
+  String? noteDigest,
+  bool arranged,
+  OnboardingPoint? anchor,
+  String? reportDigest,
+  int changedRevision,
+});
+
+const OnboardingItemRecord onboardingNewItem = (
+  personId: null,
+  invitationDigest: null,
+  tagIds: null,
+  noteDigest: null,
+  arranged: false,
+  anchor: null,
+  reportDigest: null,
+  changedRevision: 0,
+);
+
+sealed class OnboardingRunClaim {
+  const OnboardingRunClaim(this.revision);
+  final int revision;
+}
+
+/// Another call is still writing this run.
+final class OnboardingRunBusy extends OnboardingRunClaim {
+  const OnboardingRunBusy(super.revision, this.retryAfterSeconds);
+  final int retryAfterSeconds;
+}
+
+final class OnboardingRunClaimed extends OnboardingRunClaim {
+  const OnboardingRunClaimed(
+    super.revision, {
+    required this.items,
+    this.postId,
+    this.postDigest,
+  });
+
+  /// By item digest; a new item starts as [onboardingNewItem].
+  final Map<String, OnboardingItemRecord> items;
+  final String? postId;
+  final String? postDigest;
+}
+
+typedef OnboardingPhantomView = ({
+  String? mergedUserId,
+  bool merged,
+  bool joining,
+  String? liveCode,
+  String? acceptedCode,
+});
+
+/// The owner's current, authorized state of the run's people. Another
+/// owner's person is simply absent.
+typedef OnboardingOwnerView = ({
+  Map<String, OnboardingPhantomView> phantoms,
+  Set<String> accounts,
+  Map<String, String> notes,
+  Map<String, Set<String>> memberships,
+  Map<String, OnboardingPoint> anchors,
+});
+
+typedef OnboardingSettled = ({int revision, Map<String, int> changedRevisions});
+
+abstract interface class OnboardingRunRepositoryPort {
+  /// Takes the run's lease and adds the missing item rows.
+  Future<OnboardingRunClaim> claim(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required Iterable<String> itemDigests,
+    required DateTime now,
+    required Duration lease,
+  });
+
+  Future<void> renew(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required DateTime until,
+  });
+
+  Future<void> recordItem(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required String itemDigest,
+    String? personId,
+    String? invitationDigest,
+    List<String>? tagIds,
+    String? noteDigest,
+  });
+
+  Future<void> recordArranged(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required Map<String, OnboardingPoint?> anchors,
+  });
+
+  Future<void> recordPost(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required String postId,
+    required String postDigest,
+  });
+
+  /// Stores each item's report digest, moves the revision on if any of them
+  /// changed, and releases the lease.
+  Future<OnboardingSettled> settle(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+    required Map<String, String> reportDigests,
+  });
+
+  Future<void> release(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String runDigest,
+  });
+
+  Future<OnboardingOwnerView> readOwnerView(
+    String ownerId,
+    Iterable<String> personIds,
+  );
+
+  /// The owner's own Post, or null when it no longer exists.
+  Future<({String body, bool published})?> readPost(
+    String ownerId,
+    String postId,
+  );
+}

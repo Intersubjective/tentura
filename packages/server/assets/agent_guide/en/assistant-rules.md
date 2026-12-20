@@ -47,6 +47,8 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.
 - `snapshot_not_found`: The Field snapshot is not yours or no longer exists. Nothing changed; use a `snapshot_id` returned to this user or arrange again.
+- `tag_limit_reached`: The user already has the maximum number of tags. Nothing was tagged; ask the user which existing tag to use or remove.
+- `check_external_draft`: You reported that you do not know whether your own external draft for this person was created. Check your connector or ask the user before retrying; the personal link stays the same.
 - `invalid_window_cursor`: The attention cursor is unknown or expired. Start again without a cursor.
 - `invalid_receipt_id`: A receipt ID is empty or not text. Send the receipt IDs exactly as the attention read returned them.
 - `window_not_complete`: The attention window cannot be acknowledged yet. Read the window again to its end, then acknowledge it.

@@ -55,6 +55,8 @@ final class McpPgFixture {
     // Runs inside setUpAll before the server's dependency graph is built, so
     // a suite can pre-register a test double (e.g. a counting TenturaDb).
     Future<void> Function()? beforeStart,
+    // Lets a suite resolve people by email (contact checks hash with it).
+    String? contactMatchHmacKeys,
   }) async {
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_MCP_${name.toUpperCase()}_TEST_DB',
@@ -72,7 +74,11 @@ final class McpPgFixture {
       setUpAll(() async {
         await beforeStart?.call();
         fixture = McpPgFixture(
-          await startTokenFixture(target, maxConnectionCount: connections),
+          await startTokenFixture(
+            target,
+            maxConnectionCount: connections,
+            contactMatchHmacKeys: contactMatchHmacKeys,
+          ),
           requestContext: requestContext,
         );
       });

@@ -55,6 +55,7 @@ Future<void> registerGrantTests(
   void Function(McpPgFixture Function()) tests, {
   Map<String, Object> requestContext = const {},
   int connections = 1,
+  String? contactMatchHmacKeys,
 }) => McpPgFixture.register(
   name,
   (fixture) {
@@ -69,6 +70,7 @@ Future<void> registerGrantTests(
   },
   requestContext: requestContext,
   connections: connections,
+  contactMatchHmacKeys: contactMatchHmacKeys,
 );
 
 extension AgentGrantsPgFixture on McpPgFixture {
