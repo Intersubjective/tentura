@@ -14,6 +14,7 @@ Future<void> main() => integrationDriver(
     }
     if (!const {
       'type-field-query',
+      'type-discussion-draft',
       'activate-field-rule',
       'start-field-pan',
       'finish-field-pan',
@@ -88,6 +89,8 @@ Future<void> main() => integrationDriver(
           },
         });
       }
+    } else if (step == 'type-discussion-draft') {
+      await browser.keyboard.sendKeys('123');
     } else if (step == 'type-field-query') {
       if (args?['replacement'] case final String query) {
         await browser.keyboard.sendChord([Keyboard.control, 'a']);

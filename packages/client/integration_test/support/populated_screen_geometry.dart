@@ -123,12 +123,22 @@ Future<List<String>> populatedScreenGeometry(
       );
     }
   });
-  await goToPath(tester, '$kPathBeaconView/$request');
+  // A single pane shows the full header only on Overview, and leaving the
+  // split opens Discussion: open Overview at phone width, then widen.
+  tester.view.physicalSize =
+      const Size(375, 667) * tester.view.devicePixelRatio;
+  await pumpBounded(tester, frames: 12);
+  await goToPath(
+    tester,
+    '$kPathBeaconView/$request?$kQueryBeaconViewTab=$kBeaconViewTabNow',
+  );
   final detail = find.byType(BeaconDetailHeader).first;
   await widths(
     'Request',
     detail,
-    (w) => gutters('Request', w, detail, parent(detail, NestedScrollView)),
+    // The header's own scroll: the split's outer scroll, or Overview's
+    // CustomScrollView in a single pane; both span the content column.
+    (w) => gutters('Request', w, detail, parent(detail, Scrollable)),
   );
   await goToPath(tester, kPathInbox);
   final title = find.byType(TenturaPageTitle).first;

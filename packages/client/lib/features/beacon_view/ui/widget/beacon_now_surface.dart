@@ -21,6 +21,7 @@ import 'package:tentura/features/beacon_view/ui/dialog/beacon_view_offer_help_fl
 import '../dialog/help_offer_admission_reason_dialog.dart';
 import 'help_offer_tile.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_overflow.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_view_app_bar_title.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_view_forward_overflow.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_current_line_sheet.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_pinned_facts_sheet.dart';
@@ -54,6 +55,7 @@ class BeaconNowSurface extends StatefulWidget {
     required this.onFocusCoordinationItem,
     required this.onOpenGeneralThread,
     this.onPlanCantMakeChat,
+    this.header,
     super.key,
   });
 
@@ -67,6 +69,10 @@ class BeaconNowSurface extends StatefulWidget {
 
   /// «Не успеваю → написать в обсуждении».
   final PlanCantMakeChatCallback? onPlanCantMakeChat;
+
+  /// Single pane: the full Request header, scrolled away with Overview only
+  /// so the tabs stay pinned under the toolbar.
+  final BeaconDetailHeader? header;
 
   @override
   State<BeaconNowSurface> createState() => _BeaconNowSurfaceState();
@@ -517,9 +523,23 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
           ),
         );
 
+        final singlePaneRequest = widget.header?.singlePaneOverview ?? false;
+        final actionsFirst = singlePaneRequest || state.canOfferHelp;
+        final description = state.beacon.description.trim().isEmpty
+            ? null
+            : SliverPadding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tt.screenHPadding,
+                ).copyWith(top: tt.cardGap, bottom: tt.sectionGap),
+                sliver: SliverToBoxAdapter(
+                  child: BeaconHudEssenceSection(beacon: state.beacon),
+                ),
+              );
+
         return CustomScrollView(
           physics: const ClampingScrollPhysics(),
           slivers: [
+            ?widget.header?.asSliver(context),
             if (reviewPanel != null)
               SliverPadding(
                 padding: EdgeInsetsDirectional.fromSTEB(
@@ -530,8 +550,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 ),
                 sliver: SliverToBoxAdapter(child: reviewPanel),
               ),
-            // Keep the visitor's primary action above the longer status card.
-            if (state.canOfferHelp) operationalCard,
+            if (actionsFirst) operationalCard,
             // With the identity header above this surface, the HUD must be
             // reachable even when the remaining viewport is shorter than it.
             SliverToBoxAdapter(
@@ -631,7 +650,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                   ),
                 ),
               ),
-            if (!state.canOfferHelp) operationalCard,
+            if (!actionsFirst) operationalCard,
             if (state.myDeclinedHelpOffer case final declined?)
               SliverPadding(
                 padding: EdgeInsets.symmetric(
@@ -646,6 +665,17 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                   ),
                 ),
               ),
+            if (singlePaneRequest) ...[
+              if (widget.header?.gallery case final photos?)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tt.screenHPadding,
+                    vertical: tt.rowGap,
+                  ),
+                  sliver: SliverToBoxAdapter(child: photos),
+                ),
+              ?description,
+            ],
             if (admitted) ...[
               SliverPadding(
                 // A section of its own: on the column edge with the pinned
@@ -662,17 +692,7 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
                 ),
               ),
             ],
-            if (state.beacon.description.trim().isNotEmpty)
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tt.screenHPadding,
-                ).copyWith(top: tt.cardGap, bottom: tt.sectionGap),
-                sliver: SliverToBoxAdapter(
-                  child: BeaconHudEssenceSection(
-                    beacon: state.beacon,
-                  ),
-                ),
-              ),
+            if (!singlePaneRequest) ?description,
             const SliverFillRemaining(
               hasScrollBody: false,
               child: SizedBox.shrink(),

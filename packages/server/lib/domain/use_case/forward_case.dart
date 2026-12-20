@@ -56,13 +56,11 @@ final class ForwardCase extends UseCaseBase {
     this._guard, {
     required super.env,
     required super.logger,
-    PostLockPort? postLock,
+    this._postLock,
     this._preapprovals,
-    AttentionIntentCase? attentionIntents,
-    TransactionalAttentionCase? attention,
-  }) : _postLock = postLock,
-       _attentionIntents = attentionIntents,
-       _attention = attention;
+    this._attentionIntents,
+    this._attention,
+  });
 
   final ForwardEdgeRepositoryPort _forwardEdgeRepository;
   final ForwardAttributionRepositoryPort _forwardAttributionRepository;
@@ -649,6 +647,24 @@ final class ForwardCase extends UseCaseBase {
     return batchResult;
   }
 
+  /// Recipient side of the Post gate, usable before the author opens a
+  /// draft. Publication repeats the full check under the Post lock.
+  Future<Set<String>> eligiblePostRecipients({
+    required String senderId,
+    required String beaconId,
+    required Iterable<String> recipientIds,
+  }) async {
+    final visible = await _personVisibilityRepository.personVisiblePeerIds(
+      viewerId: senderId,
+      peerIds: recipientIds,
+      context: '',
+    );
+    return visible.difference(await _dismissedRecipients(beaconId));
+  }
+
+  Future<Set<String>> _dismissedRecipients(String beaconId) async =>
+      (await _inboxRepository.fetchRejectedUserIdsByBeacon(beaconId)).toSet();
+
   /// Runs the refusals of a Post [forward] without writing, so a publish can
   /// refuse before it commits the Post's status. The forward repeats them
   /// under the Post lock.
@@ -668,17 +684,49 @@ final class ForwardCase extends UseCaseBase {
   Future<bool> canForwardRequestNow({
     required String beaconId,
     required String senderId,
+  }) async =>
+      await forwardableRequestContext(
+        beaconId: beaconId,
+        senderId: senderId,
+      ) !=
+      null;
+
+  /// Null is a refusal; the empty string is the default visibility context.
+  Future<String?> forwardableRequestContext({
+    required String beaconId,
+    required String senderId,
   }) async {
     try {
       final beacon = await _requireForwardableBeacon(beaconId, senderId);
       final endAt = beacon.endAt;
-      return beacon.kind == BeaconKind.request &&
-          (endAt == null || endAt.isAfter(DateTime.now()));
+      if (beacon.kind != BeaconKind.request ||
+          endAt != null && !endAt.isAfter(DateTime.now())) {
+        return null;
+      }
+      return beacon.context ?? '';
     } on UnauthorizedException {
-      return false;
+      return null;
     } on IdNotFoundException {
-      return false;
+      return null;
+    } on PostNotOpenException {
+      return null;
     }
+  }
+
+  /// For a preview only. [forward] checks the live recipients again.
+  Future<({Set<String> alreadyShared, Set<String> dismissed})>
+  recipientRestrictions({
+    required String beaconId,
+    required String senderId,
+  }) async {
+    final edges = await _forwardEdgeRepository.fetchByBeaconId(beaconId);
+    return (
+      alreadyShared: {
+        for (final edge in edges)
+          if (edge.senderId == senderId) edge.recipientId,
+      },
+      dismissed: await _dismissedRecipients(beaconId),
+    );
   }
 
   /// Checks an outgoing Request under the caller's transaction locks. The
@@ -776,9 +824,7 @@ final class ForwardCase extends UseCaseBase {
       }
       // #730: a person who dismissed the request is not forwarded it again;
       // the author can still invite them (People › Invite, a separate path).
-      final dismissed = (await _inboxRepository.fetchRejectedUserIdsByBeacon(
-        beaconId,
-      )).toSet();
+      final dismissed = await _dismissedRecipients(beaconId);
       if (recipients.any(dismissed.contains)) {
         throw const UnauthorizedException(
           description: 'Recipient dismissed this request',

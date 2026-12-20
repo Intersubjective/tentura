@@ -529,7 +529,9 @@ ON CONFLICT DO NOTHING
 ''',
     {'request': legacyCallRequest, 'person': legacyCallPerson},
   );
-  await PeopleReadPgFixture(harness).ownerWrite(
+  final people = PeopleReadPgFixture(harness);
+  await people.installForwardGraph();
+  await people.ownerWrite(
     caller,
     'INSERT INTO public.phantom (id, owner_id, display_name) '
     "VALUES (@id, @owner, 'Legacy contact') ON CONFLICT DO NOTHING",

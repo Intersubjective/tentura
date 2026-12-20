@@ -55,6 +55,9 @@ const _privateGraphOwnerColumns = {
   'phantom_removal_request_quota': 'asker_id',
   'person_tag_apply_undo': 'owner_id',
   'phantom_client_key': 'owner_id',
+  // 0401: onboarding run reconciliation records.
+  'agent_onboarding_run': 'owner_id',
+  'agent_onboarding_item': 'owner_id',
 };
 
 const _enableEnforcement = "SET LOCAL tentura.owner_scope_enforce = 'on'";

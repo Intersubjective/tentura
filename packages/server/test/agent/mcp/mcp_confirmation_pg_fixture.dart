@@ -46,6 +46,9 @@ final class ConfirmationPgFixture {
     int connections = 1,
     String? contactMatchHmacKeys,
     Map<String, String> outwardTextFields = const {},
+    // Scope the suite to its own group, so several suites can share one
+    // entrypoint (a parity regression file) without sharing setUpAll.
+    bool grouped = false,
   }) async {
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_MCP_CONFIRM_${name.toUpperCase()}_TEST_DB',
@@ -56,35 +59,43 @@ final class ConfirmationPgFixture {
       test('Postgres unavailable', () {}, skip: skip);
       return;
     }
-    late ConfirmationPgFixture fixture;
-    setUpAll(() async {
-      final oauth = await startTokenFixture(
-        target,
-        maxConnectionCount: connections,
-        contactMatchHmacKeys: contactMatchHmacKeys,
-      );
-      await oauth.query('''
+    void declare() {
+      late ConfirmationPgFixture fixture;
+      setUpAll(() async {
+        final oauth = await startTokenFixture(
+          target,
+          maxConnectionCount: connections,
+          contactMatchHmacKeys: contactMatchHmacKeys,
+        );
+        await oauth.query('''
 CREATE TABLE public.test_mcp_confirmation_effect (
   tool text NOT NULL,
   contact text NOT NULL
 )
 ''');
-      fixture = ConfirmationPgFixture(
-        oauth,
-        outwardTextFields: outwardTextFields,
-      );
-    });
-    setUp(() async {
-      await fixture.oauth.reset();
-      await fixture.oauth.query(
-        'DELETE FROM public.test_mcp_confirmation_effect',
-      );
-      fixture
-        ..toolInvocations = 0
-        ..beforeOutwardEffect = null
-        ..now = DateTime.now();
-    });
-    tests(() => fixture);
+        fixture = ConfirmationPgFixture(
+          oauth,
+          outwardTextFields: outwardTextFields,
+        );
+      });
+      setUp(() async {
+        await fixture.oauth.reset();
+        await fixture.oauth.query(
+          'DELETE FROM public.test_mcp_confirmation_effect',
+        );
+        fixture
+          ..toolInvocations = 0
+          ..beforeOutwardEffect = null
+          ..now = DateTime.now();
+      });
+      tests(() => fixture);
+    }
+
+    if (grouped) {
+      group(name, declare);
+    } else {
+      declare();
+    }
   }
 
   Future<void> restartApi() async {

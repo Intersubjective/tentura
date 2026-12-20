@@ -27,6 +27,7 @@ import 'mcp_tool_call.dart';
 
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
+const _discard = 'tentura_request_discard';
 const mcpOfferWithdrawName = 'tentura_offer_withdraw';
 const _accept = 'tentura_offer_accept';
 const _decline = 'tentura_offer_decline';
@@ -62,7 +63,24 @@ const _draftFields = {
     'items': {'enum': kCapabilitySlugOrder},
   },
   'primary_need': {'enum': kCapabilitySlugOrder},
+  ..._timing,
 };
+// Sent together: a deadline day needs end_at and no start_at.
+const _timing = {
+  'start_at': {'type': 'string', 'format': 'date-time'},
+  'end_at': {'type': 'string', 'format': 'date-time'},
+  'deadline_date': {'type': 'string', 'format': 'date'},
+};
+// RFC 3339 date-time: an explicit offset, never the server's local zone.
+final _instantPattern = RegExp(
+  r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$',
+);
+final _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+typedef _Timing = ({
+  DateTime? startAt,
+  DateTime? endAt,
+  DateTime? deadlineDate,
+});
 const _admissionDenied = McpPrivateWriteRefusal({
   'code': 'admission_not_allowed',
 });
@@ -102,6 +120,13 @@ final class McpRequestWrites {
       _draftFields,
       const ['operation_id', 'title'],
       _saveDraft,
+      outward: false,
+    ),
+    _discard: _tool(
+      'Discard my private Request draft',
+      const {'operation_id': _string, 'request_id': _string},
+      const ['operation_id', 'request_id'],
+      _discardDraft,
       outward: false,
     ),
     mcpRequestPublishName: _tool(
@@ -496,6 +521,7 @@ final class McpRequestWrites {
     final description = args['description'];
     final needs = args['needs'];
     final primary = args['primary_need'];
+    final timing = _readTiming(args);
     if (!args.keys.every(_draftFields.containsKey) ||
         operation is! String ||
         id is! String? ||
@@ -524,6 +550,9 @@ final class McpRequestWrites {
                 needs: needs?.join(','),
                 primaryNeedSlug: primary,
                 primaryNeedSlugProvided: primary != null,
+                startAt: timing?.startAt,
+                endAt: timing?.endAt,
+                deadlineDate: timing?.deadlineDate,
                 draft: true,
                 clientOpId: deriveAgentOperationKey(
                   key.grantId,
@@ -541,10 +570,44 @@ final class McpRequestWrites {
                 draft: true,
                 needs: needs?.join(','),
                 primary: primary,
+                timing: timing,
               );
         return AgentOperationResult({'request_id': draft.id});
       }),
     );
+    return result.fields;
+  }
+
+  Future<_Json> _discardDraft(AuthenticatedAgent agent, _Json args) async {
+    final operation = args['operation_id'];
+    final id = args['request_id'];
+    if (args.length != 2 || operation is! String || id is! String) {
+      throw const FormatException('Expected operation_id and request_id');
+    }
+    final owner = agent.principal.userId;
+    final key = AgentOperationKey(
+      grantId: agent.principal.grantId,
+      tool: _discard,
+      operationId: operation,
+    );
+    DraftFileCleanup? cleanup;
+    final result = await _work.run(
+      actorUserId: owner,
+      action: () => runMcpPrivateWrite(_operations, key, args, (_) async {
+        try {
+          cleanup = await _beacons.deleteByIdDeferringCleanup(
+            beaconId: id,
+            userId: owner,
+            requestDraftOnly: true,
+          );
+        } on EvaluationException {
+          throw _unavailable;
+        }
+        return AgentOperationResult({'request_id': id});
+      }),
+    );
+    // Stored files go only after the deletion commits.
+    await cleanup?.call();
     return result.fields;
   }
 
@@ -558,6 +621,7 @@ final class McpRequestWrites {
     required bool draft,
     String? needs,
     String? primary,
+    _Timing? timing,
   }) => _repository.runInBeaconStateTransaction(
     beaconId: id,
     userId: owner,
@@ -577,9 +641,12 @@ final class McpRequestWrites {
         tags: before.tags?.join(','),
         coordinates: before.coordinates,
         addressLabel: before.addressLabel,
-        startAt: before.startAt,
-        endAt: before.endAt,
-        deadlineDate: before.deadlineDate,
+        // Timing is replaced as a whole, like needs with their primary need.
+        startAt: timing == null ? before.startAt : timing.startAt,
+        endAt: timing == null ? before.endAt : timing.endAt,
+        deadlineDate: timing == null
+            ? before.deadlineDate
+            : timing.deadlineDate,
       );
     },
   );
@@ -592,4 +659,38 @@ String _title(Object? value) {
     throw const McpPrivateWriteRefusal({'code': 'invalid_request_title'});
   }
   return value.trim();
+}
+
+/// The timing fields of [args], or null when none was sent. A malformed value
+/// is refused here; the shape rule is BeaconCase's.
+_Timing? _readTiming(Map<String, Object?> args) {
+  if (!_timing.keys.any(args.containsKey)) return null;
+  String? text(String key) => switch (args[key]) {
+    final String value => value,
+    null when !args.containsKey(key) => null,
+    _ => throw const FormatException('Invalid Request timing'),
+  };
+  DateTime? instant(String key) {
+    final value = text(key);
+    if (value == null) return null;
+    final parsed = _instantPattern.hasMatch(value)
+        ? DateTime.tryParse(value)
+        : null;
+    if (parsed == null) throw const FormatException('Invalid Request timing');
+    return parsed.toUtc();
+  }
+
+  final day = text('deadline_date');
+  final deadline = day == null || !_dayPattern.hasMatch(day)
+      ? null
+      : DateTime.tryParse('${day}T00:00:00Z');
+  // DateTime.tryParse rolls an impossible day (2027-02-30) into the next month.
+  if (day != null && deadline?.toIso8601String().substring(0, 10) != day) {
+    throw const FormatException('Invalid Request timing');
+  }
+  return (
+    startAt: instant('start_at'),
+    endAt: instant('end_at'),
+    deadlineDate: deadline,
+  );
 }

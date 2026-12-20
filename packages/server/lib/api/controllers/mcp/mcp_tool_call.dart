@@ -16,6 +16,8 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_onboarding_resume.dart';
+import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
@@ -213,13 +215,16 @@ final class McpToolCall {
       }
     }
     final recipientField = switch (name) {
-      'request_forward' => 'recipient_ids',
+      'request_forward' || mcpPostPublishName => 'recipient_ids',
       mcpRequestShareName => 'recipients',
       _ => null,
     };
     final units = recipientField == null
         ? 1
-        : _recipientCount(business[recipientField]);
+        : _recipientCount(
+            business[recipientField],
+            allowEmpty: name == mcpPostPublishName,
+          );
     final AgentConfirmationProof? proof;
     if (formAttempt) {
       final signature = state?.group(2);
@@ -236,7 +241,10 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
-    final privateMatch = tool.openWorldHint && !trustWrite
+    // The onboarding resume only returns links, like preparing invitations:
+    // its notes and Post draft stay private and no text leaves Tentura.
+    final privateMatch =
+        tool.openWorldHint && !trustWrite && name != mcpOnboardingResumeName
         ? await _checkOutwardText(principal.userId, business.values)
         : null;
     final canPromptForm =
@@ -263,6 +271,26 @@ final class McpToolCall {
       ),
     );
     switch (claim) {
+      case AgentOperationAcquired(:final fence)
+          when name == mcpOnboardingResumeName:
+        // Each step commits with its own effects and budget charge.
+        final Map<String, Object?> output;
+        try {
+          output = await tool.invoke({
+            ...business,
+            'onboarding': (operation: key, fence: fence),
+          });
+        } on Object {
+          // Committed steps keep their effects; the run resumes after them.
+          await operations.releaseForRetry(key, fence);
+          rethrow;
+        }
+        await operations.complete(
+          key,
+          fence,
+          AgentOperationResult.fromToolOutput(output),
+        );
+        return _result(output);
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         final preparesInvites = name == mcpInvitesPrepareName;
@@ -282,7 +310,9 @@ final class McpToolCall {
               final response =
                   prepared?.output ??
                   await tool.invoke(
-                    shares || name == mcpDiscussionPostName
+                    shares ||
+                            name == mcpDiscussionPostName ||
+                            name == mcpPostPublishName
                         ? {...business, 'operation': key}
                         : business,
                   );
@@ -453,9 +483,9 @@ final class McpToolCall {
     }
   }
 
-  static int _recipientCount(Object? value) {
+  static int _recipientCount(Object? value, {required bool allowEmpty}) {
     if (value is! List<Object?> ||
-        value.isEmpty ||
+        (!allowEmpty && value.isEmpty) ||
         !value.every(
           (recipient) => recipient is String && recipient.isNotEmpty,
         )) {

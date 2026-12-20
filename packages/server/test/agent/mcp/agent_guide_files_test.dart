@@ -12,6 +12,62 @@ void main() {
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
+  group('Request recipient selection', () {
+    for (final lang in languages) {
+      test(
+        '$lang explains reach, restrictions and sharing only with approved recipients',
+        () {
+          final page = File(
+            'assets/agent_guide/$lang/requests.md',
+          ).readAsStringSync();
+          expect(page, contains('tentura_request_forward_candidates'));
+          for (final code in [
+            'direct',
+            'via_connection',
+            'shared_request',
+            'wider',
+            'already_shared',
+            'dismissed',
+          ]) {
+            expect(
+              page,
+              matches(RegExp('\\b$code\\b')),
+              reason: '$lang: explain $code',
+            );
+          }
+          final paragraphs = page.toLowerCase().split(RegExp(r'\n\s*\n'));
+          expect(
+            paragraphs,
+            anyElement(
+              lang == 'en'
+                  ? allOf(
+                      matches(RegExp(r'\b(only|exact|exactly)\b')),
+                      matches(RegExp('approv|confirm|authoriz')),
+                      matches(RegExp('recipient|people|person|user id')),
+                      matches(RegExp('shar|forward|send')),
+                    )
+                  : allOf(
+                      matches(RegExp('только|ровно|исключительно')),
+                      matches(
+                        RegExp('одобр|подтвер|подтверж|согласова|разреш'),
+                      ),
+                      matches(
+                        RegExp('получател|адресат|люд|человек|тем, кого'),
+                      ),
+                      matches(
+                        RegExp(
+                          'перешл|пересыл|пересл|отправ|делит|поделит|tentura_request_share',
+                        ),
+                      ),
+                    ),
+            ),
+            reason: '$lang: limit sharing to the recipients the user approved',
+          );
+        },
+      );
+    }
+  });
+
   for (final lang in languages) {
     test('Request state guidance in $lang names the tool and its sections', () {
       final pages = Directory('assets/agent_guide/$lang')
@@ -73,6 +129,58 @@ void main() {
       },
     );
   }
+
+  group('Reachability and batch people guidance', () {
+    for (final lang in languages) {
+      test(
+        '$lang documents reachability explanations and batch people context',
+        () {
+          final pages = Directory('assets/agent_guide/$lang')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((file) => file.path.endsWith('.md'))
+              .map((file) => file.readAsStringSync())
+              .toList();
+          for (final tool in [
+            'tentura_person_explain_reachability',
+            'tentura_people_context',
+          ]) {
+            final paragraphs = [
+              for (final page in pages)
+                ...page
+                    .split(RegExp(r'\n\s*\n'))
+                    .where((text) => text.contains(tool)),
+            ];
+            expect(
+              paragraphs,
+              isNotEmpty,
+              reason: 'No $lang guide paragraph documents $tool',
+            );
+            if (lang == 'ru') {
+              // The Russian guide explains the tool in Russian, not only by
+              // its English identifier (code examples may stay in English).
+              expect(
+                paragraphs,
+                contains(matches(RegExp('[а-яА-ЯёЁ]{4,}'))),
+                reason: 'RU text for $tool must be in Russian',
+              );
+            } else {
+              // The English guide describes what the tool returns, not only
+              // its name.
+              final behaviour = tool == 'tentura_people_context'
+                  ? RegExp(r'\bstatus\b')
+                  : RegExp(r'\b(reachable|unavailable)\b');
+              expect(
+                paragraphs,
+                contains(matches(behaviour)),
+                reason: 'EN guide must describe what $tool returns',
+              );
+            }
+          }
+        },
+      );
+    }
+  });
 
   group('Selected circle guidance', () {
     for (final lang in languages) {

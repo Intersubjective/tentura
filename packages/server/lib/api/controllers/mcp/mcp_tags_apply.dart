@@ -120,6 +120,11 @@ McpPrincipalTool mcpTagsApply(
         (claim) async {
           try {
             return await tags.commit(owner, edits, operations, key, claim);
+          } on PeopleTagsPersonUnavailableException {
+            // Another owner's, a merged and a missing person are refused
+            // alike, and leave no operation behind.
+            await operations.withdraw(key, claim.fence);
+            throw const McpPrivateWriteRefusal({'code': 'person_unavailable'});
           } on PeopleTagsException {
             await operations.releaseForRetry(key, claim.fence);
             rethrow;

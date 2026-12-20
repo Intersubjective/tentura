@@ -15,3 +15,19 @@ Use `tentura_people_add` with a stable `client_key` per person for this owner. R
 Skip `changed_email` (the saved addresses differ) and `shared_address` (different keys claim an address). Ask the user to verify the addresses; never merge people or infer trust.
 
 Check `limits`: `active_phantom_cap` is the maximum active private people, `active_phantom_remaining` is the number of slots left now (preview takes none), and `contact_check_daily` is the daily contact check allowance. For `cap_reached`, defer refused rows until slots free up; do not retry already saved rows as new people.
+
+## Prepare personal links
+
+Use `tentura_invites_prepare` with the selected `person_ids`. Each person has one reusable personal link; the call creates it only when none exists (`created: true`). Links for people do not expire. If the user deletes a link, the next call returns a new one. Nothing is sent: hand each link only to the person it belongs to.
+
+When `tentura_request_share` puts a person in `pending`, its `invite_link` adds `?r=<request_id>` to that person's link. While the share is pending, `tentura_invites_prepare` returns the same link with the Request title, so send one link, not two. People with an account go to `delivered` instead. A draft cannot be shared and queues nothing; publish it first.
+
+After the person accepts the link, `tentura_invites_prepare` reports `joining` while the account is being linked and then `merged`, with no link. A pending Request reaches the new account. `not_found` covers an unknown ID and another user's person. Retry with the same operation_id to repeat the first outcome without new effects; it returns the current link, even if the user rotated it since.
+
+## Resume an onboarding run
+
+Use `tentura_onboarding_resume` to carry out an approved onboarding plan and to resume it in another session, also after 24 hours. Pass the same `run_key` and one stable `item_key` per selected person, with an existing `person_id` or a `name` (and optional `email`) for a new private person, plus `invite`, `tags`, a private `note`, one private `post` draft and `arrange`. Each call compares the plan with the user's current state and does only what is still missing. It never repeats a step or overwrites the user's edits. Pass a previous `revision` as `since` to get only the people whose state changed; the rest are counted in `unchanged`. Page long runs with `limit` and `cursor`.
+
+Each item has a `status`. `done` means every planned step is in place. `pending` means a limit refused it (`code` such as `cap_reached`, `rate_limited` or `operation_in_progress`; retry after `retry_after_seconds` when given) or it was not attempted yet. `changed` means the link was rotated or the person is `joining` or `merged`. `conflict` means the user changed the note, a tag, the Field position or the Post draft, or deleted the link; their change is kept. `unavailable` covers an unknown, deleted or other user's person. When an item carries an `intervention`, ask the user before going on: `conflict`, `person_unavailable`, `check_external_draft` or `confirmation_required`.
+
+Keep your own connector's draft IDs and channel addresses with you. If you cannot tell whether an external draft for a person was created, pass `external_draft` with `outcome: unknown`: the item returns the `check_external_draft` intervention. Check first whether the draft exists before retrying, or ask the user. Tentura keeps the link, does not mark the invitation sent and stores nothing of the external draft. Ask the user before sending invitations.

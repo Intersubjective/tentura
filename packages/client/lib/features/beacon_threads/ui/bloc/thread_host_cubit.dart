@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/room_composer_intent.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
+import 'package:tentura/ui/widget/chat_reading_anchor.dart';
 
 import 'room_cubit.dart';
 import 'thread_host_state.dart';
@@ -47,6 +48,11 @@ class ThreadHostCubit extends Cubit<ThreadHostState> {
       _roomCubit?.state.outstandingBatonAsks ?? _lastBatonAsks;
 
   RoomCubit? get roomCubit => _roomCubit;
+
+  /// Where the reader left the General room. Kept while the compact Chat
+  /// lease closes the room, so the next room body reopens at that message
+  /// instead of the first unread or the latest one; null for that policy.
+  ChatReadingAnchor? readingAnchor;
 
   String? _focusFactId;
 

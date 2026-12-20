@@ -38,6 +38,7 @@ import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/domain/room_message_receipt.dart';
 
 import '../bloc/room_cubit.dart';
+import '../bloc/thread_host_cubit.dart';
 import '../util/room_reply_excerpt.dart';
 import '../coordination_room_navigation.dart';
 import '../room_fact_authoring.dart';
@@ -440,11 +441,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
     if (s.status == const StateIsSuccess()) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        final cur = context.read<RoomCubit>().state;
-        _basicChatKey.currentState?.onRoomDataChangedForViewport(
-          firstUnreadMessageId: cur.firstUnreadMessageId,
-          messagesEmpty: cur.messages.isEmpty,
-        );
+        _positionViewport(context.read<RoomCubit>().state);
       });
     }
     // The room can resolve a linked message before this body is mounted.
@@ -456,6 +453,25 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
         if (mounted) unawaited(_openPendingFactsFocus(context));
       });
     }
+  }
+
+  /// The Request host keeping the General room's reading position across
+  /// Chat visits; Post rooms have none.
+  ThreadHostCubit? get _readingHost =>
+      context.read<RoomCubit>().state.threadItemId == null
+      ? context.read<ThreadHostCubit?>()
+      : null;
+
+  /// The General room reopens where the reader left it; a linked message
+  /// takes over from that.
+  void _positionViewport(RoomState s) {
+    _basicChatKey.currentState?.onRoomDataChangedForViewport(
+      firstUnreadMessageId: s.firstUnreadMessageId,
+      messagesEmpty: s.messages.isEmpty,
+      readingAnchor: s.scrollToMessageId == null
+          ? _readingHost?.readingAnchor
+          : null,
+    );
   }
 
   void _scheduleMessageJump(String id) {
@@ -524,12 +540,7 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
           listenWhen: (p, c) =>
               c.status == const StateIsSuccess() &&
               (p.messages != c.messages || p.status != c.status),
-          listener: (ctx, s) {
-            _basicChatKey.currentState?.onRoomDataChangedForViewport(
-              firstUnreadMessageId: s.firstUnreadMessageId,
-              messagesEmpty: s.messages.isEmpty,
-            );
-          },
+          listener: (_, s) => _positionViewport(s),
         ),
       ],
       child: BlocBuilder<RoomCubit, RoomState>(
@@ -888,6 +899,10 @@ class _BeaconRoomBodyState extends State<BeaconRoomBody> {
                 state.beaconExpired ||
                 widget.postArchived,
             hideUntilViewportPositioned: true,
+            onReadingAnchorChanged: switch (_readingHost) {
+              final host? => (anchor) => host.readingAnchor = anchor,
+              null => null,
+            },
           );
         },
       ),

@@ -4932,7 +4932,7 @@
   },
   "helpOffersTabActionEdit": "Edit",
   "helpOffersTabActionWithdraw": "Withdraw",
-  "beaconRoomMessageHint": "Write a message…",
+  "beaconRoomMessageHint": "Message…",
   "beaconRoomMessageReadOnlyHint": "This discussion is read-only",
   "@beaconRoomMessageReadOnlyHint": {
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"

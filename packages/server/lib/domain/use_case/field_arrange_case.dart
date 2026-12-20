@@ -23,11 +23,6 @@ import 'constellation_tag_magnet_case.dart';
 
 enum FieldAction { arrange, pin, unpin }
 
-final class FieldInvalidNodes implements Exception {
-  const FieldInvalidNodes(this.ids);
-  final List<String> ids;
-}
-
 typedef FieldPreview = ({
   FieldPoints positions,
   List<FieldGroupSummary> groups,

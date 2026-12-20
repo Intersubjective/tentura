@@ -2024,4 +2024,50 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
                 ),
           )
           as _i3.Future<List<({String beaconId, String title})>>);
+
+  @override
+  _i3.Future<Map<String, List<({String beaconId, String title})>>>
+  sharedContextsBatch({
+    required String? viewerId,
+    required List<String>? peerIds,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#sharedContextsBatch, [], {
+              #viewerId: viewerId,
+              #peerIds: peerIds,
+            }),
+            returnValue:
+                _i3.Future<
+                  Map<String, List<({String beaconId, String title})>>
+                >.value(<String, List<({String beaconId, String title})>>{}),
+          )
+          as _i3.Future<Map<String, List<({String beaconId, String title})>>>);
+
+  @override
+  _i3.Future<bool> blockedByViewer({
+    required String? viewerId,
+    required String? peerId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#blockedByViewer, [], {
+              #viewerId: viewerId,
+              #peerId: peerId,
+            }),
+            returnValue: _i3.Future<bool>.value(false),
+          )
+          as _i3.Future<bool>);
+
+  @override
+  _i3.Future<List<String>> mutualConnectionIds({
+    required String? viewerId,
+    required String? peerId,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#mutualConnectionIds, [], {
+              #viewerId: viewerId,
+              #peerId: peerId,
+            }),
+            returnValue: _i3.Future<List<String>>.value(<String>[]),
+          )
+          as _i3.Future<List<String>>);
 }

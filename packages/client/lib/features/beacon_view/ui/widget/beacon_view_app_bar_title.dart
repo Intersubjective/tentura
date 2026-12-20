@@ -20,17 +20,40 @@ class BeaconDetailHeader extends StatelessWidget {
   const BeaconDetailHeader({
     required this.beacon,
     required this.phaseStatus,
+    this.singlePaneOverview = false,
     this.showAuthor = false,
     this.onAuthorTap,
+    this.onTitleTap,
     this.trailing,
     super.key,
   });
 
   final Beacon beacon;
   final BeaconPhaseStatusPresentation phaseStatus;
+
+  /// Makes the title a button (the split detail pane: back to Overview).
+  final VoidCallback? onTitleTap;
+
+  /// In member Overview the title expands and the gallery follows the HUD.
+  final bool singlePaneOverview;
   final bool showAuthor;
   final VoidCallback? onAuthorTap;
   final Widget? trailing;
+
+  BeaconImageGallery? get gallery => beacon.hasPicture
+      ? BeaconImageGallery(beacon: beacon, collage: true)
+      : null;
+
+  Widget asSliver(BuildContext context) => SliverPadding(
+    padding: EdgeInsetsDirectional.fromSTEB(
+      context.tt.screenHPadding,
+      context.tt.tightGap,
+      context.tt.screenHPadding,
+      // The following review panel or action card already has a top gap.
+      singlePaneOverview ? 0 : context.tt.rowGap,
+    ),
+    sliver: SliverToBoxAdapter(child: this),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +61,7 @@ class BeaconDetailHeader extends StatelessWidget {
     final tt = context.tt;
     final metaStyle = TenturaText.bodySmall(tt.textMuted);
     final tags = resolveCapabilityRequirementTags(beacon.needs);
+    final identity = beacon.identity;
     final hasPlace = beacon.coordinates?.isNotEmpty ?? false;
     final title = beacon.title.isEmpty ? l10n.beaconViewTitle : beacon.title;
     final status = Wrap(
@@ -77,7 +101,8 @@ class BeaconDetailHeader extends StatelessWidget {
         SizedBox(height: tt.tightGap),
         Row(
           children: [
-            if (beacon.identity is! BeaconIdentityNeutral) ...[
+            if (identity is BeaconIdentitySymbol ||
+                (!singlePaneOverview && identity is BeaconIdentityPhoto)) ...[
               ExcludeSemantics(
                 child: BeaconIdentityTile(
                   beacon: beacon,
@@ -87,13 +112,18 @@ class BeaconDetailHeader extends StatelessWidget {
               SizedBox(width: tt.iconTextGap),
             ],
             Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: TenturaText.detailTitle(context),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+              child: _RequestTitleButton(
+                onTap: onTitleTap,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TenturaText.detailTitle(context),
+                    maxLines: singlePaneOverview ? null : 3,
+                    overflow: singlePaneOverview
+                        ? TextOverflow.clip
+                        : TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ),
@@ -168,11 +198,88 @@ class BeaconDetailHeader extends StatelessWidget {
             ],
           ),
         ],
-        if (beacon.hasPicture) ...[
-          SizedBox(height: tt.rowGap),
-          BeaconImageGallery(beacon: beacon, collage: true),
-        ],
+        if (!singlePaneOverview)
+          if (gallery case final photos?) ...[
+            SizedBox(height: tt.rowGap),
+            photos,
+          ],
       ],
+    );
+  }
+}
+
+/// Single-pane Request toolbar title: the author's photo when there is one,
+/// then the title on one ellipsized line (screen readers get it in full).
+class BeaconViewToolbarTitle extends StatelessWidget {
+  const BeaconViewToolbarTitle({required this.beacon, this.onTap, super.key});
+
+  final Beacon beacon;
+
+  /// Makes the whole title a button (single pane: back to Overview).
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    final title = beacon.title.isEmpty
+        ? L10n.of(context)!.beaconViewTitle
+        : beacon.title;
+    return _RequestTitleButton(
+      onTap: onTap,
+      child: Row(
+        children: [
+          if (beacon.author.hasAvatar) ...[
+            ExcludeSemantics(
+              child: TenturaAvatar.small(profile: beacon.author),
+            ),
+            SizedBox(width: tt.avatarTextGap),
+          ],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Request title as one focusable button named by the title: tap, click,
+/// Enter or Space run [onTap]. Without [onTap] the title is plain text.
+class _RequestTitleButton extends StatelessWidget {
+  const _RequestTitleButton({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tap = onTap;
+    if (tap == null) return child;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: tap,
+          borderRadius: BorderRadius.circular(context.tt.buttonRadius),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

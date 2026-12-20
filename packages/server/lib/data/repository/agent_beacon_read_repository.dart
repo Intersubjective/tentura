@@ -18,6 +18,9 @@ b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
   AND public.beacon_can_read_content(b.id, $1)
 ''';
 
+  /// The viewer's own Request draft, which only its author may read.
+  static const _ownDraft = r'b.kind = 0 AND b.status = 3 AND b.user_id = $1';
+
   @override
   Future<List<AgentBeaconListItem>> listRequests({
     required String viewerId,
@@ -44,9 +47,8 @@ FROM involved
 JOIN public.beacon b ON b.id = involved.id
 LEFT JOIN public."user" u ON u.id = b.user_id
 '''
-          'WHERE ($_readableRequest'
+          'WHERE ($_readableRequest OR (\$5 AND $_ownDraft))'
           r'''
-  OR ($5 AND b.kind = 0 AND b.status = 3 AND b.user_id = $1))
   AND ($2::text IS NULL OR b.id COLLATE "C" > $2)
   AND ($6::int IS NULL OR b.status = $6)
   AND ($7::int IS NULL OR involved.priority = $7)
@@ -96,7 +98,7 @@ LIMIT $3
 SELECT b.id, b.title, b.description, b.user_id, u.display_name
 FROM public.beacon b
 LEFT JOIN public."user" u ON u.id = b.user_id
-WHERE b.id = \$2 AND $_readableRequest
+WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -123,14 +125,15 @@ WHERE b.id = \$2 AND $_readableRequest
         .customSelect(
           '''
 SELECT b.id, b.status, b.created_at, b.updated_at, b.status_changed_at,
-  b.start_at, b.end_at, b.deadline_date::text AS deadline_date,
+  b.start_at, b.end_at, b.deadline_date::text AS deadline_date, b.needs,
+  b.primary_need_slug,
   public.beacon_access_level(b.id, \$1) AS access_level,
   public.beacon_access_reasons(b.id, \$1) AS access_reasons,
   public.beacon_get_viewer_can_forward(
     b, json_build_object('x-hasura-user-id', \$1)
   ) AS viewer_can_forward
 FROM public.beacon b
-WHERE b.id = \$2 AND $_readableRequest
+WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -160,6 +163,11 @@ WHERE b.id = \$2 AND $_readableRequest
       startAt: instant('start_at'),
       endAt: instant('end_at'),
       deadlineDate: row.readNullable<String>('deadline_date'),
+      needs: [
+        for (final slug in row.read<String>('needs').split(','))
+          if (slug.isNotEmpty) slug,
+      ],
+      primaryNeedSlug: row.readNullable<String>('primary_need_slug'),
     );
   }
 

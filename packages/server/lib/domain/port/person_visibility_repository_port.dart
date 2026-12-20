@@ -1,3 +1,5 @@
+typedef SharedContext = ({String beaconId, String title});
+
 abstract class PersonVisibilityRepositoryPort {
   /// Peers in [peerIds] that are mutually visible to [viewerId] in [context],
   /// using the canonical `person_visibility_peers` SQL projection.
@@ -23,7 +25,24 @@ abstract class PersonVisibilityRepositoryPort {
   });
 
   /// Active requests shared by [viewerId] and [peerId] (at most 20).
-  Future<List<({String beaconId, String title})>> sharedContexts({
+  Future<List<SharedContext>> sharedContexts({
+    required String viewerId,
+    required String peerId,
+  });
+
+  Future<Map<String, List<SharedContext>>> sharedContextsBatch({
+    required String viewerId,
+    required List<String> peerIds,
+  });
+
+  /// Only the viewer's own block is disclosable, never the reverse.
+  Future<bool> blockedByViewer({
+    required String viewerId,
+    required String peerId,
+  });
+
+  /// Bounded, visible reciprocal connections common to both people.
+  Future<List<String>> mutualConnectionIds({
     required String viewerId,
     required String peerId,
   });

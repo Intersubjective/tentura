@@ -20,6 +20,12 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `invalid_withdraw_reason`: The reason for withdrawing an offer is not one of the allowed values. Pick an allowed reason and retry.
 - `admission_not_allowed`: The grant's admission setting does not allow this decision. Ask the user to decide in the app.
 - `preapproval_not_allowed`: The grant does not allow pre-approving these recipients. Share without pre-approval or ask the user.
+- `post_unavailable`: The Post is unavailable. Do not infer why.
+- `invalid_lifetime`: Choose a Post lifetime from 1 to 72 hours.
+- `invalid_post`: Check the text and fields of the Post.
+- `invalid_recipients`: Supply distinct recipient account IDs.
+- `invalid_note`: Use a short note for a listed recipient only.
+- `recipients_unavailable`: Nothing was sent. Review the unavailable IDs with the user.
 - `request_unavailable`: The Request does not exist or you cannot act on it. Do not guess why; tell the user it is unavailable.
 - `request_not_found`: No Request you can respond to has this ID. Check the ID with a fresh read.
 - `draft_changed`: The draft changed while you were publishing it. Read it again and ask the user before publishing.
@@ -40,6 +46,9 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.
+- `snapshot_not_found`: The Field snapshot is not yours or no longer exists. Nothing changed; use a `snapshot_id` returned to this user or arrange again.
+- `tag_limit_reached`: The user already has the maximum number of tags. Nothing was tagged; ask the user which existing tag to use or remove.
+- `check_external_draft`: You reported that you do not know whether your own external draft for this person was created. Check your connector or ask the user before retrying; the personal link stays the same.
 - `invalid_window_cursor`: The attention cursor is unknown or expired. Start again without a cursor.
 - `invalid_receipt_id`: A receipt ID is empty or not text. Send the receipt IDs exactly as the attention read returned them.
 - `window_not_complete`: The attention window cannot be acknowledged yet. Read the window again to its end, then acknowledge it.

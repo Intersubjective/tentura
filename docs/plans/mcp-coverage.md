@@ -38,6 +38,7 @@ Removed tools are caught: a tool in the frozen snapshot that tools/list no longe
 Machine-only tools (MCP-only rows that are not excluded) count only when their row records `authorization` and a `visibleUnder` that matches tools/list, and when this report gives their provenance and access rules:
 
 - `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. The optional `contacts` form echoes the caller's opaque `client_key` for each email; `emails` still returns unkeyed results. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
+- `tentura_onboarding_resume` (row `mcp.tentura_onboarding_resume`). Provenance: the owner's own people, personal links, tags, notes, Field anchors and Post drafts, reconciled against what the same owner-scoped run recorded (only digests of the run and item keys, link codes, note and Post text). External draft keys and outcomes the assistant reports are read for that call only and never stored or returned. Access rules: needs `people.write`, `field.write` and `requests.write` together (visible under `full`), follows the grant's confirmation mode, charges each new personal link to the grant's daily outward budget, and keeps the active private-person cap and the daily contact-check limit. Another owner's, a deleted or an unknown person reads the same as an unknown ID.
 
 Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`negative_manifest.json`) is a manifest copy that omits the advertised tool `tentura_contacts_check`, adds `gql.NegativeFixtureUnevidenced` without evidence, and blanks the `exclusionReason` of `gql.AgentGrantRevoke`. CI runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`, so the job fails if the audit ever accepts it.
 
@@ -45,19 +46,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 15 |
-| partial | 59 |
-| missing | 298 |
+| full | 16 |
+| partial | 70 |
+| missing | 287 |
 | excluded | 111 |
 
-Total rows: 482.
+Total rows: 484.
 
 By surface:
 
-- GraphQL: full 12, partial 39, missing 270, excluded 15
+- GraphQL: full 12, partial 49, missing 260, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 18, missing 17, excluded 46
-- MCP-only: full 1, partial 0, missing 0, excluded 10
+- non-GQL: full 0, partial 19, missing 16, excluded 46
+- MCP-only: full 2, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -110,22 +111,26 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 ### B03 Explain reachability and batch people context
 
-- `gql.BeaconsInvolvedWithAuthor` missing: Beacons Involved With Author (query, beacon)
-- `gql.PersonFriendContextBatch` missing: Person Friend Context Batch (query, capability)
-- `gql.PersonSharedContexts` missing: Person Shared Contexts (query, profile_view)
-- `gql.PersonTopCapabilitiesBatch` missing: Person Top Capabilities Batch (query, capability)
-- `gql.ProfileCoCommitted` missing: Profile Co Committed (query, profile_view)
+- `gql.BeaconsInvolvedWithAuthor` partial: Beacons Involved With Author (query, beacon)
+- `gql.PersonFriendContextBatch` partial: Person Friend Context Batch (query, capability)
+- `gql.PersonSharedContexts` partial: Person Shared Contexts (query, profile_view)
+- `gql.PersonTopCapabilitiesBatch` partial: Person Top Capabilities Batch (query, capability)
+- `gql.ProfileCoCommitted` partial: Profile Co Committed (query, profile_view)
 - `gql.UserFetchById` partial: User Fetch By Id (query, profile)
 - `screen.ProfileViewScreen` partial: Open Profile View Screen (navigation)
+
+`tentura_person_explain_reachability` applies the forwarding predicate and reports mutual visibility, shared active Requests and up to 20 visible reciprocal connections. The connection count covers only the IDs shown. `tentura_people_context` returns the viewer's vote, subjective help tags and up to 20 shared active Requests per readable person for 1–100 supplied IDs. Both require `tentura.read`. Evidence: `packages/server/test/agent/parity/b03_pg_test.dart` compares the domain decision, blocked and hidden peers, dossier fields and SQL statement counts for 1 and 50 people. Still partial: the summaries do not reproduce the full profile, historical co-commitments, author filtering, friend activity statistics or capability ranking.
 
 ### B04 Choose eligible Request recipients
 
 - `gql.BeaconLineageForwardSuggestions` missing: Beacon Lineage Forward Suggestions (query, forward)
 - `gql.ForwardCandidateContextFetch` partial: Forward Candidate Context Fetch (query, forward_candidate_context)
-- `gql.ForwardCandidatesFetch` missing: Forward Candidates Fetch (query, forward)
+- `gql.ForwardCandidatesFetch` partial: Forward Candidates Fetch (query, forward)
 - `gql.ForwardContext` missing: Forward Context (query, capability)
 - `screen.ForwardBeaconScreen` partial: Open Forward Beacon Screen (navigation)
 - `screen.PersonForwardScreen` missing: Open Person Forward Screen (navigation)
+
+`tentura_request_forward_candidates` (`tentura.read`) takes `request_id` and optional `limit`/`cursor`. For a forwardable Request it returns `items` in `ForwardCandidatesCase` order with ID, display name, reach reason and restrictions, plus `nextCursor`. Supply `candidate_id` instead of paging for the authorized `ForwardCandidateContextCase` status and path IDs in `context`. Both reads use the Request’s visibility context. The screen also uses `tentura_request_share` (`requests.write`) to recheck only the approved recipients. Evidence: `packages/server/test/agent/parity/b04_pg_test.dart` (HTTP and PostgreSQL, including share replay). Still partial: this Request-specific projection omits profile details, voucher previews and ranking signals; it does not reproduce the other suggestion and person-first flows above.
 
 ### B05 Prepare real Request drafts
 
@@ -134,17 +139,34 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.BeaconUpdateDraft` partial: Beacon Update Draft (mutation, beacon)
 - `screen.BeaconCreateScreen` partial: Open Beacon Create Screen (navigation)
 
+`tentura_request_draft` (scope requests.write) saves a private Request draft through `BeaconCase.create` or, with `request_id`, edits the author's own draft in place through `BeaconCase.updateDraft`: title, description, needs with their primary need, and timing (`start_at`, `end_at` as RFC 3339 date-times, `deadline_date` as `YYYY-MM-DD`, which needs `end_at` and no `start_at`). Omitted fields keep their stored values; needs and timing are each replaced as a group. Invalid input, a published Request or another author's draft is refused without a request ID or row. `tentura_request_search` with `status: draft`, `tentura_request_get` (text, schema unchanged) and `tentura_request_state` (status, with `expand: [requirements, timing]` for the needs, the primary one flagged, and the timing) resume and privately preview the author's own drafts under any of the author's grants; other people get the same refusal as for an unknown ID. `tentura_request_discard` (scope requests.write) deletes only the author's own draft through `BeaconCase.deleteByIdDeferringCleanup`; a published Request or another author's draft is refused and kept. `tentura_request_publish` (scope requests.write) publishes the draft once, keeping its timing and needs and delivering it to no one. Each write replays by `operation_id`. Evidence: `packages/server/test/agent/parity/b05_pg_test.dart`. Still partial: the drafts carry no cover image, location, context or tags, and deleting a published Request stays with R05.
+
 ### B06 Prepare addressed Posts
 
-- `gql.MyPosts` missing: My Posts (query, inbox)
-- `gql.PostPublish` missing: Post Publish (mutation, beacon)
-- `gql.PostSummary` missing: Post Summary (query, inbox)
-- `gql.PostUpdateDraft` missing: Post Update Draft (mutation, beacon)
-- `screen.PostCreateScreen` missing: Open Post Create Screen (navigation)
+- `gql.MyPosts` partial: My Posts (query, inbox)
+- `gql.PostPublish` partial: Post Publish (mutation, beacon)
+- `gql.PostSummary` partial: Post Summary (query, inbox)
+- `gql.PostUpdateDraft` partial: Post Update Draft (mutation, beacon)
+- `screen.PostCreateScreen` partial: Open Post Create Screen (navigation)
+
+`tentura_post_list` and `tentura_post_get` (`tentura.read`) project `PostCase.myPosts` and `postSummary` for the caller, not public search. `tentura_post_recipients` (`tentura.read`) previews real accounts for the author using Field candidates and the Post forward gate. Both lists use `limit` and `cursor`. `tentura_post_draft` (`requests.write`) saves or edits a private text draft. Only `tentura_post_publish` (`requests.write`) opens it and delivers to the approved IDs, with optional notes. No phantom delivery or Request substitution. Both writes use `operation_id`. Partial: compact summaries, text only; attachment add/remove and publication with images stay with M02. HTTP/PostgreSQL evidence: `packages/server/test/agent/parity/b06_pg_test.dart`.
 
 ### B08 Prepare personal invitations and resume delivery
 
+- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
 - `gql.PhantomInviteEnsure` partial: Phantom Invite Ensure (mutation, phantoms)
+
+`tentura_invites_prepare` (`people.write`) returns each selected person's single reusable personal link through `PhantomCase.phantomInviteEnsureBatch`, creating it only when none is live. Person-linked links do not expire, so an old link is returned unchanged; after the owner deletes it, the next call issues a new code. While a `tentura_request_share` (`requests.write`) to that person is pending, the link is the share's `invite_link` with `?r=<request_id>` and the item carries `request_title`; a draft `request_id` yields the plain link. Accounts in a share go to `delivered`; people not on Tentura go only to `pending` and receive the Request when they accept. After acceptance the person reports `joining`, then `merged`, with no link. Another owner's person is `not_found` in `tentura_invites_prepare` and refused as `request_unavailable` by `tentura_request_share`, as is an unpublished draft, which queues nothing for later delivery. Replaying an `operation_id` repeats the first outcome with each person's current link, even after a rotation, without new rows, notifications or budget. Evidence: `packages/server/test/agent/parity/b08_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL rotation, deletion and `beaconPendingForwards` reads). Still partial: rotating or deleting a link stays in the UI, and the other forwarding controls stay with R04.
+
+### B09 Organize the Field after inviting
+
+`tentura_tags_apply` (`people.write`) creates tags and puts the selected people in several overlapping tags in one call, keeping each membership's `source` as its evidence, which `tentura_tags_list` and the app's `personTagMemberships` read back as `members` with `personId` and `source`; `tentura_person_update` (`people.write`) keeps an owner-only private note on a phantom or an account. `tentura_field_arrange` (`field.write`) previews and applies the arrangement through `FieldArrangeCase`: with the default scope `unpinned_only` pinned people stay in place, and a preview taken before a later app move is refused as `conflict` with `changedNodes` and writes nothing. `tentura_field_restore` (`field.write`) moves people back to a snapshot's positions without deleting tags, notes or people added after it. Replays by `operation_id` return the first result without new rows and keep later app edits. After an invited phantom is accepted and merged, its tags, note and Field position belong to the account and the old ID is refused. Another owner's, a merged or a missing person is refused as `person_unavailable`, a person off the Field as `not_on_field`, and another owner's or a missing snapshot as `snapshot_not_found`, each without a write or an operation row. Nothing in the flow changes trust, MeritRank edges, Request admission or pending invitations. Evidence: `packages/server/test/agent/parity/b09_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL tag, note and anchor reads and mutations). The remaining Field and tag gaps stay with N02 and N03.
+
+### B10 Resume onboarding across sessions
+
+Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
+
+`tentura_onboarding_resume` (scopes `people.write`, `field.write` and `requests.write`) takes an assistant's whole onboarding plan under an owner-scoped `run_key` and one `item_key` per selected person: an existing `person_id` or a new private person by `name` (an `email` is checked first under the daily contact-check limit), a personal link, tags, a private note, one private Post draft for the run and the arrangement of the run's tags on the Field (unpinned people only). Each call reconciles the plan with the owner's current, authorized state and takes only the steps still missing, in the order person, invite, tags, note, post, arrange, each committed for one person with its operation effects. It works after the 24-hour `operation_id` replay window and under any grant of the same owner; another owner presenting the same keys gets the response of an unknown key. Each item reports `status`: `done`, `pending` (refused by a limit with `code` such as `cap_reached`, `rate_limited` or `operation_in_progress` and `retry_after_seconds` when known, or not attempted yet), `changed` (a rotated link, a joining or merged invitee), `conflict` (the owner changed the note, a tag, the Field position, the Post draft or deleted the link; the change is kept) or `unavailable`. Items that need the user carry an `intervention`: `conflict`, `person_unavailable`, `check_external_draft` (the assistant reported an unknown external draft outcome: check it before retrying; the link is kept and nothing is marked sent) or `confirmation_required`. `since` (a previous `revision`) reports only changed items and counts the rest as `unchanged`; `limit` and `cursor` page the items. External draft keys stay with the assistant and are never stored. Evidence: `packages/server/test/agent/parity/b10_pg_test.dart` (HTTP MCP and PostgreSQL with an injected clock and a crash after each step, with UI GraphQL note, tag, anchor, Post and link edits).
 
 ### B11 Teach one-prompt community onboarding
 
@@ -245,7 +267,6 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.BeaconForwardMarkRead` missing: Beacon Forward Mark Read (mutation, forward)
 - `gql.BeaconForwardingOpen` missing: Beacon Forwarding Open (mutation, beacon)
 - `gql.ConfirmOfferedRequestForward` missing: Confirm Offered Request Forward (mutation, forward)
-- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
 - `gql.ForwardCancel` partial: Forward Cancel (mutation, forward)
 - `gql.ForwardPreapprovalRevoke` missing: Forward Preapproval Revoke (mutation, forward)
 - `gql.ForwardRequestToPlaceholder` missing: Forward Request To Placeholder (mutation, phantoms)
