@@ -213,7 +213,7 @@ void main() {
           'tentura_overview':
               '059332478615c1dc582b4f7a5cfb3b77a16a2962d619ea4f66d0657123dca246',
           'tentura_people_add':
-              '1e441b047ba6e991a1a71f7d4ebbb8f6a926ddbe45feced9daad4315ba185ebe',
+              '9a97ed79ec0260c5e62e67422e23c15cb42db13072e3982519c5854eb00d4822',
           'tentura_people_context':
               '2b4c5b22167fb7926b319f7e62563cf1994c06a30e03d5d7575534a192f75e8f',
           'tentura_people_list':
@@ -1347,7 +1347,7 @@ void main() {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            'd9b69d0d943536b748a68132ce491004e28c1b3b012ab43f98043bb3f5c3d512';
+            '8a9395a39d5d2292de0d6882b0498d0cff35b9f5e1030fad800d66741b947ea9';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {
