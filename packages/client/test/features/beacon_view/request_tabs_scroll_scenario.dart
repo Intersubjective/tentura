@@ -30,8 +30,12 @@ import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/phone_surface.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
+import '../beacon_threads/support/compact_composer.dart';
+import '../beacon_threads/support/room_send_harness.dart';
 
 import 'beacon_detail_header_finders.dart';
 import 'beacon_view_screen_harness.dart';
@@ -624,4 +628,171 @@ Future<SeededRequestRoom> seedRequestRoom(
     roomCubitFactory: roomFor,
   );
   return SeededRequestRoom(host, repo);
+}
+
+Future<SeededRequestRoom> openPhotoDiscussion(
+  WidgetTester tester, {
+  Locale locale = const Locale('ru'),
+  TextScaler textScaler = TextScaler.noScaling,
+  Size? liveBrowserSize,
+}) async {
+  if (liveBrowserSize == null) {
+    await useComposerPhone(tester);
+    addTearDown(tester.view.resetViewInsets);
+  }
+  final room = await seedRequestRoom(tester, messageCount: 20);
+  final author = beaconViewHarnessAuthorState();
+  await pumpBeaconViewHarness(
+    tester,
+    size: liveBrowserSize ?? kPhoneSurface,
+    textScaler: textScaler,
+    locale: locale,
+    useViewInsets: true,
+    beaconState: author.copyWith(
+      beacon: author.beacon.copyWith(
+        title: kRequestLongRuTitle,
+        images: const [kRequestPhoto],
+      ),
+    ),
+    threadsState: beaconViewHarnessThreadsState(),
+    viewTab: kBeaconViewTabThreads,
+    host: room.host,
+    roomRepo: room.repo,
+  );
+  if (liveBrowserSize != null) {
+    // The test harness normally fixes the render surface. Let the browser
+    // deliver the actual size and IME changes on a connected device.
+    await tester.binding.setSurfaceSize(null);
+  }
+  await _pumpUntilFound(tester, find.byType(RoomMessageTile));
+  await pumpSendFrames(tester);
+  expect(inputField(tester).enabled, isTrue);
+  return room;
+}
+
+/// These transitions simulate Flutter view metrics even on headless Chrome.
+/// They exercise browser focus and scrolling, not a device's native IME.
+Future<void> simulateKeyboard(WidgetTester tester, double bottom) async {
+  tester.view.viewInsets = FakeViewPadding(bottom: bottom);
+  await pumpSendFrames(tester);
+}
+
+void expectScrollingDraft(WidgetTester tester) {
+  final editor = find.descendant(
+    of: roomInput,
+    matching: find.byType(EditableText),
+  );
+  final scroll = find.descendant(of: editor, matching: find.byType(Scrollable));
+  final position = tester.state<ScrollableState>(scroll).position;
+  expect(position.maxScrollExtent, greaterThan(0));
+  expect(position.pixels, greaterThan(0));
+  final render = tester.state<EditableTextState>(editor).renderEditable;
+  final draft = inputField(tester).controller!;
+  expect(draft.selection.extentOffset, draft.text.length);
+  final caret = render
+      .getLocalRectForCaret(draft.selection.extent)
+      .shift(render.localToGlobal(Offset.zero));
+  final field = tester.getRect(roomInput);
+  expect(
+    field.expandToInclude(caret),
+    field,
+    reason: 'The last line caret is in view',
+  );
+  expect(tester.getSize(roomViewport).height, greaterThan(0));
+  final tabs = tester.getRect(find.byType(BeaconSurfaceTabs));
+  expect(tabs.top, greaterThanOrEqualTo(0));
+  expect(tabs.bottom, lessThanOrEqualTo(tester.getTopLeft(roomViewport).dy));
+}
+
+void expectLatestMessageAboveComposer(
+  WidgetTester tester,
+  SeededRequestRoom room,
+) {
+  final last = find.byWidgetPredicate(
+    (w) => w is RoomMessageTile && w.message.id == room.repo.messages.last.id,
+  );
+  expect(last, findsOneWidget);
+  final viewport = tester.getRect(roomViewport);
+  expect(viewport.bottom, lessThanOrEqualTo(tester.getTopLeft(roomBar).dy));
+  expect(
+    viewport.expandToInclude(tester.getRect(last)),
+    viewport,
+    reason: 'The latest message must fit entirely inside the visible list',
+  );
+}
+
+void requestComposerPhoneScenario() {
+  group('Phone Discussion composer', () {
+    setUpAll(loadBundledBodyFont);
+    for (final locale in const [Locale('ru'), Locale('en')]) {
+      testWidgets(
+        '${locale.languageCode} photo Request keeps 70% of the phone for messages',
+        (tester) async {
+          await openPhotoDiscussion(tester, locale: locale);
+          expectPhoneMessageSpace(tester);
+          expectCompactBar(tester);
+          expectRequestHint(tester, locale);
+        },
+      );
+    }
+
+    testWidgets(
+      'tabs stay pinned and the latest message and draft survive simulated keyboard changes',
+      (tester) async {
+        final room = await openPhotoDiscussion(tester);
+        final tabs = _RequestGeometry(tester);
+        final initialY = tabs.tabsTop;
+        final position = tester.state<ScrollableState>(roomViewport).position;
+        expect(position.maxScrollExtent, greaterThan(0));
+        position.jumpTo(position.maxScrollExtent);
+        await pumpSendFrames(tester);
+        await tester.tap(roomInput);
+        await pumpSendFrames(tester);
+        expect(inputField(tester).focusNode!.hasFocus, isTrue);
+        expect(tabs.tabsTop, closeTo(initialY, 0.5));
+        const draft = 'Как\nдела?';
+        await tester.enterText(roomInput, draft);
+        await pumpSendFrames(tester);
+        expect(tester.getSize(roomInput).height, greaterThan(48));
+        for (final inset in [0.0, 300.0, 0.0]) {
+          await simulateKeyboard(tester, inset);
+          expect(tabs.tabsTop, closeTo(initialY, 0.5));
+          expect(
+            tester.getBottomLeft(roomBar).dy,
+            closeTo(kPhoneSurface.height - inset, 0.5),
+          );
+          expectLatestMessageAboveComposer(tester, room);
+          expect(inputField(tester).controller!.text, draft);
+          expect(inputField(tester).focusNode!.hasFocus, isTrue);
+        }
+        await tester.enterText(roomInput, '');
+        await pumpSendFrames(tester);
+        expectCompactBar(tester);
+      },
+    );
+
+    testWidgets(
+      'a long draft scrolls inside the input, then emoji and Send restore a compact bar',
+      (tester) async {
+        final room = await openPhotoDiscussion(tester);
+        await tester.tap(roomInput);
+        await pumpSendFrames(tester);
+        expect(inputField(tester).focusNode!.hasFocus, isTrue);
+        await tester.enterText(roomInput, 'А\nБ');
+        await pumpSendFrames(tester);
+        expect(tester.getSize(roomInput).height, greaterThan(48));
+        final draft = List.generate(30, (i) => 'Строка $i').join('\n');
+        await tester.enterText(roomInput, draft);
+        await pumpSendFrames(tester);
+        expectScrollingDraft(tester);
+        await simulateKeyboard(tester, 300);
+        expectScrollingDraft(tester);
+        await simulateKeyboard(tester, 0);
+        await openAttachmentMenu(tester);
+        await pickSmileAndSend(tester, draft);
+        expect(room.repo.createMessageCalls, 1);
+        expectCompactBar(tester);
+      },
+    );
+  });
 }

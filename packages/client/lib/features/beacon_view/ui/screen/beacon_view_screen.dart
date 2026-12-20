@@ -1460,7 +1460,12 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                         state.isLoading && state.firstLoadDone,
                                       ),
                                     ),
-                              body: SafeArea(child: contentColumn),
+                              body: SafeArea(
+                                // The resizing Scaffold has already subtracted
+                                // the keyboard from the body's view padding.
+                                maintainBottomViewPadding: true,
+                                child: contentColumn,
+                              ),
                             ),
                           ),
                         );
