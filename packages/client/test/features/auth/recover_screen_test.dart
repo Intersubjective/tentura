@@ -9,6 +9,9 @@ import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/auth/ui/screen/recover_screen.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
+import 'package:tentura/ui/l10n/l10n_ru.dart';
+
+import '../../support/phone_surface.dart';
 
 class _FakeAuthCubit extends Fake implements AuthCubit {
   _FakeAuthCubit({this.authRecoveryNeeded = false});
@@ -65,6 +68,44 @@ Finder _recoverButton() =>
     find.widgetWithText(FilledButton, 'Recover', skipOffstage: false);
 
 void main() {
+  group('RecoverScreen (#1507)', () {
+    testWidgets('375×667 RU recover action stays on one line', (tester) async {
+      await usePhoneSurface(tester);
+      final router = _TestRouter();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        BlocProvider<AuthCubit>.value(
+          value: _FakeAuthCubit(),
+          child: MaterialApp.router(
+            locale: const Locale('ru'),
+            theme: TenturaTheme.light(),
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            builder: (context, child) =>
+                TenturaResponsiveScope(child: child ?? const SizedBox.shrink()),
+            routerConfig: router.config(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = L10nRu();
+      final label = find.text(l10n.recoverFromSeedAction);
+      expect(label, findsOneWidget);
+      final size = tester.getSize(label);
+      final lines = tester.widget<Text>(label).data!;
+      final painter = TextPainter(
+        text: TextSpan(
+          text: lines,
+          style: tester.widget<Text>(label).style,
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: size.width);
+      expect(painter.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('RecoverScreen (#490)', () {
     testWidgets('landing "Recover from seed" visit is titled '
         '"Recover your account" with no session-error block', (tester) async {

@@ -571,21 +571,13 @@ WHERE owner_id = $1 AND id = ANY($2::text[]) AND merged_at IS NULL
     OwnerGraphScope scope, {
     required String ownerId,
     required Map<String, List<String>> tagsByPhantom,
+    bool importedTag = true,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    final tags = await _list(ownerId);
-    const name = 'Imported';
-    var tag = tags
-        .where((tag) => tag.name.toLowerCase() == 'imported')
-        .firstOrNull;
-    if (tag == null) {
-      _checkRoom(tags);
-      tag = _newTag(tags, name: name, glyph: '📥');
-      await _insert(ownerId, tag);
-    }
-    await _applyMembers(scope, ownerId, [
+    final imported = importedTag ? await _importedTagId(ownerId) : null;
+    final operations = [
       for (final MapEntry(key: id, value: tagIds) in tagsByPhantom.entries)
-        for (final tagId in {tag.id, ...tagIds})
+        for (final tagId in {?imported, ...tagIds})
           (
             op: PersonTagMemberOp(
               tagId: tagId,
@@ -595,7 +587,23 @@ WHERE owner_id = $1 AND id = ANY($2::text[]) AND merged_at IS NULL
             ),
             isPhantom: true,
           ),
-    ], const []);
+    ];
+    if (operations.isNotEmpty) {
+      await _applyMembers(scope, ownerId, operations, const []);
+    }
+  }
+
+  Future<String> _importedTagId(String ownerId) async {
+    final tags = await _list(ownerId);
+    var tag = tags
+        .where((tag) => tag.name.toLowerCase() == 'imported')
+        .firstOrNull;
+    if (tag == null) {
+      _checkRoom(tags);
+      tag = _newTag(tags, name: 'Imported', glyph: '📥');
+      await _insert(ownerId, tag);
+    }
+    return tag.id;
   }
 
   Future<bool> _applyMembers(

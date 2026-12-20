@@ -108,7 +108,9 @@ class MyWorkLatestMessageLine extends StatelessWidget {
               Expanded(
                 child: Text(
                   '${l10n.myWorkLatestMessage(name, text)}$age',
-                  maxLines: 1,
+                  // Room for a long name at large text instead of cutting
+                  // the age off a single line.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: style,
                 ),

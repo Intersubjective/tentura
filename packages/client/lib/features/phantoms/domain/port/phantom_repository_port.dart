@@ -51,6 +51,8 @@ abstract interface class PhantomRepositoryPort {
   Future<void> answerLinkProposal({required String id, required bool confirm});
   Future<void> removeFromMaps();
 
+  Future<void> deleteTie(String id);
+
   Future<String> createTie({
     required String fromId,
     required String toId,

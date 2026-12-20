@@ -22,6 +22,7 @@ import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 import 'package:tentura/ui/widget/overlapping_people_avatars.dart';
 
 import '../../support/typography_expectations.dart';
+import 'requests_title_test_support.dart';
 
 MyWorkCardViewModel _viewModel(Beacon beacon) => MyWorkCardViewModel(
   beaconId: beacon.id,
@@ -116,6 +117,48 @@ Rect _expectItem(WidgetTester tester, Finder icon, String text) {
 void main() {
   group('Requests preview and logistics', () {
     setUpAll(loadBundledBodyFont);
+
+    group('Scheduled Requests in the list', () {
+      setUpRequestsTitleTests();
+      testWidgets('Both event dates appear above a flush-left next step', (
+        tester,
+      ) async {
+        const step = 'Reserve tickets';
+        final event = _event.copyWith(
+          title: 'Museum visit',
+          author: const Profile(
+            id: requestsTestViewerId,
+            displayName: requestsTestViewerName,
+          ),
+          status: BeaconStatus.open,
+        );
+        await withClock(Clock.fixed(DateTime(2026, 6, 1, 12)), () async {
+          final card = await mountAuthoredRequest(
+            tester,
+            event,
+            currentLine: step,
+          );
+          final dates = descendantOf(card, find.text(_schedule));
+          expect(dates, findsOneWidget);
+          expect(descendantOf(card, _calendar), findsOneWidget);
+          expect(
+            descendantOf(card, find.byIcon(Icons.timer_outlined)),
+            findsNothing,
+          );
+          final flag = descendantOf(card, find.byIcon(BeaconHudRowIcons.now));
+          final left = requestCardInset(tester, card).left;
+          expect(
+            tester.getTopLeft(descendantOf(card, find.text(step))).dx,
+            closeTo(left + 28, .5),
+          );
+          expect(tester.getTopLeft(flag).dx, closeTo(left, .5));
+          expect(
+            tester.getTopLeft(flag).dy,
+            greaterThan(tester.getBottomLeft(dates).dy),
+          );
+        });
+      });
+    });
 
     for (final brightness in Brightness.values) {
       for (final (size, width, wraps, device) in [

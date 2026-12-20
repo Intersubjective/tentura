@@ -4,16 +4,31 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
+import '../../domain/exception.dart';
+
+String suggestedTieLabel(
+  L10n l10n,
+  PhantomTieKind kind,
+  String from,
+  String to,
+) => switch (kind) {
+  PhantomTieKind.knowEachOther => l10n.suggestedTieKnowEachOther,
+  PhantomTieKind.fromVouchesTo => l10n.suggestedTieFromVouchesTo(from, to),
+  PhantomTieKind.toVouchesFrom => l10n.suggestedTieToVouchesFrom(from, to),
+};
+
 typedef SuggestedTieTarget = ({String id, String name, bool hasAccount});
 
 Future<SuggestedTieTarget?> showSuggestedTieSheet(
   BuildContext context, {
+  required Map<String, List<String>> existing,
   required String fromName,
   required List<SuggestedTieTarget> targets,
   required Future<String> Function(String toId, PhantomTieKind kind) create,
 }) => showTenturaAdaptiveSheet<SuggestedTieTarget>(
   context: context,
   builder: (_) => _SuggestedTieSheet(
+    existing: existing,
     fromName: fromName,
     targets: targets,
     create: create,
@@ -22,11 +37,13 @@ Future<SuggestedTieTarget?> showSuggestedTieSheet(
 
 class _SuggestedTieSheet extends StatefulWidget {
   const _SuggestedTieSheet({
+    required this.existing,
     required this.fromName,
     required this.targets,
     required this.create,
   });
 
+  final Map<String, List<String>> existing;
   final String fromName;
   final List<SuggestedTieTarget> targets;
   final Future<String> Function(String toId, PhantomTieKind kind) create;
@@ -39,12 +56,12 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
   SuggestedTieTarget? _target;
   var _kind = PhantomTieKind.knowEachOther;
   bool _saving = false;
-  bool _failed = false;
+  Exception? _failure;
 
   void _chooseTarget(SuggestedTieTarget? target) {
     setState(() {
       _target = target;
-      _failed = false;
+      _failure = null;
     });
   }
 
@@ -52,15 +69,15 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
     if (_saving) return;
     setState(() {
       _saving = true;
-      _failed = false;
+      _failure = null;
     });
     try {
       await widget.create(target.id, _kind);
-    } on Exception {
+    } on Exception catch (error) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _failed = true;
+          _failure = error;
         });
       }
       return;
@@ -68,28 +85,25 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
     if (mounted) Navigator.of(context).pop(target);
   }
 
-  String _kindLabel(L10n l10n, PhantomTieKind kind, String toName) =>
-      switch (kind) {
-        PhantomTieKind.knowEachOther => l10n.suggestedTieKnowEachOther,
-        PhantomTieKind.fromVouchesTo => l10n.suggestedTieFromVouchesTo(
-          widget.fromName,
-          toName,
-        ),
-        PhantomTieKind.toVouchesFrom => l10n.suggestedTieToVouchesFrom(
-          widget.fromName,
-          toName,
-        ),
-      };
-
   ListTile _targetTile(
     L10n l10n,
     SuggestedTieTarget target, {
     required VoidCallback? onTap,
   }) => ListTile(
     title: Text(target.name),
-    subtitle: target.hasAccount
-        ? null
-        : TenturaStatusText(l10n.constellationPhantomStatus),
+    subtitle: switch (widget.existing[target.id]) {
+      final labels? when _target == null => TenturaStatusText(
+        [
+          if (!target.hasAccount) l10n.constellationPhantomStatus,
+          '${l10n.suggestedTieExisting}: ${labels.join(', ')}',
+        ].join(' · '),
+        maxLines: null,
+      ),
+      _ =>
+        target.hasAccount
+            ? null
+            : TenturaStatusText(l10n.constellationPhantomStatus),
+    },
     onTap: onTap,
   );
 
@@ -151,7 +165,10 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
                         groupValue: _kind,
                         onChanged: (kind) {
                           if (_saving || kind == null) return;
-                          setState(() => _kind = kind);
+                          setState(() {
+                            _kind = kind;
+                            _failure = null;
+                          });
                         },
                         child: Column(
                           children: [
@@ -160,15 +177,22 @@ class _SuggestedTieSheetState extends State<_SuggestedTieSheet> {
                                 value: kind,
                                 enabled: !_saving,
                                 title: Text(
-                                  _kindLabel(l10n, kind, target.name),
+                                  suggestedTieLabel(
+                                    l10n,
+                                    kind,
+                                    widget.fromName,
+                                    target.name,
+                                  ),
                                 ),
                               ),
                           ],
                         ),
                       ),
-                      if (_failed)
+                      if (_failure != null)
                         TenturaStatusText(
-                          l10n.suggestedTieCreateError,
+                          _failure is PhantomTieDuplicateException
+                              ? l10n.suggestedTieDuplicate
+                              : l10n.suggestedTieCreateError,
                           tone: TenturaTone.danger,
                           maxLines: null,
                         ),

@@ -65,6 +65,7 @@ abstract class ConstellationField with _$ConstellationField {
     @Default([]) List<Phantom> phantoms,
     @Default([]) List<SharedPhantom> foreignPhantoms,
     @Default([]) List<PhantomTie> ties,
+    @Default(<String>{}) Set<String> ownTieIds,
     @Default([]) List<ConstellationLinkHint> linkHints,
     @Default(false) bool peersCapped,
     @Default(false) bool requestsCapped,

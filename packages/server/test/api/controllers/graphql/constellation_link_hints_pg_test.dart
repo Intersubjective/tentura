@@ -20,6 +20,7 @@ import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/env.dart' show Env;
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/session_database_di_harness.dart';
 
 const _owner = 'Uhintowner001';
@@ -487,6 +488,10 @@ VALUES (@owner, @peer, statement_timestamp())
           variables: {'id': linked, 'user': _anna},
         );
         expect(response['errors'], isNull, reason: jsonEncode(response));
+        await confirmPendingLink(
+          (query, variables) =>
+              post(query, viewer: _anna, variables: variables),
+        );
         final mira = await addHintControl();
 
         final snapshot = await field();

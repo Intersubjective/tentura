@@ -16,6 +16,8 @@ import 'package:tentura/features/my_work/ui/widget/my_work_card_metadata_row.dar
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/beacon_hud_row_lead.dart';
 
+import 'requests_title_test_support.dart';
+
 final _beacon = Beacon.empty.copyWith(
   id: 'b-couch',
   title: 'Need a hand moving a couch',
@@ -79,6 +81,38 @@ bool _flagIsNamed(String name) =>
     find.textContaining(name).evaluate().isNotEmpty;
 
 void main() {
+  group('Blockers on the Requests list', () {
+    setUpRequestsTitleTests();
+    testWidgets(
+      'A blocker without a step keeps a named flag at the card inset',
+      (tester) async {
+        final card = await mountAuthoredRequest(
+          tester,
+          _beacon.copyWith(
+            author: const Profile(
+              id: requestsTestViewerId,
+              displayName: requestsTestViewerName,
+            ),
+          ),
+          currentLine: ' ',
+          blocker: 'Keys',
+        );
+        final l10n = L10n.of(tester.element(card))!;
+        final flag = descendantOf(card, find.byIcon(BeaconHudRowIcons.now));
+        final blocked = descendantOf(
+          card,
+          find.text(l10n.beaconHudNowBlocked('Keys')),
+        );
+        expect(flag, findsOneWidget);
+        expect(blocked, findsOneWidget);
+        expect(_flagIsNamed(l10n.beaconSituationCurrentLineLabel), isTrue);
+        final left = requestCardInset(tester, card).left;
+        expect(tester.getCenter(flag).dx, closeTo(left + 10, .5));
+        expect(tester.getTopLeft(blocked).dx, closeTo(left + 28, .5));
+      },
+    );
+  });
+
   testWidgets('an open Request with no next step shows no flag row', (
     tester,
   ) async {

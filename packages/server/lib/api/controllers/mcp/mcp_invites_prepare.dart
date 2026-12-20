@@ -5,6 +5,7 @@ import 'package:tentura_server/domain/use_case/phantom_case.dart';
 
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart';
 
 const mcpInvitesPrepareName = 'tentura_invites_prepare';
 const _string = {'type': 'string'};
@@ -19,6 +20,12 @@ const inviteReplayKey = {
 };
 final _phantomId = RegExp(r'^PH[0-9a-f]{12}$');
 final inviteRequestId = RegExp(r'^B[0-9a-f]{12}$');
+const _requestUnavailable = McpPrivateWriteRefusal({
+  'code': 'request_unavailable',
+  'message':
+      'This Request cannot be shared: it does not exist, is closed, or you '
+      'cannot forward it. Prepare the invitations without request_id.',
+});
 
 McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
   title: 'Prepare invitation links for me to share. Nothing is sent.',
@@ -117,6 +124,14 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
       );
     } on IdWrongException {
       throw const FormatException('Expected distinct phantom IDs');
+    } on UnauthorizedException {
+      throw _requestUnavailable;
+    } on IdNotFoundException {
+      throw _requestUnavailable;
+    } on BeaconNotRequestException {
+      throw _requestUnavailable;
+    } on PostNotOpenException {
+      throw _requestUnavailable;
     }
     final created = switch (replay) {
       AgentOperationDone(
@@ -154,9 +169,17 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
                   'authorId': share.authorId,
                   'author': share.author,
                 },
-              'what_happens_on_signup': row.share == null
-                  ? 'Your saved person is linked to their new Tentura account.'
-                  : 'Their new Tentura account is linked and they receive the shared Request if it is still available.',
+              'what_happens_on_signup': switch ((row.share, request)) {
+                (null, null) =>
+                  'Your saved person is linked to their new Tentura account.',
+                // request_id named the caller's own unpublished draft.
+                (null, _) =>
+                  'Your saved person is linked to their new Tentura account. '
+                      'The Request was not shared with them: a draft is '
+                      'never delivered. Share it after you publish it.',
+                _ =>
+                  'Their new Tentura account is linked and they receive the shared Request if it is still available.',
+              },
             },
           },
       ],

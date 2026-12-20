@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -27,6 +28,7 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
+import 'package:tentura/env.dart' show kRequestTimeout;
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
@@ -139,6 +141,50 @@ void accessWidgetTest(
     addTearDown(tester.view.reset);
     final app = AccessApp.create(tester);
     await body(tester, app);
+  });
+}
+
+/// Exercises the malformed reply against the real client and checks the
+/// request deadlines before GetIt or any other test teardown can cancel them.
+void accessMalformedResponseWidgetTest(
+  String description,
+  Future<bool> Function(WidgetTester, AccessApp) body,
+) {
+  accessWidgetTest(description, (tester, app) async {
+    final deadlines = <Timer>[];
+    final start = tester.binding.clock.now();
+    final reported = await runZoned(
+      () async {
+        app.server.returnNullEmailExplainerDismissal = true;
+        final reported = await body(tester, app);
+        expect(app.server.nullEmailExplainerReplies, 1);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return reported;
+      },
+      zoneSpecification: ZoneSpecification(
+        createTimer: (_, parent, zone, duration, callback) {
+          final timer = parent.createTimer(zone, duration, callback);
+          if (duration == const Duration(seconds: kRequestTimeout)) {
+            deadlines.add(timer);
+          }
+          return timer;
+        },
+      ),
+    );
+    expect(
+      tester.binding.clock.now().difference(start),
+      lessThan(const Duration(seconds: kRequestTimeout)),
+      reason: 'Deadline timers must be cancelled, not allowed to expire.',
+    );
+    expect(
+      (
+        reported: reported,
+        activeDeadlines: deadlines.where((t) => t.isActive).length,
+      ),
+      (reported: true, activeDeadlines: 0),
+      reason:
+          'Show the error while Settings is mounted and clear its request deadlines before teardown.',
+    );
   });
 }
 
@@ -386,6 +432,8 @@ class GrantServer {
   final undoRequests = <Map<String, dynamic>>[];
   bool rejectUndo = false;
   bool agentApiAvailable = true;
+  bool returnNullEmailExplainerDismissal = false;
+  int nullEmailExplainerReplies = 0;
   int notificationSends = 0;
   int reads = 0;
   List<Object?> lastReadVersions = const [];
@@ -619,6 +667,14 @@ class GrantServer {
         ];
       case 'noisyWallEnabled':
       case 'emailDiscoverability':
+        return false;
+      case 'emailDiscoverabilityExplainerDismissed':
+        if (returnNullEmailExplainerDismissal) {
+          // Reproduce the original wire response: a complete HTTP reply with
+          // null for a non-nullable field, not a held network request.
+          nullEmailExplainerReplies++;
+          return null;
+        }
         return false;
       case 'liveObligationBeacons':
         return <String>[];

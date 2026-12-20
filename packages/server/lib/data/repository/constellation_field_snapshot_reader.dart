@@ -299,6 +299,7 @@ final class ConstellationFieldSnapshotReader {
       linkHints: linkHints,
       phantoms: phantoms,
       foreignPhantoms: foreignPhantoms,
+      ownTieIds: {for (final entry in ties) if (entry.isOwn) entry.tie.id},
       ties: [
         for (final (:isOwn, :tie) in ties)
           if (isOwn ||
@@ -358,7 +359,8 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::text AS from_id, NULL::text AS to_id,
        NULL::timestamptz AS tie_created_at, false AS removal_requested,
        NULL::text AS owner_id, NULL::text AS owner_display_name,
-       NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers
+       NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers,
+       NULL::text AS pending_link_user_id
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -389,21 +391,27 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
          JOIN public."user" u ON u.id = r.asker_id
          WHERE r.phantom_id = p.id
          ORDER BY r.created_at, r.asker_id
+       ),
+       (
+         SELECT l.user_id FROM public.phantom_link_proposal l
+         WHERE l.owner_id = p.owner_id AND l.phantom_id = p.id
+           AND l.state = 'pending'
        )
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT p.id, 'foreign_phantom', p.display_name, NULL, NULL, NULL, NULL, NULL,
-       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL
+       NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL,
+       NULL
 FROM foreign_phantoms p
 JOIN public."user" u ON u.id = p.owner_id
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL
+       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL, NULL
 '''
           'FROM (${phantomTieRowsSql(forField: true)}) AS ties\n'
-          r'''
-WHERE author_id = $1 OR NOT EXISTS (
+          '''
+WHERE NOT EXISTS (
   SELECT 1 FROM blocked_people WHERE id IN (ties.from_id, ties.to_id)
 )
 ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
@@ -446,6 +454,7 @@ ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
               'private_avatar_object_key',
             ),
             removalRequested: row.read<bool>('removal_requested'),
+            pendingLinkUserId: row.readNullable<String>('pending_link_user_id'),
             removalRequests: [
               for (final request
                   in row.read<List<Object?>>('removal_askers').cast<String>())

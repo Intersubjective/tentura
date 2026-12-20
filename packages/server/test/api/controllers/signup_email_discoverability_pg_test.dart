@@ -159,6 +159,18 @@ VALUES (@id, 'New member', @key)
       );
     }
 
+    Future<void> expectExplainerDismissed(String accessToken) async {
+      final data = await graphql(
+        '{ emailDiscoverabilityExplainerDismissed }',
+        accessToken: accessToken,
+      );
+      expect(
+        data['emailDiscoverabilityExplainerDismissed'],
+        isTrue,
+        reason: 'an account that chose at sign-up must not see the explainer',
+      );
+    }
+
     for (final choice in [false, true]) {
       final answer = choice ? 'Yes' : 'No';
       test(
@@ -189,6 +201,7 @@ VALUES (@id, 'New member', @key)
             accessToken: signup['access_token']! as String,
             choice: choice,
           );
+          await expectExplainerDismissed(signup['access_token']! as String);
         },
       );
 
@@ -223,6 +236,9 @@ VALUES (@id, 'New member', @key)
                 .rawToken,
             choice: choice,
           );
+          await expectExplainerDismissed(
+            getIt<AuthCase>().issueAccessToken(_landingAccount).rawToken,
+          );
           final otherRows = await writer.execute(
             Sql.named(
               'SELECT user_id FROM public.user_privacy_setting WHERE user_id <> @id',
@@ -233,6 +249,18 @@ VALUES (@id, 'New member', @key)
         },
       );
     }
+
+    test(
+      'an existing account that never chose still has the explainer pending',
+      () async {
+        final token = getIt<AuthCase>().issueAccessToken(_inviter).rawToken;
+        final data = await graphql(
+          '{ emailDiscoverabilityExplainerDismissed }',
+          accessToken: token,
+        );
+        expect(data['emailDiscoverabilityExplainerDismissed'], isFalse);
+      },
+    );
   }, skip: skip);
 }
 

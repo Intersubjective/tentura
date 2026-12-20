@@ -232,28 +232,36 @@ class _RecoverScreenState extends State<RecoverScreen> {
                       style: theme.textTheme.bodySmall,
                     ),
                     SizedBox(height: tt.sectionGap),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: tt.iconTextGap,
-                      runSpacing: tt.tightGap,
+                    Row(
                       children: [
-                        TextButton.icon(
-                          onPressed: () async {
-                            final data = await Clipboard.getData(
-                              Clipboard.kTextPlain,
-                            );
-                            final text = data?.text?.trim();
-                            if (text != null && text.isNotEmpty && mounted) {
-                              _seedController.text = text;
-                            }
-                          },
-                          icon: const Icon(Icons.paste_rounded),
-                          label: Text(l10n.buttonPaste),
+                        Flexible(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                final data = await Clipboard.getData(
+                                  Clipboard.kTextPlain,
+                                );
+                                final text = data?.text?.trim();
+                                if (text != null &&
+                                    text.isNotEmpty &&
+                                    mounted) {
+                                  _seedController.text = text;
+                                }
+                              },
+                              icon: const Icon(Icons.paste_rounded),
+                              label: Text(l10n.buttonPaste),
+                            ),
+                          ),
                         ),
                         ValueListenableBuilder<TextEditingValue>(
                           valueListenable: _seedController,
                           builder: (context, seed, _) => FilledButton(
+                            style: FilledButton.styleFrom(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: tt.buttonHPaddingCompact,
+                              ),
+                            ),
                             onPressed: isLoading || seed.text.trim().isEmpty
                                 ? null
                                 : () => _recover(_seedController.text),

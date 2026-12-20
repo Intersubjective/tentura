@@ -24,6 +24,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/session_database_di_harness.dart';
 
 const _owner = 'Ufieldowner01';
@@ -95,24 +96,32 @@ Future<void> main() async {
       );
     }
 
-    Future<Object?> graphqlOperation(
+    Future<Map<String, Object?>> graphqlReply(
       String operation,
-      String resultField,
-      Map<String, Object?> variables,
-    ) async {
+      Map<String, Object?> variables, {
+      String actor = _owner,
+    }) async {
       final response = await controller.handler(
         Request(
           'POST',
           Uri.parse('http://localhost/api/v2/graphql'),
           headers: {'content-type': 'application/json'},
-          context: {kContextJwtKey: const JwtEntity(sub: _owner)},
+          context: {kContextJwtKey: JwtEntity(sub: actor)},
           body: jsonEncode({'query': operation, 'variables': variables}),
         ),
       );
       final body = await response.readAsString();
       expect(response.statusCode, 200, reason: body);
-      final payload = jsonDecode(body) as Map<String, Object?>;
-      expect(payload['errors'], isNull, reason: body);
+      return jsonDecode(body) as Map<String, Object?>;
+    }
+
+    Future<Object?> graphqlOperation(
+      String operation,
+      String resultField,
+      Map<String, Object?> variables,
+    ) async {
+      final payload = await graphqlReply(operation, variables);
+      expect(payload['errors'], isNull, reason: jsonEncode(payload));
       return (payload['data']! as Map<String, Object?>)[resultField];
     }
 
@@ -258,6 +267,10 @@ Future<void> main() async {
             {'id': willMerge, 'user': linkedUser},
           ),
           isTrue,
+        );
+        await confirmPendingLink(
+          (query, variables) =>
+              graphqlReply(query, variables, actor: linkedUser),
         );
         final after = await field(visiblePeers: candidates);
 

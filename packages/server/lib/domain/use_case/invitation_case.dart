@@ -266,13 +266,30 @@ final class InvitationCase extends UseCaseBase {
         beacon = null;
     }
 
-    return _previewResult(
+    final result = await _previewResult(
       issuer: invitation.issuer,
       callerUserId: callerUserId,
       codeStatus: codeStatus,
       beacon: beacon,
       phantomInvite: invitation.phantomId != null,
     );
+    // Opening the closed-Request dialog uses the invite up (no friendship).
+    if (opened &&
+        invitation.beaconId != null &&
+        callerUserId != null &&
+        codeStatus == InviteCodeStatus.available &&
+        result.callerStatus == InviteCallerStatus.existingUser &&
+        (beacon?.lapsed ?? false)) {
+      await acceptAsExisting(code: code, userId: callerUserId);
+      return _previewResult(
+        issuer: invitation.issuer,
+        callerUserId: callerUserId,
+        codeStatus: InviteCodeStatus.consumed,
+        beacon: beacon,
+        phantomInvite: invitation.phantomId != null,
+      );
+    }
+    return result;
   }
 
   Future<InvitePreviewResult> _previewResult({

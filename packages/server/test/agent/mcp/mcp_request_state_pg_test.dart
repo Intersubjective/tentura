@@ -39,8 +39,20 @@ const _core = ['id', 'status', 'relation'];
 const _paged = ['requirements', 'media', 'obligations', 'links'];
 const _sections = [..._paged, 'timing', 'permissions'];
 
-Future<void> main() => McpPgFixture.register('request_state', (fixture) {
+Future<void> main() async {
+  // The CI pg shards run in a container without Docker; like the other
+  // isolated-Hasura suites, this one is skipped where Docker is unreachable.
+  final dockerReachable = await IsolatedHasuraSession.isDockerAvailable();
+  await _suite(dockerReachable ? null : 'Docker not available');
+}
+
+Future<void> _suite(String? dockerSkip) =>
+    McpPgFixture.register('request_state', (fixture) {
   group('Request state', () {
+    if (dockerSkip != null) {
+      test('Docker unavailable', () {}, skip: dockerSkip);
+      return;
+    }
     // BeaconFetchById reads beacon_by_pk through Hasura. An isolated engine on
     // this suite's disposable database serves the UI projection each principal
     // sees, with the repository metadata and real user-session JWTs.

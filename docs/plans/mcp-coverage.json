@@ -3896,6 +3896,40 @@
       "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
     },
     {
+      "id": "gql.EmailDiscoverabilityExplainerDismissed",
+      "action": "Email Discoverability Explainer Dismissed (query, settings)",
+      "surface": "GraphQL",
+      "operation": "EmailDiscoverabilityExplainerDismissed",
+      "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.explainerDismissed",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of query EmailDiscoverabilityExplainerDismissed in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
+      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismissed (emailDiscoverabilityExplainerDismissed) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "missing",
+      "owner": "N05",
+      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+    },
+    {
+      "id": "gql.EmailDiscoverabilityExplainerDismiss",
+      "action": "Email Discoverability Explainer Dismiss (mutation, settings)",
+      "surface": "GraphQL",
+      "operation": "EmailDiscoverabilityExplainerDismiss",
+      "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.dismissExplainer",
+      "authorization": "user session JWT; V2 resolver checks credentials",
+      "inputSchema": "variables of mutation EmailDiscoverabilityExplainerDismiss in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
+      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismiss (emailDiscoverabilityExplainerDismiss) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "missing",
+      "owner": "N05",
+      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+    },
+    {
       "id": "gql.EmailSendTest",
       "action": "Email Send Test (mutation, settings)",
       "surface": "GraphQL",
@@ -6005,6 +6039,31 @@
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
       "inputSchema": "variables of mutation PhantomTieCreate in packages/client/lib/features/phantoms/data/gql/phantom_tie_create.graphql; tools/list inputSchema of tentura_ties_set",
       "outputSchema": "selection set of PhantomTieCreate (phantomTieCreate) in packages/client/lib/features/phantoms/data/gql/phantom_tie_create.graphql; tools/list outputSchema of tentura_ties_set",
+      "tools": [
+        "tentura_ties_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "partial",
+      "owner": "N02",
+      "testPath": "packages/server/test/agent/people/mcp_ties_set_pg_test.dart"
+    },
+    {
+      "id": "gql.PhantomTieDelete",
+      "action": "Phantom Tie Delete (mutation, phantoms)",
+      "surface": "GraphQL",
+      "operation": "PhantomTieDelete",
+      "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_tie_fields.dart#PhantomTieFields.delete; MCP tentura_ties_set (packages/server/lib/api/controllers/mcp/mcp_ties_set.dart#mcpTiesSet)",
+      "authorization": "user session JWT; only the tie author; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomTieDelete in packages/client/lib/features/phantoms/data/gql/phantom_tie_delete.graphql; tools/list inputSchema of tentura_ties_set",
+      "outputSchema": "selection set of PhantomTieDelete (phantomTieDelete) in packages/client/lib/features/phantoms/data/gql/phantom_tie_delete.graphql; tools/list outputSchema of tentura_ties_set",
       "tools": [
         "tentura_ties_set"
       ],
@@ -9193,24 +9252,6 @@
       "status": "excluded",
       "exclusion": "device-only",
       "exclusionReason": "launchUserLink in credentials_cubit.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
-    },
-    {
-      "id": "device.email_discoverability_repository.SharedPreferences.1",
-      "action": "Keep state in local preferences in EmailDiscoverabilityRepository",
-      "surface": "non-GQL",
-      "deviceCall": "SharedPreferences",
-      "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
-      "transport": "device platform API, no server call",
-      "liveHandler": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart#EmailDiscoverabilityRepository",
-      "authorization": "local device user",
-      "inputSchema": "arguments of SharedPreferences",
-      "outputSchema": "device side effect only",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "excluded",
-      "exclusion": "device-only",
-      "exclusionReason": "SharedPreferences in email_discoverability_repository.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {

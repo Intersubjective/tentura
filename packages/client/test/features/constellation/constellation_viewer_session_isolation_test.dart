@@ -560,6 +560,9 @@ void main() {
   ) async {
     final h = FieldViewerSession(tester);
     await h.run(() async {
+      // Only verified forward candidates form the audience.
+      h.people = Completer<List<Profile>>()
+        ..complete(const [Profile(id: 'a-0')]);
       final composer = h.context.read<ConstellationComposerCubit>()
         ..start(BeaconKind.post, Offset.zero);
       await h.pump();

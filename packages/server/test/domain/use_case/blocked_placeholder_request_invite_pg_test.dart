@@ -24,6 +24,7 @@ import 'package:tentura_server/domain/use_case/user_block_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../support/disposable_pg_target.dart';
+import '../../support/link_proposal_confirm.dart';
 import '../../support/owner_graph_contention.dart';
 import '../../support/pg_test_public_keys.dart';
 import '../../support/session_database_di_harness.dart';
@@ -144,6 +145,10 @@ mutation LinkForwardRecipient($person: String!, $user: String!) {
               'data': {'phantomLink': true},
             },
           );
+          await confirmPendingLink(
+            (query, variables) =>
+                _authorGraphql(api, query, variables, actor: _joiner),
+          );
           expect(await readForward(), {
             'id': share.id,
             'displayName': accountName,
@@ -235,6 +240,10 @@ mutation Link($person: String!, $user: String!) {
               {
                 'data': {'phantomLink': true},
               },
+            );
+            await confirmPendingLink(
+              (query, variables) =>
+                  _authorGraphql(api, query, variables, actor: _joiner),
             );
             final offered = await _authorForwardRows(api, request);
             final merge = offered.singleWhere(
@@ -873,13 +882,14 @@ Future<({int status, String body})> _inviteResponse(
 Future<_Row> _authorGraphql(
   Handler api,
   String query,
-  _Row variables,
-) async {
+  _Row variables, {
+  String actor = _owner,
+}) async {
   final response = await _inviteResponse(
     api,
     'POST',
     '/api/v2/graphql',
-    _owner,
+    actor,
     body: jsonEncode({'query': query, 'variables': variables}),
   );
   expect(response.status, 200, reason: response.body);

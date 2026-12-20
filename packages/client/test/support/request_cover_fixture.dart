@@ -10,7 +10,7 @@ import 'package:tentura/design_system/components/server_image_provider.dart';
 const requestCoverId = 'c0ffee00-1000-4000-8000-000000000001';
 
 /// A successfully decoded cover, without hitting the image server or relying on
-/// a pending network frame. Seed the plain provider and both thumbnail sizes so
+/// a pending network frame. Seed the plain provider and every thumbnail size so
 /// this exercises the cover (not the load-error fallback) before and after the
 /// redesign.
 Future<void> cacheRequestCover(String authorId) async {
@@ -21,6 +21,8 @@ Future<void> cacheRequestCover(String authorId) async {
   for (final provider in <ImageProvider<Object>>[
     source,
     ResizeImage(source, width: 40, height: 40),
+    // The compact Requests media slot.
+    ResizeImage(source, width: 56, height: 56),
     ResizeImage(source, width: 64, height: 64),
   ]) {
     final key = await provider.obtainKey(ImageConfiguration.empty);

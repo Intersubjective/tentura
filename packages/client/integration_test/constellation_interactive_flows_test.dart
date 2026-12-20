@@ -1,5 +1,8 @@
 import 'dart:ui' show PointerDeviceKind, Tristate;
 
+import 'package:flutter/gestures.dart'
+    show PointerScrollEvent, kLongPressTimeout;
+
 import 'package:auto_route/auto_route.dart' show TabsRouter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -42,7 +45,6 @@ import 'package:tentura/ui/bloc/screen_cubit.dart' show ScreenCubit;
 import 'package:tentura/main.dart' as app;
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
-import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
@@ -59,7 +61,9 @@ import 'support/field_viewer_reload.dart';
 
 // Issue #235 U40 web e2e for the interactive Constellation flows that
 // constellation_protocol_release_test.dart (drag, failure) does not cover:
-// data arriving mid-drag, Re-arrange and the map composer's person drag.
+// data arriving mid-drag, Re-arrange and the map composer's person drag
+// (never recipient intent), and the composer's explicit recipients holding
+// through zoom, window resize and draft drags after a reload at each size.
 
 Finder _node(ConstellationAnchorTarget target) => find.byKey(
   TestIds.key(TestIds.graphNode(target.graphNodeId)),
@@ -257,9 +261,204 @@ Future<void> _remountHistory(
   );
 }
 
+Future<BrowserGraphqlTransportProbe> _reloadFieldAt(
+  WidgetTester tester,
+  Size window,
+  String locale,
+) async {
+  // Cold boot after emulation, not an in-place resize of the loaded map.
+  await tester.pumpWidget(const SizedBox.shrink());
+  await pumpSettleBounded(tester, step: _frame);
+  addTearDown(tester.view.resetPhysicalSize);
+  tester.view.physicalSize = window * tester.view.devicePixelRatio;
+  final field = HomeTabSpec.forTab(HomeTab.constellation);
+  web.window.history.replaceState(null, '', field.path);
+  final dispatcher = tester.binding.platformDispatcher
+    ..defaultRouteNameTestValue = field.path;
+  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
+  final network = BrowserGraphqlTransportProbe()..install();
+  addTearDown(network.dispose);
+  await launchApp(app.main);
+  final body = find.byType(ConstellationBody);
+  await pumpUntil(
+    tester,
+    () => finderHasMatch(body),
+    step: _frame,
+    label: 'Field mounted after reload',
+  );
+  final context = tester.element(body);
+  expect(MediaQuery.sizeOf(context), window);
+  expect(Localizations.localeOf(context).languageCode, locale);
+  return network;
+}
+
+Future<void> composerAudienceFlows() async {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerComposerAudienceCases(binding);
+}
+
+void registerComposerAudienceCases(
+  IntegrationTestWidgetsFlutterBinding binding,
+) {
+  for (final (window, locale) in const [
+    (Size(320, 568), 'ru'),
+    (Size(375, 667), 'ru'),
+    (Size(1280, 800), 'en'),
+  ]) {
+    testWidgets(
+      'a draft beside three people stays unaddressed through camera and touch gestures at $window $locale',
+      (tester) async {
+        binding.framePolicy =
+            LiveTestWidgetsFlutterBindingFramePolicy.onlyPumps;
+        e2eDrainExceptions = false;
+        await launchApp(app.main);
+        final fixture = await bootstrapClosureFixture(
+          runId: uniqueRunId('composer-intent'),
+        );
+        await loginAs(tester, fixture.authorEmail);
+        final people = [
+          for (final id in fixture.helperUserIds)
+            ConstellationAnchorTarget.person(id),
+        ];
+        final settings = GetIt.I<SettingsCubit>();
+        final previous = settings.state.localePreference;
+        addTearDown(
+          () => GetIt.I<SettingsCubit>().setLocalePreference(previous),
+        );
+        await settings.setLocalePreference(locale);
+        const offsets = [Offset(-0.65, 0), Offset(0.65, 0), Offset(0, -0.65)];
+        for (final (i, person) in people.indexed) {
+          await upsertConstellationAnchor(
+            targetKind: 'PERSON',
+            targetId: person.id,
+            xUnits: 2 + offsets[i].dx,
+            yUnits: offsets[i].dy,
+          );
+        }
+        final network = await _reloadFieldAt(tester, window, locale);
+        final field = readConstellationCubit(tester)..dismissFieldHoldHint();
+        await pumpUntil(
+          tester,
+          () =>
+              people.every(field.isAnchored) &&
+              people.every((p) => finderHasMatch(_node(p))),
+          label: 'three positioned contacts after reload',
+        );
+        final centre = _anchorPoint(2, 0);
+        field.panCameraTo(centre);
+        await pumpBounded(tester, frames: 24);
+        for (final p in people) {
+          expect((_position(tester, p) - centre).distance, lessThan(120));
+        }
+        network.clear();
+        await startMapComposerAt(tester, scene: centre);
+        final composer = _composer(tester);
+        final ids = fixture.helperUserIds;
+        await pumpUntil(
+          tester,
+          () => composer.state.eligible.containsAll(ids),
+          label: 'three eligible helpers',
+        );
+        await pumpBounded(tester, frames: 24);
+        final sheet = find.byType(ConstellationComposerSheet);
+        final l10n = lookupL10n(Locale(locale));
+        void check(Set<String> expected, String step) {
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.text(
+                l10n.constellationComposerRecipients(expected.length),
+              ),
+            ),
+            findsOneWidget,
+            reason: step,
+          );
+          expect(composer.state.selected, expected, reason: step);
+          expect(network.applies, isEmpty, reason: step);
+        }
+
+        check({}, 'start');
+        final controller = field.graphController;
+        final scale = controller.cameraScale;
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: globalForConstellationScene(tester, centre),
+            scrollDelta: const Offset(0, -100),
+          ),
+        );
+        await pumpBounded(tester, frames: 24);
+        expect(controller.cameraScale, isNot(scale));
+        check({}, 'zoom');
+        for (final size in [
+          window.width < 600 ? const Size(1280, 800) : const Size(375, 667),
+          window,
+        ]) {
+          tester.view.physicalSize = size * tester.view.devicePixelRatio;
+          await pumpBounded(tester, frames: 24);
+          expect(MediaQuery.sizeOf(tester.element(sheet)), size);
+          check({}, 'resize to $size');
+        }
+        field.panCameraTo(centre);
+        await pumpBounded(tester, frames: 24);
+        final from = _position(tester, people.first);
+        expect(composer.state.manualSelectionEnabled, isFalse);
+        await tester.tapAt(globalForConstellationScene(tester, from));
+        await pumpBounded(tester);
+        check({}, 'tap outside manual selection');
+        Future<void> drag(Offset start, Offset end) async {
+          final a = globalForConstellationScene(tester, start);
+          final b = globalForConstellationScene(tester, end);
+          final gesture = await tester.startGesture(
+            a,
+            kind: PointerDeviceKind.touch,
+          );
+          await tester.pump(kLongPressTimeout + _frame);
+          for (var i = 1; i <= 12; i++) {
+            await gesture.moveTo(Offset.lerp(a, b, i / 12)!);
+            await tester.pump(_frame);
+          }
+          await gesture.up();
+          await pumpBounded(tester, frames: 24);
+        }
+
+        final nextTo = centre + const Offset(-45, 0);
+        await drag(from, nextTo);
+        expect(
+          (_position(tester, people.first) - nextTo).distance,
+          lessThan(10),
+        );
+        check({}, 'person drag');
+        final dest = _position(tester, people[1]);
+        await drag(centre, dest);
+        expect(
+          (controller.getPositionOrNullForId('fd:draft')! - dest).distance,
+          lessThan(10),
+        );
+        check({}, 'draft drag');
+        final [a, b, c] = ids;
+        composer.toggleTag('first', [a, b]);
+        composer.toggleTag('second', [b, c]);
+        await pumpBounded(tester);
+        check({a, b, c}, 'overlap');
+        composer.toggleTag('first', [a, b]);
+        await pumpBounded(tester);
+        check({b, c}, 'second tag remains');
+        await removeMapComposerRecipient(tester, b);
+        composer.toggleTag('first', [a, b]);
+        await pumpBounded(tester);
+        check({a, c}, 'excluded person stays out');
+        await composer.toggle(b);
+        await pumpBounded(tester);
+        check({a, b, c}, 'deliberate re-add');
+      },
+    );
+  }
+}
+
 Future<void> main() async {
   if (isFieldInspection) return launchFieldInspection();
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  registerComposerAudienceCases(binding);
 
   testWidgets(
     'data arriving mid-drag moves nothing until release, Re-arrange keeps '
@@ -476,8 +675,8 @@ Future<void> main() async {
       );
 
       await runE2eStep(
-        'composer: a person dragged into the circle joins the recipients '
-        'without a write, and Cancel puts it back on its pin',
+        'composer: a person dragged onto the draft is not addressed and '
+        'nothing is written, and Cancel puts it back on its pin',
         () async {
           await tapConstellationControl(
             tester,
@@ -493,7 +692,7 @@ Future<void> main() async {
           cubit.panCameraTo((pin + away) / 2);
           await pumpBounded(tester, frames: 24);
           await startMapComposerAt(tester, scene: away);
-          final composer = _composer(tester)..setRadius(30);
+          final composer = _composer(tester);
           await pumpBounded(tester, frames: 24);
           expect(cubit.state.isComposing, isTrue);
           _expectPoint(
@@ -501,15 +700,19 @@ Future<void> main() async {
             pin,
             reason: 'opening the composer does not move a pinned person',
           );
-          expect(composer.selection.selected, isNot(contains(person.id)));
+          expect(
+            composer.state.selected,
+            isEmpty,
+            reason: 'starting next to a person addresses nobody',
+          );
           final chip = find.byKey(
             Key('constellation.composer.chip.${person.id}'),
           );
           expect(chip, findsNothing);
           network.clear();
 
-          final centre = composer.selection.center.offset;
           final controller = cubit.graphController;
+          final centre = controller.getPositionOrNullForId('fd:draft')!;
           final from = _position(tester, person);
           final viewportDelta =
               controller.sceneToViewportLocal(centre) -
@@ -534,12 +737,7 @@ Future<void> main() async {
           expect(
             (dropped - centre).distance,
             lessThan(4),
-            reason: 'the person lands on the circle',
-          );
-          await pumpUntilVisible(
-            tester,
-            chip,
-            label: 'dropped person becomes a recipient',
+            reason: 'the person lands on the draft',
           );
           await tester.pump(const Duration(seconds: 1));
           await pumpBounded(tester, frames: 24);
@@ -548,6 +746,8 @@ Future<void> main() async {
             dropped,
             reason: 'the person does not snap back while composing',
           );
+          expect(chip, findsNothing, reason: 'a drop is not recipient intent');
+          expect(composer.state.selected, isEmpty);
           expect(_appApplies(network), isEmpty, reason: 'nothing is written');
           expect(
             network.fieldReads,
@@ -593,6 +793,191 @@ Future<void> main() async {
       );
     },
   );
+
+  for (final (window, locale) in const [
+    (Size(320, 568), kLocalePreferenceRu),
+    (Size(375, 667), kLocalePreferenceRu),
+    (Size(1280, 800), kLocalePreferenceEn),
+  ]) {
+    testWidgets(
+      'verified composer candidates: retry then choose a person by touch and '
+      'keyboard after reload at $window $locale',
+      (tester) async {
+        // Emulate the window and locale, then cold-boot the app (a reload
+        // after emulation, not an in-place resize).
+        final (person, _, network) = await _reloadAnchoredField(
+          tester,
+          window,
+          locale,
+        );
+        final mounted = tester.element(find.byType(ConstellationBody));
+        expect(MediaQuery.sizeOf(mounted), window, reason: 'reloaded at size');
+        expect(Localizations.localeOf(mounted).languageCode, locale);
+        final cubit = readConstellationCubit(tester);
+        final pin = _position(tester, person);
+        final away = pin + const Offset(0, 160);
+        cubit.panCameraTo(away);
+        await pumpSettleBounded(tester, step: _frame);
+        network
+          ..clear()
+          ..rejectNextOperation(
+            'ForwardCandidatesFetch',
+            'Candidates unavailable',
+          );
+        await startMapComposerAt(tester, scene: away);
+        final sheet = find.byType(ConstellationComposerSheet);
+        final retry = find.descendant(
+          of: sheet,
+          matching: find.text(lookupL10n(Locale(locale)).myWorkRetry),
+        );
+        await pumpUntilVisible(tester, retry);
+        final create = find.byKey(
+          const Key('constellation.composer.create_button'),
+        );
+        expect(tester.widget<TextButton>(create).onPressed, isNull);
+        await _tapFieldControl(tester, retry);
+        final composer = _composer(tester);
+        await pumpUntil(
+          tester,
+          () =>
+              composer.state.eligible.contains(person.id) &&
+              tester.widget<TextButton>(create).onPressed != null,
+          label: 'candidate verified after retry',
+        );
+        final fetched = network.entries.lastWhere(
+          (entry) =>
+              entry['operation'] == 'ForwardCandidatesFetch' &&
+              entry['completed'] == true &&
+              entry['failed'] == false,
+        );
+        expect(
+          fetched['response'],
+          containsPair(
+            'data',
+            containsPair(
+              'forwardCandidates',
+              contains(containsPair('id', person.id)),
+            ),
+          ),
+          reason: 'the pinned person is also in the real candidate response',
+        );
+        final chip = find.byKey(
+          Key('constellation.composer.chip.${person.id}'),
+        );
+        final marker = _node(person);
+        expect(
+          chip,
+          findsNothing,
+          reason: 'starting next to an eligible person addresses nobody',
+        );
+        expect(composer.state.selected, isEmpty);
+        await _tapFieldControl(
+          tester,
+          find.byKey(const Key('constellation.composer.add_person')),
+        );
+        cubit.panCameraTo(pin);
+        await pumpSettleBounded(tester, step: _frame);
+        expect(chip, findsNothing);
+        // startGesture's default pointer kind is touch.
+        final touch = await tester.startGesture(
+          tester.getCenter(marker.hitTestable()),
+        );
+        await touch.up();
+        await pumpUntilVisible(tester, chip);
+        expect(composer.state.selected, contains(person.id));
+        await removeMapComposerRecipient(tester, person.id);
+
+        // The helper is the only non-viewer marker on this composing map.
+        bool focused() =>
+            Focus.maybeOf(
+              tester.element(marker),
+              createDependency: false,
+            )?.hasPrimaryFocus ??
+            false;
+        // Upper bound on Tab presses to reach the marker: every focusable
+        // control on the composing screen fits well inside it.
+        const maxTabStops = 60;
+        var tabs = 0;
+        while (!focused() && tabs < maxTabStops) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+          tabs++;
+        }
+        expect(
+          focused(),
+          isTrue,
+          reason: 'helper marker not reached in $maxTabStops Tab presses',
+        );
+        expect(chip, findsNothing);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await pumpUntilVisible(tester, chip);
+        expect(composer.state.selected, {person.id});
+
+        // Zoom, a window resize and a draft drag over the person keep the
+        // explicit pick exactly as it is and write nothing.
+        network.clear();
+        final picked = {...composer.state.selected};
+        final scale = cubit.graphController.cameraScale;
+        for (final delta in const [-240.0, 480.0]) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(find.byType(ConstellationBody)),
+              scrollDelta: Offset(0, delta),
+            ),
+          );
+          await pumpSettleBounded(tester, step: _frame);
+          expect(composer.state.selected, picked, reason: 'zoom $delta');
+          expect(chip, findsOneWidget, reason: 'zoom $delta');
+        }
+        expect(cubit.graphController.cameraScale, isNot(scale));
+        final other = window.width < 600
+            ? const Size(1280, 800)
+            : const Size(375, 667);
+        for (final size in [other, window]) {
+          tester.view.physicalSize = size * tester.view.devicePixelRatio;
+          await pumpSettleBounded(tester, step: _frame);
+          expect(cubit.state.isComposing, isTrue, reason: 'resize to $size');
+          expect(composer.state.selected, picked, reason: 'resize to $size');
+          expect(chip, findsOneWidget, reason: 'resize to $size');
+        }
+        final draftFrom = cubit.graphController.getPositionOrNullForId(
+          'fd:draft',
+        )!;
+        final draftTo = _position(tester, person) + const Offset(24, 0);
+        // startGesture's default pointer kind is touch.
+        final drag = await tester.startGesture(
+          globalForConstellationScene(tester, draftFrom),
+        );
+        const dragSteps = 12;
+        final dragDelta =
+            globalForConstellationScene(tester, draftTo) -
+            globalForConstellationScene(tester, draftFrom);
+        for (var i = 0; i < dragSteps; i++) {
+          await drag.moveBy(dragDelta / dragSteps.toDouble());
+          await tester.pump(_frame);
+        }
+        await drag.up();
+        await pumpSettleBounded(tester, step: _frame);
+        expect(
+          (cubit.graphController.getPositionOrNullForId('fd:draft')! - draftTo)
+              .distance,
+          lessThan(8),
+          reason: 'the draft follows a touch drag on its own hit target',
+        );
+        expect(composer.state.selected, picked, reason: 'draft drag');
+        expect(_appApplies(network), isEmpty, reason: 'nothing is written');
+        await _tapFieldControl(
+          tester,
+          find.byKey(const Key('constellation.app_bar.cancel_composer')),
+        );
+        await pumpUntil(
+          tester,
+          () => !cubit.state.isComposing,
+          label: 'composer closed',
+        );
+      },
+    );
+  }
 
   registerFieldRapidFitAllWithDiagonalPins();
 
@@ -1310,29 +1695,7 @@ _reloadAnchoredField(
     );
   }
 
-  // Cold boot after emulation, not an in-place resize of the loaded map.
-  await tester.pumpWidget(const SizedBox.shrink());
-  await pumpSettleBounded(tester, step: _frame);
-  addTearDown(tester.view.resetPhysicalSize);
-  tester.view.physicalSize = window * tester.view.devicePixelRatio;
-  final field = HomeTabSpec.forTab(HomeTab.constellation);
-  web.window.history.replaceState(null, '', field.path);
-  final dispatcher = tester.binding.platformDispatcher
-    ..defaultRouteNameTestValue = field.path;
-  addTearDown(dispatcher.clearDefaultRouteNameTestValue);
-  final network = BrowserGraphqlTransportProbe()..install();
-  addTearDown(network.dispose);
-  await launchApp(app.main);
-  final body = find.byType(ConstellationBody);
-  await pumpUntil(
-    tester,
-    () => finderHasMatch(body),
-    step: _frame,
-    label: 'Field mounted after reload',
-  );
-  final context = tester.element(body);
-  expect(MediaQuery.sizeOf(context), window);
-  expect(Localizations.localeOf(context).languageCode, locale);
+  final network = await _reloadFieldAt(tester, window, locale);
   final cubit = readConstellationCubit(tester);
   // The probe was installed before cold boot. Wait for that real read,
   // not a second load of the same freshly seeded Field.

@@ -18,6 +18,7 @@ import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/pg_wait.dart';
@@ -87,7 +88,8 @@ Future<void> main() async {
 
     group('Suggested ties in the Field snapshot', () {
       test(
-        'visible authors share ties while their unconfirmed links stay private',
+        'visible authors share ties and an unconfirmed link changes none of '
+        'them',
         () async {
           const p1 = _ownEntry;
           final p2 = generateId('PH');
@@ -125,15 +127,23 @@ Future<void> main() async {
             unorderedEquals([ownTie, foreignTie, linkTie]),
           );
 
-          await api.linkEntry(_peerEntry, _author, actor: _peer);
+          expect(
+            _success(
+              await api.linkResponse(_peerEntry, _author, actor: _peer),
+              'phantomLink',
+            ),
+            isTrue,
+          );
 
+          // The link only proposes the merge, so the peer's entry and its
+          // tie stay as they were until the author answers.
           expect(
             await api.list(actor: _peer),
-            unorderedEquals([foreignTie, _listedTie(linkTieId, _author, p2)]),
+            unorderedEquals([foreignTie, linkTie]),
           );
           expect(
             _snapshotTies(await api.fieldSnapshot()),
-            unorderedEquals([ownTie, foreignTie]),
+            unorderedEquals([ownTie, foreignTie, linkTie]),
           );
         },
       );
@@ -247,6 +257,44 @@ Future<void> main() async {
         },
       );
     });
+
+    test(
+      'an exact duplicate returns a duplicate error but another kind saves',
+      () async {
+        final first = await api.create(_ownEntry, _peer);
+        final duplicate = await api.createResponse(
+          _ownEntry,
+          _peer,
+          kind: _knowEachOther,
+        );
+        final second = await api.create(_ownEntry, _peer, kind: _fromVouchesTo);
+        expect(second, isNot(first));
+        expect(
+          _snapshotTies(await api.fieldSnapshot()),
+          unorderedEquals([
+            _listedTie(first, _ownEntry, _peer),
+            _listedTie(second, _ownEntry, _peer, kind: _fromVouchesTo),
+          ]),
+        );
+        _expectRefusal(duplicate, 'phantomTieCreate');
+        expect(
+          duplicate['errors'],
+          [
+            containsPair(
+              'message',
+              matches(
+                RegExp(
+                  r'\bduplicate\b|already (?:have|exists?|suggested|saved|added)|existing tie',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+          ],
+          reason:
+              'The refusal identifies a duplicate, not a generic save failure',
+        );
+      },
+    );
 
     test(
       'the author can store and read all three kinds of suggested tie',
@@ -803,14 +851,20 @@ Future<void> main() async {
           expect(await api.list(), original);
           expect(_snapshotTies(await api.fieldSnapshot()), original);
 
-          await api.linkEntry(_peerEntry, _outsider, actor: _peer);
+          expect(
+            _success(
+              await api.linkResponse(_peerEntry, _outsider, actor: _peer),
+              'phantomLink',
+            ),
+            isTrue,
+          );
           expect(await fixtures.tieRow(id), row);
           final pendingReads = {
             'tie list': await api.list(),
             'Field ties': _snapshotTies(await api.fieldSnapshot()),
           };
 
-          await api.confirmPendingLink(actor: _outsider);
+          await confirmPendingLink(api.asAccount(_outsider));
 
           final resolved = [_listedTie(id, _ownEntry, _outsider)];
           expect(await api.list(), resolved);
@@ -819,7 +873,9 @@ Future<void> main() async {
           await api.linkEntry(_ownEntry, _peer);
 
           expect(await readTie(id), absentTie);
-          expect(pendingReads, {'tie list': isEmpty, 'Field ties': isEmpty});
+          // Until the account confirms, the peer's entry is still a
+          // placeholder, so the tie keeps pointing at it.
+          expect(pendingReads, {'tie list': original, 'Field ties': original});
         },
       );
 
@@ -963,20 +1019,30 @@ Future<void> main() async {
               await fixtures.seedEntry(owner, entry);
               Future<Map<String, Object?>> create() =>
                   api.createResponse(_author, entry, kind: _knowEachOther);
-              Future<Map<String, Object?>> link() =>
-                  api.linkResponse(entry, account, actor: owner);
+              // The merge, and so the tie cleanup, happens when the
+              // account confirms the owner's link.
+              expect(
+                _success(
+                  await api.linkResponse(entry, account, actor: owner),
+                  'phantomLink',
+                ),
+                isTrue,
+              );
+              final proposal = await api.pendingProposalId(account);
+              Future<Map<String, Object?>> confirm() =>
+                  api.confirmResponse(proposal, account);
               final (first, second) = await fixtures.raceWrites(
                 gate,
                 gatePid: gatePid,
                 key: createFirst ? _tieWriteGate : _mergeWriteGate,
-                first: createFirst ? create : link,
-                second: createFirst ? link : create,
+                first: createFirst ? create : confirm,
+                second: createFirst ? confirm : create,
               );
-              final (created, linked) = createFirst
+              final (created, confirmed) = createFirst
                   ? (first, second)
                   : (second, first);
 
-              expect(_success(linked, 'phantomLink'), isTrue);
+              expect(_success(confirmed, 'phantomLinkProposalAnswer'), isTrue);
               if (createFirst) {
                 expect(
                   _success(created, 'phantomTieCreate'),
@@ -1150,25 +1216,29 @@ final class _TieApi {
   }) async {
     final reply = await linkResponse(id, user, actor: actor);
     expect(_success(reply, 'phantomLink'), isTrue);
+    await confirmPendingLink(asAccount(user));
   }
 
-  Future<void> confirmPendingLink({required String actor}) async {
+  AccountGraphql asAccount(String actor) =>
+      (query, variables) => _post(query, variables, actor: actor);
+
+  Future<String> pendingProposalId(String actor) async {
     final reply = await _post(
       '{ phantomLinkProposals { id } }',
       const {},
       actor: actor,
     );
     final pending = _success(reply, 'phantomLinkProposals')! as List<Object?>;
-    expect(pending, hasLength(1));
-    final proposal = pending.single! as Map<String, Object?>;
-    final answer = await _post(
-      r'mutation ConfirmLink($id: String!) {'
-      r' phantomLinkProposalAnswer(id: $id, confirm: true) }',
-      {'id': proposal['id']},
-      actor: actor,
-    );
-    expect(_success(answer, 'phantomLinkProposalAnswer'), isTrue);
+    return (pending.single! as Map<String, Object?>)['id']! as String;
   }
+
+  Future<Map<String, Object?>> confirmResponse(String id, String actor) =>
+      _post(
+        r'mutation ConfirmLink($id: String!) {'
+        r' phantomLinkProposalAnswer(id: $id, confirm: true) }',
+        {'id': id},
+        actor: actor,
+      );
 
   Future<void> unmergeEntry(String id, String mergeId) async {
     final reply = await _post(

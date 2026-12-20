@@ -124,6 +124,9 @@ All decisions below are binding. D1–D27 are the owner's (walk-through
   cluster); owners
   keep their private pin/tags/note on me. Each affected phantom gets a mark
   visible only to its owner: *"Someone asked to remove it."*
+  *Amended 2026-12-20 (#1572, #1341 step 14):* it also unmerges every current
+  merge into me (Unlink rules of §5.3, so invite-origin trust is withdrawn per
+  D23); each of those entries becomes a marked placeholder again.
 - **D22 "Ask Vadim to remove this placeholder" shows who asked:** the owner
   gets a card "Ivan asked you to remove «Anna K.» from your map";
   rate-limited.
@@ -135,6 +138,9 @@ All decisions below are binding. D1–D27 are the owner's (walk-through
   `kConstellationForeignPhantomCap` (start at 50), outside the 400-peer cap.
   My own phantoms stay reserved + counted in the peer budget (D5).
 - **D25 Phase 2 manual link: owner-side now, shared after confirm.**
+  *Amended 2026-12-20 (#1569/#1570, #1341 step 7):* a manual link is only a
+  pending proposal; nothing merges until the account answers «That's me».
+  «Not me» leaves the entry a placeholder; the owner's Unlink withdraws it.
 - **D26 Non-user deletion = privacy email address.** The landing shows a
   privacy contact address; the operator handles requests by hand with a
   documented runbook and a Dart admin command (find phantoms by email HMAC or
@@ -1046,9 +1052,8 @@ calls it later (covers "invite link forwarded and someone else accepted it").
   merged a phantom into me), "Is this you?" link proposals with That's me /
   Not me, Continue, "Remove me from everyone's maps" (D21). No ties section
   (D20). Nothing accepted by default.
-- **Manual link becomes a proposal** (D25): the owner's private merge happens
-  immediately (§5); anything visible to `U` or to others (attribution)
-  waits for `U`'s "That's me".
+- **Manual link becomes a proposal** (D25, amended 2026-12-20): nothing merges
+  until `U`'s "That's me"; the confirmation runs the merge of §5.
 - "Remove me from everyone's maps" (D21): rejects link proposals about me,
   sets
   `removal_requested_at` on each affected phantom (shown to its owner as

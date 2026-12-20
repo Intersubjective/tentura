@@ -30,6 +30,7 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/request_cover_fixture.dart';
 import '../../support/request_schedule_cases.dart';
+import '../../support/requests_media_slot.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../beacon_view/beacon_view_case_test_support.dart'
@@ -322,10 +323,10 @@ void main() {
             tester.getRect(card),
             tt.screenHPadding,
           );
-          final rect = tester.getRect(action);
+          // A lone footer action starts on the title text edge.
           expect(
-            tester.getRect(card).right - rect.right,
-            closeTo(tt.cardPadding.right, .01),
+            tester.getTopLeft(offer).dx,
+            closeTo(tester.getTopLeft(title).dx, .01),
           );
           await tester.tap(offer);
           await tester.pump();
@@ -460,26 +461,100 @@ void main() {
   }
 
   group('Requests preview and logistics', () {
-    testWidgets('Requests puts the uppercase lifecycle above the title', (
-      tester,
-    ) async {
-      await _withRequestCard(tester, _request(now: DateTime.now()), (card) {
-        final identity = descendantOf(
-          card,
-          find.byType(BeaconRequestPreviewIdentity),
+    testWidgets(
+      'photo and category Requests from the wire share one 56 px media slot '
+      'and one title start',
+      (tester) async {
+        const categoryTitle = 'Need a drill';
+        final now = DateTime.now();
+        await cacheRequestCover(requestsTestViewerId);
+        final category = {
+          ..._request(now: now, own: false, title: categoryTitle),
+          'id': 'Bdrill0000001',
+          'cover_source': 1,
+          'primary_need_slug': 'physical_help',
+          'needs': 'physical_help',
+        };
+        await _withRequestCard(
+          tester,
+          {..._request(now: now), 'cover_image_id': requestCoverId},
+          otherOffers: [category],
+          (photoCard) {
+            final categoryCard = find.ancestor(
+              of: find.text(categoryTitle),
+              matching: find.byType(BeaconCardShell),
+            );
+            expect(categoryCard, findsOneWidget);
+            final tt = tester.element(photoCard).tt;
+            // The slot comes from the design system, not a literal.
+            final slot = compactMediaSlotOf(tester.element(photoCard));
+            expect(slot, 56);
+            final start = tt.cardPadding.left + slot + tt.avatarTextGap;
+            double titleX(Finder card, String title) =>
+                tester.getTopLeft(_text(card, title)).dx -
+                tester.getTopLeft(card).dx;
+            expect(titleX(photoCard, _title), closeTo(start, .5));
+            expect(titleX(categoryCard, categoryTitle), closeTo(start, .5));
+
+            final photo = descendantOf(photoCard, find.byType(TenturaPhoto));
+            expect(photo, findsOneWidget);
+            expect(tester.getSize(photo), Size.square(slot));
+            expect(tester.widget<TenturaPhoto>(photo).fit, BoxFit.cover);
+
+            final glyph = descendantOf(
+              categoryCard,
+              find.byType(TenturaCapabilityGlyph),
+            );
+            expect(glyph, findsOneWidget);
+            expect(tester.getSize(glyph), Size.square(tt.categoryTileSize));
+            final identity = tester.getTopLeft(
+              descendantOf(
+                categoryCard,
+                find.byType(BeaconRequestPreviewIdentity),
+              ),
+            );
+            final centre = tester.getCenter(glyph);
+            expect(centre.dx, closeTo(identity.dx + slot / 2, .5));
+            expect(centre.dy, closeTo(identity.dy + slot / 2, .5));
+          },
         );
-        expect(identity, findsOneWidget);
-        final status = _textContaining(identity, 'LOOKING FOR HELPERS');
-        final title = _text(identity, _title);
-        expect(status, findsOneWidget);
-        expect(title, findsOneWidget);
-        expect(
-          tester.getBottomLeft(status).dy,
-          lessThanOrEqualTo(tester.getTopLeft(title).dy),
+      },
+    );
+
+    testWidgets(
+      'Requests puts the short lifecycle above the title and no offers below',
+      (tester) async {
+        await _withRequestCard(
+          tester,
+          _request(now: DateTime.now()),
+          (card) {
+            final identity = descendantOf(
+              card,
+              find.byType(BeaconRequestPreviewIdentity),
+            );
+            expect(identity, findsOneWidget);
+            final status = _text(identity, 'Ищем помощь');
+            final title = _text(identity, _title);
+            final noOffers = _text(card, 'Пока нет предложений');
+            expect(status, findsOneWidget);
+            expect(title, findsOneWidget);
+            expect(noOffers, findsOneWidget);
+            expect(_textContaining(card, 'ИЩЕМ ПОМОЩЬ'), findsNothing);
+            expect(
+              tester.getBottomLeft(status).dy,
+              lessThanOrEqualTo(tester.getTopLeft(title).dy),
+            );
+            expect(
+              tester.getBottomLeft(title).dy,
+              lessThanOrEqualTo(tester.getTopLeft(noOffers).dy),
+            );
+            _expectTextRole(tester, status, TenturaText.eyebrow);
+          },
+          locale: const Locale('ru'),
+          size: kPhoneSurface,
         );
-        _expectTextRole(tester, status, TenturaText.eyebrow);
-      });
-    });
+      },
+    );
 
     testWidgets('a short Request title uses card title typography', (
       tester,
@@ -685,7 +760,8 @@ void main() {
             expectRussianPhoneTypography(tester, find.byType(MyWorkScreen));
             final day = DateFormat.MMMd('ru');
             for (final label in [
-              _textContaining(card, 'ИЩЕМ ПОМОЩЬ'),
+              _text(card, 'Ищем помощь'),
+              _text(card, 'Пока нет предложений'),
               _text(card, '${day.format(start)} – ${day.format(end)}'),
               _text(card, address),
             ]) {

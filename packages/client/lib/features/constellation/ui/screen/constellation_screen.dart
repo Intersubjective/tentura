@@ -43,7 +43,6 @@ import '../../domain/use_case/constellation_person_field_items_case.dart';
 import '../../domain/use_case/constellation_visibility_case.dart';
 import '../util/layout_geometry_adapters.dart';
 import '../../domain/constellation_presence.dart';
-import '../../domain/radius_recipient_selection.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_presence_cubit.dart';
@@ -571,10 +570,10 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
             },
           ),
         if (composer != null)
-          BlocListener<ConstellationComposerCubit, RadiusRecipientSelection>(
+          BlocListener<ConstellationComposerCubit, ConstellationComposerState>(
             bloc: composer,
             // The scene is recomposed only when the session starts or ends or
-            // who can be addressed changes; a moving circle or person is not.
+            // who can be addressed changes; a moving draft or person is not.
             listenWhen: (prev, curr) =>
                 _composing != (composer.createCubit != null) ||
                 !setEquals(prev.eligible, curr.eligible),
@@ -582,9 +581,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
               final constellation = context.read<ConstellationCubit>();
               _composing = composer.createCubit != null;
               if (!_composing) {
-                constellation.exitComposing(
-                  pinPersonIds: composer.sentInCircleIds,
-                );
+                constellation.exitComposing();
                 unawaited(constellation.load());
               } else {
                 context
@@ -600,7 +597,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
             },
           ),
         if (composer != null)
-          BlocListener<ConstellationComposerCubit, RadiusRecipientSelection>(
+          BlocListener<ConstellationComposerCubit, ConstellationComposerState>(
             bloc: composer,
             listenWhen: (prev, curr) =>
                 prev.center != curr.center ||
@@ -616,18 +613,6 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
             listenWhen: (prev, curr) =>
                 !identical(prev.field, curr.field) && curr.isComposing,
             listener: (context, _) => composer.refreshPeople(),
-          ),
-        // A composing scene rebuild has placed the people it shows; the
-        // first ones placed size the composer's circle.
-        if (composer != null)
-          BlocListener<ConstellationCubit, ConstellationState>(
-            listenWhen: (prev, curr) =>
-                prev.graphRevision != curr.graphRevision && curr.isComposing,
-            listener: (context, _) {
-              if (composer.createCubit != null) {
-                composer.peoplePlaced(_personPositions());
-              }
-            },
           ),
         BlocListener<ConstellationCubit, ConstellationState>(
           listenWhen: (prev, curr) =>

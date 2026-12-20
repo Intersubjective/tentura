@@ -88,8 +88,15 @@ Future<void> main() async {
 
     final before = await backends();
     await db.close();
+    // A backend leaves pg_stat_activity when its process exits, a moment after
+    // the client hangs up, so one read right after close() can still count it.
+    var after = await backends();
+    for (var i = 0; i < 50 && after >= before; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      after = await backends();
+    }
     expect(
-      await backends(),
+      after,
       lessThan(before),
       reason: 'the closed database must not keep its pool connections',
     );

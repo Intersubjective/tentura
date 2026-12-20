@@ -761,6 +761,19 @@ WHERE j.invitation_id = @code
     );
   }
 
+  Future<void> _confirmLink(_Pair pair) async {
+    final merges = getIt<PhantomMergeCase>();
+    final proposal = (await merges.pendingLinkProposalIds(pair.joiner)).single;
+    expect(
+      await merges.answerLinkProposal(
+        id: proposal,
+        userId: pair.joiner,
+        confirm: true,
+      ),
+      isTrue,
+    );
+  }
+
   Future<_Scenario> _link(
     _Pair pair, {
     required bool undo,
@@ -769,7 +782,11 @@ WHERE j.invitation_id = @code
     final invitation = invite ? await _invite(pair) : null;
     final person = invitation?.person ?? await _person(pair);
     final merges = getIt<PhantomMergeCase>();
-    Future<void> link() async {
+    if (invitation != null) {
+      await _acceptInvite(pair, invitation.code);
+      await _runMerge();
+    } else {
+      await _seedLinkCandidate(pair);
       expect(
         await merges.link(
           ownerId: pair.owner,
@@ -778,14 +795,8 @@ WHERE j.invitation_id = @code
         ),
         isTrue,
       );
-    }
-
-    if (invitation != null) {
-      await _acceptInvite(pair, invitation.code);
-      await _runMerge();
-    } else {
-      await _seedLinkCandidate(pair);
-      if (undo) await link();
+      // A manual link merges when the account answers «That's me».
+      if (undo) await _confirmLink(pair);
     }
     return _Scenario(
       run: undo
@@ -795,7 +806,7 @@ WHERE j.invitation_id = @code
                 isTrue,
               );
             }
-          : link,
+          : () => _confirmLink(pair),
       read: () => _rows(
         '''
 SELECT user_id, undone_at IS NOT NULL
@@ -879,6 +890,7 @@ RETURNING id
       ),
       isTrue,
     );
+    await _confirmLink(pair);
     final offer =
         (await _sql(
               '''

@@ -456,8 +456,9 @@ for target in "${TARGETS[@]}"; do
     # if the analyzer scans the client while flutter drive is running.
     suffix=$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')
     debug_entrypoint="$CLIENT_DIR/tentura_web_e2e_${suffix}.dart"
-    (umask 077; set -o noclobber; printf "export '%s' show main;\n" "$target_uri" >"$debug_entrypoint")
+    # Register before creating so the EXIT trap removes it on any exit path.
     DEBUG_ENTRYPOINT="$debug_entrypoint"
+    (umask 077; set -o noclobber; printf "export '%s' show main;\n" "$target_uri" >"$debug_entrypoint")
     drive_target="${DEBUG_ENTRYPOINT##*/}"
   else
     case "$target" in

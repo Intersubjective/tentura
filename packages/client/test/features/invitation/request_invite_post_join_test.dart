@@ -168,6 +168,9 @@ void main() {
 
           expect(wire.inviteRequests, [
             'GET $_previewPath',
+            // Opening the closed-Request dialog records the opening, which
+            // consumes the invite on the server.
+            if (lapsed) 'POST $_previewPath',
             if (!lapsed) 'POST $_acceptPath',
           ]);
           expect(cubit.state.pendingInvite, isNull);
@@ -346,7 +349,10 @@ void main() {
             final dialog = find.byType(InvitationAcceptDialog);
             expect(tester.takeException(), isNull);
             expect(find.byType(AcceptInviteScreen), findsOneWidget);
-            expect(wire.inviteRequests, ['GET $_previewPath']);
+            expect(wire.inviteRequests, [
+              'GET $_previewPath',
+              if (lapsed) 'POST $_previewPath',
+            ]);
             expect(app.accept.state.pendingBeacon?.lapsed, lapsed);
             expect(dialog, findsOneWidget);
             if (lapsed) {
@@ -395,6 +401,7 @@ void main() {
 
             expect(wire.inviteRequests, [
               'GET $_previewPath',
+              if (lapsed) 'POST $_previewPath',
               if (!lapsed) 'POST $_acceptPath',
             ]);
             expect(dialog, findsNothing);
@@ -577,6 +584,17 @@ class _InviteHttp {
                 'title': _title,
                 'kind': 'request',
                 'lapsed': lapsed,
+              },
+            }),
+            ('POST', _previewPath) when existingAccount && lapsed => _json({
+              'codeStatus': 'consumed',
+              'callerStatus': 'existing-user',
+              'inviter': {'id': 'Uissuer000001', 'displayName': _inviter},
+              'beacon': {
+                'id': _requestId,
+                'title': _title,
+                'kind': 'request',
+                'lapsed': true,
               },
             }),
             ('POST', _acceptPath) =>

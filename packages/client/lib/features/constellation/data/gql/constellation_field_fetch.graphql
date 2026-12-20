@@ -127,6 +127,7 @@ query ConstellationFieldFetch(
     }
     ties {
       id
+      isMine
       fromId
       toId
       kind

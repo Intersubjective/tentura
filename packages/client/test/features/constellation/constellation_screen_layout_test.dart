@@ -212,7 +212,6 @@ void main() {
         composer: composer,
       );
       composer.start(BeaconKind.post, const Offset(400, 400));
-      composer.setRadius(5);
       await tester.pumpAndSettle();
       expect(cubit.state.placementPhase, ConstellationPlacementPhase.composing);
       expect(cubit.graphController.nodePayloadForId('fr:req-a'), isNull);

@@ -36,6 +36,33 @@ const _copy = [
 ];
 
 void main() {
+  accessMalformedResponseWidgetTest(
+    'Settings reports a malformed account response and leaves no pending request timers',
+    (tester, app) async {
+      const locale = Locale('ru');
+      await app.start(path: kPathHome, locale: locale);
+      unawaited(app.router.push<void>(SettingsRoute()));
+      await settleAccessScreen(tester);
+      expectDiscoveryPhone(tester, find.byType(SettingsScreen));
+      expect(app.server.reads, greaterThan(0));
+      _expectHintBesideAccessEntry(
+        tester,
+        locale,
+        AssistantDiscoveryMessage.hint.localized(locale),
+      );
+      final errorShown = find
+          .byType(SnackBar)
+          .hitTestable()
+          .evaluate()
+          .isNotEmpty;
+      expect(await app.router.maybePop(), isTrue);
+      await settleAccessScreen(tester);
+      expect(find.byType(SettingsScreen), findsNothing);
+      expect(find.byType(HomeScreen), findsOneWidget);
+      return errorShown;
+    },
+  );
+
   group('Assistant connection hint', () {
     for (final locale in assistantDiscoveryLocales) {
       accessWidgetTest(

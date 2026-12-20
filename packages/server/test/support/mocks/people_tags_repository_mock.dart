@@ -43,6 +43,7 @@ class PeopleTagsRepositoryMock implements ScopedPeopleTagsRepositoryPort {
     OwnerGraphScope scope, {
     required String ownerId,
     required Map<String, List<String>> tagsByPhantom,
+    bool importedTag = true,
   }) => throw UnimplementedError();
 
   @override

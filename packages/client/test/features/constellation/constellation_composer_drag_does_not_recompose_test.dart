@@ -1,4 +1,4 @@
-// The graph composer follows pointer drags (the draft circle, a person node)
+// The graph composer follows pointer drags (the draft node, a person node)
 // through the interaction layer, not through the scene composition: a pointer
 // move must not recompose or lay out the field. The composer re-reads who can
 // be addressed when it opens and when the field changes — never on a timer.
@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
-import 'package:tentura/features/constellation/ui/widget/constellation_composer_radius.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_composer_handle.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/constellation_composer_screen_harness.dart';
@@ -40,14 +40,12 @@ void main() {
       await pumpComposerHarnessScreen(tester, cubit: cubit, composer: composer);
 
       final controller = cubit.graphController;
-      composer
-        ..start(
-          BeaconKind.post,
-          controller.viewportLocalToScene(
-            controller.viewportSize!.center(Offset.zero),
-          ),
-        )
-        ..setRadius(120);
+      composer.start(
+        BeaconKind.post,
+        controller.viewportLocalToScene(
+          controller.viewportSize!.center(Offset.zero),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // Positive control: entering the composer did recompose the scene.
@@ -62,12 +60,8 @@ void main() {
       final layoutRuns = controller.relayoutInvocationCount;
       final composition = cubit.state.composition;
 
-      // Inside the circle, away from the radius handle and from any person.
       final gesture = await tester.startGesture(
-        origin +
-            controller.sceneToViewportLocal(
-              centreBefore + Offset(0, composer.selection.radius * 0.8),
-            ),
+        origin + controller.sceneToViewportLocal(centreBefore),
       );
       await tester.pump();
       await _moveInSteps(tester, gesture, step: const Offset(2, 0));
@@ -108,15 +102,12 @@ void main() {
       await pumpComposerHarnessScreen(tester, cubit: cubit, composer: composer);
 
       final controller = cubit.graphController;
-      composer
-        ..start(
-          BeaconKind.post,
-          controller.viewportLocalToScene(
-            controller.viewportSize!.center(Offset.zero),
-          ),
-        )
-        // A circle too small to hold the person: no press lands on the draft.
-        ..setRadius(5);
+      composer.start(
+        BeaconKind.post,
+        controller.viewportLocalToScene(
+          controller.viewportSize!.center(Offset.zero),
+        ),
+      );
       await tester.pumpAndSettle();
 
       // The graph names the person `fp:<id>`; the composer knows them as `<id>`.

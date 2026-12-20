@@ -1,4 +1,8 @@
 import 'package:flutter/widgets.dart' show Key;
+import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/ui/test_ids.dart';
+import 'package:flutter_bloc/flutter_bloc.dart' show ReadContext;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:tentura_root/domain/constellation/constellation_layout.dart';
@@ -12,7 +16,7 @@ const _roomAccessAdmitted = 3;
 /// Scene point where the composer is started; arbitrary, off the canvas
 /// centre.
 final _dropPoint = Offset(
-  constellationCanvasCentrePoint().x + 160,
+  constellationCanvasCentrePoint().x + 420,
   constellationCanvasCentrePoint().y - 120,
 );
 
@@ -20,8 +24,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets(
-    'map composer hands off to the full Post screen, which reaches only the '
-    'remaining recipients',
+    'map composer starts with nobody next to three people, hands off only '
+    'the people picked by hand, and publishing pins nobody',
     (tester) async {
       e2eDrainExceptions = false;
       await launchApp(app.main);
@@ -60,13 +64,75 @@ void main() {
               null,
           label: 'constellation laid out',
         );
-        cubit.panCameraTo(_dropPoint);
+        cubit
+          ..dismissFieldHoldHint()
+          ..panCameraTo(_dropPoint);
         await pumpBounded(tester, frames: 12);
-        // The helpers are forward candidates, not on Alice's normal field:
-        // the composer places them only after it opens, and its circle is
-        // sized to them then (tentura-rcp1).
+
         await startMapComposerAt(tester, scene: _dropPoint);
+        final composer = tester
+            .element(find.byType(ConstellationBody))
+            .read<ConstellationComposerCubit>();
+        await pumpUntil(
+          tester,
+          () => composer.state.eligible.containsAll({
+            bobUserId,
+            carolUserId,
+            daveUserId,
+          }),
+          label: 'three helpers eligible',
+        );
         for (final id in [bobUserId, carolUserId, daveUserId]) {
+          await pumpUntilVisible(
+            tester,
+            find.byKey(TestIds.key(TestIds.graphNode(id))),
+            label: 'helper $id on the composing map',
+          );
+        }
+        await pumpBounded(tester, frames: 24);
+        expect(
+          composer.state.selected,
+          isEmpty,
+          reason: 'starting beside three people addresses none of them',
+        );
+        for (final id in [bobUserId, carolUserId, daveUserId]) {
+          expect(
+            find.byKey(Key('constellation.composer.chip.$id')),
+            findsNothing,
+            reason: 'no chip for $id before a deliberate pick',
+          );
+        }
+      });
+
+      await runE2eStep('pick all three by hand on the map', () async {
+        await tapAndSettle(
+          tester,
+          find.byKey(const Key('constellation.composer.add_person')),
+        );
+        // The helpers sit in the viewer's ring, outside the phone viewport,
+        // and the composer sheet covers the lower part of the map; bring
+        // each into the uncovered map above the sheet before tapping it.
+        final field = readConstellationCubit(tester);
+        final map = tester.getRect(find.byType(ConstellationBody));
+        final sheet = find.byKey(const Key('constellation.composer.sheet'));
+        for (final id in [bobUserId, carolUserId, daveUserId]) {
+          // Each chip added grows the sheet.
+          final mapBottom = finderHasMatch(sheet)
+              ? tester.getRect(sheet).top
+              : map.bottom;
+          final at = field.graphController.getPositionOrNullForId('fp:$id')!;
+          final above = (map.top + mapBottom) / 2 - map.center.dy;
+          field.panCameraTo(
+            at - Offset(0, above / field.graphController.cameraScale),
+          );
+          await pumpSettleBounded(tester);
+          // Map markers take taps through the canvas, not their own boxes.
+          final node = tester.getCenter(
+            find.byKey(TestIds.key(TestIds.graphNode(id))),
+          );
+          expect(node.dy, inExclusiveRange(map.top, mapBottom));
+          await tester.tapAt(node);
+          await pumpBounded(tester);
           await pumpUntilVisible(
             tester,
             find.byKey(Key('constellation.composer.chip.$id')),
@@ -94,6 +160,33 @@ void main() {
           recipientIds: {carolUserId, daveUserId},
         );
       });
+
+      await runE2eStep(
+        'publishing pins none of the people and leaves the new Post unplaced',
+        () async {
+          final anchors = await fetchConstellationAnchors();
+          for (final id in [bobUserId, carolUserId, daveUserId]) {
+            expect(
+              constellationAnchorByTarget(
+                anchors,
+                targetKind: 'PERSON',
+                targetId: id,
+              ),
+              isNull,
+              reason: 'no pin is written for $id on publish',
+            );
+          }
+          expect(
+            constellationAnchorByTarget(
+              anchors,
+              targetKind: 'BEACON',
+              targetId: beaconId,
+            ),
+            isNull,
+            reason: 'the new Post is placed by hand afterwards',
+          );
+        },
+      );
 
       await runE2eStep(
         'forward edges go only from Alice to the remaining people',

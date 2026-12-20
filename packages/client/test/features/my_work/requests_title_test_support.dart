@@ -19,12 +19,14 @@ import 'package:tentura/features/home/ui/bloc/home_activation_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
+import 'package:tentura/features/my_work/domain/derive_my_work_cards.dart';
 import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import 'my_work_test_support.dart';
 
@@ -246,6 +248,37 @@ Future<void> mountRequests(
   await tester.pump(const Duration(milliseconds: 200));
   expect(tester.takeException(), isNull);
 }
+
+/// Render a single authored Request through the list and its real card router.
+Future<Finder> mountAuthoredRequest(
+  WidgetTester tester,
+  Beacon beacon, {
+  String currentLine = '',
+  String blocker = '',
+}) async {
+  final vm =
+      buildNonArchivedViewModels(
+        authoredNonArchived: [beacon],
+        helpOfferedNonArchived: const [],
+      ).single.copyWith(
+        roomCurrentLine: currentLine,
+        roomOpenBlockerTitle: blocker,
+      );
+  await mountRequests(
+    tester,
+    stubRequestsDesk(loadedRequests().copyWith(nonArchivedCards: [vm])),
+  );
+  final card = find.ancestor(
+    of: find.text(beacon.title),
+    matching: find.byType(BeaconCardShell),
+  );
+  expect(card, findsOneWidget);
+  return card;
+}
+
+/// The horizontal reference comes from the outer card, never its title or rows.
+Rect requestCardInset(WidgetTester tester, Finder card) =>
+    tester.element(card).tt.cardPadding.deflateRect(tester.getRect(card));
 
 RequestsDeskStub stubRequestsDesk(MyWorkState state) {
   final desk = RequestsDeskStub(state);

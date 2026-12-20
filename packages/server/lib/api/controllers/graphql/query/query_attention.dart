@@ -432,6 +432,8 @@ final class QueryAttention extends GqlNodeBase {
     'messageId',
     'beaconTitle',
     'inviteOrigin',
+    // The closed Request a new account's invite named.
+    'lapsedRequestTitle',
     'excerpt',
     'toStatus',
     // #516: why a helper left ('timing', …; kAllowedWithdrawReasonKeys).

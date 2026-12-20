@@ -21,6 +21,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -405,6 +406,9 @@ WHERE owner_id = @owner
       ),
       {'phantomLink': true},
     );
+    await confirmPendingLink(
+      (query, variables) => _reply(query, variables, actor: user),
+    );
     final rows = await _sql(
       '''
 SELECT current_merge_id FROM public.phantom
@@ -531,7 +535,17 @@ query {
     String query, [
     Map<String, Object?> variables = const {},
   ]) async {
-    final token = getIt<AuthCase>().issueAccessToken(_owner).rawToken;
+    final payload = await _reply(query, variables);
+    expect(payload['errors'], isNull, reason: jsonEncode(payload));
+    return payload['data']! as Map<String, Object?>;
+  }
+
+  Future<Map<String, Object?>> _reply(
+    String query,
+    Map<String, Object?> variables, {
+    String actor = _owner,
+  }) async {
+    final token = getIt<AuthCase>().issueAccessToken(actor).rawToken;
     final response = await handler(
       Request(
         'POST',
@@ -545,9 +559,7 @@ query {
     );
     final body = await response.readAsString();
     expect(response.statusCode, 200, reason: body);
-    final payload = jsonDecode(body) as Map<String, Object?>;
-    expect(payload['errors'], isNull, reason: body);
-    return payload['data']! as Map<String, Object?>;
+    return jsonDecode(body) as Map<String, Object?>;
   }
 }
 

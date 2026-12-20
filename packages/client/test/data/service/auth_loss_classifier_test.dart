@@ -228,6 +228,28 @@ void main() {
       final mapped = mapRemoteFailure(const HttpResponseEmptyException(502));
       expect(mapped, isA<ServerStatusException>());
       expect((mapped as ServerStatusException).statusCode, 502);
+      expect(mapped, isNot(isA<ConnectionUplinkException>()));
+      expect(isTransientRemoteFailure(mapped), isTrue);
+    });
+
+    test(
+      'typed empty HTTP body on 500 is server status, not no-internet (#1505)',
+      () {
+        final mapped = mapRemoteFailure(const HttpResponseEmptyException(500));
+        expect(mapped, isA<ServerStatusException>());
+        expect((mapped as ServerStatusException).statusCode, 500);
+        expect(mapped, isNot(isA<ConnectionUplinkException>()));
+      },
+    );
+
+    test('500 response with a GraphQL error body is not connectivity loss', () {
+      final mapped = mapRemoteFailure(
+        const [
+          GraphQLError(message: 'internal fault'),
+        ],
+      );
+      expect(mapped, isA<RemoteApiException>());
+      expect(mapped, isNot(isA<ConnectionUplinkException>()));
     });
 
     test(

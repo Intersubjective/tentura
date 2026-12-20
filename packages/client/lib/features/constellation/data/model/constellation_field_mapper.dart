@@ -105,6 +105,15 @@ ConstellationField mapConstellationFieldFromFieldFetch(
             otherOwnerCount: entry.attribution.otherOwnerCount,
           ),
   ],
+  ownTieIds: {
+    if (payload.ties case final ties?)
+      for (final tie in ties)
+        // Before explicit attribution only an owned, unresolved source
+        // unambiguously identifies the author. A linked account does not.
+        if (tie.isMine ??
+            (payload.phantoms?.any((p) => p.id == tie.fromId) ?? false))
+          tie.id,
+  },
   ties: [
     if (payload.ties case final ties?)
       for (final tie in ties)

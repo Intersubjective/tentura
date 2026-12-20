@@ -47,17 +47,17 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | Status | Rows |
 |---|---|
 | full | 17 |
-| partial | 69 |
-| missing | 285 |
-| excluded | 112 |
+| partial | 70 |
+| missing | 287 |
+| excluded | 111 |
 
-Total rows: 483.
+Total rows: 485.
 
 By surface:
 
-- GraphQL: full 12, partial 48, missing 258, excluded 15
+- GraphQL: full 12, partial 49, missing 260, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 19, missing 16, excluded 47
+- non-GQL: full 0, partial 19, missing 16, excluded 46
 - MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -488,6 +488,7 @@ The registration banner and prompt entry are not part of the server onboarding c
 - `gql.PhantomLinkProposalRemoveMe` missing: Phantom Link Proposal Remove Me (mutation, phantoms)
 - `gql.PhantomRequestRemoval` missing: Phantom Request Removal (mutation, phantoms)
 - `gql.PhantomTieCreate` partial: Phantom Tie Create (mutation, phantoms)
+- `gql.PhantomTieDelete` partial: Phantom Tie Delete (mutation, phantoms)
 - `gql.PhantomUnhide` missing: Phantom Unhide (mutation, phantoms)
 - `gql.PhantomUnmerge` missing: Phantom Unmerge (mutation, phantoms)
 - `gql.PhantomUpdate` partial: Phantom Update (mutation, phantoms)
@@ -557,6 +558,8 @@ The registration banner and prompt entry are not part of the server onboarding c
 - `gql.BlockInherited` missing: Block Inherited (query, block)
 - `gql.BlockPreview` missing: Block Preview (query, block)
 - `gql.EmailDiscoverability` missing: Email Discoverability (query, settings)
+- `gql.EmailDiscoverabilityExplainerDismiss` missing: Email Discoverability Explainer Dismiss (mutation, settings)
+- `gql.EmailDiscoverabilityExplainerDismissed` missing: Email Discoverability Explainer Dismissed (query, settings)
 - `gql.EmailDiscoverabilitySet` missing: Email Discoverability Set (mutation, settings)
 - `gql.LikeBeaconById` missing: Like Beacon By Id (mutation, like)
 - `gql.MyBlocks` missing: My Blocks (query, block)

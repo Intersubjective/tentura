@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/mocks/barrier_lock_step_hook.dart';
 import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_test_public_keys.dart';
@@ -327,7 +328,8 @@ Future<void> main() async {
       }
 
       test(
-        'rejects only the caller’s pending proposals and preserves private map data',
+        'rejects only the caller’s pending proposals, unlinks its confirmed '
+        'link and preserves private map data',
         () async {
           final alice = await fixture.proposeLink(
             _alice,
@@ -378,18 +380,8 @@ Future<void> main() async {
             _boris,
             boris.entry,
           );
-          _expectPrivateMapData(
-            alicePrivate,
-            _alice,
-            alice.entry,
-            alice.mergeId,
-          );
-          _expectPrivateMapData(
-            borisPrivate,
-            _boris,
-            boris.entry,
-            boris.mergeId,
-          );
+          _expectPrivateMapData(alicePrivate, _alice, alice.entry);
+          _expectPrivateMapData(borisPrivate, _boris, boris.entry);
 
           expect(await api.withdrawFromMaps(), _withdrawalSuccess);
 
@@ -400,19 +392,25 @@ Future<void> main() async {
           });
           await _expectPending(api, _joiner, []);
           await _expectPending(api, _other, [forOtherAccount.id]);
+          final marked = isA<String>().having(
+            DateTime.tryParse,
+            'timestamp',
+            isNotNull,
+          );
           expect(await fixture.removalMarks(), {
             ...unmarked,
-            alice.entry: isA<String>().having(
-              DateTime.tryParse,
-              'timestamp',
-              isNotNull,
-            ),
-            boris.entry: isA<String>().having(
-              DateTime.tryParse,
-              'timestamp',
-              isNotNull,
-            ),
+            alice.entry: marked,
+            boris.entry: marked,
+            confirmed.entry: marked,
           });
+          expect(
+            (await fixture.privateMapData(
+              _chloe,
+              confirmed.entry,
+            ))['merged_user_id'],
+            isNull,
+            reason: 'The confirmed link is a placeholder again.',
+          );
           expect(
             await fixture.privateMapData(_alice, alice.entry),
             alicePrivate,
@@ -425,123 +423,86 @@ Future<void> main() async {
       );
 
       test(
-        'only the owners see removal marks on people who are still linked',
+        'confirmed links return to placeholders whose marks only their owners '
+        'see',
         () async {
           final alice = await fixture.proposeLink(_alice);
           final boris = await fixture.proposeLink(_boris);
-          final aliceOther = await fixture.proposeLink(
-            _alice,
-            recipient: _other,
-          );
-          final chloeOther = await fixture.proposeLink(
-            _chloe,
-            recipient: _other,
-          );
-          final joinerOther = await fixture.proposeLink(
-            _joiner,
-            recipient: _other,
-          );
-
-          final before = await api.fieldWithLinkedRemovalMarks(_alice);
-          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
-
-          // Read the existing fields first to prove both links survived the
-          // request, even on a schema that cannot return the new peer flag.
-          for (final (owner, entry) in [
-            (_alice, alice.entry),
-            (_boris, boris.entry),
-          ]) {
-            final field = await api.fieldWithRemovalMarks(owner);
-            expect(
-              field['peers'],
-              contains(
-                equals({
-                  'id': _joiner,
-                  'mergedPhantomId': entry,
-                }),
-              ),
-              reason: 'Link in $owner’s Field',
-            );
+          await api.answer(alice.id, confirm: true);
+          await api.answer(boris.id, confirm: true);
+          final controls = <String, String>{};
+          for (final owner in [_alice, _chloe, _joiner]) {
+            final control = await fixture.proposeLink(owner, recipient: _other);
+            await api.answer(control.id, confirm: true, actor: _other);
+            controls[owner] = control.entry;
           }
 
-          final after = {
-            for (final viewer in [_alice, _boris, _chloe, _joiner])
-              viewer: await api.fieldWithLinkedRemovalMarks(viewer),
-          };
-
-          final beforeField = _expectFieldWithBooleanRemovalFlags(
-            before,
+          final before = _expectFieldWithBooleanRemovalFlags(
+            await api.fieldWithLinkedRemovalMarks(_alice),
             viewer: _alice,
           );
           expect(
-            beforeField['peers'],
+            before['peers'],
             contains(
               _linkedPeer(_joiner, alice.entry, removalRequested: false),
             ),
             reason: 'Alice’s Field before the removal request',
           );
 
-          final aliceField = _expectFieldWithBooleanRemovalFlags(
-            after[_alice]!,
-            viewer: _alice,
-          );
-          expect(
-            aliceField['peers'],
-            containsAll([
-              _linkedPeer(_joiner, alice.entry, removalRequested: true),
-              _linkedPeer(_other, aliceOther.entry, removalRequested: false),
-            ]),
-          );
-          expect(
-            aliceField['phantoms'],
-            isA<List<Object?>>().having(
-              (rows) => rows,
-              'private entries',
-              isNot(contains(containsPair('id', alice.entry))),
-            ),
-          );
+          expect(await api.withdrawFromMaps(), _withdrawalSuccess);
 
-          final borisField = _expectFieldWithBooleanRemovalFlags(
-            after[_boris]!,
-            viewer: _boris,
-          );
-          expect(
-            borisField['peers'],
-            contains(
-              _linkedPeer(_joiner, boris.entry, removalRequested: true),
-            ),
-          );
-
-          for (final (viewer, controlEntry) in [
-            (_chloe, chloeOther.entry),
-            (_joiner, joinerOther.entry),
+          final after = {
+            for (final viewer in [_alice, _boris, _chloe, _joiner])
+              viewer: _expectFieldWithBooleanRemovalFlags(
+                await api.fieldWithLinkedRemovalMarks(viewer),
+                viewer: viewer,
+              ),
+          };
+          for (final (owner, entry) in [
+            (_alice, alice.entry),
+            (_boris, boris.entry),
           ]) {
-            final reply = after[viewer]!;
-            final field = _expectFieldWithBooleanRemovalFlags(
-              reply,
-              viewer: viewer,
+            final field = after[owner]!;
+            expect(
+              field['phantoms'],
+              contains(
+                equals({
+                  'id': entry,
+                  'ownerId': owner,
+                  'removalRequested': true,
+                }),
+              ),
+              reason: 'A marked placeholder in $owner’s Field',
             );
             expect(
               field['peers'],
+              isNot(contains(containsPair('mergedPhantomId', entry))),
+              reason: 'Nothing in $owner’s Field is still linked to $entry',
+            );
+          }
+          expect(
+            after[_alice]!['peers'],
+            contains(
+              _linkedPeer(_other, controls[_alice]!, removalRequested: false),
+            ),
+            reason: 'Alice’s link to another account stays',
+          );
+          for (final viewer in [_chloe, _joiner]) {
+            final field = after[viewer]!;
+            expect(
+              field['peers'],
               contains(
-                _linkedPeer(_other, controlEntry, removalRequested: false),
+                _linkedPeer(_other, controls[viewer]!, removalRequested: false),
               ),
               reason: 'An unrelated link in $viewer’s Field',
             );
             expect(
-              field['peers'],
-              isNot(contains(containsPair('removalRequested', true))),
-              reason: 'Removal marks in $viewer’s Field',
-            );
-            final json = jsonEncode(reply);
-            expect(
-              json,
-              isNot(contains(alice.entry)),
-              reason: 'Field for $viewer',
-            );
-            expect(
-              json,
-              isNot(contains(boris.entry)),
+              jsonEncode(field),
+              allOf(
+                isNot(contains('"removalRequested":true')),
+                isNot(contains(alice.entry)),
+                isNot(contains(boris.entry)),
+              ),
               reason: 'Field for $viewer',
             );
           }
@@ -549,7 +510,7 @@ Future<void> main() async {
       );
 
       test(
-        'only an entry’s owner sees its mark after undoing the link',
+        'only an entry’s owner sees the mark on its placeholder',
         () async {
           final alice = await fixture.proposeLink(_alice);
           final boris = await fixture.proposeLink(_boris);
@@ -559,8 +520,6 @@ Future<void> main() async {
           await _expectPending(api, _joiner, [alice.id, boris.id]);
           final reply = await api.withdrawFromMaps();
           expect(reply, _withdrawalSuccess);
-          await fixture.undo(owner: _alice, entry: alice.entry);
-          await fixture.undo(owner: _boris, entry: boris.entry);
 
           final unmarked = isA<Map<String, Object?>>().having(
             (entry) => entry['removalRequested'],
@@ -717,7 +676,7 @@ Future<void> main() async {
     );
 
     test(
-      'a successful link is immediately visible in the owner Field feed',
+      'a confirmed link is immediately visible in the owner Field feed',
       () async {
         const name = 'Morgan';
         final entry = await fixture._createEntry(_alice, displayName: name);
@@ -725,6 +684,14 @@ Future<void> main() async {
         expect(await api.fieldLinkNotices(_alice), isEmpty);
 
         await api.link(entry, owner: _alice, recipient: _joiner);
+        expect(
+          await api.fieldLinkNotices(_alice),
+          isEmpty,
+          reason: 'Nothing is linked until the account answers.',
+        );
+        await confirmPendingLink(
+          (query, variables) => api.post(query, variables, actor: _joiner),
+        );
         final receipts = await api.fieldLinkNotices(_alice);
 
         expect(receipts, [
@@ -941,18 +908,17 @@ Future<void> _expectPending(_Api api, String actor, List<String> ids) async {
   });
 }
 
+/// The owner's private data on an entry whose link is still pending.
 void _expectPrivateMapData(
   Map<String, Object?> record,
   String owner,
   String entry,
-  String mergeId,
 ) {
   final tag = 'PT${entry.substring(2)}';
   final privateRows = {
     'pin': {
       'viewer_id': owner,
-      'target_kind': 'PERSON',
-      'target_id': _joiner,
+      'phantom_id': entry,
       'x_units': 1.25,
       'y_units': 2.5,
     },
@@ -982,8 +948,8 @@ void _expectPrivateMapData(
     }
   }
   expect(record, containsPair('display_name', _privateEntryName));
-  expect(record, containsPair('merged_user_id', _joiner));
-  expect(record, containsPair('current_merge_id', mergeId));
+  expect(record, containsPair('merged_user_id', isNull));
+  expect(record, containsPair('current_merge_id', isNull));
 }
 
 void _expectReview(
@@ -1154,8 +1120,12 @@ query LinkedPeopleAndPrivateEntries {
         actor: actor,
       );
 
-  Future<void> answer(String id, {required bool confirm}) async {
-    final reply = await answerReply(id, confirm: confirm);
+  Future<void> answer(
+    String id, {
+    required bool confirm,
+    String actor = _joiner,
+  }) async {
+    final reply = await answerReply(id, confirm: confirm, actor: actor);
     expect(reply['errors'], isNull, reason: jsonEncode(reply));
     expect(reply['data'], {'phantomLinkProposalAnswer': true});
   }
@@ -1163,11 +1133,12 @@ query LinkedPeopleAndPrivateEntries {
   Future<Map<String, Object?>> answerReply(
     String id, {
     required bool confirm,
+    String actor = _joiner,
   }) => _graphql(
     r'mutation Answer($id: String!, $confirm: Boolean!) {'
     r' phantomLinkProposalAnswer(id: $id, confirm: $confirm) }',
     {'id': id, 'confirm': confirm},
-    actor: _joiner,
+    actor: actor,
   );
 
   Future<void> mutate(
@@ -1202,6 +1173,12 @@ query ReviewSchemaType($name: String!) {
     expect(data['__type'], isA<Map<String, Object?>>(), reason: name);
     return data['__type']! as Map<String, Object?>;
   }
+
+  Future<Map<String, Object?>> post(
+    String query,
+    Map<String, Object?> variables, {
+    required String actor,
+  }) => _graphql(query, variables, actor: actor);
 
   Future<Map<String, Object?>> _graphql(
     String query,
@@ -1375,7 +1352,7 @@ WHERE id = @entry AND owner_id = @owner
     ], reason: 'Invitation merge for $entry');
   }
 
-  Future<({String id, String entry, String mergeId})> proposeLink(
+  Future<({String id, String entry})> proposeLink(
     String owner, {
     String recipient = _joiner,
     bool withPrivateData = false,
@@ -1393,20 +1370,14 @@ WHERE id = @entry AND owner_id = @owner
       owner,
       '''
 SELECT p.id, p.state, p.merge_id FROM public.phantom_link_proposal p
-JOIN public.phantom_merge m ON m.id = p.merge_id
-WHERE m.phantom_id = @entry AND p.owner_id = @owner AND p.user_id = @user
+WHERE p.phantom_id = @entry AND p.owner_id = @owner AND p.user_id = @user
 ''',
       {'entry': entry, 'user': recipient},
     );
     expect(proposals, [
-      [matches(r'^LP[0-9a-f]{12}$'), 'pending', isA<String>()],
-    ]);
-    final proposal = proposals.single;
-    return (
-      id: proposal[0]! as String,
-      entry: entry,
-      mergeId: proposal[2]! as String,
-    );
+      [matches(r'^LP[0-9a-f]{12}$'), 'pending', isNull],
+    ], reason: 'A link merges nothing until the account answers.');
+    return (id: proposals.single[0]! as String, entry: entry);
   }
 
   Future<void> allowLink(String owner, String recipient) async {
@@ -1424,9 +1395,8 @@ ON CONFLICT DO NOTHING
 
   Future<Map<String, String>> proposalStatesByEntry() async {
     final result = await _writer.execute('''
-SELECT m.phantom_id, p.state
+SELECT p.phantom_id, p.state
 FROM public.phantom_link_proposal p
-JOIN public.phantom_merge m ON m.id = p.merge_id
 ''');
     return {for (final row in result) row[0]! as String: row[1]! as String};
   }
@@ -1439,12 +1409,13 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
 ''',
       {'entry': entry},
     );
-    expect(current.single.single, isA<String>());
+    // Without a merge, unlinking withdraws the pending proposal.
+    final mergeId = current.single.single;
     await _api.mutate(
       'phantomUnmerge',
-      r'mutation Undo($phantomId: String!, $mergeId: String!) {'
+      r'mutation Undo($phantomId: String!, $mergeId: String) {'
           r' phantomUnmerge(phantomId: $phantomId, mergeId: $mergeId) }',
-      {'phantomId': entry, 'mergeId': current.single.single},
+      {'phantomId': entry, 'mergeId': mergeId},
       actor: owner,
     );
   }
@@ -1550,7 +1521,8 @@ VALUES (@owner, @entry, @body)
       '''
 SELECT
   (SELECT to_jsonb(a)::text FROM public.constellation_anchor a
-   WHERE a.viewer_id = @owner AND a.target_kind = 'PERSON' AND a.target_id = @user) AS pin,
+   WHERE a.viewer_id = @owner AND (a.phantom_id = @entry
+     OR (a.target_kind = 'PERSON' AND a.target_id = @user))) AS pin,
   (SELECT to_jsonb(m)::text FROM public.phantom_tag_member m
    WHERE m.owner_id = @owner AND m.phantom_id = @entry) AS entry_tag,
   (SELECT to_jsonb(m)::text FROM public.person_tag_member m

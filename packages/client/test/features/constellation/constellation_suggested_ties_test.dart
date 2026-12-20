@@ -25,6 +25,7 @@ import 'package:tentura/features/graph/ui/widget/adaptive_context_overlay.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
@@ -442,6 +443,392 @@ void main() {
       }, locale: _ru);
     });
   });
+
+  group('Managing suggested ties on the Field', () {
+    const otherId = 'PT0123456789cd';
+    const map = ConstellationViewMode.map;
+    for (final locale in const [_en, _ru]) {
+      final l10n = lookupL10n(locale);
+      final know = l10n.suggestedTieKnowEachOther;
+      final vouch = l10n.suggestedTieFromVouchesTo(_secondName, _firstName);
+      final heading = locale == _en ? 'Ties' : 'Связи';
+      final known = _tie(_firstId, _peerId, 'know_each_other');
+      final incoming = _tie(
+        _secondId,
+        _firstId,
+        'from_vouches_to',
+        id: otherId,
+      );
+
+      for (final mode in ConstellationViewMode.values) {
+        final surface = '$locale ${mode.name}';
+        testWidgets(
+          '$surface: Ties lists only this person’s ties by name, kind and direction',
+          (tester) async {
+            await usePhoneSurface(tester);
+            final wire = _FieldWire(
+              initialTies: [
+                known,
+                incoming,
+                _tie(
+                  _secondId,
+                  _peerId,
+                  'know_each_other',
+                  id: 'PT0123456789ef',
+                ),
+              ],
+            );
+            await _withField(
+              tester,
+              wire,
+              (_) async {
+                final panel = await _openPanel(tester, _firstId, mode);
+                final title = _inside(panel, heading);
+                expect(
+                  title,
+                  findsOneWidget,
+                  reason: 'The panel has a distinct Ties heading',
+                );
+                final chris = _tieRow(panel, know, _peerName);
+                expect(chris, findsOneWidget);
+                expect(_inside(chris, vouch), findsNothing);
+                for (final kind in [know, vouch]) {
+                  final label = _inside(panel, kind);
+                  expect(
+                    label,
+                    findsOneWidget,
+                    reason: 'Only Anna’s own ties appear',
+                  );
+                  expect(
+                    tester.getTopLeft(label).dy,
+                    greaterThan(tester.getTopLeft(title).dy),
+                  );
+                  await tester.ensureVisible(label);
+                  await _settle(tester);
+                  expect(label.hitTestable(), findsOneWidget);
+                }
+                expect(
+                  _inside(
+                    panel,
+                    l10n.suggestedTieFromVouchesTo(_firstName, _secondName),
+                  ),
+                  findsNothing,
+                );
+              },
+              locale: locale,
+              viewMode: mode,
+            );
+          },
+        );
+
+        testWidgets(
+          '$surface: author deletion removes just that row and edge immediately and on fresh load',
+          (tester) async {
+            await usePhoneSurface(tester);
+            final wire = _FieldWire(initialTies: [known, incoming]);
+            for (final reload in [false, true]) {
+              await _withField(
+                tester,
+                wire,
+                (cubit) async {
+                  final panel = await _openPanel(tester, _firstId, mode);
+                  if (!reload) {
+                    expect(
+                      _edgesBetween(cubit, _firstId, _peerId),
+                      hasLength(1),
+                    );
+                    final row = _tieRow(panel, know, _peerName, delete: l10n);
+                    expect(
+                      row,
+                      findsOneWidget,
+                      reason:
+                          'The author can delete the Chris tie from its row',
+                    );
+                    await _tap(tester, _deleteControl(row, l10n));
+                    await _confirmIfAsked(tester, l10n);
+                  }
+                  expect(wire.deletes, [
+                    {'id': _tieId},
+                  ]);
+                  expect(_inside(panel, know), findsNothing);
+                  expect(_inside(panel, _peerName), findsNothing);
+                  expect(_inside(panel, vouch), findsOneWidget);
+                  // A deletion made in List must update the map too, without
+                  // depending on a new visit to fetch the changed Field.
+                  cubit.setViewMode(map);
+                  await _settle(tester);
+                  expect(_edgesBetween(cubit, _firstId, _peerId), isEmpty);
+                  _expectDottedEdge(tester, cubit, _secondId, _firstId);
+                },
+                locale: locale,
+                viewMode: mode,
+              );
+            }
+          },
+        );
+
+        testWidgets(
+          '$surface: a contact’s shared tie is visible but read-only',
+          (tester) async {
+            await usePhoneSurface(tester);
+            final wire = _FieldWire(
+              sharedRobin: true,
+              initialTies: [
+                _tie(_peerId, _secondId, 'know_each_other'),
+              ],
+            );
+            await _withField(
+              tester,
+              wire,
+              (cubit) async {
+                expect(_edgesBetween(cubit, _peerId, _secondId), hasLength(1));
+                final panel = await _openPanel(
+                  tester,
+                  _secondId,
+                  mode,
+                  shared: true,
+                );
+                expect(_inside(panel, heading), findsOneWidget);
+                expect(_tieRow(panel, know, _peerName), findsOneWidget);
+                expect(_deleteControl(panel, l10n), findsNothing);
+                expect(wire.deletes, isEmpty);
+              },
+              locale: locale,
+              viewMode: mode,
+            );
+          },
+        );
+      }
+
+      testWidgets(
+        '$locale: linking a placeholder preserves the tie with its resolved account in the map and panel',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final wire = _FieldWire(initialTies: [incoming]);
+          await _withField(tester, wire, (cubit) async {
+            _expectDottedEdge(tester, cubit, _secondId, _firstId);
+            final robin = await _openPanel(tester, _secondId, map);
+            await _tap(tester, _inside(robin, l10n.personPanelLinkExisting));
+            await _tap(tester, find.text(_peerName).hitTestable());
+            expect(_node(_secondId), findsNothing);
+            _expectDottedEdge(tester, cubit, _peerId, _firstId);
+            cubit.setViewMode(ConstellationViewMode.text);
+            await _settle(tester);
+            final panel = await _openPanel(
+              tester,
+              _firstId,
+              ConstellationViewMode.text,
+            );
+            expect(
+              _inside(
+                panel,
+                l10n.suggestedTieFromVouchesTo(_peerName, _firstName),
+              ),
+              findsOneWidget,
+            );
+            expect(_inside(panel, vouch), findsNothing);
+          }, locale: locale);
+        },
+      );
+
+      testWidgets(
+        '$locale: the picker marks already tied people separately from the kind',
+        (tester) async {
+          await usePhoneSurface(tester);
+          await _withField(tester, _FieldWire(initialTies: [known]), (_) async {
+            await _openSheet(tester, _firstId, locale: locale);
+            final marker = RegExp(
+              locale == _en
+                  ? 'already (?:tied|connected|linked)|existing tie|already have'
+                  : 'уже|есть связь|существующ',
+              caseSensitive: false,
+            );
+            for (final name in [_peerName, _secondName]) {
+              final tile = _targetTile(name);
+              expect(tile, findsOneWidget);
+              final marked = find.descendant(
+                of: tile,
+                matching: find.textContaining(marker),
+              );
+              expect(
+                marked,
+                name == _peerName ? findsOneWidget : findsNothing,
+                reason: 'Only Chris is already tied to Anna',
+              );
+              expect(
+                find.descendant(of: tile, matching: find.textContaining(know)),
+                name == _peerName ? findsOneWidget : findsNothing,
+              );
+            }
+          }, locale: locale);
+        },
+      );
+
+      for (final stale in [false, true]) {
+        final source = stale
+            ? 'duplicate reported by the server'
+            : 'duplicate already on the Field';
+        testWidgets(
+          '$locale: $source keeps the sheet open with a refusal and allows another kind',
+          (tester) async {
+            await usePhoneSurface(tester);
+            final wire = _FieldWire(initialTies: [if (!stale) known]);
+            await _withField(tester, wire, (cubit) async {
+              await _openSheet(tester, _firstId, locale: locale);
+              await _tap(tester, _targetChoice(tester, _peerName));
+              // Know each other is the default selection. Simulate another
+              // session saving it since the Field loaded, bypassing preflight.
+              if (stale) wire._ties.add(known);
+              final save = _inSheet(l10n.buttonSave);
+              await _tap(tester, save);
+              if (stale) {
+                expect(wire.creates, [
+                  {
+                    'fromId': _firstId,
+                    'toId': _peerId,
+                    'kind': 'know_each_other',
+                  },
+                ]);
+              }
+              expect(_sheet, findsOneWidget);
+              expect(
+                _inSheet(l10n.suggestedTieCreateError),
+                findsNothing,
+                reason: 'A duplicate is not a retryable failure',
+              );
+              final refusal = find.descendant(
+                of: _sheet,
+                matching: find.textContaining(
+                  locale == _en
+                      ? 'You already have this tie'
+                      : RegExp('уже.*связ|связ.*уже', caseSensitive: false),
+                ),
+              );
+              expect(refusal.hitTestable(), findsOneWidget);
+              expect(
+                find.text(l10n.suggestedTieSaved(_peerName)),
+                findsNothing,
+              );
+              expect(wire._ties, [known]);
+              if (!stale) {
+                expect(_edgesBetween(cubit, _firstId, _peerId), hasLength(1));
+              }
+              await _tap(
+                tester,
+                _inSheet(l10n.suggestedTieFromVouchesTo(_firstName, _peerName)),
+              );
+              await _tap(tester, save);
+              expect(_sheet, findsNothing);
+              expect(wire.creates.last, {
+                'fromId': _firstId,
+                'toId': _peerId,
+                'kind': 'from_vouches_to',
+              });
+              expect(_edgesBetween(cubit, _firstId, _peerId), hasLength(2));
+            }, locale: locale);
+          },
+        );
+      }
+      testWidgets('$locale: tapping the dotted line selects that tie', (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+
+        final wire = _FieldWire(
+          initialTies: [incoming, known],
+        );
+        await _withField(tester, wire, (cubit) async {
+          _expectDottedEdge(tester, cubit, _firstId, _peerId);
+          final midpoint = Offset.lerp(
+            tester.getCenter(_node(_firstId)),
+            tester.getCenter(_node(_peerId)),
+            0.5,
+          )!;
+          for (final id in [_viewer.id, _peerId, _firstId, _secondId]) {
+            expect(
+              tester.getRect(_node(id)).contains(midpoint),
+              isFalse,
+              reason: 'The middle of the dotted line is clear of node $id',
+            );
+          }
+          expect(
+            find.text(l10n.suggestedTieKnowEachOther).hitTestable(),
+            findsNothing,
+          );
+
+          await tester.tapAt(midpoint);
+          await _settle(tester);
+
+          expect(
+            find.text(l10n.suggestedTieKnowEachOther).hitTestable(),
+            findsOneWidget,
+            reason: 'The selected tie shows its kind',
+          );
+          expect(
+            find.text(vouch).hitTestable(),
+            findsNothing,
+            reason: 'The other dotted line was not selected',
+          );
+          expect(
+            _deleteControl(null, l10n).hitTestable(),
+            findsOneWidget,
+            reason: 'The selected tie can be deleted by its author',
+          );
+        }, locale: locale);
+      });
+    }
+
+    testWidgets(
+      'the Field marks opposite ends for opposite vouches and neither for Know each other',
+      (tester) async {
+        await usePhoneSurface(tester);
+        // Same pair and horizontal geometry for all three kinds: differences
+        // in avatar radii or the phase of the dots must not count as direction.
+        Future<List<double>> directionMarks(String kind) async {
+          final wire = _FieldWire(
+            initialTies: [_tie(_firstId, _secondId, kind)],
+          );
+          final marks = <double>[];
+          await _withField(tester, wire, (cubit) async {
+            _expectDottedEdge(tester, cubit, _firstId, _secondId);
+            final edge = _edgesBetween(cubit, _firstId, _secondId).single;
+            final graph = tester.widget<GraphView<NodeDetails, EdgeDetails>>(
+              find.byType(GraphView<NodeDetails, EdgeDetails>),
+            );
+            final canvas = RecordingEdgeCanvas();
+            Offset position(NodeDetails node) =>
+                Offset(node.id == _firstId ? 100 : 300, 100);
+            graph.edgePainter.paint(
+              canvas,
+              edge,
+              position(edge.source),
+              position(edge.destination),
+            );
+            // Arrowheads extend above/below the horizontal dotted stroke.
+            for (final draw in canvas.pathDraws) {
+              if (draw.bounds.height > 0) marks.add(draw.bounds.center.dx);
+            }
+          });
+          return marks;
+        }
+
+        final neutral = await directionMarks('know_each_other');
+        final forward = await directionMarks('from_vouches_to');
+        final reverse = await directionMarks('to_vouches_from');
+        expect(neutral, isEmpty);
+        expect(
+          forward,
+          allOf(isNotEmpty, everyElement(greaterThan(200))),
+          reason: 'Anna vouches for Robin on the right',
+        );
+        expect(
+          reverse,
+          allOf(isNotEmpty, everyElement(lessThan(200))),
+          reason: 'Robin vouches for Anna on the left',
+        );
+      },
+    );
+  });
 }
 
 Future<void> _withField(
@@ -450,6 +837,7 @@ Future<void> _withField(
   Future<void> Function(ConstellationCubit cubit) scenario, {
   Locale locale = _en,
   Size? appBarSize,
+  ConstellationViewMode? viewMode,
 }) => withRemoteWire(
   const {},
   wire.sent,
@@ -475,6 +863,7 @@ Future<void> _withField(
       wire.sent.map((call) => call.operationName),
       contains('ConstellationFieldFetch'),
     );
+    if (viewMode != null) cubit.setViewMode(viewMode);
     await pumpConstellationBody(
       tester,
       cubit,
@@ -497,8 +886,10 @@ Future<void> _withField(
     );
     try {
       await _settle(tester);
-      for (final id in [_viewer.id, _peerId, _firstId, _secondId]) {
-        expect(_node(id), findsOneWidget, reason: 'The Field shows $id');
+      if (viewMode != ConstellationViewMode.text) {
+        for (final id in [_viewer.id, _peerId, _firstId, _secondId]) {
+          expect(_node(id), findsOneWidget, reason: 'The Field shows $id');
+        }
       }
       await scenario(cubit);
     } finally {
@@ -684,6 +1075,94 @@ RecordingEdgeCanvas _paintEdge(
   return canvas;
 }
 
+Finder _targetTile(String name) => find.ancestor(
+  of: _inSheet(name),
+  matching: find.byType(ListTile),
+);
+
+Finder _inside(Finder panel, String text) =>
+    find.descendant(of: panel, matching: find.text(text));
+
+Future<Finder> _openPanel(
+  WidgetTester tester,
+  String id,
+  ConstellationViewMode mode, {
+  bool shared = false,
+}) async {
+  await _tap(
+    tester,
+    mode == ConstellationViewMode.text
+        ? find.byKey(Key('constellation.text.phantom.$id'))
+        : _node(id),
+  );
+  final panel = find.byType(
+    shared ? SharedPhantomContextPanel : PhantomContextPanel,
+  );
+  expect(panel, findsOneWidget, reason: 'The person panel opens');
+  return panel;
+}
+
+/// Find the smallest group with the name, kind and (for author actions)
+/// delete control. Never borrow another tie’s control or Remove person.
+Finder _tieRow(Finder panel, String kind, String name, {L10n? delete}) {
+  Element? row;
+  final root = panel.evaluate().single;
+  _inside(panel, kind).evaluate().singleOrNull?.visitAncestorElements((
+    element,
+  ) {
+    if (identical(element, root)) return false;
+    final scope = find.byElementPredicate((e) => identical(e, element));
+    if (_inside(scope, name).evaluate().isEmpty) return true;
+    if (delete != null) {
+      if (_inside(scope, delete.personPanelRemove).evaluate().isNotEmpty) {
+        return false;
+      }
+      if (_deleteControl(scope, delete).evaluate().isEmpty) return true;
+    }
+    row = element;
+    return false;
+  });
+  return find.byElementPredicate(
+    (e) => identical(e, row),
+    description: 'tie row "$kind" with $name',
+  );
+}
+
+Finder _deleteControl(Finder? scope, L10n l10n) {
+  final labels = RegExp(
+    '${RegExp.escape(l10n.buttonDelete)}|${RegExp.escape(l10n.buttonRemove)}',
+    caseSensitive: false,
+  );
+  Finder within(Finder finder) =>
+      scope == null ? finder : find.descendant(of: scope, matching: finder);
+  final candidates = [
+    within(find.byTooltip(labels)),
+    within(find.bySemanticsLabel(labels)),
+    within(find.textContaining(labels)),
+    within(find.byIcon(Icons.delete_outline)),
+    within(find.byIcon(Icons.delete)),
+  ];
+  return candidates.firstWhere(
+    (finder) => finder.evaluate().isNotEmpty,
+    orElse: () => candidates.first,
+  );
+}
+
+Future<void> _confirmIfAsked(WidgetTester tester, L10n l10n) async {
+  final dialog = find.byType(Dialog);
+  if (dialog.evaluate().isEmpty) return;
+  final confirm = find.descendant(
+    of: dialog,
+    matching: find.textContaining(
+      RegExp(
+        '${RegExp.escape(l10n.buttonDelete)}|'
+        '${RegExp.escape(l10n.buttonRemove)}',
+      ),
+    ),
+  );
+  await _tap(tester, confirm.last);
+}
+
 Map<String, Object?> _tie(
   String from,
   String to,
@@ -696,10 +1175,13 @@ final class _FieldWire {
     List<Map<String, Object?>> initialTies = const [],
     this.rejectFirstCreate = false,
     this.reversePlaceholders = false,
+    this.sharedRobin = false,
   }) : _ties = [...initialTies];
 
   final bool rejectFirstCreate;
   final bool reversePlaceholders;
+  final bool sharedRobin;
+  bool linkedRobin = false;
   final sent = <WireSent>[];
   final List<Map<String, Object?>> _ties;
   Set<String>? firstRequestedTieFields;
@@ -708,23 +1190,64 @@ final class _FieldWire {
   bool _isCreate(WireSent request) =>
       request.operationName.toLowerCase() == 'phantomtiecreate';
 
+  bool _isDelete(WireSent request) =>
+      request.operationName.toLowerCase() == 'phantomtiedelete';
+
+  List<Map<String, Object?>> get deletes => [
+    for (final request in sent)
+      if (_isDelete(request)) request.variables,
+  ];
+
   List<Map<String, Object?>> get creates => [
     for (final request in sent)
       if (_isCreate(request)) request.variables,
   ];
 
-  Map<String, dynamic>? reject(WireSent request) =>
-      rejectFirstCreate && _isCreate(request) && creates.length == 1
-      ? {
-          'message': 'Suggested tie endpoint is unavailable',
-          'extensions': {'code': '1001'},
-        }
-      : null;
+  Map<String, dynamic>? reject(WireSent request) {
+    if (!_isCreate(request)) return null;
+    if (rejectFirstCreate && creates.length == 1) {
+      return {
+        'message': 'Suggested tie endpoint is unavailable',
+        'extensions': {'code': '1001'},
+      };
+    }
+    final vars = request.variables;
+    if (_ties.any(
+      (tie) =>
+          tie['fromId'] == vars['fromId'] &&
+          tie['toId'] == vars['toId'] &&
+          tie['kind'] == vars['kind'],
+    )) {
+      // Example V2 IdDuplicateException payload, not the localized UI copy.
+      return {
+        'message': 'Suggested tie already exists',
+        'extensions': {'code': '1003'},
+      };
+    }
+    return null;
+  }
 
   Future<Map<String, dynamic>> reply(WireSent request) async {
+    if (request.operationName == 'PhantomLink') {
+      expect(request.variables, {'phantomId': _secondId, 'userId': _peerId});
+      linkedRobin = true;
+      return {'__typename': 'mutation_root', 'phantomLink': true};
+    }
     if (_isCreate(request)) {
-      _ties.add({...request.variables, 'id': _tieId});
-      return {'__typename': 'mutation_root', 'phantomTieCreate': _tieId};
+      final vars = request.variables;
+      final id = _ties.any((tie) => tie['id'] == _tieId)
+          ? 'PTcreated${_ties.length.toString().padLeft(5, '0')}'
+          : _tieId;
+      _ties.add({...vars, 'id': id});
+      return {'__typename': 'mutation_root', 'phantomTieCreate': id};
+    }
+    if (_isDelete(request)) {
+      final before = _ties.length;
+      _ties.removeWhere((tie) => tie['id'] == request.variables['id']);
+      return {
+        '__typename': 'mutation_root',
+        'phantomTieDelete': _ties.length != before,
+      };
     }
     expect(request.operationName, 'ConstellationFieldFetch');
     final data = constellationFieldWire(
@@ -734,13 +1257,39 @@ final class _FieldWire {
         if (reversePlaceholders)
           constellationPhantomWire(_secondId, _secondName, now: _now),
         constellationPhantomWire(_firstId, _firstName, now: _now),
-        if (!reversePlaceholders)
+        if (!reversePlaceholders && !sharedRobin && !linkedRobin)
           constellationPhantomWire(_secondId, _secondName, now: _now),
       ],
       contacts: const {_peerId: _peerName},
     );
-    (data['constellationField'] as Map<String, dynamic>)['ties'] = [
-      for (final tie in _ties) {'__typename': 'v2_PhantomTie', ...tie},
+    final field = data['constellationField'] as Map<String, dynamic>;
+    if (sharedRobin) {
+      field['foreignPhantoms'] = [
+        {
+          '__typename': 'v2_ConstellationForeignPhantom',
+          'id': _secondId,
+          'displayName': _secondName,
+          'attribution': {
+            '__typename': 'v2_ConstellationPhantomAttribution',
+            'visibleOwners': [
+              {
+                '__typename': 'v2_ConstellationPhantomVisibleOwner',
+                'id': _peerId,
+                'displayName': _peerName,
+              },
+            ],
+            'otherOwnerCount': 0,
+          },
+        },
+      ];
+    }
+    field['ties'] = [
+      for (final tie in _ties)
+        {
+          '__typename': 'v2_PhantomTie',
+          ...tie,
+          if (linkedRobin && tie['fromId'] == _secondId) 'fromId': _peerId,
+        },
     ];
     return data;
   }
@@ -757,6 +1306,14 @@ final class _FieldWire {
         .selectionSet
         .selections
         .whereType<FieldNode>();
+    if (data.containsKey('phantomLink')) return data;
+    if (data.containsKey('phantomTieDelete')) {
+      expect(
+        fields.map((node) => node.name.value),
+        contains('phantomTieDelete'),
+      );
+      return data;
+    }
     if (data.containsKey('phantomTieCreate')) {
       expect(
         fields.map((node) => node.name.value),

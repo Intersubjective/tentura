@@ -1,13 +1,14 @@
-// While composing, the viewer may drag people onto the circle (or anywhere)
-// instead of moving the circle over them. A dropped person stays where it was
-// dropped for the rest of the session; nothing is written while composing.
-// Once the Post or Request is sent, everyone returns to their place except a
-// person who had no pin and was dropped inside the circle: they get a pin at
-// the drop, so their node stays put. A cancelled session writes nothing.
+// While composing, the viewer may drag people anywhere, even onto the draft.
+// A dropped person stays where it was dropped for the rest of the session,
+// but a drop is never recipient intent: it adds nobody. Nothing is written
+// while composing, and nothing is written when the session ends either:
+// sending or cancelling pins nobody, and every person moved while composing
+// returns to its place. Placing the new item is a manual step afterwards.
 
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart' show Key, VoidCallback;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura/domain/entity/beacon_kind.dart';
@@ -19,13 +20,13 @@ import 'package:tentura/features/constellation/domain/port/constellation_anchor_
 import 'package:tentura/features/constellation/domain/use_case/constellation_placement_case.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_composer_cubit.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
-import 'package:tentura/features/constellation/ui/util/layout_geometry_adapters.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 
 import '../../support/constellation_apply_via_writes.dart';
 import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/fake_app_navigator.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/test_forward_case.dart';
@@ -112,6 +113,7 @@ typedef _Harness = ({
   ConstellationCubit cubit,
   ConstellationComposerCubit composer,
   _SilentAnchorRepository server,
+  ComposerHarnessRepository repository,
 });
 
 /// [peopleLoaded] seeds the composer with its audience, as a harness can;
@@ -152,14 +154,21 @@ Future<_Harness> _mount(
   final composer = buildComposerHarnessComposer(
     peopleSnapshot: cubit.composerPeople,
     eligible: peopleLoaded ? const {'a'} : const {},
+    skipForwardLoad: true,
   );
   await pumpComposerHarnessScreen(tester, cubit: cubit, composer: composer);
   await tester.pumpAndSettle();
-  return (cubit: cubit, composer: composer, server: server);
+  return (
+    cubit: cubit,
+    composer: composer,
+    server: server,
+    repository: repository,
+  );
 }
 
-/// Opens the composer with a small circle away from person `a`.
-Future<void> _startComposer(WidgetTester tester, _Harness h) async {
+/// Opens the composer a little away from person `a`, its only addressee, and
+/// returns where `a` stood on the Field before the session.
+Future<Offset> _startComposer(WidgetTester tester, _Harness h) async {
   final controller = h.cubit.graphController;
   final a = controller.getPositionOrNullForId('fp:a')!;
   final ego = controller.getPositionOrNullForId('fp:ego')!;
@@ -167,17 +176,33 @@ Future<void> _startComposer(WidgetTester tester, _Harness h) async {
   final away = a + (a - ego) / (a - ego).distance * 160;
   h.composer.start(BeaconKind.post, away);
   await tester.pumpAndSettle();
-  h.composer.setRadius(30);
-  await tester.pumpAndSettle();
   expect(h.cubit.state.isComposing, isTrue);
-  expect(h.composer.selection.selected, isNot(contains('a')));
+  expect(
+    h.composer.state.selected,
+    isEmpty,
+    reason: 'starting next to a person does not address them',
+  );
+  return a;
 }
 
-/// Drags person `a` onto the circle's centre and returns where it lands.
-Future<Offset> _dragAOntoCircle(WidgetTester tester, _Harness h) async {
+/// Person `a` stands where it stood before the session, to under a pixel.
+void _expectABackAt(_Harness h, Offset home, {required Offset dropped}) {
+  expect((dropped - home).distance, greaterThan(20), reason: 'it was moved');
+  expect(
+    (h.cubit.graphController.getPositionOrNullForId('fp:a')! - home).distance,
+    lessThan(1),
+    reason: 'the person returns to where it was before the session',
+  );
+}
+
+Offset _draftAt(_Harness h) =>
+    h.cubit.graphController.getPositionOrNullForId('fd:draft')!;
+
+/// Drags person `a` onto the draft and returns where it lands.
+Future<Offset> _dragAOntoDraft(WidgetTester tester, _Harness h) async {
   final controller = h.cubit.graphController;
   final before = controller.getPositionOrNullForId('fp:a')!;
-  final target = h.composer.selection.center.offset;
+  final target = _draftAt(h);
   final viewportDelta =
       controller.sceneToViewportLocal(target) -
       controller.sceneToViewportLocal(before);
@@ -218,7 +243,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(h.cubit.state.isComposing, isTrue);
-      expect(h.composer.selection.eligible, contains('a'));
+      expect(h.composer.state.eligible, contains('a'));
       expect(
         (controller.getPositionOrNullForId('fp:a')! - pinOffset).distance,
         lessThan(1),
@@ -227,17 +252,16 @@ void main() {
     },
   );
 
-  testWidgets('a dropped person stays and joins the recipients', (
-    tester,
-  ) async {
+  testWidgets('a person dropped on the draft stays there and is not '
+      'addressed', (tester) async {
     final h = await _mount(tester, pinA: false);
     await _startComposer(tester, h);
 
-    final dropped = await _dragAOntoCircle(tester, h);
+    final dropped = await _dragAOntoDraft(tester, h);
     expect(
-      (dropped - h.composer.selection.center.offset).distance,
+      (dropped - _draftAt(h)).distance,
       lessThan(4),
-      reason: 'the person lands on the circle',
+      reason: 'the person lands on the draft',
     );
 
     await tester.pump(const Duration(seconds: 1));
@@ -248,52 +272,87 @@ void main() {
       dropped,
       reason: 'the person does not snap back',
     );
-    expect(h.composer.selection.selected, contains('a'));
+    expect(
+      h.composer.state.selected,
+      isEmpty,
+      reason: 'a drop is not recipient intent',
+    );
     expect(h.server.ops, isEmpty, reason: 'nothing is written while composing');
   });
 
-  testWidgets('sending pins an unpinned person dropped inside the circle', (
-    tester,
-  ) async {
-    final h = await _mount(tester, pinA: false);
-    await _startComposer(tester, h);
-    final dropped = await _dragAOntoCircle(tester, h);
-    await tester.pumpAndSettle();
-
-    await h.composer.finish();
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-
-    expect(h.cubit.state.isComposing, isFalse);
-    final upserts = [
-      for (final op in h.server.ops)
-        if (op.kind == ConstellationAnchorOpKind.upsert) op,
-    ];
-    expect(upserts.map((op) => op.target), [
-      ConstellationAnchorTarget.person('a'),
-    ]);
-    final pinned = constellationV1AnchorToPoint(upserts.single.position!);
-    expect(
-      (Offset(pinned.x, pinned.y) - dropped).distance,
-      lessThan(0.5),
-      reason: 'the pin is where the person was dropped',
+  for (final kind in const [BeaconKind.post, BeaconKind.request]) {
+    testWidgets(
+      'successful ${kind.name} publication restores the dropped person and leaves placement manual',
+      (tester) async {
+        final navigator = registerFakeAppNavigator();
+        final h = await _mount(tester, pinA: false);
+        final home = h.cubit.graphController.getPositionOrNullForId('fp:a')!;
+        final ego = h.cubit.graphController.getPositionOrNullForId('fp:ego')!;
+        h.composer.start(
+          kind,
+          home + (home - ego) / (home - ego).distance * 160,
+        );
+        await tester.pumpAndSettle();
+        expect(h.composer.state.eligible, contains('a'));
+        final dropped = await _dragAOntoDraft(tester, h);
+        await tester.pumpAndSettle();
+        expect((dropped - _draftAt(h)).distance, lessThan(4));
+        expect(h.server.ops, isEmpty);
+        await h.composer.contentChanged();
+        await tester.pumpAndSettle();
+        final newId = h.composer.createCubit!.state.draftId!;
+        expect(newId, isNotEmpty);
+        await tester.tap(
+          find.byKey(const Key('constellation.composer.create_button')),
+        );
+        await tester.pumpAndSettle();
+        final intent = navigator.intents.single;
+        expect(
+          intent.method,
+          kind == BeaconKind.post ? 'createPost' : 'createBeacon',
+        );
+        h.repository.fieldBuilder = () => _field(pinA: false).copyWith(
+          requests: [
+            ConstellationRequest(
+              id: newId,
+              authorId: composerHarnessEgo.id,
+              title: 'Published on the Field',
+              status: 0,
+              needs: const ['tools'],
+            ),
+          ],
+        );
+        (intent.args['onPublished']! as VoidCallback)();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(h.cubit.state.isComposing, isFalse);
+        expect(h.composer.createCubit, isNull);
+        final upserts = [
+          for (final op in h.server.ops)
+            if (op.kind == ConstellationAnchorOpKind.upsert) op.target,
+        ];
+        expect(
+          upserts,
+          isNot(contains(ConstellationAnchorTarget.beacon(newId))),
+        );
+        expect(upserts, isNot(contains(ConstellationAnchorTarget.person('a'))));
+        expect(h.server.ops, isEmpty);
+        _expectABackAt(h, home, dropped: dropped);
+        expect(intent.args, isNot(contains('initialRecipientIds')));
+      },
     );
-    expect(
-      (h.cubit.graphController.getPositionOrNullForId('fp:a')! - dropped)
-          .distance,
-      lessThan(4),
-      reason: 'the newly pinned person keeps its place',
-    );
-  });
+  }
 
   testWidgets('a cancelled session writes nothing and puts people back', (
     tester,
   ) async {
     final h = await _mount(tester, pinA: false);
-    await _startComposer(tester, h);
-    final dropped = await _dragAOntoCircle(tester, h);
+    final home = await _startComposer(tester, h);
+    final dropped = await _dragAOntoDraft(tester, h);
     await tester.pumpAndSettle();
 
+    final addressed = h.composer.state.selected;
     await h.composer.cancel();
     await h.composer.finish();
     await tester.pump();
@@ -301,12 +360,8 @@ void main() {
 
     expect(h.cubit.state.isComposing, isFalse);
     expect(h.server.ops, isEmpty);
-    expect(
-      (h.cubit.graphController.getPositionOrNullForId('fp:a')! - dropped)
-          .distance,
-      greaterThan(20),
-      reason: 'the person returns to its place',
-    );
+    _expectABackAt(h, home, dropped: dropped);
+    expect(addressed, isEmpty);
   });
 
   testWidgets('a pinned person returns to its pin after sending', (
@@ -322,10 +377,10 @@ void main() {
       reason: 'the person starts at its pin',
     );
     await _startComposer(tester, h);
-    final dropped = await _dragAOntoCircle(tester, h);
+    final dropped = await _dragAOntoDraft(tester, h);
     await tester.pumpAndSettle();
     expect((dropped - pinOffset).distance, greaterThan(20));
-    expect(h.composer.selection.selected, contains('a'));
+    expect(h.composer.state.selected, isEmpty);
 
     await h.composer.finish();
     await tester.pump();

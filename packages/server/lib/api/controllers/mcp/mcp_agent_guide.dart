@@ -1,3 +1,7 @@
+// The guide topics are read at runtime; scripts/affected_tests.py follows a
+// change under this directory from this file.
+// affected-tests-input: packages/server/assets/agent_guide/
+
 import 'dart:io';
 import 'dart:isolate';
 

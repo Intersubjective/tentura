@@ -33,4 +33,26 @@ final class EmailDiscoverabilityFields extends GqlNodeBase {
       );
     },
   );
+
+  GraphQLObjectField<dynamic, dynamic> get explainerDismissed =>
+      GraphQLObjectField(
+        'emailDiscoverabilityExplainerDismissed',
+        graphQLBoolean.nonNullable(),
+        description: 'Whether the account has answered the explainer card.',
+        resolve: (_, args) => GetIt.I<EmailDiscoverabilityPort>()
+            .isExplainerDismissedForAccount(getCredentials(args).sub),
+      );
+
+  GraphQLObjectField<dynamic, dynamic> get dismissExplainer =>
+      GraphQLObjectField(
+        'emailDiscoverabilityExplainerDismiss',
+        graphQLBoolean.nonNullable(),
+        description: 'Record that the account answered the explainer card.',
+        resolve: (_, args) async {
+          await GetIt.I<EmailDiscoverabilityPort>().dismissExplainerForAccount(
+            getCredentials(args).sub,
+          );
+          return true;
+        },
+      );
 }

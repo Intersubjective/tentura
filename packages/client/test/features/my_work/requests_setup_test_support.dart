@@ -149,11 +149,11 @@ class _EmailSetting implements EmailDiscoverabilityRepositoryPort {
   Future<bool> fetchEnabled() async => _enabled;
 
   @override
-  Future<bool> isExplainerDismissed(String accountId) async => dismissed;
+  Future<bool> isExplainerDismissed() async => dismissed;
 
   @override
   Future<bool> setEnabled({required bool enabled}) async => _enabled = enabled;
 
   @override
-  Future<void> dismissExplainer(String accountId) async => dismissed = true;
+  Future<void> dismissExplainer() async => dismissed = true;
 }

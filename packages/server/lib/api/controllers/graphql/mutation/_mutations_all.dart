@@ -104,5 +104,6 @@ List<GraphQLObjectField<dynamic, dynamic>> get mutationsAll => [
   ...MutationDebug().all,
   ...MutationNotificationPreferences().all,
   const EmailDiscoverabilityFields().set,
+  const EmailDiscoverabilityFields().dismissExplainer,
   ...MutationTrustPreference().all,
 ];

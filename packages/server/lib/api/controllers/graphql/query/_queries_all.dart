@@ -107,6 +107,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryLineageSuggestions().all,
   ...QueryNotificationPreferences().all,
   const EmailDiscoverabilityFields().read,
+  const EmailDiscoverabilityFields().explainerDismissed,
   ...QueryPeopleListMeta().all,
   ...QueryPeopleTags().all,
   ...QueryConstellationLayoutSnapshots().all,
