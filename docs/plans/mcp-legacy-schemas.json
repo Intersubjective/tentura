@@ -1373,6 +1373,9 @@
                 },
                 "id": {
                   "type": "string"
+                },
+                "hint": {
+                  "const": "Already on Tentura — send them an invite yourself."
                 }
               },
               "required": [

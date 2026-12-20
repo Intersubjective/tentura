@@ -358,12 +358,22 @@ GROUP BY o.grant_id, o.operation_id, o.state
       });
     }
 
-    // Only the private classification and the owner's numeric limits may
-    // accompany a saved row, regardless of what discovery could establish.
-    Future<JsonObject> privateCreation(JsonObject result, int active) async {
+    // Only the private classification, the app import's account-free
+    // "Already on Tentura" hint (M5) and the owner's numeric limits may
+    // accompany a saved row.
+    Future<JsonObject> privateCreation(
+      JsonObject result,
+      int active, {
+      bool onTentura = false,
+    }) async {
       expect(result, {
         'created': [
-          {'rowIndex': 0, 'id': isA<String>()},
+          {
+            'rowIndex': 0,
+            'id': isA<String>(),
+            if (onTentura)
+              'hint': 'Already on Tentura — send them an invite yourself.',
+          },
         ],
         'existing': <JsonObject>[],
         'conflicts': <JsonObject>[],
@@ -397,6 +407,13 @@ VALUES (@contact, @id, 'email', @email, 'email', decode(@hash, 'hex'), @version)
         'INSERT INTO public.user_privacy_setting (user_id, enabled) VALUES (@id, @enabled)',
         {'id': id, 'enabled': discoverable},
       );
+      // Owner resets keep accounts: later tests must not match this email.
+      addTearDown(
+        () => harness.oauth.query(
+          'DELETE FROM public.account_verified_contact WHERE account_id = @id',
+          {'id': id},
+        ),
+      );
       return id;
     }
 
@@ -405,7 +422,7 @@ VALUES (@contact, @id, 'email', @email, 'email', decode(@hash, 'hex'), @version)
     );
 
     test(
-      'private creation reveals no account or discoverability evidence',
+      'private creation hints only a discoverable account and never identifies an account',
       () async {
         const emails = [
           'visible@example.com',
@@ -424,14 +441,16 @@ VALUES (@contact, @id, 'email', @email, 'email', decode(@hash, 'hex'), @version)
           final result = await add('save-$index', [
             _person('key-$index', email),
           ]);
-          entries.add(await privateCreation(result, index + 1));
+          entries.add(
+            await privateCreation(result, index + 1, onTentura: index == 0),
+          );
         }
         final ids = entries.map((entry) => entry['id']).toSet();
         expect(ids, hasLength(emails.length));
         expect(ids, isNot(contains(visible)));
         expect(ids, isNot(contains(hidden)));
-        for (final entry in entries) {
-          expect(entry.keys.toSet(), entries.first.keys.toSet());
+        // A hidden account is indistinguishable from an absent one.
+        for (final entry in entries.skip(1)) {
           expect({...entry}..remove('id'), {'rowIndex': 0});
         }
         expect(
@@ -527,8 +546,8 @@ VALUES (@contact, @id, 'email', @email, 'email', decode(@hash, 'hex'), @version)
         for (final field in ['existing', 'conflicts', 'refused']) {
           expect(committed[field], preview[field], reason: field);
         }
-        // Imports always add the built-in Imported membership as well as
-        // the selected tag. Check the actual recipient of both memberships.
+        // An MCP add applies only the selected tag, never an unrequested
+        // Imported tag. Check the actual recipient of the membership.
         final memberships = await harness.oauth.query(
           '''
 SELECT t.name FROM public.phantom_tag_member m
@@ -539,9 +558,9 @@ WHERE m.owner_id = @owner AND m.phantom_id = @created
         );
         expect(
           memberships.map((row) => row.single),
-          unorderedEquals(['Imported', 'Gardening']),
+          unorderedEquals(['Gardening']),
         );
-        expect((await counts())['tags'], 4);
+        expect((await counts())['tags'], 1);
         final note = await harness.graphqlSuccess(appToken(), '''
 { personNote(subjectPhantomId: "$created") { subjectPhantomId phantomName body } }
 ''', 'personNote');

@@ -10,9 +10,13 @@ sealed class PersonResolution {
 }
 
 final class NewPerson extends PersonResolution {
-  NewPerson() : id = generateId('PH');
-  const NewPerson.saved(this.id);
+  NewPerson() : id = generateId('PH'), onTentura = false;
+  const NewPerson.saved(this.id, {this.onTentura = false});
   final String id;
+
+  /// An email of this row matched an account that lets people who have its
+  /// email see it is on Tentura. Never identifies the account.
+  final bool onTentura;
 }
 
 final class ExistingPerson extends PersonResolution {

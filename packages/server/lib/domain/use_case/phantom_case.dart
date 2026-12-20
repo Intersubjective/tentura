@@ -464,7 +464,8 @@ final class PhantomCase {
           emails: row.emails,
         ),
     ];
-    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+    var reachedDailyLimit = false;
+    final result = await _ownerGraph.run({ownerId}, ownerId, (scope) async {
       final limits = await _importLimits(scope, ownerId);
       final saved = await _repository.findImportMatches(
         scope,
@@ -483,15 +484,19 @@ final class PhantomCase {
       for (final (i, outcome) in plan.indexed) {
         final row = rows[i];
         if (outcome case NewPerson(:final id)) {
-          // Discovery is a separate, explicitly authorized operation.
-          await _insertImportedPerson(
+          // Like the app import, a new person's emails spend contact checks.
+          final inserted = await _insertImportedPerson(
             scope,
             ownerId,
             row,
             id,
             keepContacts: true,
-            checkEmails: false,
+            checkEmails: true,
           );
+          reachedDailyLimit |= inserted.reachedDailyLimit;
+          if (inserted.contact.alreadyOnTentura ?? false) {
+            plan[i] = NewPerson.saved(id, onTentura: true);
+          }
           tags[id] = row.tagIds;
         }
         if (outcome case NewPerson(:final id) || ExistingPerson(:final id)) {
@@ -502,10 +507,12 @@ final class PhantomCase {
         }
       }
       if (tags.isNotEmpty) {
+        // Only the tags the caller asked for: no implicit Imported tag.
         await _peopleTags.addImportedPhantoms(
           scope,
           ownerId: ownerId,
           tagsByPhantom: tags,
+          importedTag: false,
         );
       }
       final result = AgentPeopleImport(
@@ -532,6 +539,8 @@ final class PhantomCase {
       );
       return result;
     });
+    if (reachedDailyLimit) _contactChecks.logDailyLimit(ownerId);
+    return result;
   }
 
   Future<AgentPeopleImport> replayPeople(
@@ -897,17 +906,61 @@ final class PhantomCase {
         description: 'Expected 1 to $kPhantomInviteBatchLimit distinct people',
       );
     }
-    return _ownerGraph.run(
-      {ownerId},
-      ownerId,
-      (scope) => _repository.ensureInvites(
+    return _ownerGraph.run({ownerId}, ownerId, (scope) async {
+      // A new draft for a Request queues its share, so the link opens it and
+      // the person receives it on signup. Same lock order as [shareRequest].
+      final share = createMissing ? requestId : null;
+      if (share != null) await _postLock.lockForPostMutation(share);
+      final invites = await _repository.ensureInvites(
         scope,
         ownerId: ownerId,
         ids: ids,
         requestId: requestId,
         createMissing: createMissing,
-      ),
-    );
+      );
+      final unshared = [
+        for (final invite in invites)
+          if (invite.code != null && invite.share == null) invite.phantomId,
+      ];
+      if (share == null || unshared.isEmpty) return invites;
+      final parentEdgeId = await _forwardCase.checkPhantomForward(
+        beaconId: share,
+        senderId: ownerId,
+      );
+      for (final id in unshared) {
+        await _pendingForwards.record(
+          scope,
+          id: generateId('PF'),
+          phantomId: id,
+          senderId: ownerId,
+          beaconId: share,
+          parentForwardEdgeId: parentEdgeId,
+          note: '',
+        );
+      }
+      final created = {
+        for (final invite in invites)
+          if (invite.created) invite.phantomId,
+      };
+      return [
+        for (final invite in await _repository.ensureInvites(
+          scope,
+          ownerId: ownerId,
+          ids: ids,
+          requestId: share,
+          createMissing: false,
+        ))
+          if (invite.code case final code?)
+            PhantomInvite.ready(
+              invite.phantomId,
+              code,
+              created: created.contains(invite.phantomId),
+              share: invite.share,
+            )
+          else
+            invite,
+      ];
+    });
   }
 
   Future<String> saveInvite({

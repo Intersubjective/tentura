@@ -22,6 +22,10 @@ const _fields = {
   'capabilities': _strings,
 };
 const _count = {'type': 'integer', 'minimum': 0};
+
+/// The app import's hint (M5): it never identifies the account.
+const mcpAlreadyOnTentura =
+    'Already on Tentura — send them an invite yourself.';
 const _people = {
   'type': 'array',
   'items': {
@@ -70,7 +74,11 @@ McpPrincipalTool mcpPeopleAdd(
         'type': 'array',
         'items': {
           'type': 'object',
-          'properties': {'rowIndex': _count, 'id': _string},
+          'properties': {
+            'rowIndex': _count,
+            'id': _string,
+            'hint': {'const': mcpAlreadyOnTentura},
+          },
           'required': ['rowIndex'],
         },
       },
@@ -194,9 +202,13 @@ Map<String, Object?> _output(AgentPeopleImport result, {bool preview = false}) {
   final provisional = <String>{};
   for (final (index, row) in result.rows.indexed) {
     switch (row) {
-      case NewPerson(:final id):
+      case NewPerson(:final id, :final onTentura):
         if (preview) provisional.add(id);
-        created.add({'rowIndex': index, if (!preview) 'id': id});
+        created.add({
+          'rowIndex': index,
+          if (!preview) 'id': id,
+          if (onTentura) 'hint': mcpAlreadyOnTentura,
+        });
       case ExistingPerson(:final id):
         existing.add({
           'rowIndex': index,
