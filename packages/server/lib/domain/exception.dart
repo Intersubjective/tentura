@@ -1111,3 +1111,10 @@ final class PeopleTagsException extends ExceptionBase {
 
   final PeopleTagsExceptionCode peopleTagsCode;
 }
+
+/// A membership edit named a person the owner cannot tag: unknown, another
+/// owner's or already merged. The app still sees [PeopleTagsExceptionCode.invalidTag].
+final class PeopleTagsPersonUnavailableException extends PeopleTagsException {
+  PeopleTagsPersonUnavailableException()
+    : super(peopleTagsCode: PeopleTagsExceptionCode.invalidTag);
+}

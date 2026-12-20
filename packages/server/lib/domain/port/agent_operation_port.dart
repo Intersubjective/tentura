@@ -104,6 +104,16 @@ typedef AgentConfirmationRequest = ({
   AgentConfirmationProof? proof,
 });
 
+/// Thrown by a chunk's mutation when an existing limit refuses the effect
+/// before anything is written: the chunk rolls back and the operation stays
+/// live for the caller's next chunk.
+final class AgentChunkRefused implements Exception {
+  const AgentChunkRefused(this.code, {this.retryAfterSeconds});
+
+  final String code;
+  final int? retryAfterSeconds;
+}
+
 final class AgentOperationStaleFence implements Exception {
   const AgentOperationStaleFence();
   String get code => 'stale_fence';
@@ -157,7 +167,7 @@ final class AgentOperationEffect {
 }
 
 /// The durable result is an audit summary, not arbitrary tool output.
-/// Keep only IDs, counts, bounded row indexes, revisions, and the canonical read receipt timestamp.
+/// Keep only IDs, counts, bounded row indexes, revisions, and canonical read receipt or expiry timestamps.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -195,7 +205,9 @@ final class AgentOperationResult {
         return value;
       }
     }
-    if (field == 'seen_at' && value is String && value.length <= 27) {
+    if ((field == 'seen_at' || field == 'expires_at') &&
+        value is String &&
+        value.length <= 27) {
       final timestamp = DateTime.tryParse(value);
       if (timestamp != null && timestamp.toUtc().toIso8601String() == value) {
         return value;
@@ -232,6 +244,8 @@ abstract interface class AgentOperationPort {
   /// acquire the tool's domain locks before invoking the body. Mutation and
   /// settlement callbacks must use that transaction and record an outcome for
   /// each attempted effect, including skips.
+  /// A mutation refused by a limit throws [AgentChunkRefused], which is
+  /// rethrown after the rollback without failing the operation.
   Future<void> commitChunk(
     AgentOperationKey key, {
     required int fence,
@@ -255,4 +269,9 @@ abstract interface class AgentOperationPort {
 
   /// Makes a claim that dispatched no effect eligible for retry.
   Future<void> releaseForRetry(AgentOperationKey key, int fence);
+
+  /// Removes a claim refused because its target is unavailable to the caller,
+  /// before any effect, so the refusal leaves no operation behind. A claim
+  /// taken over by a newer fence is left alone.
+  Future<void> withdraw(AgentOperationKey key, int fence);
 }

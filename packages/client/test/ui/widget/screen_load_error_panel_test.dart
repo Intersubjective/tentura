@@ -71,8 +71,11 @@ void main() {
           l10n.screenLoadErrorSupportRef(details.supportRef),
         );
         expect(reference, findsOneWidget);
+        final scheme = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).colorScheme;
         final foreground = tester.widget<Text>(reference).style?.color;
-        expect(foreground, tester.element(reference).tt.textFaint);
+        expect(foreground, scheme.onSurfaceVariant);
         final fg = foreground!.computeLuminance();
         final bg = Theme.of(
           tester.element(find.byType(Scaffold)),
@@ -131,6 +134,28 @@ void main() {
 
       await _pumpPanel(tester, l10n, diagnostics(message), () {});
       expect(tile, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'RU connection error shows one localized message, no English (#1503)',
+    (
+      tester,
+    ) async {
+      final ru = await L10n.delegate.load(const Locale('ru'));
+      final details = describeScreenLoadError(
+        error: const ConnectionUplinkException(),
+        l10n: ru,
+      );
+      expect(details.detail, isNull);
+      await _pumpPanel(tester, ru, details, () {});
+      expect(find.text(ru.screenLoadErrorNetworkTitle), findsOneWidget);
+      expect(find.text(details.message), findsOneWidget);
+      expect(find.text('No Internet connection'), findsNothing);
+      expect(
+        find.textContaining('No Internet', findRichText: true),
+        findsNothing,
+      );
     },
   );
 

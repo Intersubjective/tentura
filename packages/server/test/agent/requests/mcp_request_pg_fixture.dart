@@ -24,8 +24,9 @@ final class RequestPgFixture {
 
   static Future<void> register(
     String name,
-    void Function(RequestPgFixture Function()) tests,
-  ) => ConfirmationPgFixture.register(
+    void Function(RequestPgFixture Function()) tests, {
+    bool grouped = false,
+  }) => ConfirmationPgFixture.register(
     name,
     (fixture) {
       late RequestPgFixture requests;
@@ -38,6 +39,7 @@ final class RequestPgFixture {
       tests(() => requests);
     },
     contactMatchHmacKeys: '1:request-privacy-test-key',
+    grouped: grouped,
   );
 
   Future<http.Response> call(

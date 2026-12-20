@@ -130,30 +130,90 @@ WHERE c.peer_id <> $1
   }
 
   @override
-  Future<List<({String beaconId, String title})>> sharedContexts({
+  Future<List<SharedContext>> sharedContexts({
     required String viewerId,
     required String peerId,
   }) async {
-    if (viewerId.isEmpty || peerId.isEmpty) {
-      return const [];
-    }
+    if (peerId.isEmpty) return const [];
+    final shared = await sharedContextsBatch(
+      viewerId: viewerId,
+      peerIds: [peerId],
+    );
+    return shared[peerId] ?? const [];
+  }
 
+  @override
+  Future<Map<String, List<SharedContext>>> sharedContextsBatch({
+    required String viewerId,
+    required List<String> peerIds,
+  }) async {
+    if (viewerId.isEmpty || peerIds.isEmpty) return const {};
     final rows = await _database
         .customSelect(
-          r'SELECT beacon_id, title FROM public.person_shared_contexts($1, $2)',
+          r'''
+SELECT p.peer_id, c.beacon_id, c.title
+FROM unnest($2::text[]) AS p(peer_id)
+CROSS JOIN LATERAL public.person_shared_contexts($1, p.peer_id) c
+ORDER BY p.peer_id, c.beacon_id
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(TypedValue(Type.textArray, peerIds)),
+          ],
+        )
+        .get();
+    final result = <String, List<SharedContext>>{};
+    for (final row in rows) {
+      (result[row.read<String>('peer_id')] ??= []).add((
+        beaconId: row.read<String>('beacon_id'),
+        title: row.read<String>('title'),
+      ));
+    }
+    return result;
+  }
+
+  @override
+  Future<bool> blockedByViewer({
+    required String viewerId,
+    required String peerId,
+  }) async {
+    final row = await _database
+        .customSelect(
+          r'SELECT EXISTS (SELECT 1 FROM public.user_block WHERE blocker_id = $1 AND blocked_id = $2) AS blocked',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(peerId),
+          ],
+        )
+        .getSingle();
+    return row.read<bool>('blocked');
+  }
+
+  @override
+  Future<List<String>> mutualConnectionIds({
+    required String viewerId,
+    required String peerId,
+  }) async {
+    // Reciprocal explicit trust is sufficient for mutual visibility. Filter
+    // both pairs before limiting, so a hidden peer cannot displace a result.
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT v.object AS id FROM public.vote_user v
+WHERE v.subject = $1 AND v.amount > 0 AND v.object NOT IN ($1, $2)
+  AND public.person_reciprocal_explicit_trust($1, v.object)
+  AND public.person_reciprocal_explicit_trust($2, v.object)
+  AND NOT public.block_hides($1, v.object)
+  AND NOT public.block_hides($2, v.object)
+  AND NOT public.block_hides($1, $2)
+ORDER BY v.object LIMIT 20
+''',
           variables: [
             Variable.withString(viewerId),
             Variable.withString(peerId),
           ],
         )
         .get();
-
-    return [
-      for (final row in rows)
-        (
-          beaconId: row.read<String>('beacon_id'),
-          title: row.read<String>('title'),
-        ),
-    ];
+    return [for (final row in rows) row.read<String>('id')];
   }
 }

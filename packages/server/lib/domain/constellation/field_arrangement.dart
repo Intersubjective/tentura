@@ -13,6 +13,14 @@ import '../entity/constellation_field.dart';
 import '../entity/constellation_tag_magnet.dart';
 
 typedef FieldGroup = ({String? tagId, List<String>? personIds});
+
+/// Selected IDs that are not people on the viewer's Field, such as another
+/// owner's person or a merged one.
+final class FieldInvalidNodes implements Exception {
+  const FieldInvalidNodes(this.ids);
+  final List<String> ids;
+}
+
 typedef FieldPoints = Map<String, ConstellationPoint>;
 typedef FieldGroupSummary = ({
   String? tagId,
@@ -143,6 +151,11 @@ FieldArrangement arrangeField({
     for (final p in field.fieldUsers(viewerId)) p.id: p.ownTagIds,
     for (final p in field.phantoms) p.id: p.ownTagIds,
   };
+  final rejected = {
+    for (final group in groups)
+      ...?group.personIds?.where((id) => !people.containsKey(id)),
+  };
+  if (rejected.isNotEmpty) throw FieldInvalidNodes(rejected.toList());
   final members = <String, Set<String>>{};
   for (final (i, group) in groups.indexed) {
     final key = group.tagId ?? 'group:$i';
@@ -154,9 +167,7 @@ FieldArrangement arrangeField({
       (tagId: null, personIds: final ids?) => ids.toSet(),
       _ => throw const FormatException('Specify either tagId or personIds'),
     };
-    if (members.containsKey(key) ||
-        ids.isEmpty ||
-        !ids.every(people.containsKey)) {
+    if (members.containsKey(key) || ids.isEmpty) {
       throw const FormatException('Expected distinct, non-empty Field groups');
     }
     members[key] = ids;

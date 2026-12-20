@@ -158,9 +158,30 @@ final class CapabilityProjectionCase extends UseCaseBase {
     if (!await _canViewSubject(actorId: actorId, targetId: targetId)) {
       return const [];
     }
+    return _profileTags(actorId, [targetId]);
+  }
+
+  /// Like the profile read, but only for peers (not the viewer). The mutual
+  /// visibility projection excludes blocks in either direction.
+  Future<List<TagProjection>> subjectivePeerTags({
+    required String actorId,
+    required Iterable<String> peerIds,
+  }) async {
+    final visible = await _personVisibility.mutuallyVisiblePeerIds(
+      viewerId: actorId,
+      peerIds: peerIds,
+      context: '',
+    );
+    return _profileTags(actorId, visible.toList());
+  }
+
+  Future<List<TagProjection>> _profileTags(
+    String actorId,
+    List<String> subjectIds,
+  ) async {
     final scored = await project(
       egoId: actorId,
-      subjectIds: [targetId],
+      subjectIds: subjectIds,
       tagSlugs: kCapabilitySlugOrder,
       normalizedContext: '',
       surface: ProjectionSurface.profile,

@@ -8,6 +8,7 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
@@ -16,6 +17,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/pg_wait.dart';
 import '../mcp/mcp_exfiltration_pg_fixture.dart';
+import 'mcp_request_draft_pg_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 
 const _tool = 'tentura_request_publish';
@@ -175,6 +177,63 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
       final id = await data.seed(published: false);
       expectApplied(await data.call(_tool, _operation, {'request_id': id}));
       await expectPublished(id);
+    });
+
+    group('Publishing a draft prepared with timing and requirements', () {
+      for (final (shape, timing) in [
+        ('a start and end window', windowTiming),
+        ('a deadline day', deadlineTiming),
+      ]) {
+        test(
+          'a retried publication of a draft with $shape keeps one publication, '
+          'its timing and requirements, and forwards it to no one',
+          () async {
+            final data = fixture();
+            final id = await saveDraft(
+              data,
+              'prepare-timed-desk',
+              fullDraft(timing: timing),
+            );
+            final arguments = {'request_id': id};
+            final first = expectApplied(
+              await data.call(_tool, 'publish-timed-desk', arguments),
+            );
+            expect(first['structuredContent'], containsPair('request_id', id));
+            final published = await storedRequest(data, id);
+            expect(published['status'], BeaconStatus.open.smallintValue);
+            expect(published['published_at'], isNotNull);
+
+            final retry = expectApplied(
+              await data.call(_tool, 'publish-timed-desk', arguments),
+            );
+            expect(retry['structuredContent'], first['structuredContent']);
+            final row = await storedRequest(data, id);
+            expect(row['status'], BeaconStatus.open.smallintValue);
+            expect(row['published_at'], published['published_at']);
+            expectStoredTiming(row, timing);
+            expectStoredRequirements(row, draftRequirements);
+
+            Future<int> count(String sql) async =>
+                (await data.mcp.oauth.query(sql, {'id': id})).single.single!
+                    as int;
+            expect(
+              await count(
+                'SELECT count(*)::int FROM public.beacon_activity_event '
+                'WHERE beacon_id = @id AND type = '
+                '${BeaconActivityEventTypeBits.beaconPublished}',
+              ),
+              1,
+            );
+            expect(
+              await count(
+                'SELECT count(*)::int FROM public.beacon_forward_edge '
+                'WHERE beacon_id = @id',
+              ),
+              0,
+            );
+          },
+        );
+      }
     });
 
     group('Retrying a Request publication', () {
@@ -522,4 +581,4 @@ Future<void> main() => RequestPgFixture.register('request_publish', (fixture) {
       });
     });
   });
-});
+}, grouped: true);

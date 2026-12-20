@@ -24,7 +24,15 @@ const _fields = {
   'preapprove': {'type': 'boolean'},
 };
 final _recipientId = RegExp(r'^(U|PH)[0-9a-f]{12}$');
-const _unavailable = McpPrivateWriteRefusal({'code': 'request_unavailable'});
+const requestShareUnavailable = McpPrivateWriteRefusal({
+  'code': 'request_unavailable',
+});
+
+String shareRequestId(Object? value) {
+  if (value is! String) throw const FormatException('Expected request_id');
+  if (!inviteRequestId.hasMatch(value)) throw requestShareUnavailable;
+  return value;
+}
 
 McpPrincipalTool mcpRequestShare(
   ForwardCase forwards,
@@ -41,7 +49,7 @@ McpPrincipalTool mcpRequestShare(
     'type': 'object',
     'properties': {
       ..._fields,
-      'operation_id': _string,
+      'operation_id': inviteReplayKey,
       'confirm': {'type': 'boolean'},
     },
     'required': ['request_id', 'recipients'],
@@ -55,7 +63,16 @@ McpPrincipalTool mcpRequestShare(
         'type': 'array',
         'items': {
           'type': 'object',
-          'properties': {'phantom_id': _string, 'invite_link': _string},
+          'properties': {
+            'phantom_id': _string,
+            'invite_link': {
+              'type': 'string',
+              'description':
+                  "The person's personal link with ?r=<request_id>; "
+                  'tentura_invites_prepare returns this same link while the '
+                  'share is pending.',
+            },
+          },
         },
       },
       'skipped': {
@@ -71,15 +88,13 @@ McpPrincipalTool mcpRequestShare(
   },
   invoke: (agent, args) async {
     final owner = agent.principal.userId;
-    final request = args['request_id'];
+    final request = shareRequestId(args['request_id']);
     final recipients = args['recipients'];
     final notes = args.containsKey('notes') ? args['notes'] : '';
     final preapprove = args.containsKey('preapprove')
         ? args['preapprove']
         : false;
-    if (request is! String ||
-        !inviteRequestId.hasMatch(request) ||
-        recipients is! List<Object?> ||
+    if (recipients is! List<Object?> ||
         notes is! String ||
         notes.runes.length > kForwardNoteMaxLength ||
         preapprove is! bool ||
@@ -197,13 +212,13 @@ McpPrincipalTool mcpRequestShare(
             }
           }
         } on UnauthorizedException {
-          throw _unavailable;
+          throw requestShareUnavailable;
         } on IdNotFoundException {
-          throw _unavailable;
+          throw requestShareUnavailable;
         } on BeaconNotRequestException {
-          throw _unavailable;
+          throw requestShareUnavailable;
         } on PhantomJoiningException {
-          throw _unavailable;
+          throw requestShareUnavailable;
         }
         audit = AgentOperationResult({
           'request_id': request,

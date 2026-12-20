@@ -6,7 +6,7 @@ import 'package:tentura_server/domain/exception_codes.dart';
 import '../database/tentura_db.dart';
 
 const activePhantomTagMembersSql = r'''
-SELECT m.tag_id, m.phantom_id
+SELECT m.tag_id, m.phantom_id, m.source
   FROM public.phantom_tag_member m
   JOIN public.phantom p ON p.id = m.phantom_id AND p.owner_id = m.owner_id
  WHERE m.owner_id = $1 AND p.merged_at IS NULL

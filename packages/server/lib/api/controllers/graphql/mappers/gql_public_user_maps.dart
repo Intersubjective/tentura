@@ -65,12 +65,7 @@ Map<String, dynamic>? forwardReachToGqlMap(ForwardReachRecord? reach) =>
     reach == null
     ? null
     : {
-        'kind': switch (reach.kind) {
-          ForwardReachKind.direct => 'direct',
-          ForwardReachKind.viaConnection => 'via_connection',
-          ForwardReachKind.sharedRequest => 'shared_request',
-          ForwardReachKind.wider => 'wider',
-        },
+        'kind': reach.kind.wireValue,
         'via': [
           for (final voucher in reach.via)
             {

@@ -1,3 +1,5 @@
+import 'package:drift_postgres/drift_postgres.dart';
+
 import 'package:tentura_server/consts/constellation_consts.dart';
 
 import '../database/tentura_db.dart';
@@ -22,6 +24,25 @@ WHERE user_id = $1 AND day = public.utc_today()
     return row?.read<int>('count') ?? 0;
   }
 
+  /// Real accounts only, before the Post forward gate. Use the uncapped
+  /// Field population so the picker also works on explicit ties without MR.
+  Future<Map<String, String>> postCandidates(String ownerId) async {
+    final rows = await _db
+        .customSelect(
+          '''
+WITH $fieldPopulationCtesSql
+SELECT u.id, u.display_name FROM population p JOIN public."user" u ON u.id = p.id
+WHERE u.id <> \$1 AND NOT public.block_hides(\$1, u.id)
+''',
+          variables: [Variable.withString(ownerId), Variable.withString('')],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('id'): row.read<String>('display_name'),
+    };
+  }
+
   /// Use the same uncapped people population and block filter as Field search.
   Future<bool> isVisible(String ownerId, String personId) async {
     final row = await _db
@@ -43,18 +64,23 @@ SELECT EXISTS (
     return row.read<bool>('visible');
   }
 
-  Future<int> voteToward(String ownerId, String personId) async {
-    final row = await _db
+  Future<Map<String, int>> votesToward(
+    String ownerId,
+    List<String> personIds,
+  ) async {
+    if (personIds.isEmpty) return const {};
+    final rows = await _db
         .customSelect(
-          r'''
-SELECT amount FROM public.vote_user WHERE subject = $1 AND object = $2
-''',
+          r'SELECT object, amount FROM public.vote_user WHERE subject = $1 AND object = ANY($2::text[])',
           variables: [
             Variable.withString(ownerId),
-            Variable.withString(personId),
+            Variable<List<String>>(personIds, PgTypes.textArray),
           ],
         )
-        .getSingleOrNull();
-    return row?.read<int>('amount') ?? 0;
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('object'): row.read<int>('amount'),
+    };
   }
 }

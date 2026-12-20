@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:clock/clock.dart';
 
 import 'package:logging/logging.dart';
 import 'package:shelf_plus/shelf_plus.dart';
@@ -13,6 +16,7 @@ import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
+import 'mcp_onboarding_resume.dart';
 import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
@@ -302,15 +306,20 @@ final class McpStubController {
           if (target == mcpProfileUpdateName) {
             validateMcpProfileUpdateArguments(arguments);
           }
-          result = await toolCall.call(
-            principal: principal,
-            name: target,
-            tool: tool,
-            arguments: arguments,
-            params: params,
-            modern: revision == _currentVersion,
-            exfiltrationConfirmId: developer != null,
+          result = await _withTestHooks(
+            request,
+            () => toolCall.call(
+              principal: principal,
+              name: target,
+              tool: tool,
+              arguments: arguments,
+              params: params,
+              modern: revision == _currentVersion,
+              exfiltrationConfirmId: developer != null,
+            ),
           );
+        } on McpTestCrash {
+          return _error(id, -32603, 'Internal error', statusCode: 500);
         } on DevPuppetPrincipalRefused catch (refusal) {
           return _error(id, -32602, switch (refusal.kind) {
             DevPuppetRefusalKind.notPuppet => 'Unknown dev puppet',
@@ -446,6 +455,14 @@ final class McpStubController {
   }) => {
     'name': name,
     'title': tool.title,
+    'kind': tool.readOnlyHint
+        ? 'read'
+        : tool.destructiveHint
+        ? 'destructive'
+        : tool.openWorldHint
+        ? 'outward'
+        : 'private',
+    'scopes': tool.requiredScopes,
     'inputSchema': requiresActor
         ? _withActor(tool.inputSchema)
         : tool.inputSchema,
@@ -474,6 +491,20 @@ final class McpStubController {
       'act_as',
     ],
   };
+
+  // Only a test harness supplies these: they have no HTTP input. The clock
+  // moves the replay window; the hook can interrupt an onboarding run.
+  static Future<T> _withTestHooks<T>(
+    Request request,
+    Future<T> Function() body,
+  ) {
+    final now = request.context['tentura.test.now'];
+    final failAfter = request.context['tentura.test.onboardingFailAfter'];
+    Future<T> hooked() => failAfter is FutureOr<bool> Function(String)
+        ? runZoned(body, zoneValues: {mcpOnboardingFailAfterKey: failAfter})
+        : body();
+    return now is DateTime Function() ? withClock(Clock(now), hooked) : hooked();
+  }
 
   // Shelf context is set by the server or an in-process fixture.
   McpRegistry _registryFor(Request request) => switch (request.context) {

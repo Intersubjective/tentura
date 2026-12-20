@@ -909,8 +909,17 @@ final class PhantomCase {
     return _ownerGraph.run({ownerId}, ownerId, (scope) async {
       // A new draft for a Request queues its share, so the link opens it and
       // the person receives it on signup. Same lock order as [shareRequest].
-      final share = createMissing ? requestId : null;
+      var share = createMissing ? requestId : null;
       if (share != null) await _postLock.lockForPostMutation(share);
+      // The caller's own unpublished draft is never queued or attached: the
+      // person gets the plain link and nothing is delivered after publishing.
+      if (share != null &&
+          await _forwardCase.isOwnDraftRequest(
+            beaconId: share,
+            senderId: ownerId,
+          )) {
+        share = null;
+      }
       final invites = await _repository.ensureInvites(
         scope,
         ownerId: ownerId,

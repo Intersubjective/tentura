@@ -516,6 +516,44 @@ ON CONFLICT DO NOTHING
     );
 
     test(
+      'General lastSeenAt and lastMessageAt keep the microseconds of the '
+      'message the reader read through',
+      () async {
+        await seedBaseUsersAndBeacon();
+        // Postgres keeps microseconds; so does the read cursor the reader's
+        // client holds after marking this message seen.
+        final readThrough = DateTime.utc(2026, 1, 4, 1, 0, 0, 339, 855);
+        await insertMessage(
+          id: 'Rthpgmicro01',
+          authorId: otherId,
+          body: 'theirs',
+          createdAt: readThrough,
+        );
+        final persisted = await room.markBeaconRoomSeen(
+          userId: memberId,
+          beaconId: beaconId,
+          threadItemId: null,
+          at: readThrough,
+        );
+        expect(persisted, readThrough);
+
+        final rows = await items.listThreads(
+          beaconId: beaconId,
+          viewerUserId: memberId,
+          includeGeneral: true,
+          itemParticipantsOnly: false,
+          excerptCharacters: 140,
+        );
+
+        final general = rowFor(rows, 'general')!;
+        expect(general.unreadCount, 0);
+        expect(general.lastSeenAt, readThrough);
+        expect(general.lastMessageAt, readThrough);
+      },
+      skip: skipReason,
+    );
+
+    test(
       'row-level lastSeenAt is returned for General and semantic rows',
       () async {
         await seedBaseUsersAndBeacon();
@@ -746,191 +784,194 @@ INSERT INTO public.polling (
 ON CONFLICT DO NOTHING
 ''');
 
-        final previewCases = <({
-          String messageId,
-          String? threadItemId,
-          int expectedKind,
-          String body,
-          int? marker,
-          String? linkedItemId,
-          int? linkedEventKind,
-          String? pollId,
-          String? factId,
-          Map<String, Object?>? payload,
-          bool withAttachment,
-        })>[
-          (
-            messageId: 'Rthpgprev00',
-            threadItemId: 'Ithpgprev000',
-            expectedKind: ThreadMessagePreviewKind.text,
-            body: 'hello preview',
-            marker: null,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev01',
-            threadItemId: 'Ithpgprev000',
-            expectedKind: ThreadMessagePreviewKind.attachment,
-            body: '',
-            marker: null,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: true,
-          ),
-          (
-            messageId: 'Rthpgprev02',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.planUpdated,
-            body: '',
-            marker: BeaconRoomSemanticMarker.updatePlan,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev03',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.factPinned,
-            body: '',
-            marker: BeaconRoomSemanticMarker.pinFactPublic,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: 'Fthpgfact001',
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev04',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.participantStatus,
-            body: '',
-            marker: BeaconRoomSemanticMarker.participantStatusChanged,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev05',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.coordination,
-            body: '',
-            marker: BeaconRoomSemanticMarker.blocker,
-            linkedItemId: 'Ithpgprev000',
-            linkedEventKind: coordinationEventKindCreated,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev06',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.needInfo,
-            body: '',
-            marker: BeaconRoomSemanticMarker.needInfo,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev07',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.done,
-            body: '',
-            marker: BeaconRoomSemanticMarker.done,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev08',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.poll,
-            body: '',
-            marker: BeaconRoomSemanticMarker.poll,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: 'Pthpgpoll001',
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev09',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.join,
-            body: '',
-            marker: BeaconRoomSemanticMarker.participantJoined,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: {
-              'joinedUserId': targetId,
-              'admissionReason': BeaconRoomAdmissionReason.accept,
-            },
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev10',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.coordination,
-            body: '',
-            marker: null,
-            linkedItemId: 'Ithpgprev000',
-            linkedEventKind: coordinationEventKindCreated,
-            pollId: null,
-            factId: null,
-            payload: null,
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev11',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.factEdited,
-            body: '',
-            marker: BeaconRoomSemanticMarker.factEdited,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: {'factText': 'Edited fact text'},
-            withAttachment: false,
-          ),
-          (
-            messageId: 'Rthpgprev12',
-            threadItemId: null,
-            expectedKind: ThreadMessagePreviewKind.factUnpinned,
-            body: '',
-            marker: BeaconRoomSemanticMarker.factUnpinned,
-            linkedItemId: null,
-            linkedEventKind: null,
-            pollId: null,
-            factId: null,
-            payload: {'factText': 'Unpinned fact text'},
-            withAttachment: false,
-          ),
+        final previewCases =
+            <
+              ({
+                String messageId,
+                String? threadItemId,
+                int expectedKind,
+                String body,
+                int? marker,
+                String? linkedItemId,
+                int? linkedEventKind,
+                String? pollId,
+                String? factId,
+                Map<String, Object?>? payload,
+                bool withAttachment,
+              })
+            >[
+              (
+                messageId: 'Rthpgprev00',
+                threadItemId: 'Ithpgprev000',
+                expectedKind: ThreadMessagePreviewKind.text,
+                body: 'hello preview',
+                marker: null,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev01',
+                threadItemId: 'Ithpgprev000',
+                expectedKind: ThreadMessagePreviewKind.attachment,
+                body: '',
+                marker: null,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: true,
+              ),
+              (
+                messageId: 'Rthpgprev02',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.planUpdated,
+                body: '',
+                marker: BeaconRoomSemanticMarker.updatePlan,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev03',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.factPinned,
+                body: '',
+                marker: BeaconRoomSemanticMarker.pinFactPublic,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: 'Fthpgfact001',
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev04',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.participantStatus,
+                body: '',
+                marker: BeaconRoomSemanticMarker.participantStatusChanged,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev05',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.coordination,
+                body: '',
+                marker: BeaconRoomSemanticMarker.blocker,
+                linkedItemId: 'Ithpgprev000',
+                linkedEventKind: coordinationEventKindCreated,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev06',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.needInfo,
+                body: '',
+                marker: BeaconRoomSemanticMarker.needInfo,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev07',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.done,
+                body: '',
+                marker: BeaconRoomSemanticMarker.done,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev08',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.poll,
+                body: '',
+                marker: BeaconRoomSemanticMarker.poll,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: 'Pthpgpoll001',
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev09',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.join,
+                body: '',
+                marker: BeaconRoomSemanticMarker.participantJoined,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: {
+                  'joinedUserId': targetId,
+                  'admissionReason': BeaconRoomAdmissionReason.accept,
+                },
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev10',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.coordination,
+                body: '',
+                marker: null,
+                linkedItemId: 'Ithpgprev000',
+                linkedEventKind: coordinationEventKindCreated,
+                pollId: null,
+                factId: null,
+                payload: null,
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev11',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.factEdited,
+                body: '',
+                marker: BeaconRoomSemanticMarker.factEdited,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: {'factText': 'Edited fact text'},
+                withAttachment: false,
+              ),
+              (
+                messageId: 'Rthpgprev12',
+                threadItemId: null,
+                expectedKind: ThreadMessagePreviewKind.factUnpinned,
+                body: '',
+                marker: BeaconRoomSemanticMarker.factUnpinned,
+                linkedItemId: null,
+                linkedEventKind: null,
+                pollId: null,
+                factId: null,
+                payload: {'factText': 'Unpinned fact text'},
+                withAttachment: false,
+              ),
               // #489: the author-side removal line (marker 19) previews like a
               // voluntary leave; an unmapped marker throws in the preview query.
               (
@@ -946,7 +987,7 @@ ON CONFLICT DO NOTHING
                 payload: {'removedUserId': targetId},
                 withAttachment: false,
               ),
-        ];
+            ];
 
         for (final c in previewCases) {
           await writer.execute(
@@ -984,10 +1025,15 @@ ON CONFLICT (id) DO NOTHING
             itemParticipantsOnly: false,
             excerptCharacters: 140,
           );
-          final host =
-              c.threadItemId == null ? rowFor(rows, 'general') : rowFor(rows, c.threadItemId!);
+          final host = c.threadItemId == null
+              ? rowFor(rows, 'general')
+              : rowFor(rows, c.threadItemId!);
           final preview = host?.lastMessagePreview;
-          expect(preview?.kind, c.expectedKind, reason: 'kind for ${c.messageId}');
+          expect(
+            preview?.kind,
+            c.expectedKind,
+            reason: 'kind for ${c.messageId}',
+          );
 
           if (c.expectedKind == ThreadMessagePreviewKind.text) {
             expect(preview!.excerpt, 'hello preview');
@@ -1089,8 +1135,10 @@ ON CONFLICT (id) DO NOTHING
           itemParticipantsOnly: false,
           excerptCharacters: 140,
         );
-        final quoteOnlyPreview = rowFor(quoteOnlyRows, 'general')!
-            .lastMessagePreview;
+        final quoteOnlyPreview = rowFor(
+          quoteOnlyRows,
+          'general',
+        )!.lastMessagePreview;
         expect(
           quoteOnlyPreview?.kind,
           factQuotedKind,
@@ -1115,8 +1163,10 @@ ON CONFLICT (id) DO NOTHING
           itemParticipantsOnly: false,
           excerptCharacters: 140,
         );
-        final quotedBodyPreview = rowFor(quotedBodyRows, 'general')!
-            .lastMessagePreview;
+        final quotedBodyPreview = rowFor(
+          quotedBodyRows,
+          'general',
+        )!.lastMessagePreview;
         expect(quotedBodyPreview?.kind, ThreadMessagePreviewKind.text);
         expect(quotedBodyPreview?.excerpt, 'quoted with words');
       },

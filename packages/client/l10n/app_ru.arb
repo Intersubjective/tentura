@@ -4388,7 +4388,7 @@
   },
   "helpOffersTabActionEdit": "Правка",
   "helpOffersTabActionWithdraw": "Снять",
-  "beaconRoomMessageHint": "Напишите сообщение…",
+  "beaconRoomMessageHint": "Сообщение…",
   "beaconRoomMessageReadOnlyHint": "Это обсуждение доступно только для чтения",
   "@beaconRoomMessageReadOnlyHint": {
     "context": "Disabled composer placeholder when the request discussion no longer accepts ordinary writes"
