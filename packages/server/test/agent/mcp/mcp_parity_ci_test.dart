@@ -53,6 +53,32 @@ void main() {
   // folded in here.
   group('unchanged baseline: tool registry', registry_baseline.main);
 
+  test(
+    'agent MCP parity evidence is only b01_pg_test.dart through b10_pg_test.dart',
+    () {
+      final parityDir = Directory('test/agent/parity');
+      expect(parityDir.existsSync(), isTrue);
+      final files = parityDir
+          .listSync()
+          .whereType<File>()
+          .map((f) => f.uri.pathSegments.last)
+          .where((name) => name.endsWith('_pg_test.dart'))
+          .toSet();
+      final expected = {
+        for (var n = 1; n <= 10; n++)
+          'b${n.toString().padLeft(2, '0')}_pg_test.dart',
+      };
+      expect(files, expected);
+      final coverage = File(coverageReport).readAsStringSync();
+      expect(
+        coverage,
+        contains('There is no `b11_pg_test.dart`'),
+        reason:
+            'mcp-coverage.md must warn that plan milestone B11 is not a parity file',
+      );
+    },
+  );
+
   group('Non-GraphQL checklist', () {
     test(
       'a routed client screen without its navigation row fails the audit and counts as an unlisted screen',
