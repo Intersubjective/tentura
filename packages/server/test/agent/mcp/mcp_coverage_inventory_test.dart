@@ -22,7 +22,75 @@ import 'mcp_coverage_fixture.dart';
 const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
-void main() {
+void main({bool auditLiveCoverage = false}) {
+  test(
+    'Community onboarding inventory records reproducible evidence and accounts for Intro navigation',
+    () async {
+      if (auditLiveCoverage) {
+        final audit = await Process.run('timeout', [
+          '--kill-after=5s',
+          '120s',
+          Platform.resolvedExecutable,
+          'run',
+          checker,
+        ]);
+        expect(audit.exitCode, 0, reason: '${audit.stdout}\n${audit.stderr}');
+        expect(audit.stdout, contains('problems: 0'));
+      }
+      const evidence = 'packages/server/test/agent/parity/b11_pg_test.dart';
+      const prompt = 'mcp.tentura_bring_network';
+      const guide = 'route.post.mcp';
+      const introId = 'screen.IntroScreen';
+      final rows = inventoryRows(readInventory());
+      final required = <String, InventoryJson>{};
+      for (final id in [prompt, guide, introId]) {
+        final matching = rows.where((row) => row['id'] == id);
+        expect(matching, hasLength(1), reason: 'Inventory must list $id');
+        required[id] = matching.single;
+      }
+      expect(required[prompt]!['status'], isIn(['full', 'partial']));
+      expect(names(required[guide]!, 'tools'), contains('tentura_guide'));
+      final intro = required[introId]!;
+      final onboarding = rows.where(
+        (row) => row['owner'] == 'B11' || required.containsKey(row['id']),
+      );
+      for (final row in onboarding) {
+        expect(
+          row['testPath'],
+          contains(evidence),
+          reason: 'Evidence for ${row['id']}',
+        );
+      }
+      if (intro['status'] == 'missing') {
+        expect(
+          intro['owner'],
+          allOf(isA<String>(), isNot(isEmpty), isNot('B11')),
+          reason: 'Outstanding UI work must have a follow-up owner',
+        );
+      }
+      if (intro['status'] == 'excluded') {
+        expect(
+          intro['exclusionReason'],
+          isA<String>().having(
+            (text) => text.trim(),
+            'explanation',
+            isNotEmpty,
+          ),
+        );
+      }
+      final section = RegExp(
+        r'^### B11[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+        multiLine: true,
+      ).firstMatch(coverageArtifact('md'));
+      expect(
+        section?.group(1),
+        contains(evidence),
+        reason: 'Published onboarding evidence',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   group('Post tools document access, preserve schemas and defer media', () {
     const evidence = 'packages/server/test/agent/parity/b06_pg_test.dart';
     const draft = 'tentura_post_draft';

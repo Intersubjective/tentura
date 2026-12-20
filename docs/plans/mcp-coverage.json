@@ -8009,7 +8009,7 @@
         "AGENT_API_ENABLED": true
       },
       "status": "full",
-      "testPath": "packages/server/test/agent/mcp/mcp_agent_guide_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "route.get.well-known-oauth-authorization-server",
@@ -8719,8 +8719,8 @@
       "tools": [],
       "visibleUnder": [],
       "status": "missing",
-      "owner": "B11",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "owner": "B12",
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "screen.InviteGenealogyScreen",
@@ -10095,6 +10095,38 @@
       "exclusion": "internal/dev",
       "exclusionReason": "Developer tool dev_notifications_rendered exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "mcp.tentura_bring_network",
+      "action": "Read the bilingual community onboarding prompt and its playbook",
+      "surface": "MCP-only",
+      "uiEntry": "MCP client prompt picker (registration entry stays with B12)",
+      "transport": "HTTP POST /mcp: prompts/list, prompts/get, resources/read and tools/call",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_agent_guide.dart#loadMcpAgentGuide",
+      "authorization": "OAuth bearer for the /mcp resource; static text, no account projection or writes",
+      "inputSchema": "prompts/get name tentura_bring_network with optional arguments.lang en or ru; resources/read tentura://guide/superconnector-playbook; tentura_guide topic superconnector-playbook and optional lang",
+      "outputSchema": "One MCP user text message (English by default) and Markdown playbook via resource or guide tool",
+      "tools": [
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read",
+        "profile.write",
+        "discussions.read",
+        "discussions.write",
+        "people.write",
+        "field.write",
+        "requests.write",
+        "admission.write",
+        "trust.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "owner": "B11",
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "mcp.tentura_onboarding_resume",

@@ -46,19 +46,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 16 |
+| full | 17 |
 | partial | 69 |
 | missing | 285 |
 | excluded | 112 |
 
-Total rows: 482.
+Total rows: 483.
 
 By surface:
 
 - GraphQL: full 12, partial 48, missing 258, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
 - non-GQL: full 0, partial 19, missing 16, excluded 47
-- MCP-only: full 2, partial 0, missing 0, excluded 10
+- MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -170,7 +170,15 @@ Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
 
 ### B11 Teach one-prompt community onboarding
 
+Rows `mcp.tentura_bring_network` and `route.post.mcp` are full. `prompts/get` returns a static user message in English by default or Russian with `arguments.lang: ru`; the five existing prompts are unchanged. Initialization points to the onboarding playbook: `resources/read` serves the English page and the existing `tentura_guide` tool serves either language. Provenance: checked-in onboarding copy and playbook. Access rules: the authenticated MCP endpoint; no new tool, scopes, account data or writes.
+
+Evidence: `packages/server/test/agent/parity/b11_pg_test.dart` checks HTTP prompt compatibility, bilingual playbook and live inventory, then grades recorded resource-only, tool-only, manual, fallback, untrusted-correspondence and draft-capable sessions. The PostgreSQL replay observes Tentura effects only. External drafts and sends are recorded connector events, not Tentura controls or guarantees.
+
+### B12 Offer onboarding after registration
+
 - `screen.IntroScreen` missing: Open Intro Screen (navigation)
+
+The registration banner and prompt entry are not part of the server onboarding change.
 
 ### B13 Preserve the invitee journey
 

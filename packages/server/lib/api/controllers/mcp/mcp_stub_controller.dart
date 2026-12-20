@@ -361,13 +361,16 @@ final class McpStubController {
           ],
         };
       case 'prompts/get':
-        final prompt = registry.prompts[target];
-        if (prompt == null) return _error(id, -32602, 'Unknown prompt');
+        if (!registry.prompts.containsKey(target)) {
+          return _error(id, -32602, 'Unknown prompt');
+        }
+        final text = registry.promptText(target, params['arguments']);
+        if (text == null) return _error(id, -32602, 'Invalid prompt arguments');
         result = {
           'messages': [
             {
               'role': 'user',
-              'content': {'type': 'text', 'text': prompt.text},
+              'content': {'type': 'text', 'text': text},
             },
           ],
         };
@@ -503,7 +506,9 @@ final class McpStubController {
     Future<T> hooked() => failAfter is FutureOr<bool> Function(String)
         ? runZoned(body, zoneValues: {mcpOnboardingFailAfterKey: failAfter})
         : body();
-    return now is DateTime Function() ? withClock(Clock(now), hooked) : hooked();
+    return now is DateTime Function()
+        ? withClock(Clock(now), hooked)
+        : hooked();
   }
 
   // Shelf context is set by the server or an in-process fixture.
