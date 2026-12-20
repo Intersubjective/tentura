@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 import 'package:meta/meta.dart' show visibleForTesting;
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/coordination/resolve_forward_parent_edge.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
@@ -727,6 +728,26 @@ final class ForwardCase extends UseCaseBase {
       },
       dismissed: await _dismissedRecipients(beaconId),
     );
+  }
+
+  /// Whether [beaconId] is [senderId]'s own unpublished draft Request. Only
+  /// the author's own drafts answer true, so this never reveals another
+  /// user's draft.
+  Future<bool> isOwnDraftRequest({
+    required String beaconId,
+    required String senderId,
+  }) async {
+    try {
+      final beacon = await _beaconRepository.getBeaconById(
+        beaconId: beaconId,
+        filterByUserId: senderId,
+      );
+      return beacon.author.id == senderId &&
+          beacon.kind == BeaconKind.request &&
+          beacon.status == BeaconStatus.draft;
+    } on IdNotFoundException {
+      return false;
+    }
   }
 
   /// Checks an outgoing Request under the caller's transaction locks. The

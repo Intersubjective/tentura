@@ -169,9 +169,17 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
                   'authorId': share.authorId,
                   'author': share.author,
                 },
-              'what_happens_on_signup': row.share == null
-                  ? 'Your saved person is linked to their new Tentura account.'
-                  : 'Their new Tentura account is linked and they receive the shared Request if it is still available.',
+              'what_happens_on_signup': switch ((row.share, request)) {
+                (null, null) =>
+                  'Your saved person is linked to their new Tentura account.',
+                // request_id named the caller's own unpublished draft.
+                (null, _) =>
+                  'Your saved person is linked to their new Tentura account. '
+                      'The Request was not shared with them: a draft is '
+                      'never delivered. Share it after you publish it.',
+                _ =>
+                  'Their new Tentura account is linked and they receive the shared Request if it is still available.',
+              },
             },
           },
       ],
