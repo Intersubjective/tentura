@@ -401,6 +401,49 @@ void main() {
     }
   });
 
+  accessMalformedResponseWidgetTest(
+    'Settings reports a malformed account response before assistant activity can close without pending request timers',
+    (tester, app) async {
+      final l10n = lookupL10n(_en);
+      app.server.activityByGrant[grantId] = [];
+      await app.start(
+        path: kPathSettings,
+        grants: [assistantGrant()],
+      );
+      final errorShown = find
+          .byType(SnackBar)
+          .hitTestable()
+          .evaluate()
+          .isNotEmpty;
+      // Clear any error bar only after observing it, so it cannot cover the
+      // controls used to open assistant activity.
+      final access = find.widgetWithText(
+        TenturaMenuTile,
+        l10n.signInsAndAccess,
+      );
+      ScaffoldMessenger.of(tester.element(access)).removeCurrentSnackBar();
+      await tester.pump();
+      await tapAccessControl(tester, access);
+      await _openSheet(tester, l10n);
+      expect(
+        app.server.activityReads,
+        contains(containsPair('grantId', grantId)),
+      );
+      expect(
+        _sheetText(_message(_en, 'assistantActivityEmpty')),
+        findsOneWidget,
+      );
+      final sheetContext = tester.element(
+        _sheetText(l10n.assistantGrantRevoke),
+      );
+      expect(await Navigator.of(sheetContext).maybePop(), isTrue);
+      await settleAccessScreen(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.byType(CredentialsScreen), findsOneWidget);
+      return errorShown;
+    },
+  );
+
   accessWidgetTest(
     'Settings opens the selected assistant’s newest-first activity in its existing grant sheet',
     (tester, app) async {
