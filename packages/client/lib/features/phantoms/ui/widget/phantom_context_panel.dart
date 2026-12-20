@@ -38,6 +38,7 @@ class PhantomContextPanel extends StatefulWidget {
     required Future<void> Function() onChanged,
     required this.onClose,
     this.ties,
+    this.onUnlink,
     VoidCallback? onSuggestTie,
     super.key,
   }) : _editable = (
@@ -57,12 +58,14 @@ class PhantomContextPanel extends StatefulWidget {
     required this.onClose,
     super.key,
   }) : ties = null,
+       onUnlink = null,
        _editable = null,
        _summary = (displayName, status);
 
   final _EditablePhantom? _editable;
   final (String, String)? _summary;
   final VoidCallback onClose;
+  final VoidCallback? onUnlink;
   final Widget? ties;
 
   @override
@@ -373,6 +376,11 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
         onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
         child: Text(l10n.personPanelLinkExisting),
       ),
+      if (widget.onUnlink case final onUnlink?)
+        TextButton(
+          onPressed: _busy ? null : onUnlink,
+          child: Text(l10n.personLinkUnlink),
+        ),
       TextButton(
         onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
         style: TextButton.styleFrom(

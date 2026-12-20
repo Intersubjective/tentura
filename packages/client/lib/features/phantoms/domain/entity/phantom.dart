@@ -51,6 +51,7 @@ abstract class Phantom with _$Phantom implements MapPlaceholder {
     @Default(false) bool removalRequested,
     @Default([]) List<PhantomRemovalRequest> removalRequests,
     String? ownerId,
+    String? pendingLinkUserId,
     DateTime? inviteCreatedAt,
     String? emoji,
     String? privateAvatarObjectKey,

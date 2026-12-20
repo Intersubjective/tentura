@@ -137,6 +137,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
+    pendingLinkUserId: row.pendingLinkUserId,
     removalRequested: row.removalRequested,
     removalRequests: [
       if (row.removalRequests case final requests?)

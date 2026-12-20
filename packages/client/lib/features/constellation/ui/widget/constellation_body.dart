@@ -1440,6 +1440,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
             linkCandidates: () => constellationLinkCandidates(cubit),
             onChanged: cubit.refreshAfterPhantomWrite,
             onClose: () => cubit.selectPhantom(null),
+            onUnlink: personWithoutAccount.pendingLinkUserId == null
+                ? null
+                : () => unawaited(
+                    unlinkConstellationPerson(
+                      context,
+                      cubit,
+                      personWithoutAccount.id,
+                    ),
+                  ),
             onSuggestTie: () => unawaited(
               suggestFieldTie(
                 context,
