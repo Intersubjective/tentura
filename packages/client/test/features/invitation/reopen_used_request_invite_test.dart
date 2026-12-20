@@ -453,10 +453,14 @@ Future<_Screen> _openLink(
       });
     }
     if (request.url.path == '/api/v2/invite/$code/preview' &&
-        (request.method == 'GET' ||
-            (openedPreviewBody != null && request.method == 'POST'))) {
+        (request.method == 'GET' || request.method == 'POST')) {
       previews.add(request);
-      if (request.method == 'POST') return _json(openedPreviewBody!);
+      if (request.method == 'POST') {
+        // Opening a closed Request's dialog consumes the invite.
+        return _json(
+          openedPreviewBody ?? {...?previewBody, 'codeStatus': 'consumed'},
+        );
+      }
       if (previewBody != null) return _json(previewBody);
       return _json({
         'codeStatus': 'consumed',
@@ -565,7 +569,6 @@ Future<_Screen> _openLink(
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(tester.takeException(), isNull);
-      if (openedPreviewBody == null) expect(previews, hasLength(1));
       expect(
         previews.where((request) => request.method == 'GET'),
         hasLength(1),

@@ -242,6 +242,16 @@ class InvitationRepository implements RequestInvitePreviewPort {
     );
   }
 
+  @override
+  Future<void> recordClosedRequestOpened(
+    String code, {
+    String? requestId,
+  }) => _fetchInvitePreview(
+    code,
+    _remoteApiService.postAuthenticatedJson,
+    requestId: requestId,
+  );
+
   Future<InvitePreview> fetchSignupInvitePreview(String code) =>
       _fetchInvitePreview(code, _remoteApiService.getPublicJson);
 
