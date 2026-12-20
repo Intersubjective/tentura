@@ -203,6 +203,14 @@ BeaconIdentity resolveRequestPreviewIdentity(
   return const BeaconIdentityNeutral();
 }
 
+/// Where a Requests-list card's title text starts, measured from the card's
+/// content edge: one compact media slot and the avatar–text gap
+/// ([BeaconRequestPreviewIdentity] with [BeaconRequestPreviewIdentity.statusAsEyebrow]
+/// and no [BeaconRequestPreviewIdentity.identitySize]). Content that belongs
+/// to the title, like a card's single footer action, starts here too.
+double beaconRequestPreviewTextStart(TenturaTokens tt) =>
+    tt.compactMediaSlotSize + tt.avatarTextGap;
+
 /// Shared request-list identity: tile, title, status, named people, face pile.
 ///
 /// Desk wrappers supply [trailing] (overflow menu). Child cards pass

@@ -323,10 +323,10 @@ void main() {
             tester.getRect(card),
             tt.screenHPadding,
           );
-          final rect = tester.getRect(action);
+          // A lone footer action starts on the title text edge.
           expect(
-            tester.getRect(card).right - rect.right,
-            closeTo(tt.cardPadding.right, .01),
+            tester.getTopLeft(offer).dx,
+            closeTo(tester.getTopLeft(title).dx, .01),
           );
           await tester.tap(offer);
           await tester.pump();

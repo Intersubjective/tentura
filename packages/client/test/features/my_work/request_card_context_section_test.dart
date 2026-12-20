@@ -248,10 +248,28 @@ Future<void> _withRequest(
               textScale: scale,
             );
             expect(find.byType(MyWorkScreen), findsOneWidget);
-            final card = _card(_title);
-            expect(card, findsOneWidget);
-            _expectNoFlexOverflow(tester, card);
+            // Footer actions keep their full labels, so at 1.3× one card can
+            // push the other past the lazy list's cache: scroll each into
+            // view from the top rather than relying on the cache.
+            final list = find
+                .descendant(
+                  of: find.byType(CustomScrollView),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            Future<void> reveal(String title) async {
+              tester.state<ScrollableState>(list).position.jumpTo(0);
+              await tester.pump();
+              await tester.scrollUntilVisible(
+                find.text(title),
+                120,
+                scrollable: list,
+              );
+            }
+
+            final baselineDividers = <Type, int>{};
             if (compareDividers) {
+              await reveal(_baselineTitle);
               final baseline = _card(_baselineTitle);
               expect(baseline, findsOneWidget);
               for (final icon in [Icons.timer_outlined, Icons.flag_outlined]) {
@@ -261,15 +279,22 @@ Future<void> _withRequest(
                 );
               }
               for (final type in [Divider, TenturaHairlineDivider]) {
-                final count = descendantOf(
+                baselineDividers[type] = descendantOf(
                   baseline,
                   find.byType(type),
                 ).evaluate().length;
-                expect(
-                  descendantOf(card, find.byType(type)),
-                  findsNWidgets(count),
-                );
               }
+            }
+            await reveal(_title);
+            final card = _card(_title);
+            expect(card, findsOneWidget);
+            _expectNoFlexOverflow(tester, card);
+            for (final MapEntry(key: type, value: count)
+                in baselineDividers.entries) {
+              expect(
+                descendantOf(card, find.byType(type)),
+                findsNWidgets(count),
+              );
             }
             check(card, L10n.of(tester.element(card))!);
             expect(tester.takeException(), isNull);
