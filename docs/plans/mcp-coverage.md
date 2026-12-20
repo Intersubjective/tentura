@@ -47,16 +47,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 |---|---|
 | full | 15 |
 | partial | 59 |
-| missing | 296 |
-| excluded | 112 |
+| missing | 298 |
+| excluded | 111 |
 
 Total rows: 482.
 
 By surface:
 
-- GraphQL: full 12, partial 39, missing 268, excluded 15
+- GraphQL: full 12, partial 39, missing 270, excluded 15
 - REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 18, missing 17, excluded 47
+- non-GQL: full 0, partial 18, missing 17, excluded 46
 - MCP-only: full 1, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -529,6 +529,8 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `gql.BlockInherited` missing: Block Inherited (query, block)
 - `gql.BlockPreview` missing: Block Preview (query, block)
 - `gql.EmailDiscoverability` missing: Email Discoverability (query, settings)
+- `gql.EmailDiscoverabilityExplainerDismiss` missing: Email Discoverability Explainer Dismiss (mutation, settings)
+- `gql.EmailDiscoverabilityExplainerDismissed` missing: Email Discoverability Explainer Dismissed (query, settings)
 - `gql.EmailDiscoverabilitySet` missing: Email Discoverability Set (mutation, settings)
 - `gql.LikeBeaconById` missing: Like Beacon By Id (mutation, like)
 - `gql.MyBlocks` missing: My Blocks (query, block)

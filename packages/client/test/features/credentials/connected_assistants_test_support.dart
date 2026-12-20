@@ -619,6 +619,7 @@ class GrantServer {
         ];
       case 'noisyWallEnabled':
       case 'emailDiscoverability':
+      case 'emailDiscoverabilityExplainerDismissed':
         return false;
       case 'liveObligationBeacons':
         return <String>[];

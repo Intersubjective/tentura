@@ -45,7 +45,6 @@ import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/notification/domain/entity/notification_permission_status.dart';
 import 'package:tentura/features/notification/domain/port/fcm_local_repository_port.dart';
 import 'package:tentura/features/notification/ui/bloc/fcm_cubit.dart';
-import 'package:tentura/features/settings/domain/port/email_discoverability_repository_port.dart';
 import 'package:tentura/features/settings/ui/bloc/email_discoverability_cubit.dart';
 import 'package:tentura/features/settings/ui/widget/email_discoverability_control.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
@@ -67,6 +66,8 @@ const _contactId = 'Ucontact00001';
 const _settingTitle = "People who have my email can see I'm on Tentura";
 const _query = 'emailDiscoverability';
 const _mutation = 'emailDiscoverabilitySet';
+const _dismissedQuery = 'emailDiscoverabilityExplainerDismissed';
+const _dismissMutation = 'emailDiscoverabilityExplainerDismiss';
 
 void main() {
   for (final inSetup in [false, true]) {
@@ -213,6 +214,105 @@ void main() {
         );
         await app.waitForEmail();
         expect(app.server.reads, greaterThan(0));
+        expectSetupCount(1);
+      },
+    );
+  });
+
+  group('Email explainer dismissal belongs to the account on the server', () {
+    for (final enabled in [false, true]) {
+      testWidgets(
+        'an account that already answered is not asked in a fresh browser (saved ${enabled ? 'on' : 'off'})',
+        (tester) async {
+          final app = EmailPrivacyTestApp.create(tester, enabled: enabled);
+          // Answered earlier (for example at sign-up); this browser has no
+          // local preferences at all.
+          app.server.explainerDismissed = true;
+          await _usePhoneViewport(tester);
+          await app.start(
+            notificationPermission: NotificationPermissionStatus.notDetermined,
+          );
+          await app.waitForEmail();
+          expect(
+            GetIt.I<EmailDiscoverabilityCubit>().state!.explainerDismissed,
+            isTrue,
+          );
+          expect(
+            app.server.dismissalReads,
+            greaterThan(0),
+            reason: 'dismissal must be loaded from the server field',
+          );
+          expectSetupCount(1);
+        },
+      );
+    }
+
+    testWidgets(
+      'a stale local dismissal flag does not hide the question when the server says not answered',
+      (tester) async {
+        final app = EmailPrivacyTestApp.create(tester, enabled: true);
+        // Left over in this browser by an older build.
+        await SharedPreferencesAsync().setBool(
+          'emailDiscoverability:explainerDismissed:$_accountId',
+          true,
+        );
+        expect(app.server.explainerDismissed, isFalse);
+        await _usePhoneViewport(tester);
+        await app.start(
+          notificationPermission: NotificationPermissionStatus.notDetermined,
+        );
+        await app.waitForEmail();
+        expect(
+          GetIt.I<EmailDiscoverabilityCubit>().state!.explainerDismissed,
+          isFalse,
+        );
+        expectSetupCount(2);
+      },
+    );
+
+    testWidgets('an account that never answered still sees the question', (
+      tester,
+    ) async {
+      final app = EmailPrivacyTestApp.create(tester, enabled: true);
+      await _usePhoneViewport(tester);
+      await app.start(
+        notificationPermission: NotificationPermissionStatus.notDetermined,
+      );
+      await app.waitForEmail();
+      expect(
+        GetIt.I<EmailDiscoverabilityCubit>().state!.explainerDismissed,
+        isFalse,
+      );
+      expectSetupCount(2);
+    });
+
+    testWidgets(
+      'answering in one browser stops the question in another browser',
+      (tester) async {
+        final app = EmailPrivacyTestApp.create(tester, enabled: true);
+        await _usePhoneViewport(tester);
+        await app.start(
+          notificationPermission: NotificationPermissionStatus.notDetermined,
+        );
+        await app.waitForEmail();
+        final panel = await openSetup(tester);
+        await _tap(tester, _inlineSwitch(_setupEmail()));
+        expect(app.server.writes, [false]);
+        Navigator.of(tester.element(panel)).pop();
+        await _settle(tester);
+
+        await app.stop();
+        // A different browser: same account on the server, empty local store.
+        SharedPreferencesAsyncPlatform.instance =
+            InMemorySharedPreferencesAsync.empty();
+        await app.start(
+          notificationPermission: NotificationPermissionStatus.notDetermined,
+        );
+        await app.waitForEmail();
+        expect(
+          GetIt.I<EmailDiscoverabilityCubit>().state!.explainerDismissed,
+          isTrue,
+        );
         expectSetupCount(1);
       },
     );
@@ -703,6 +803,7 @@ class EmailPrivacyTestApp {
     String path = kPathMyWork,
     Locale locale = const Locale('en'),
   }) async {
+    if (emailDismissed) server.explainerDismissed = true;
     if (notificationPermission != null) {
       final previous = FcmCubit.debugAsksOnLoad;
       addTearDown(() => FcmCubit.debugAsksOnLoad = previous);
@@ -737,11 +838,6 @@ class EmailPrivacyTestApp {
       }
       await contacts.refresh().timeout(const Duration(seconds: 5));
       await getIt<SettingsCubit>().setIntroEnabled(false);
-      if (emailDismissed) {
-        await getIt<EmailDiscoverabilityRepositoryPort>().dismissExplainer(
-          _accountId,
-        );
-      }
       if (notificationPermission != null) {
         final fcm = getIt<FcmCubit>();
         if (fcm.state.permissionStatus != notificationPermission) {
@@ -875,6 +971,9 @@ class EmailPrivacyTestServer {
 
   bool enabled;
   bool populated = false;
+  bool explainerDismissed = false;
+  int dismissalReads = 0;
+  int dismissMutations = 0;
   bool? mutationAnswer;
   String? rawQueryResponse;
   int reads = 0;
@@ -962,46 +1061,63 @@ class EmailPrivacyTestServer {
     final operation = parseString(document).definitions
         .whereType<OperationDefinitionNode>()
         .singleWhere((op) => op.name?.value == payload['operationName']);
-    final field = operation.selectionSet.selections
+    final fields = operation.selectionSet.selections
         .whereType<FieldNode>()
-        .singleWhere(
-          (field) =>
-              field.name.value == _query || field.name.value == _mutation,
+        .where(
+          (field) => const {
+            _query,
+            _mutation,
+            _dismissedQuery,
+            _dismissMutation,
+          }.contains(field.name.value),
         );
-    final responseKey = field.alias?.value ?? field.name.value;
-    if (operation.type == OperationType.query && field.name.value == _query) {
-      reads++;
-      final body =
-          rawQueryResponse ??
-          jsonEncode({
-            'data': {responseKey: enabled},
-          });
-      final response = _jsonResponse(body);
-      queryResponseBodies.add(response.body);
-      return response;
-    } else if (operation.type == OperationType.mutation &&
-        field.name.value == _mutation) {
-      final argument = field.arguments
-          .singleWhere((arg) => arg.name.value == 'enabled')
-          .value;
-      final variables = payload['variables'] as Map<String, dynamic>?;
-      final requested = switch (argument) {
-        BooleanValueNode(:final value) => value,
-        VariableNode(:final name) => variables?[name.value] as bool,
-        _ => throw ArgumentError.value(
-          argument,
-          'enabled',
-          'Expected a Boolean',
-        ),
-      };
-      writes.add(requested);
-      enabled = mutationAnswer ?? requested;
-    } else {
-      throw StateError('Unexpected email discoverability operation');
+    final variables = payload['variables'] as Map<String, dynamic>?;
+    final data = <String, Object?>{};
+    for (final field in fields) {
+      final responseKey = field.alias?.value ?? field.name.value;
+      final name = field.name.value;
+      if (operation.type == OperationType.query && name == _query) {
+        reads++;
+        final body =
+            rawQueryResponse ??
+            jsonEncode({
+              'data': {responseKey: enabled},
+            });
+        final response = _jsonResponse(body);
+        queryResponseBodies.add(response.body);
+        if (fields.length == 1) return response;
+        data[responseKey] = enabled;
+      } else if (operation.type == OperationType.query &&
+          name == _dismissedQuery) {
+        dismissalReads++;
+        data[responseKey] = explainerDismissed;
+      } else if (operation.type == OperationType.mutation &&
+          name == _dismissMutation) {
+        dismissMutations++;
+        explainerDismissed = true;
+        data[responseKey] = true;
+      } else if (operation.type == OperationType.mutation &&
+          name == _mutation) {
+        final argument = field.arguments
+            .singleWhere((arg) => arg.name.value == 'enabled')
+            .value;
+        final requested = switch (argument) {
+          BooleanValueNode(:final value) => value,
+          VariableNode(:final name) => variables?[name.value] as bool,
+          _ => throw ArgumentError.value(
+            argument,
+            'enabled',
+            'Expected a Boolean',
+          ),
+        };
+        writes.add(requested);
+        enabled = mutationAnswer ?? requested;
+        data[responseKey] = enabled;
+      } else {
+        throw StateError('Unexpected email discoverability operation');
+      }
     }
-    return _json({
-      'data': {responseKey: enabled},
-    });
+    return _json({'data': data});
   }
 
   http.Response _json(Map<String, Object?> data) =>

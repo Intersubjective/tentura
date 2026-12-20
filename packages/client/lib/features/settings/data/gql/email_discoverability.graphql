@@ -5,3 +5,11 @@ query EmailDiscoverability {
 mutation EmailDiscoverabilitySet($enabled: Boolean!) {
   emailDiscoverabilitySet(enabled: $enabled)
 }
+
+query EmailDiscoverabilityExplainerDismissed {
+  emailDiscoverabilityExplainerDismissed
+}
+
+mutation EmailDiscoverabilityExplainerDismiss {
+  emailDiscoverabilityExplainerDismiss
+}

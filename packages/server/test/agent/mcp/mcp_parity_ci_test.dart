@@ -79,7 +79,7 @@ void main() {
       'file picker': 'device.contact_import_file.FilePicker.1',
       'image picker': 'device.phantom_actions.pickImage.1',
       'local storage':
-          'device.email_discoverability_repository.SharedPreferences.1',
+          'device.contact_import_operation_store.SharedPreferences.1',
       'secure storage': 'device.local_secure_storage.FlutterSecureStorage.1',
     };
     for (final MapEntry(key: kind, value: id) in deviceKinds.entries) {

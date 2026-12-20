@@ -552,6 +552,8 @@ class _V2RoutingLink extends Link {
     'AgentOperationUndo',
     'EmailDiscoverability',
     'EmailDiscoverabilitySet',
+    'EmailDiscoverabilityExplainerDismissed',
+    'EmailDiscoverabilityExplainerDismiss',
     'InviteSeedPromptState',
     'InvitePromptStates',
     'InviteSeedPromptAnswer',

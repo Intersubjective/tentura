@@ -3,7 +3,7 @@ abstract interface class EmailDiscoverabilityRepositoryPort {
 
   Future<bool> setEnabled({required bool enabled});
 
-  Future<bool> isExplainerDismissed(String accountId);
+  Future<bool> isExplainerDismissed();
 
-  Future<void> dismissExplainer(String accountId);
+  Future<void> dismissExplainer();
 }
