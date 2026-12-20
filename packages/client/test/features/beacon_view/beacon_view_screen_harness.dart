@@ -8,6 +8,7 @@ import 'package:mockito/mockito.dart';
 
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_threads_repository.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
 import 'package:tentura/data/repository/image_repository.dart';
@@ -481,7 +482,7 @@ ThreadHostCubit beaconViewHarnessHost({
 
 Future<void> registerBeaconViewHarnessGetIt({
   Profile? profile,
-  FakeBeaconThreadsRepository? roomRepo,
+  BeaconThreadsRepository? roomRepo,
   UiEffectPort? uiEffects,
 }) async {
   final getIt = GetIt.I;
@@ -566,7 +567,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   String? messageId,
   String? stepId,
   ThreadsCubit? threadsCubit,
-  FakeBeaconThreadsRepository? roomRepo,
+  BeaconThreadsRepository? roomRepo,
   void Function(String?, int?)? onNextStepSaved,
   BeaconViewCubit? beaconViewCubit,
   BeaconHierarchyCubit? hierarchyCubit,

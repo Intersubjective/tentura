@@ -348,7 +348,10 @@ class BasicChatBody extends StatefulWidget {
 
   /// The message the reader is at, each time the list comes to rest; hand it
   /// back to [BasicChatBodyState.onRoomDataChangedForViewport] to reopen there.
-  final ValueChanged<ChatReadingAnchor>? onReadingAnchorChanged;
+  /// Null while the reader is at the end: they follow the conversation, so
+  /// the list reopens at the first unread or latest message, including
+  /// messages that arrived while it was closed.
+  final ValueChanged<ChatReadingAnchor?>? onReadingAnchorChanged;
 
   @override
   State<BasicChatBody> createState() => BasicChatBodyState();
@@ -455,11 +458,13 @@ class BasicChatBodyState extends State<BasicChatBody> {
   /// The reader came to rest at the very end of the list.
   bool _restingAtEnd = false;
 
+  bool get _atEnd {
+    final pos = _scrollController.position;
+    return pos.maxScrollExtent - pos.pixels < 0.5;
+  }
+
   void _onScrollRest() {
-    if (_scrollController.hasClients) {
-      final pos = _scrollController.position;
-      _restingAtEnd = pos.maxScrollExtent - pos.pixels < 0.5;
-    }
+    if (_scrollController.hasClients) _restingAtEnd = _atEnd;
     _reportReadingAnchor();
   }
 
@@ -476,18 +481,20 @@ class BasicChatBodyState extends State<BasicChatBody> {
       return;
     }
     final pos = _scrollController.position;
-    if (pos.isScrollingNotifier.value ||
-        pos.maxScrollExtent - pos.pixels < 0.5) {
-      return;
-    }
+    if (pos.isScrollingNotifier.value || _atEnd) return;
     _scrollController.jumpTo(pos.maxScrollExtent);
     _onMessageListScroll();
   }
 
-  /// Reports the first message row reaching into the viewport.
+  /// Reports the first message row reaching into the viewport, or null at
+  /// the end of the list.
   void _reportReadingAnchor() {
     final report = widget.onReadingAnchorChanged;
     if (report == null || !_viewportScrollDone) return;
+    if (_scrollController.hasClients && _atEnd) {
+      report(null);
+      return;
+    }
     for (final message in widget.messages) {
       if (_rowInViewport(message.id) case (
         :final row,
@@ -2012,6 +2019,8 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
     final l10n = L10n.of(context)!;
     final theme = Theme.of(context);
     final readOnly = widget.readOnlyHint != null;
+    final hint =
+        widget.readOnlyHint ?? widget.writeHint ?? l10n.beaconRoomMessageHint;
     final readOnlyNotice = widget.readOnlyNotice;
     if (readOnlyNotice != null && _bodyLength == 0) return readOnlyNotice;
     final busy = widget.isSending || _submitting;
@@ -2138,6 +2147,8 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                   child: Semantics(
                     identifier: TestIds.roomMessageInput,
                     textField: true,
+                    // The hint disappears once a draft exists; keep a name.
+                    label: hint,
                     child: TextField(
                       key: TestIds.key(TestIds.roomMessageInput),
                       controller: _text,
@@ -2145,10 +2156,7 @@ class _BeaconRoomComposerState extends State<BeaconRoomComposer>
                       // Filled, rounded composer (UI review #204) instead of
                       // the bare underline field.
                       decoration: InputDecoration(
-                        hintText:
-                            widget.readOnlyHint ??
-                            widget.writeHint ??
-                            l10n.beaconRoomMessageHint,
+                        hintText: hint,
                         filled: true,
                         fillColor: context.tt.inset,
                         constraints: const BoxConstraints(
