@@ -201,7 +201,6 @@ final class PhantomMergeCase {
       throw IdNotFoundException(id: phantomId);
     }
     await _lockStepHook?.pause(LockStepHook.unmergeAfterCurrentMerge);
-    await _phantoms.requireActiveCapacity(scope, ownerId);
     await _merges.unmerge(scope, ownerId: ownerId, mergeId: currentMergeId);
     return true;
   });

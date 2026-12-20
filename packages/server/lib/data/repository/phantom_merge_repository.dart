@@ -5,6 +5,7 @@ import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/domain/capability/capability_event_source.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
@@ -12,6 +13,7 @@ import 'package:tentura_server/domain/port/constellation_anchor_repository_port.
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
@@ -61,6 +63,7 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
     this._lockStepHook,
     this._users,
     this._attentionIntents,
+    this._phantoms,
   );
 
   final TenturaDb _database;
@@ -70,6 +73,7 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
   final LockStepHook _lockStepHook;
   final UserRepositoryPort _users;
   final AttentionIntentCase _attentionIntents;
+  final PhantomRepositoryPort _phantoms;
 
   @override
   Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId) {
@@ -860,6 +864,7 @@ FOR UPDATE OF p, m
     required String mergeId,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
+    await _phantoms.requireActiveCapacity(scope, ownerId);
     final merge = await _database
         .customSelect(
           r'''
@@ -921,43 +926,43 @@ WHERE m.id = $3 AND member.owner_id = $1 AND member.person_id = $2
 ''',
       [ownerId, target.userId, mergeId],
     );
+    // The statement sees the entry as still merged, after undo removed any
+    // copied account memberships. Only tags with no slot left lose the entry.
     await _database.customStatement(
-      r'''
+      '''
 WITH reactivated AS (
   UPDATE public.phantom
   SET merged_user_id = NULL, merged_at = NULL, merge_origin = NULL,
       current_merge_id = NULL, revision = revision + 1, updated_at = now()
-  WHERE owner_id = $1 AND current_merge_id = $2 AND id = $3
+  WHERE owner_id = \$1 AND current_merge_id = \$2 AND id = \$3
   RETURNING id
+), skipped_tags AS (
+  DELETE FROM public.phantom_tag_member AS member
+  USING reactivated
+  WHERE member.owner_id = \$1 AND member.phantom_id = reactivated.id
+    AND (SELECT count(*) FROM ($personTagCapacityMembersSql) existing
+         WHERE existing.tag_id = member.tag_id) >= \$4
+  RETURNING member.tag_id
 ), restored_forwards AS (
   UPDATE public.phantom_pending_forward
   SET state = 'pending', merge_id = NULL, recipient_id = NULL
-  WHERE sender_id = $1 AND merge_id = $2
+  WHERE sender_id = \$1 AND merge_id = \$2
     AND phantom_id IN (SELECT id FROM reactivated)
     AND state IN ('claimed', 'offered')
 ), withdrawn_proposal AS (
   UPDATE public.phantom_link_proposal SET state = 'withdrawn'
-  WHERE merge_id = $2 AND state = 'pending'
+  WHERE merge_id = \$2 AND state = 'pending'
     AND EXISTS (SELECT 1 FROM reactivated)
 )
-UPDATE public.phantom_merge SET undone_at = now()
-WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
+UPDATE public.phantom_merge
+SET undone_at = now(),
+    undo = undo || COALESCE((
+      SELECT jsonb_build_object('skippedTagIds', jsonb_agg(tag_id ORDER BY tag_id))
+      FROM skipped_tags HAVING count(*) > 0
+    ), '{}'::jsonb)
+WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
 ''',
-      [ownerId, mergeId, target.phantomId],
-    );
-    final tags = await _database
-        .customSelect(
-          r'SELECT tag_id FROM public.phantom_tag_member WHERE owner_id = $1 AND phantom_id = $2',
-          variables: [
-            Variable.withString(ownerId),
-            Variable.withString(target.phantomId),
-          ],
-        )
-        .get();
-    await requirePersonTagCapacity(
-      _database,
-      ownerId,
-      tags.map((row) => row.read<String>('tag_id')),
+      [ownerId, mergeId, target.phantomId, kPersonTagMaxMembers],
     );
     await _restorePins(scope, target, pin);
     final copiedAvatarKey = merge.readNullable<String>('copied_avatar_key');

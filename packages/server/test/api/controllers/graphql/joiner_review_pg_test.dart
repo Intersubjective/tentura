@@ -13,14 +13,18 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
+import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
+import '../../../support/account_limit_override_fixture.dart';
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/link_proposal_confirm.dart';
 import '../../../support/mocks/barrier_lock_step_hook.dart';
 import '../../../support/owner_graph_contention.dart';
+import '../../../support/phantom_merge_limit_fixture.dart';
 import '../../../support/pg_test_public_keys.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -36,6 +40,12 @@ const _privateNote = 'Private reminder for this contact';
 const _withdrawalSuccess = {
   'data': {'phantomLinkProposalRemoveMe': true},
 };
+
+final _removalTimestamp = isA<String>().having(
+  DateTime.tryParse,
+  'timestamp',
+  isNotNull,
+);
 
 const _aliceName = 'Alice Petrov';
 const _accountNames = {
@@ -251,6 +261,115 @@ Future<void> main() async {
     });
 
     group('Withdrawing from other people’s maps', () {
+      test('Remove Me restores the placeholder and rejects pending proposals '
+          'without adding to a full tag', () async {
+        final linked = await fixture.proposeLink(_alice, withPrivateData: true);
+        final pending = await fixture.proposeLink(_boris);
+        final tags = getIt<PeopleTagsRepositoryPort>();
+        final tag = (await tags.memberships(_alice)).single.tagId;
+        final filler = await seedTagFillerMembers(
+          fixture._writer,
+          owner: _alice,
+          tag: tag,
+        );
+        expect(
+          (await tags.memberships(_alice)).single.personIds,
+          unorderedEquals([linked.entry, _joiner, ...filler]),
+        );
+        await api.answer(linked.id, confirm: true);
+        final merged = await fixture.privateMapData(_alice, linked.entry);
+        expect(merged['merged_user_id'], _joiner);
+        expect(merged['note'], isNotNull);
+        expect(await fixture.allProposalStates(), {
+          linked.id: 'confirmed',
+          pending.id: 'pending',
+        });
+        final unmarked = await fixture.removalMarks();
+        expect(unmarked, {linked.entry: null, pending.entry: null});
+        expect(
+          (await tags.memberships(_alice)).single.personIds,
+          unorderedEquals([_joiner, ...filler]),
+        );
+        await getIt<PeopleTagsCase>().applyMembers(
+          ownerId: _alice,
+          clientOpId: 'fill-slot-freed-by-link',
+          ops: [
+            {'tagId': tag, 'personId': _other, 'op': 'add', 'source': 0},
+          ],
+        );
+        final full = [_joiner, _other, ...filler];
+        expect(full, hasLength(1000));
+        expect(
+          (await tags.memberships(_alice)).single.personIds,
+          unorderedEquals(full),
+        );
+
+        expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+        final restored = await fixture.privateMapData(_alice, linked.entry);
+        expect(restored['merged_user_id'], isNull);
+        expect(restored['note'], merged['note']);
+        expect(await fixture.removalMarks(), {
+          linked.entry: _removalTimestamp,
+          pending.entry: _removalTimestamp,
+        });
+        expect(
+          (await tags.memberships(_alice)).single.personIds,
+          unorderedEquals(full),
+        );
+        expect(await fixture.allProposalStates(), {
+          linked.id: 'confirmed',
+          pending.id: 'rejected',
+        });
+      });
+
+      test('Remove Me leaves links and proposals unchanged at the active cap '
+          'and succeeds after the owner gets more room', () async {
+        final linked = await fixture.proposeLink(_alice);
+        final pending = await fixture.proposeLink(_boris);
+        await api.answer(linked.id, confirm: true);
+        await seedActiveEntriesAtCap(fixture._writer, _alice);
+
+        expect(await fixture.activeEntryCount(_alice), 200);
+        final before = await fixture.privateMapData(_alice, linked.entry);
+        expect(before['merged_user_id'], _joiner);
+        expect(before['current_merge_id'], isA<String>());
+        final mergeId = before['current_merge_id']! as String;
+        expect(await fixture.mergeUndoTime(_alice, mergeId), isNull);
+        final proposals = await fixture.allProposalStates();
+        expect(proposals, {linked.id: 'confirmed', pending.id: 'pending'});
+        final marks = await fixture.removalMarks();
+        expect(marks, hasLength(202));
+        expect(marks.values, everyElement(isNull));
+
+        final reply = await api.withdrawFromMaps();
+
+        expect(reply['errors'], [
+          containsPair(
+            'extensions',
+            containsPair('reason', 'phantom_cap_reached'),
+          ),
+        ], reason: jsonEncode(reply));
+        expect(await fixture.activeEntryCount(_alice), 200);
+        expect(await fixture.privateMapData(_alice, linked.entry), before);
+        expect(await fixture.mergeUndoTime(_alice, mergeId), isNull);
+        expect(await fixture.allProposalStates(), proposals);
+        expect(await fixture.removalMarks(), marks);
+
+        await insertAccountLimitOverride(
+          fixture._writer,
+          _alice,
+          phantomActiveCap: 300,
+        );
+        expect(await api.withdrawFromMaps(), _withdrawalSuccess);
+
+        final restored = await fixture.privateMapData(_alice, linked.entry);
+        expect(restored['merged_user_id'], isNull);
+        expect(restored['current_merge_id'], isNull);
+        expect((await fixture.removalMarks())[linked.entry], _removalTimestamp);
+        expect(await fixture.activeEntryCount(_alice), 201);
+      });
+
       for (final (lateOwner, ownerDescription) in [
         (_alice, 'the original owner'),
         (_boris, 'a new owner'),
@@ -1677,6 +1796,21 @@ SELECT current_merge_id FROM public.phantom WHERE id = @entry AND owner_id = @ow
     );
     return {for (final row in result) row[0]! as String: row[1]! as String};
   }
+
+  Future<Object?> activeEntryCount(String owner) async => (await _ownerSql(
+    owner,
+    'SELECT count(*) FROM public.phantom WHERE owner_id = @owner AND merged_at IS NULL',
+    const {},
+  )).single.single;
+
+  Future<Object?> mergeUndoTime(
+    String owner,
+    String mergeId,
+  ) async => (await _ownerSql(
+    owner,
+    'SELECT undone_at FROM public.phantom_merge WHERE owner_id = @owner AND id = @merge',
+    {'merge': mergeId},
+  )).single.single;
 
   Future<Map<String, String?>> removalMarks() async {
     // Reading the optional JSON key lets the baseline reach the mutation even
