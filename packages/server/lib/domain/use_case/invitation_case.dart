@@ -280,11 +280,19 @@ final class InvitationCase extends UseCaseBase {
         codeStatus == InviteCodeStatus.available &&
         result.callerStatus == InviteCallerStatus.existingUser &&
         (beacon?.lapsed ?? false)) {
-      await acceptAsExisting(code: code, userId: callerUserId);
+      final accepted = await acceptAsExisting(
+        code: code,
+        userId: callerUserId,
+        previewedLapsed: true,
+      );
+      // Not claimed: the Request reopened after the status read above, so the
+      // invite stays available for the user to confirm again.
       return _previewResult(
         issuer: invitation.issuer,
         callerUserId: callerUserId,
-        codeStatus: InviteCodeStatus.consumed,
+        codeStatus: accepted.isConsumed
+            ? InviteCodeStatus.consumed
+            : InviteCodeStatus.available,
         beacon: beacon,
         phantomInvite: invitation.phantomId != null,
       );
@@ -612,16 +620,20 @@ final class InvitationCase extends UseCaseBase {
   }) =>
       _accept(invitationId, userId, byCode: false, reportExpiry: reportExpiry);
 
+  /// [previewedLapsed]: the caller was shown the closed-Request dialog; a
+  /// Request that reopened since is not accepted without fresh consent.
   Future<InviteAcceptance> acceptAsExisting({
     required String code,
     required String userId,
-  }) => _accept(code, userId, byCode: true);
+    bool previewedLapsed = false,
+  }) => _accept(code, userId, byCode: true, previewedLapsed: previewedLapsed);
 
   Future<InviteAcceptance> _accept(
     String invitationId,
     String userId, {
     required bool byCode,
     bool reportExpiry = false,
+    bool previewedLapsed = false,
   }) async {
     final invitation = await _invitationRepository.getById(
       invitationId: invitationId,
@@ -635,6 +647,7 @@ final class InvitationCase extends UseCaseBase {
         userId,
         byCode: byCode,
         reportExpiry: reportExpiry,
+        previewedLapsed: previewedLapsed,
       );
     } on IdNotFoundException {
       if (invitation.phantomId != null &&
@@ -652,6 +665,7 @@ final class InvitationCase extends UseCaseBase {
     String userId, {
     required bool byCode,
     required bool reportExpiry,
+    required bool previewedLapsed,
   }) async {
     final invitationId = invitation.id;
     await _requireUnblockedInvite(invitation, userId);
@@ -679,7 +693,11 @@ final class InvitationCase extends UseCaseBase {
           invitation: invitation,
           userId: userId,
           emitInviteAccepted: false,
-          mutation: (_) => _acceptRequestInvite(invitation, userId),
+          mutation: (_) => _acceptRequestInvite(
+            invitation,
+            userId,
+            previewedLapsed: previewedLapsed,
+          ),
         );
       }
       return _acceptAndRecord(
@@ -734,12 +752,14 @@ final class InvitationCase extends UseCaseBase {
 
   Future<InviteAcceptance> _acceptRequestInvite(
     InvitationEntity invitation,
-    String userId,
-  ) async {
+    String userId, {
+    required bool previewedLapsed,
+  }) async {
     await _lockSenderAndCheckInvite(invitation, userId);
     return _userRepository.acceptRequestInvite(
       invitationId: invitation.id,
       userId: userId,
+      previewedLapsed: previewedLapsed,
     );
   }
 
