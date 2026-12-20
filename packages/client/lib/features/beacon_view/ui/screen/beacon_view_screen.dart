@@ -180,6 +180,11 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
   /// Remount Threads accordion folds on same-tab reselect.
   int _threadsFoldEpoch = 0;
 
+  /// Part of Overview's scroll storage key: a new epoch opens Overview from
+  /// its start (title activation, Overview reselect) and leaves the saved
+  /// positions of the other surfaces alone.
+  int _overviewEpoch = 0;
+
   bool _didApplyThreadsResolution = false;
   String? _bannerMessage;
 
@@ -763,14 +768,32 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     });
   }
 
+  /// The viewer lost access: on readmission nothing of the old reading
+  /// session (Overview offset, Chat anchor, unsent reply) comes back.
+  void _forgetReadingSession(String beaconId) {
+    context.read<ThreadHostCubit>().readingAnchor = null;
+    abandonBeaconRoomComposerDraft(context, beaconId);
+    setState(() => _overviewEpoch++);
+  }
+
+  /// Top-bar title activation: Overview, scrolled to its start.
+  void _showOverviewStart() {
+    setState(() => _overviewEpoch++);
+    _switchToSurface(BeaconSurface.now);
+  }
+
   void _onSurfaceReselected(BeaconSurface surface) {
     if (surface == BeaconSurface.people || surface == BeaconSurface.room) {
       _clearOperationalFocus();
     }
     setState(() {
-      if (surface == BeaconSurface.people) {
+      if (surface == BeaconSurface.now) {
+        _overviewEpoch++;
+      } else if (surface == BeaconSurface.people) {
         _peopleFoldEpoch++;
       } else if (surface == BeaconSurface.room) {
+        // The folded room reopens by the first-unread / latest policy.
+        context.read<ThreadHostCubit>().readingAnchor = null;
         _threadsFoldEpoch++;
         _refreshThreadsTab();
       }
@@ -908,6 +931,8 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         ? BeaconDetailHeader(
             beacon: beaconState.beacon,
             trailing: headerTrailing,
+            // Single pane: the toolbar title is the button instead.
+            onTitleTap: isSplit ? _showOverviewStart : null,
             singlePaneOverview: singlePaneRequest,
             showAuthor: singlePaneRequest && !beaconState.isBeaconMine,
             onAuthorTap: () =>
@@ -934,7 +959,10 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
             // The active body is remounted on a tab switch. Let its
             // scroll position save and restore by Request and tab.
             key: switch (shownSurface) {
-              BeaconSurface.now || BeaconSurface.people => PageStorageKey(
+              BeaconSurface.now => PageStorageKey(
+                (beaconState.beacon.id, shownSurface, _overviewEpoch),
+              ),
+              BeaconSurface.people => PageStorageKey(
                 (beaconState.beacon.id, shownSurface),
               ),
               BeaconSurface.plan || BeaconSurface.room => null,
@@ -1117,6 +1145,13 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         BlocListener<BeaconViewCubit, BeaconViewState>(
           listenWhen: (p, c) => p.factCards != c.factCards,
           listener: (_, _) => _maybeFocusFact(),
+        ),
+        BlocListener<BeaconViewCubit, BeaconViewState>(
+          listenWhen: (p, c) =>
+              p.isInsideRequest &&
+              !p.beaconUnavailable &&
+              (!c.isInsideRequest || c.beaconUnavailable),
+          listener: (context, state) => _forgetReadingSession(state.beacon.id),
         ),
         BlocListener<ThreadsCubit, ThreadsState>(
           listenWhen: (p, c) =>
@@ -1413,6 +1448,7 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                               showBeaconContent
                                           ? BeaconViewToolbarTitle(
                                               beacon: state.beacon,
+                                              onTap: _showOverviewStart,
                                             )
                                           : const SizedBox.shrink(),
                                       actions: [

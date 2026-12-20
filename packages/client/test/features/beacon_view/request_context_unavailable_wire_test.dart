@@ -28,6 +28,7 @@ import 'package:tentura/features/beacon/data/repository/author_invite_repository
 import 'package:tentura/features/beacon/data/repository/beacon_hierarchy_repository.dart';
 import 'package:tentura/features/beacon_plan/data/repository/beacon_plan_repository.dart';
 import 'package:tentura/features/beacon_plan/domain/use_case/beacon_plan_case.dart';
+import 'package:tentura/features/beacon_threads/data/service/beacon_room_composer_draft_store.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
@@ -59,6 +60,7 @@ import '../inbox/inbox_case_test.dart'
 import 'beacon_view_case_test_support.dart' show quietTestPresenceRepository;
 import 'request_context_expectations.dart';
 import 'request_open_round_trips_support.dart';
+import 'request_reading_finders.dart';
 
 const _locale = Locale('ru');
 const _helper = Profile(id: kOpenRoundsHelperId, displayName: 'Ирина');
@@ -114,6 +116,7 @@ class _RequestRouter extends RootStackRouter {
 class _RequestWire {
   _RequestWire({
     required this.hasMessage,
+    this.longHistory = false,
     this.hasMember = true,
     this.hasOffer = false,
     this.hasOtherOffer = false,
@@ -123,6 +126,10 @@ class _RequestWire {
   });
 
   final bool hasMessage;
+  final bool longHistory;
+
+  /// The Request this wire answers for; switch it to open another Request.
+  String beaconId = kOpenRoundsBeaconId;
   final bool hasMember;
   bool outsider = false;
   final bool hasOffer;
@@ -136,10 +143,14 @@ class _RequestWire {
   late final GraphqlRoundTripServer server = GraphqlRoundTripServer(
     viewerId: _helper.id,
     overrides: (type, field, operation) => switch ((type, field)) {
-      ('beacon', 'id') => kOpenRoundsBeaconId,
+      ('beacon', 'id') => beaconId,
       ('beacon', 'status') => status.smallintValue,
       ('beacon', 'kind') || ('beacon', 'forward_policy') => 0,
       ('beacon', 'title') => 'Перенести лестницу',
+      ('beacon', 'description') when longHistory => List.filled(
+        12,
+        'Собираемся у входа в библиотеку.',
+      ).join('\n'),
       ('query_root', 'beaconDisplayStatuses' || 'myPendingAuthorInvites') =>
         const [],
       ('v2_BeaconDisplayStatus', 'phase') => 'coordinating',
@@ -162,6 +173,7 @@ class _RequestWire {
       ('query_root', 'beaconThreads') => GraphqlRoundTripServer.oneRow,
       ('v2_BeaconThreadRow', 'threadId') => RequestThread.generalId,
       ('v2_BeaconThreadRow', 'threadKind') => 'general',
+      ('v2_BeaconThreadRow', 'messageCount') when longHistory => 32,
       ('v2_BeaconThreadRow', 'messageCount') => hasMessage ? 1 : 0,
       ('v2_BeaconThreadRow', 'lastSeenAt') => '2026-10-21T00:00:00Z',
       ('v2_BeaconThreadRow', 'unreadCount') => 0,
@@ -179,7 +191,7 @@ class _RequestWire {
             : const [],
       ('query_root', 'blocked_sent_edges') => const [],
       ('beacon_forward_edge', 'id') => _forwardId,
-      ('beacon_forward_edge', 'beacon_id') => kOpenRoundsBeaconId,
+      ('beacon_forward_edge', 'beacon_id') => beaconId,
       ('beacon_forward_edge', 'note') => 'Принеси лестницу',
       ('beacon_forward_edge', 'recipient') => const {
         '__typename': 'user',
@@ -197,7 +209,7 @@ class _RequestWire {
       ('v2_BeaconParticipantRow', 'beaconId') ||
       ('v2_HelpOfferWithCoordinationRow', 'beaconId') ||
       ('v2_RoomMessageRow', 'beaconId') ||
-      ('v2_BeaconRoomStateRow', 'beaconId') => kOpenRoundsBeaconId,
+      ('v2_BeaconRoomStateRow', 'beaconId') => beaconId,
       ('v2_BeaconParticipantRow', 'userId') => _helper.id,
       ('v2_HelpOfferWithCoordinationRow', 'userId') => offererId,
       ('v2_HelpOfferWithCoordinationRow', 'roomAccess') ||
@@ -255,6 +267,33 @@ class _RequestWire {
         for (final name in names)
           if (holds[name] case final hold?) hold.future,
       ]);
+      if (longHistory && names.contains('RoomMessageList')) {
+        // Expand the schema-generated row before Ferry deserializes it. Keep
+        // all the other operations in this HTTP batch untouched.
+        final body = jsonDecode(utf8.decode(reply.bodyBytes));
+        for (final envelope in body is List ? body : [body]) {
+          final data = (envelope as Map)['data'] as Map;
+          if (data['RoomMessageList'] case final List<dynamic> rows) {
+            final row = rows.single as Map<String, dynamic>;
+            data['RoomMessageList'] = [
+              for (var i = 0; i < 32; i++)
+                {
+                  ...row,
+                  'id': 'Mladder$i',
+                  'body': '$_message $i',
+                  'createdAt': DateTime.utc(
+                    2026,
+                    10,
+                    20,
+                    12,
+                    i,
+                  ).toIso8601String(),
+                },
+            ];
+          }
+        }
+        return http.Response(jsonEncode(body), 200, headers: reply.headers);
+      }
       if (!names.any(failReads.contains)) return reply;
       final response = jsonDecode(reply.body);
       Object? answer(String name, Object? success) {
@@ -442,6 +481,144 @@ Future<void> _awaitWire(
 
 void main() {
   final l10n = lookupL10n(_locale);
+
+  group('Request reading session', () {
+    setUp(resetBeaconRoomComposerDraftStoreForTest);
+    tearDown(resetBeaconRoomComposerDraftStoreForTest);
+
+    for (final revoke in [false, true]) {
+      testWidgets(
+        revoke
+            ? 'loss of membership leaves no draft or reading position for readmission, another Request or re-entry'
+            : 'the loaded Request title returns to the start and preserves the unsent reply and message',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final wire = _RequestWire(hasMessage: true, longHistory: true);
+          await _withRequest(tester, wire, (cubit) async {
+            Future<void> tap(Finder target) async {
+              await tester.tap(target);
+              await wire.settle(tester);
+              await settleReading(tester);
+            }
+
+            // Leaving Chat at the newest message flushes the read marker over
+            // the real transport as the room closes; the reopened room waits
+            // for that round trip, which can outlive a fake-clock round.
+            Future<void> reopenDiscussion() async {
+              await tap(discussionTab);
+              for (var i = 0; i < 10 && composer.evaluate().isEmpty; i++) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 20)),
+                );
+                await wire.settle(tester);
+              }
+              await settleReading(tester);
+            }
+
+            expect(wire.readsOf('BeaconFetchById'), greaterThan(0));
+            expect(cubit.state.beacon.accessLevel, BeaconAccessLevel.member);
+            final title = toolbarTitle('Перенести лестницу');
+            expect(title, findsOneWidget);
+            await tester.drag(overview, const Offset(0, -180));
+            await settleReading(tester);
+            final overviewY = readingPosition(tester, overview).pixels;
+            expect(overviewY, greaterThan(0));
+            await tap(discussionTab);
+            expect(wire.readsOf('RoomMessageList'), greaterThan(0));
+            expect(messageVisible(tester, 'Mladder31'), isTrue);
+            const draft = 'Помогу перевезти';
+            await tester.enterText(composer, draft);
+            await tester.pump();
+            expect(draftText(tester), draft);
+            final anchor = await readOlderMessages(tester);
+            expect(messageVisible(tester, 'Mladder31'), isFalse);
+            if (revoke) {
+              await tap(overviewTab);
+              expect(
+                readingPosition(tester, overview).pixels,
+                closeTo(overviewY, 1),
+              );
+              wire.outsider = true;
+              await _awaitWire(tester, wire, cubit.retryInitialLoad());
+              expect(
+                cubit.state.beacon.accessLevel,
+                BeaconAccessLevel.observer,
+              );
+              expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+              expect(discussionTab, findsNothing);
+              expect(composer, findsNothing);
+              wire.outsider = false;
+              await _awaitWire(tester, wire, cubit.retryInitialLoad());
+              expect(cubit.state.beacon.accessLevel, BeaconAccessLevel.member);
+              await settleReading(tester);
+            } else {
+              await tap(title);
+            }
+            expectOverviewStart(tester);
+            await reopenDiscussion();
+            expect(draftText(tester), revoke ? '' : draft);
+            if (revoke) {
+              expect(messageVisible(tester, 'Mladder31'), isTrue);
+              expect(messageVisible(tester, anchor.id), isFalse);
+              // Another Request (same message ids) and then this Request
+              // again: nothing from the lost session comes back.
+              for (final id in ['Bsecondladder', kOpenRoundsBeaconId]) {
+                final reads = wire.readsOf('BeaconFetchById');
+                wire.beaconId = id;
+                unawaited(
+                  tester
+                      .element(find.byType(BeaconViewScreen))
+                      .router
+                      .replacePath('$kPathBeaconView/$id'),
+                );
+                BeaconViewState shown() => tester
+                    .element(find.byType(BeaconViewScreen).last)
+                    .read<BeaconViewCubit>()
+                    .state;
+                bool opened() =>
+                    shown().beacon.id == id && shown().status is StateIsSuccess;
+                await wire.settle(tester);
+                for (var i = 0; i < 10 && !opened(); i++) {
+                  // A real transport callback can outlive a fake-clock round.
+                  await tester.runAsync(
+                    () => Future<void>.delayed(Duration.zero),
+                  );
+                  await wire.settle(tester);
+                }
+                await settleReading(tester);
+                expect(
+                  wire.readsOf('BeaconFetchById'),
+                  greaterThan(reads),
+                  reason: 'Opening $id must read it from the server',
+                );
+                expect(shown().status, isA<StateIsSuccess>());
+                expect(shown().beacon.id, id);
+                expect(shown().beacon.accessLevel, BeaconAccessLevel.member);
+                expectOverviewStart(tester);
+                await reopenDiscussion();
+                expect(
+                  draftText(tester),
+                  '',
+                  reason: 'No draft carried to $id',
+                );
+                expect(messageVisible(tester, 'Mladder31'), isTrue);
+                expect(
+                  messageVisible(tester, anchor.id),
+                  isFalse,
+                  reason: 'No reading anchor carried to $id',
+                );
+                await tap(overviewTab);
+              }
+            } else {
+              expectReadingAnchor(tester, anchor);
+            }
+            expect(wire.readsOf('RoomMessageCreate'), 0);
+            expect(tester.takeException(), isNull);
+          });
+        },
+      );
+    }
+  });
 
   testWidgets(
     'the first pending context shows neither Offer help nor a Discussion verdict',

@@ -994,8 +994,10 @@ SELECT
   tb.thread_kind,
   counts.message_count,
   counts.unread_count,
-  floor(extract(epoch from s.last_seen_at) * 1000)::bigint AS thread_last_seen_at_ms,
-  floor(extract(epoch from counts.last_message_at) * 1000)::bigint AS last_message_at_ms,
+  -- Microseconds: the reader's cursor must compare equal to the message
+  -- times it was set from, or a caught-up reader looks ahead of the server.
+  floor(extract(epoch from s.last_seen_at) * 1000000)::bigint AS thread_last_seen_at_us,
+  floor(extract(epoch from counts.last_message_at) * 1000000)::bigint AS last_message_at_us,
   lm.author_id AS last_message_author_id,
   lm.body AS lm_body,
   lm.semantic_marker AS lm_semantic_marker,
@@ -1608,8 +1610,8 @@ BeaconThreadRecord _mapBeaconThreadRow(
 ) {
   final messageCount = row.read<int>('message_count');
   final unreadCount = row.read<int>('unread_count');
-  final lastSeenAt = _readOptionalEpochMs(row, 'thread_last_seen_at_ms');
-  final lastMessageAt = _readOptionalEpochMs(row, 'last_message_at_ms');
+  final lastSeenAt = _readOptionalEpochUs(row, 'thread_last_seen_at_us');
+  final lastMessageAt = _readOptionalEpochUs(row, 'last_message_at_us');
   final lastMessageAuthorId = row.readNullable<String>(
     'last_message_author_id',
   );
@@ -1839,6 +1841,13 @@ DateTime? _readOptionalEpochMs(QueryRow row, String name) {
     return null;
   }
   return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
+}
+
+DateTime? _readOptionalEpochUs(QueryRow row, String name) {
+  final value = row.readNullable<int>(name);
+  return value == null
+      ? null
+      : DateTime.fromMicrosecondsSinceEpoch(value, isUtc: true);
 }
 
 Map<String, Object?>? _readSystemPayload(String? raw) {

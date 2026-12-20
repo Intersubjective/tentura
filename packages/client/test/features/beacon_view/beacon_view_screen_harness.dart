@@ -30,6 +30,7 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_status_sync.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
@@ -46,6 +47,8 @@ import '../inbox/author_invite_test_support.dart'
     show registerEmptyAuthorInvitesGetIt, unregisterEmptyAuthorInvitesGetIt;
 import '../beacon_plan/beacon_plan_test_support.dart';
 import '../beacon_threads/room_cubit_fakes.dart';
+import '../beacon_threads/support/room_body_harness.dart'
+    show RoomBodyHarnessPresenceCubit;
 import '../../support/fake_app_navigator.dart';
 import '../../support/people_tags_widget_harness.dart';
 
@@ -561,6 +564,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
   String? viewTab,
   String? threadId,
   String? messageId,
+  String? stepId,
   ThreadsCubit? threadsCubit,
   FakeBeaconThreadsRepository? roomRepo,
   void Function(String?, int?)? onNextStepSaved,
@@ -629,6 +633,7 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
     viewTab: viewTab,
     threadId: threadId,
     messageId: messageId,
+    stepId: stepId,
   );
 
   await tester.pumpPeopleTagsWidget(
@@ -670,6 +675,10 @@ Future<BeaconViewHarness> pumpBeaconViewHarness(
                 ),
               BlocProvider<ProfileCubit>.value(
                 value: _HarnessProfileCubit(beaconState.myProfile),
+              ),
+              // Other participants' message tiles show their presence.
+              BlocProvider<PresenceCubit>.value(
+                value: RoomBodyHarnessPresenceCubit(),
               ),
             ],
             child: syncBeaconStatus

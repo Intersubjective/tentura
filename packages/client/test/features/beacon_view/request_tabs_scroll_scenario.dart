@@ -40,9 +40,9 @@ import 'request_phone_fixtures.dart';
 const _childCount = 22;
 String _childId(int index) => 'child-$index';
 
-class _HierarchyWithActiveChildren extends Cubit<BeaconHierarchyState>
+class HierarchyWithActiveChildren extends Cubit<BeaconHierarchyState>
     implements BeaconHierarchyCubit {
-  _HierarchyWithActiveChildren()
+  HierarchyWithActiveChildren()
     : super(
         BeaconHierarchyState(
           capabilities: const BeaconHierarchyCapabilities(
@@ -115,7 +115,7 @@ void requestTabsScrollScenario() {
       tester.view.physicalSize = kBeaconViewHarnessCompact;
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final hierarchy = _HierarchyWithActiveChildren();
+      final hierarchy = HierarchyWithActiveChildren();
       addTearDown(hierarchy.close);
       final author = _AuthorWithOffers();
       await pumpBeaconViewHarness(
@@ -345,7 +345,7 @@ void requestTabsScrollScenario() {
       'phone Discussion with $messageCount messages fills the height between '
       'the tabs and the bottom edge',
       (tester) async {
-        final room = await _seedRoom(tester, messageCount: messageCount);
+        final room = await seedRequestRoom(tester, messageCount: messageCount);
         await pumpBeaconViewHarness(
           tester,
           size: kRequestRuPhone,
@@ -380,7 +380,7 @@ void requestTabsScrollScenario() {
   testWidgets(
     'dragging the phone Discussion scrolls only the chat list',
     (tester) async {
-      final room = await _seedRoom(tester, messageCount: 40);
+      final room = await seedRequestRoom(tester, messageCount: 40);
       await pumpBeaconViewHarness(
         tester,
         size: kRequestRuPhone,
@@ -564,18 +564,21 @@ Future<void> _settleBriefly(WidgetTester tester) async {
   }
 }
 
-class _SeededRoom {
-  _SeededRoom(this.host, this.repo);
+class SeededRequestRoom {
+  SeededRequestRoom(this.host, this.repo);
 
   final ThreadHostCubit host;
   final FakeBeaconThreadsRepository repo;
 }
 
-Future<_SeededRoom> _seedRoom(
+Future<SeededRequestRoom> seedRequestRoom(
   WidgetTester tester, {
   required int messageCount,
+  FakeBeaconThreadsRepository? repository,
 }) async {
-  final repo = FakeBeaconThreadsRepository(userId: kBeaconViewHarnessAuthorId);
+  final repo =
+      repository ??
+      FakeBeaconThreadsRepository(userId: kBeaconViewHarnessAuthorId);
   const author = Profile(id: kBeaconViewHarnessAuthorId, displayName: 'Author');
   repo.messages = [
     for (var index = 0; index < messageCount; index++)
@@ -591,8 +594,9 @@ Future<_SeededRoom> _seedRoom(
   registerRoomCubitProfileCubit(kBeaconViewHarnessAuthorId);
   final cubits = <RoomCubit>[];
   addTearDown(() async {
+    // The room lease already closed the rooms of a Chat that was left.
     for (final cubit in cubits) {
-      await cubit.close();
+      if (!cubit.isClosed) await cubit.close();
     }
   });
   RoomCubit roomFor({
@@ -619,5 +623,5 @@ Future<_SeededRoom> _seedRoom(
     beaconId: kBeaconViewHarnessBeaconId,
     roomCubitFactory: roomFor,
   );
-  return _SeededRoom(host, repo);
+  return SeededRequestRoom(host, repo);
 }

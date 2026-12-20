@@ -23,12 +23,16 @@ class BeaconDetailHeader extends StatelessWidget {
     this.singlePaneOverview = false,
     this.showAuthor = false,
     this.onAuthorTap,
+    this.onTitleTap,
     this.trailing,
     super.key,
   });
 
   final Beacon beacon;
   final BeaconPhaseStatusPresentation phaseStatus;
+
+  /// Makes the title a button (the split detail pane: back to Overview).
+  final VoidCallback? onTitleTap;
 
   /// In member Overview the title expands and the gallery follows the HUD.
   final bool singlePaneOverview;
@@ -108,15 +112,18 @@ class BeaconDetailHeader extends StatelessWidget {
               SizedBox(width: tt.iconTextGap),
             ],
             Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: TenturaText.detailTitle(context),
-                  maxLines: singlePaneOverview ? null : 3,
-                  overflow: singlePaneOverview
-                      ? TextOverflow.clip
-                      : TextOverflow.ellipsis,
+              child: _RequestTitleButton(
+                onTap: onTitleTap,
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    style: TenturaText.detailTitle(context),
+                    maxLines: singlePaneOverview ? null : 3,
+                    overflow: singlePaneOverview
+                        ? TextOverflow.clip
+                        : TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ),
@@ -204,9 +211,12 @@ class BeaconDetailHeader extends StatelessWidget {
 /// Single-pane Request toolbar title: the author's photo when there is one,
 /// then the title on one ellipsized line (screen readers get it in full).
 class BeaconViewToolbarTitle extends StatelessWidget {
-  const BeaconViewToolbarTitle({required this.beacon, super.key});
+  const BeaconViewToolbarTitle({required this.beacon, this.onTap, super.key});
 
   final Beacon beacon;
+
+  /// Makes the whole title a button (single pane: back to Overview).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -214,23 +224,62 @@ class BeaconViewToolbarTitle extends StatelessWidget {
     final title = beacon.title.isEmpty
         ? L10n.of(context)!.beaconViewTitle
         : beacon.title;
-    return Row(
-      children: [
-        if (beacon.author.hasAvatar) ...[
-          ExcludeSemantics(child: TenturaAvatar.small(profile: beacon.author)),
-          SizedBox(width: tt.avatarTextGap),
+    return _RequestTitleButton(
+      onTap: onTap,
+      child: Row(
+        children: [
+          if (beacon.author.hasAvatar) ...[
+            ExcludeSemantics(
+              child: TenturaAvatar.small(profile: beacon.author),
+            ),
+            SizedBox(width: tt.avatarTextGap),
+          ],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
         ],
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+}
+
+/// The Request title as one focusable button named by the title: tap, click,
+/// Enter or Space run [onTap]. Without [onTap] the title is plain text.
+class _RequestTitleButton extends StatelessWidget {
+  const _RequestTitleButton({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tap = onTap;
+    if (tap == null) return child;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: tap,
+          borderRadius: BorderRadius.circular(context.tt.buttonRadius),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: kMinInteractiveDimension,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              child: child,
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
