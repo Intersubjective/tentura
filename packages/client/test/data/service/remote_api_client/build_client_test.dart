@@ -17,6 +17,7 @@ import 'package:tentura/data/service/remote_api_client/auth_loss_classifier.dart
 import 'package:tentura/data/service/remote_api_client/build_client.dart';
 import 'package:tentura/domain/exception/generic_exception.dart'
     show ConnectionUplinkException, RequestTimeoutException;
+import 'package:tentura/domain/exception/server_exception.dart';
 
 void main() {
   const requestTimeout = Duration(milliseconds: 200);
@@ -362,6 +363,87 @@ void main() {
 
         expect(failure, isA<ConnectionUplinkException>());
         expect(sends, 1);
+      },
+    );
+
+    Future<Object?> linkFailureForStatus(http.Client httpClient) async {
+      final client = await buildClient(
+        params: (
+          apiEndpointUrl: 'https://example.test/api/v1/graphql',
+          apiEndpointUrlV2: 'https://example.test/api/v2/graphql',
+          userAgent: 'test',
+          requestTimeout: requestTimeout,
+        ),
+        getToken: () async => 'test-token',
+        httpClient: httpClient,
+      );
+      addTearDown(client.dispose);
+      final request = operationRequest(
+        operationName: 'Ping',
+        document: 'query Ping { __typename }',
+      );
+      Object? failure;
+      try {
+        final response = await client
+            .request(request)
+            .where((event) => event.dataSource == DataSource.Link)
+            .first
+            .timeout(const Duration(milliseconds: 500));
+        failure = mapRemoteFailure(response.linkException);
+      } on Object catch (e) {
+        failure = mapRemoteFailure(e);
+      }
+      return failure;
+    }
+
+    test(
+      'empty HTTP 502 through the link chain is a server status (#1505)',
+      () async {
+      final failure = await linkFailureForStatus(
+        MockClient(
+            (_) async => http.Response(
+              '',
+              502,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        expect(failure, isA<ServerStatusException>());
+        expect((failure! as ServerStatusException).statusCode, 502);
+        expect(failure, isNot(isA<ConnectionUplinkException>()));
+      },
+    );
+
+    test(
+      'empty HTTP 500 through the link chain is a server status (#1505)',
+      () async {
+      final failure = await linkFailureForStatus(
+        MockClient(
+          (_) async => http.Response(
+            '',
+            500,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        expect(failure, isA<ServerStatusException>());
+        expect((failure! as ServerStatusException).statusCode, 500);
+      },
+    );
+
+    test(
+      '500 JSON body through the link chain is not connectivity loss',
+      () async {
+      final failure = await linkFailureForStatus(
+        MockClient(
+          (_) async => http.Response(
+            '{"errors":[{"message":"upstream failure"}]}',
+              500,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        expect(failure, isNot(isA<ConnectionUplinkException>()));
       },
     );
   });

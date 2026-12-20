@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
@@ -25,6 +26,11 @@ class JoinerReviewScreen extends StatefulWidget {
 class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
   late var _proposals = widget.review.pendingProposals;
   bool _saving = false;
+
+  void _dismissOnEscape() {
+    if (_saving) return;
+    Navigator.of(context).maybePop();
+  }
 
   Future<void> _write(
     Future<void> Function() action, {
@@ -61,70 +67,80 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
     final theme = Theme.of(context);
     final tt = context.tt;
     final owners = widget.review.owners;
-    return Scaffold(
-      body: SafeArea(
-        child: TenturaContentColumn(
-          child: SingleChildScrollView(
-            padding: tt.cardPadding,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (owners.isNotEmpty) ...[
-                  Text(
-                    l10n.joinerReviewOwners(owners.length),
-                    style: theme.textTheme.headlineSmall,
-                  ),
-                  for (final owner in owners)
-                    Padding(
-                      padding: EdgeInsets.only(top: tt.rowGap),
-                      child: Text(owner.title),
-                    ),
-                  SizedBox(height: tt.sectionGap),
-                ],
-                for (final proposal in _proposals) ...[
-                  TenturaTechCard(
-                    key: ValueKey(proposal.id),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.joinerReviewQuestion,
-                          style: theme.textTheme.titleMedium,
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): _dismissOnEscape,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: SafeArea(
+            child: TenturaContentColumn(
+              child: SingleChildScrollView(
+                padding: tt.cardPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (owners.isNotEmpty) ...[
+                      Text(
+                        l10n.joinerReviewOwners(owners.length),
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      for (final owner in owners)
+                        Padding(
+                          padding: EdgeInsets.only(top: tt.rowGap),
+                          child: Text(owner.title),
                         ),
-                        Text(proposal.ownerTitle),
-                        SizedBox(height: tt.rowGap),
-                        Wrap(
-                          spacing: tt.rowGap,
+                      SizedBox(height: tt.sectionGap),
+                    ],
+                    for (final proposal in _proposals) ...[
+                      TenturaTechCard(
+                        key: ValueKey(proposal.id),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            OutlinedButton(
-                              onPressed: _answer(proposal, confirm: true),
-                              child: Text(l10n.joinerReviewConfirm),
+                            Text(
+                              l10n.joinerReviewQuestion,
+                              style: theme.textTheme.titleMedium,
                             ),
-                            TextButton(
-                              onPressed: _answer(proposal, confirm: false),
-                              child: Text(l10n.joinerReviewReject),
+                            Text(proposal.ownerTitle),
+                            SizedBox(height: tt.rowGap),
+                            Wrap(
+                              spacing: tt.rowGap,
+                              children: [
+                                OutlinedButton(
+                                  onPressed: _answer(proposal, confirm: true),
+                                  child: Text(l10n.joinerReviewConfirm),
+                                ),
+                                TextButton(
+                                  onPressed: _answer(proposal, confirm: false),
+                                  child: Text(l10n.joinerReviewReject),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
+                      ),
+                      SizedBox(height: tt.cardGap),
+                    ],
+                    FilledButton(
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(l10n.joinerReviewContinue),
                     ),
-                  ),
-                  SizedBox(height: tt.cardGap),
-                ],
-                FilledButton(
-                  onPressed: _saving ? null : () => Navigator.of(context).pop(),
-                  child: Text(l10n.joinerReviewContinue),
+                    TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () => _write(widget.repository.removeFromMaps),
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error,
+                      ),
+                      child: Text(l10n.joinerReviewRemove),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: _saving
-                      ? null
-                      : () => _write(widget.repository.removeFromMaps),
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                  ),
-                  child: Text(l10n.joinerReviewRemove),
-                ),
-              ],
+              ),
             ),
           ),
         ),

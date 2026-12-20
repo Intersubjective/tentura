@@ -157,7 +157,7 @@ class AbortableGraphqlHttpClient extends http.BaseClient {
   ) async {
     final response = await http.Response.fromStream(streamed);
     final code = response.statusCode;
-    if (code >= 200 && code < 300 && response.bodyBytes.isEmpty) {
+    if (response.bodyBytes.isEmpty) {
       throw HttpResponseEmptyException(code);
     }
     return http.StreamedResponse(
