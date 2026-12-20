@@ -7,6 +7,7 @@ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
+import 'package:tentura/features/phantoms/domain/entity/joiner_review.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/screen/joiner_review_screen.dart';
 import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
@@ -35,6 +36,8 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
   StreamSubscription<RealtimeCatchUp>? _catchUps;
   StreamSubscription<RealtimeEntityChange>? _phantomChanges;
   MaterialPageRoute<void>? _visibleReview;
+  ValueNotifier<JoinerReview>? _displayed;
+  Future<void>? _acknowledging;
   bool _checking = false;
   bool _refreshRequested = false;
   bool _openPendingRequested = false;
@@ -129,14 +132,28 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         generation == _accountGeneration &&
         authCubit.state.currentAccountId == accountId;
     try {
+      final acknowledging = _acknowledging;
+      if (acknowledging != null) {
+        await acknowledging;
+        if (!isCurrent()) return;
+      }
+      final displayed = _displayed;
       final review = await repository.fetchJoinerReview();
       if (!isCurrent()) return;
-      final hasPending = review.pendingProposals.isNotEmpty;
-      _setHasPending(hasPending);
-      if (openPending) {
-        if (!hasPending) return;
-      } else {
-        if (review.isEmpty) return;
+      if (displayed != _displayed) {
+        // The user closed the review during the read. Check again after its
+        // acknowledgement instead of reopening it from an older snapshot.
+        _refreshRequested = true;
+        return;
+      }
+      // Acknowledgement controls automatic presentation, not Profile access.
+      _setHasPending(!review.isEmpty);
+      if (displayed != null) {
+        displayed.value = review;
+        return;
+      }
+      if (review.isEmpty) return;
+      if (!openPending) {
         // Older clients recorded a closed review on the device only. Move that
         // record to the account once, when it covers every pending proposal,
         // and never read it again.
@@ -164,24 +181,36 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         navigator = widget.router.navigatorKey.currentState;
       }
       if (navigator == null || !navigator.mounted) return;
+      final snapshot = ValueNotifier(review);
       final route = MaterialPageRoute<void>(
         fullscreenDialog: true,
-        builder: (_) => JoinerReviewScreen(
-          review: review,
-          repository: repository,
-          onPendingChanged: (hasPending) {
-            if (isCurrent()) _setHasPending(hasPending);
-          },
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: snapshot,
+          builder: (_, current, _) => JoinerReviewScreen(
+            review: current,
+            repository: repository,
+            onPendingChanged: (hasPending) {
+              if (isCurrent()) _setHasPending(hasPending);
+            },
+          ),
         ),
       );
       // A review opened by a catch-up also fulfils a tap queued during its read.
       _openPendingRequested = false;
       _visibleReview = route;
-      await navigator.push(route);
-      _visibleReview = null;
-      if (isCurrent() && !review.acknowledged) {
-        await repository.acknowledgeJoinerReview(review);
-      }
+      _displayed = snapshot;
+      // Keep the read loop available for realtime hints while the route is up.
+      unawaited(
+        navigator.push(route).then((_) {
+          _visibleReview = null;
+          _displayed = null;
+          final shown = snapshot.value;
+          if (isCurrent() && !shown.acknowledged) {
+            _acknowledging = _acknowledge(repository, shown);
+          }
+        }),
+      );
+      unawaited(route.completed.whenComplete(snapshot.dispose));
     } on Exception catch (error, trace) {
       _logger.warning('Could not check joiner review', error, trace);
     } finally {
@@ -190,6 +219,19 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         _refreshRequested = false;
         _scheduleReview();
       }
+    }
+  }
+
+  Future<void> _acknowledge(
+    PhantomRepositoryPort repository,
+    JoinerReview review,
+  ) async {
+    try {
+      await repository.acknowledgeJoinerReview(review);
+    } on Exception catch (error, trace) {
+      _logger.warning('Could not acknowledge joiner review', error, trace);
+    } finally {
+      _acknowledging = null;
     }
   }
 }

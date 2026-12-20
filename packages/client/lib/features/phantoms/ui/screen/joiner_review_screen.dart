@@ -27,9 +27,31 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
   late var _proposals = widget.review.pendingProposals;
   bool _saving = false;
 
+  @override
+  void didUpdateWidget(JoinerReviewScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.review != oldWidget.review) {
+      _proposals = widget.review.pendingProposals;
+    }
+  }
+
   void _dismissOnEscape() {
     if (_saving) return;
     Navigator.of(context).maybePop();
+  }
+
+  Future<void> _confirmRemoval() async {
+    final l10n = L10n.of(context)!;
+    final confirmed = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.joinerReviewRemove,
+      content: l10n.joinerReviewRemoveEffect,
+      confirmLabel: l10n.buttonRemove,
+      destructive: true,
+    );
+    if (confirmed == true && mounted) {
+      await _write(widget.repository.removeFromMaps);
+    }
   }
 
   Future<void> _write(
@@ -47,7 +69,16 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
             if (proposalId != null && proposal.id != proposalId) proposal,
         ];
       });
-      widget.onPendingChanged(_proposals.isNotEmpty);
+      final removed = proposalId == null;
+      widget.onPendingChanged(
+        _proposals.isNotEmpty || (!removed && widget.review.owners.isNotEmpty),
+      );
+      if (removed) {
+        showSnackBarOn(
+          ScaffoldMessenger.of(context),
+          text: L10n.of(context)!.joinerReviewRemovalSent,
+        );
+      }
     } on Exception {
       if (mounted) {
         final l10n = L10n.of(context)!;
@@ -130,9 +161,7 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
                       child: Text(l10n.joinerReviewContinue),
                     ),
                     TextButton(
-                      onPressed: _saving
-                          ? null
-                          : () => _write(widget.repository.removeFromMaps),
+                      onPressed: _saving ? null : _confirmRemoval,
                       style: TextButton.styleFrom(
                         foregroundColor: theme.colorScheme.error,
                       ),

@@ -11176,6 +11176,8 @@
   "joinerReviewReject": "Not me",
   "joinerReviewContinue": "Continue",
   "joinerReviewRemove": "Remove me from everyone's maps",
+  "joinerReviewRemoveEffect": "This will unlink your profile from entries on other people’s maps and decline all pending matches.",
+  "joinerReviewRemovalSent": "Removal request sent.",
   "personPanelLinkExisting": "This is someone already on Tentura…",
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},

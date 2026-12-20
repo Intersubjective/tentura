@@ -25,6 +25,7 @@ import 'package:tentura/data/service/invalidation_service.dart';
 import 'package:tentura/data/service/remote_api_client/realtime_transport_status.dart';
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
+import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
@@ -66,7 +67,9 @@ import '../../data/service/_session_account_test_harness.dart'
     show FakeRealtimeSocket, FakeRealtimeSocketFactory, waitUntil;
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/joiner_review_actions.dart';
 import '../../support/phone_surface.dart';
+import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../auth/auth_test_helpers.dart';
 
@@ -101,6 +104,336 @@ void main() {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     addTearDown(() => SharedPreferencesAsyncPlatform.instance = previous);
+  });
+
+  group('Unanswered map matches', () {
+    testWidgets(
+      'After accepting a second invite both owners can be revisited from '
+      'Profile without a manual proposal',
+      (tester) async {
+        final owners = {'U000000000001': 'Ivan'};
+        final server = _ReviewServer(
+          owners: owners,
+          acknowledged: true,
+          offersMapInvite: true,
+        );
+        final hints = _ReviewHints();
+        await _openWireReview(tester, server, (remote) async {
+          _expectProfileWithoutReview();
+          final invitation = InvitationRepository(remote);
+          final invite = AcceptInviteCubit(
+            invitation,
+            GetIt.I<UiEffectPort>(),
+            GetIt.I<PostJoinNavigationCubit>(),
+          );
+          addTearDown(invitation.dispose);
+          addTearDown(invite.close);
+          await invite.start(_invite);
+          expect(invite.state.needsConfirmation, isTrue);
+          await invite.confirmAccept();
+          await _settle(tester);
+          expect(server.acceptRequests, 1);
+
+          // The invite merge completes asynchronously. It adds an owner,
+          // not an LP id that could be sent to phantomLinkProposalAnswer.
+          final before = server.wireReads;
+          owners[_olgaId] = 'Olga';
+          await hints.deliver(tester);
+          expect(
+            server.wireReads,
+            greaterThan(before),
+            reason: 'The incoming match must refresh the review',
+          );
+          _expectReviewShowing('Ivan');
+          _expectReviewShowing('Olga');
+          expect(find.text(_heading), findsOneWidget);
+          await _tap(tester, find.text(_continue));
+          expect(server.answers, isEmpty);
+          expect(server.acknowledged, isTrue);
+          expect(tester.takeException(), isNull);
+        }, reviewSync: hints.sync);
+
+        // Keep both the browser store and the same signed-in account.
+        await _openWireReview(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          final before = server.wireReads;
+          await _tap(tester, find.text('Review map matches'));
+          expect(server.wireReads, greaterThan(before));
+          _expectReviewShowing('Ivan');
+          _expectReviewShowing('Olga');
+          expect(find.text(_remove).hitTestable(), findsOneWidget);
+          expect(
+            server.sent.map((call) => call.operationName),
+            isNot(contains('PhantomLinkProposalAnswer')),
+            reason: 'Opening the review must not answer on the user’s behalf',
+          );
+        });
+      },
+    );
+
+    testWidgets(
+      'Answering the last proposal leaves the separate invite owner on '
+      'Profile until no matches remain',
+      (tester) async {
+        final owners = {_olgaId: 'Olga'};
+        final server = _ReviewServer(
+          owners: owners,
+          proposals: {_firstProposal: 'Ivan'},
+        );
+        final hints = _ReviewHints();
+        await _openWireReview(tester, server, (_) async {
+          _expectReviewShowing('Olga');
+          _expectProposals(['Ivan']);
+          await _tap(tester, find.text(_reject));
+          expect(server.answers.single.$2, {
+            'id': _firstProposal,
+            'confirm': false,
+          });
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+          final before = server.wireReads;
+          await _tap(tester, find.text('Review map matches'));
+          expect(server.wireReads, greaterThan(before));
+          _expectReviewShowing('Olga');
+          expect(find.text('Ivan'), findsNothing);
+          expect(find.text(_proposal), findsNothing);
+          await _tap(tester, find.text(_continue));
+
+          // The remaining owner unlinks the entry on their own map.
+          owners.clear();
+          await hints.deliver(tester);
+          _expectProfileWithoutReview();
+          expect(find.text('Review map matches'), findsNothing);
+        }, reviewSync: hints.sync);
+      },
+    );
+
+    for (final language in ['en', 'ru']) {
+      final locale = Locale(language);
+      for (final input in ReviewInput.values) {
+        final mode = '$language, ${input.name}';
+        final ivan = language == 'ru' ? 'Иван' : 'Ivan';
+        final olga = language == 'ru' ? 'Ольга' : 'Olga';
+        Future<void> act(WidgetTester tester, Finder label) =>
+            activateReviewAction(tester, label, input);
+        testWidgets(
+          'A second invite merge updates the open owner list ($mode)',
+          (tester) async {
+            final owners = {'U000000000001': ivan};
+            final server = _ReviewServer(owners: owners);
+            final hints = _ReviewHints();
+
+            final l10n = lookupL10n(locale);
+            await _openWireReview(
+              tester,
+              server,
+              (_) async {
+                _expectReviewShowing(ivan);
+                expect(find.text(l10n.joinerReviewOwners(1)), findsOneWidget);
+                final before = server.wireReads;
+                owners[_olgaId] = olga;
+                await hints.deliver(tester);
+                _expectReviewShowing(ivan);
+                _expectReviewShowing(olga);
+                expect(
+                  server.wireReads,
+                  greaterThan(before),
+                  reason: 'The incoming match must refresh the review',
+                );
+                expect(find.text(l10n.joinerReviewOwners(2)), findsOneWidget);
+                expect(server.answers, isEmpty);
+                await act(tester, find.text(l10n.joinerReviewContinue));
+                await act(tester, find.text(l10n.joinerReviewOpen));
+                _expectReviewShowing(ivan);
+                _expectReviewShowing(olga);
+                expect(server.answers, isEmpty);
+                expect(tester.takeException(), isNull);
+              },
+              locale: locale,
+              reviewSync: hints.sync,
+            );
+          },
+        );
+
+        testWidgets(
+          'An incoming match joins the open review and each owner can be '
+          'answered independently ($mode)',
+          (tester) async {
+            final server = _ReviewServer(proposals: {_firstProposal: ivan});
+            final hints = _ReviewHints();
+
+            final l10n = lookupL10n(locale);
+            await _openWireReview(
+              tester,
+              server,
+              (_) async {
+                _expectReviewShowing(ivan);
+                final before = server.wireReads;
+                server.pending[_secondProposal] = olga;
+                await hints.deliver(tester);
+                _expectReviewShowing(ivan);
+                _expectReviewShowing(olga);
+                expect(
+                  server.wireReads,
+                  greaterThan(before),
+                  reason: 'The incoming match must refresh the review',
+                );
+                expect(find.text(l10n.joinerReviewQuestion), findsNWidgets(2));
+
+                Finder answer(String owner, String label) => find.descendant(
+                  of: find.ancestor(
+                    of: find.text(owner),
+                    matching: find.byType(TenturaTechCard),
+                  ),
+                  matching: find.text(label),
+                );
+                await act(tester, answer(olga, l10n.joinerReviewReject));
+                expect(server.answers.single.$1, _answerField);
+                expect(server.answers.single.$2, {
+                  'id': _secondProposal,
+                  'confirm': false,
+                });
+                expect(find.text(olga), findsNothing);
+                _expectReviewShowing(ivan);
+                await act(tester, find.text(l10n.joinerReviewContinue));
+                await act(tester, find.text(l10n.joinerReviewOpen));
+                expect(find.text(olga), findsNothing);
+                await act(tester, answer(ivan, l10n.joinerReviewConfirm));
+                expect(server.answers, hasLength(2));
+                expect(server.answers.last.$1, _answerField);
+                expect(server.answers.last.$2, {
+                  'id': _firstProposal,
+                  'confirm': true,
+                });
+                expect(find.text(l10n.joinerReviewQuestion), findsNothing);
+                await act(tester, find.text(l10n.joinerReviewContinue));
+                _expectProfileWithoutReview();
+                expect(find.text(l10n.joinerReviewOpen), findsNothing);
+                expect(tester.takeException(), isNull);
+              },
+              locale: locale,
+              reviewSync: hints.sync,
+            );
+          },
+        );
+
+        for (final exit in ['Back', 'Continue']) {
+          for (final count in [1, 2]) {
+            for (final pending in [false, true]) {
+              testWidgets(
+                '$exit keeps invite matches and removal reachable from Profile ($mode, owners: $count, pending: $pending)',
+                (tester) async {
+                  final l10n = lookupL10n(locale);
+                  final owners = {
+                    _olgaId: olga,
+                    if (count == 2) 'U000000000001': ivan,
+                  };
+                  final server = _ReviewServer(
+                    owners: owners,
+                    proposals: {if (pending) _firstProposal: 'Vera'},
+                  );
+                  await _openWireReview(tester, server, (_) async {
+                    Future<void> leaveAndReturn({
+                      required bool unanswered,
+                    }) async {
+                      owners.values.forEach(_expectReviewShowing);
+                      if (exit == 'Back') {
+                        await tester.binding.handlePopRoute();
+                        await _settle(tester);
+                      } else {
+                        await act(tester, find.text(l10n.joinerReviewContinue));
+                      }
+                      _expectProfileWithoutReview();
+                      final before = server.wireReads;
+                      await act(tester, find.text(l10n.joinerReviewOpen));
+                      expect(server.wireReads, greaterThan(before));
+                      owners.values.forEach(_expectReviewShowing);
+                      expect(
+                        find.text('Vera'),
+                        unanswered ? findsOneWidget : findsNothing,
+                      );
+                      expect(
+                        find.text(l10n.joinerReviewQuestion),
+                        unanswered ? findsOneWidget : findsNothing,
+                      );
+                    }
+
+                    await leaveAndReturn(unanswered: pending);
+                    expect(server.answers, isEmpty);
+                    if (pending) {
+                      await act(tester, find.text(l10n.joinerReviewReject));
+                      expect(server.answers.single.$2, {
+                        'id': _firstProposal,
+                        'confirm': false,
+                      });
+                      await leaveAndReturn(unanswered: false);
+                    }
+                    await activateRemoval(tester, l10n, input);
+                    expect(server.removals, isEmpty);
+                    expect(find.byType(TenturaConfirmDialog), findsOneWidget);
+                    expect(server.answers, hasLength(pending ? 1 : 0));
+                    expect(tester.takeException(), isNull);
+                  }, locale: locale);
+                },
+              );
+            }
+          }
+        }
+
+        testWidgets(
+          'Cancel keeps the invite and pending match intact ($mode)',
+          (tester) async {
+            final l10n = lookupL10n(locale);
+            final server = _ReviewServer(
+              owners: {_olgaId: 'Olga'},
+              proposals: {_firstProposal: 'Ivan'},
+            );
+            await _openWireReview(tester, server, (_) async {
+              _expectReviewShowing('Olga');
+              _expectReviewShowing('Ivan');
+              await _requestRemoval(tester, server, locale, input);
+              await decideRemoval(tester, input, confirm: false);
+              _expectReviewShowing('Olga');
+              _expectReviewShowing('Ivan');
+              expect(find.text(l10n.joinerReviewQuestion), findsOneWidget);
+              expect(server.answers, isEmpty);
+              expect(server.removals, isEmpty);
+              expect(tester.takeException(), isNull);
+            }, locale: locale);
+          },
+        );
+
+        for (final count in [1, 2]) {
+          for (final pending in [false, true]) {
+            testWidgets('Confirm sends one removal and shows visible success '
+                '($mode, owners: $count, pending: $pending)', (tester) async {
+              final l10n = lookupL10n(locale);
+              final server = _ReviewServer(
+                owners: {
+                  _olgaId: 'Olga',
+                  if (count == 2) 'U000000000001': 'Vera',
+                },
+                proposals: {if (pending) _firstProposal: 'Ivan'},
+              );
+              await _openWireReview(tester, server, (_) async {
+                server.owners.values.forEach(_expectReviewShowing);
+                expect(
+                  find.text(l10n.joinerReviewQuestion),
+                  pending ? findsOneWidget : findsNothing,
+                );
+                await _requestRemoval(tester, server, locale, input);
+                await decideRemoval(tester, input, confirm: true);
+                expect(server.removals, hasLength(1));
+                expect(server.removals.single.$2, isEmpty);
+                expect(server.answers.single.$1, _removeField);
+                expect(find.text(l10n.joinerReviewQuestion), findsNothing);
+                _expectRemovalSuccess(tester, locale);
+              }, locale: locale);
+            });
+          }
+        }
+      }
+    }
   });
 
   group('Review updates in the current session', () {
@@ -309,32 +642,42 @@ void main() {
       });
     });
 
-    testWidgets('An owners-only review stays closed until a proposal arrives', (
-      tester,
-    ) async {
-      final server = _ReviewServer(
-        owners: {'U000000000001': 'Vadim', 'U000000000002': 'Ivan'},
-      );
-      final sync = buildTestRealtimeSync();
-      await _signUp(tester, server, (_) async {
-        expect(find.text(_heading, findRichText: true), findsOneWidget);
-        await _tap(tester, find.text(_continue));
-        await _catchUp(tester, sync.port, epoch: 2);
-        _expectProfileWithoutReview();
-        expect(find.byKey(_reviewEntryKey), findsNothing);
-      }, reviewSync: sync);
+    testWidgets(
+      'An owners-only review stays reachable without reopening until a '
+      'proposal arrives',
+      (tester) async {
+        final server = _ReviewServer(
+          owners: {'U000000000001': 'Vadim', 'U000000000002': 'Ivan'},
+        );
+        final sync = buildTestRealtimeSync();
+        await _openWireReview(
+          tester,
+          server,
+          (_) async {
+            expect(find.text(_heading, findRichText: true), findsOneWidget);
+            await _tap(tester, find.text(_continue));
+            await _catchUp(tester, sync.port, epoch: 2);
+            _expectProfileWithoutReview();
+            expect(find.byKey(_reviewEntryKey).hitTestable(), findsOneWidget);
+            expect(find.text('Review map matches'), findsOneWidget);
+          },
+          signUp: true,
+          reviewSync: sync,
+        );
 
-      await _openApp(tester, server, (_) async {
-        _expectProfileWithoutReview();
-        expect(find.byKey(_reviewEntryKey), findsNothing);
-      });
+        await _openWireReview(tester, server, (_) async {
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey).hitTestable(), findsOneWidget);
+          expect(find.text('Review map matches'), findsOneWidget);
+        });
 
-      server.pending[_firstProposal] = 'Oleg';
-      await _openApp(tester, server, (_) async {
-        _expectProposals(['Oleg']);
-        _expectMutations(server, [_acknowledgeField]);
-      });
-    });
+        server.pending[_firstProposal] = 'Oleg';
+        await _openWireReview(tester, server, (_) async {
+          _expectProposals(['Oleg']);
+          _expectMutations(server, [_acknowledgeField]);
+        });
+      },
+    );
 
     for (final (answer, confirm) in [(_accept, true), (_reject, false)]) {
       testWidgets('The profile entry lets the user answer with “$answer”', (
@@ -363,27 +706,29 @@ void main() {
       });
     }
 
-    testWidgets('Removing yourself from maps clears the profile review entry', (
-      tester,
-    ) async {
-      await _openApp(tester, _ReviewServer(), (_) async {
-        _expectProfileWithoutReview();
-        expect(find.byKey(_reviewEntryKey), findsNothing);
-      });
-      final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
-      await _openApp(tester, server, (_) async {
-        _expectProposals(['Vadim']);
-        await _tap(tester, find.text(_continue));
-        await _openPendingReview(tester);
+    testWidgets(
+      'Confirmed removal gives feedback and clears the profile review entry',
+      (tester) async {
+        await _openWireReview(tester, _ReviewServer(), (_) async {
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey), findsNothing);
+        });
+        final server = _ReviewServer(proposals: {_firstProposal: 'Vadim'});
+        await _openWireReview(tester, server, (_) async {
+          _expectProposals(['Vadim']);
+          await _tap(tester, find.text(_continue));
+          await _openPendingReview(tester);
 
-        await _removeFromMaps(tester);
-        expect(server.answers.map((call) => call.$1), [_removeField]);
-        expect(find.text(_proposal, findRichText: true), findsNothing);
-        await _tap(tester, find.text(_continue));
-        _expectProfileWithoutReview();
-        expect(find.byKey(_reviewEntryKey), findsNothing);
-      });
-    });
+          await _removeFromMaps(tester, server);
+          _expectRemovalSuccess(tester, const Locale('en'));
+          expect(server.answers.map((call) => call.$1), [_removeField]);
+          expect(find.text(_proposal, findRichText: true), findsNothing);
+          await _tap(tester, find.text(_continue));
+          _expectProfileWithoutReview();
+          expect(find.byKey(_reviewEntryKey), findsNothing);
+        });
+      },
+    );
 
     testWidgets(
       'The Russian profile entry opens pending review after restart',
@@ -697,15 +1042,16 @@ void main() {
       final server = _ReviewServer(
         proposals: {_firstProposal: 'Vadim', _secondProposal: 'Ivan'},
       );
-      await _signUp(tester, server, (_) async {
+      await _openWireReview(tester, server, (_) async {
         _expectProposals(['Vadim', 'Ivan']);
-        await _removeFromMaps(tester);
+        await _removeFromMaps(tester, server);
+        _expectRemovalSuccess(tester, const Locale('en'));
         expect(server.mutations.map((call) => call.$1), [_removeField]);
         expect(server.mutations.single.$2, isEmpty);
         expect(find.text(_proposal, findRichText: true), findsNothing);
         expect(find.text('Vadim', findRichText: true), findsNothing);
         expect(find.text('Ivan', findRichText: true), findsNothing);
-      });
+      }, signUp: true);
     },
   );
 
@@ -725,7 +1071,7 @@ void main() {
         await _signUp(tester, server, (_) async {
           _expectProposals(['Vadim', 'Ivan']);
           if (field == _removeField) {
-            await _removeFromMaps(tester);
+            await _removeFromMaps(tester, server);
           } else {
             await _tap(tester, find.text(action).first);
           }
@@ -953,20 +1299,37 @@ Future<void> _tap(WidgetTester tester, Finder button) async {
   await _settle(tester);
 }
 
-Future<void> _removeFromMaps(WidgetTester tester) async {
-  await _tap(tester, find.text(_remove));
-  final dialog = find.byType(AlertDialog);
-  if (dialog.evaluate().isNotEmpty) {
-    await _tap(
-      tester,
-      find.descendant(
-        of: dialog,
-        matching: find.textContaining(
-          RegExp(r'^(?:OK|Remove|Yes|Confirm|Remove me)$'),
-        ),
-      ),
-    );
-  }
+Future<void> _requestRemoval(
+  WidgetTester tester,
+  _ReviewServer server,
+  Locale locale,
+  ReviewInput input,
+) async {
+  final l10n = lookupL10n(locale);
+  await activateRemoval(tester, l10n, input);
+  expect(
+    server.removals,
+    isEmpty,
+    reason: 'No removal before explicit consent',
+  );
+  expect(server.answers, isEmpty);
+  expectRemovalExplanation(
+    tester,
+    l10n,
+    hasOwners: server.owners.isNotEmpty,
+    hasPending: server.pending.isNotEmpty,
+  );
+  _expectPublicCopy();
+}
+
+void _expectRemovalSuccess(WidgetTester tester, Locale locale) {
+  expectRemovalSuccess(tester, lookupL10n(locale));
+  _expectPublicCopy();
+}
+
+Future<void> _removeFromMaps(WidgetTester tester, _ReviewServer server) async {
+  await _requestRemoval(tester, server, const Locale('en'), ReviewInput.touch);
+  await decideRemoval(tester, ReviewInput.touch, confirm: true);
 }
 
 Future<void> _signUp(
@@ -984,6 +1347,43 @@ Future<void> _signUp(
   reviewSync: reviewSync,
 );
 
+/// Ferry captures the harness client at sign-in. The app fixture's nested
+/// HTTP zone serves only the separate REST invitation preview/accept calls.
+Future<void> _openWireReview(
+  WidgetTester tester,
+  _ReviewServer server,
+  Future<void> Function(RemoteApiService remote) verify, {
+  bool signUp = false,
+  Locale locale = const Locale('en'),
+  ({RealtimeSyncCase case_, TestRealtimeSyncPort port})? reviewSync,
+}) {
+  final before = server.wireReads;
+  final paths = <String>[];
+  return withRemoteWire(
+    const {},
+    server.sent,
+    (remote) => _openApp(
+      tester,
+      server,
+      (_) async {
+        expect(server.wireReads, greaterThan(before));
+        await verify(remote);
+      },
+      locale: locale,
+      reviewSync: reviewSync,
+      suppliedRemote: remote,
+      signUp: signUp,
+    ),
+    requestPaths: paths,
+    responseFor: (request) async => request.variables,
+    selectResponse: (query, variables) =>
+        server.graphql(query, variables, paths.last)['data']
+            as Map<String, dynamic>,
+    sessionSubject: server.viewer,
+    deferClose: addTearDown,
+  );
+}
+
 Future<void> _openApp(
   WidgetTester tester,
   _ReviewServer server,
@@ -992,12 +1392,14 @@ Future<void> _openApp(
   Locale locale = const Locale('en'),
   ({RealtimeSyncCase case_, TestRealtimeSyncPort port})? reviewSync,
   _ReviewWire? wire,
+  RemoteApiService? suppliedRemote,
 }) => http.runWithClient(() async {
   await usePhoneSurface(tester);
   final remote =
+      suppliedRemote ??
       wire?.remote ??
       RemoteApiService(_env, const WebSocketClientRealtimeSocketFactory());
-  if (wire == null) await remote.setSessionAuth();
+  if (wire == null && suppliedRemote == null) await remote.setSessionAuth();
   final fixture = ConstellationStoreFixture(
     ConstellationRepository(remote),
     accountId: server.viewer,
@@ -1041,7 +1443,9 @@ Future<void> _openApp(
     builder: (_) => AutoTabsRouter(
       routes: [for (final tab in HomeTabSpec.all) tab.shell()],
       duration: Duration.zero,
-      builder: (_, child) => child,
+      // HomeRailLayout.compact gives the tabs a single root Scaffold. Without
+      // it each mounted tab duplicates the app messenger’s SnackBar Hero.
+      builder: (_, child) => Scaffold(body: child),
     ),
   );
   MyWorkRoute.page = PageInfo(
@@ -1082,7 +1486,7 @@ Future<void> _openApp(
       ? '$kPathSignUp/$_invite'
       : kPathProfile;
   addTearDown(tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
-  if (wire == null) addTearDown(remote.close);
+  if (wire == null && suppliedRemote == null) addTearDown(remote.close);
   addTearDown(sync.port.dispose);
   addTearDown(realtime.close);
   addTearDown(screen.close);
@@ -1152,6 +1556,11 @@ final class _ReviewServer {
   final bool withTies;
   final bool offersMapInvite;
   final mutations = <(String, Map<String, Object?>)>[];
+  final sent = <WireSent>[];
+  int get wireReads =>
+      sent.where((call) => call.operationName == 'JoinerReview').length;
+  Iterable<(String, Map<String, Object?>)> get removals =>
+      mutations.where((call) => call.$1 == _removeField);
   int reviewReads = 0;
   int acceptRequests = 0;
 
@@ -1268,11 +1677,24 @@ final class _ReviewServer {
       }
     }
     final body = jsonDecode(request.body) as Map<String, dynamic>;
-    final document = parseString(body['query'] as String);
+    return _json(
+      graphql(
+        body['query'] as String,
+        (body['variables'] as Map<String, dynamic>?) ?? const {},
+        request.url.path,
+      ),
+    );
+  }
+
+  Map<String, dynamic> graphql(
+    String query,
+    Map<String, dynamic> variables,
+    String path,
+  ) {
+    final document = parseString(query);
     final operation = document.definitions
         .whereType<OperationDefinitionNode>()
         .single;
-    final variables = (body['variables'] as Map<String, dynamic>?) ?? const {};
     final root = operation.selectionSet.selections
         .whereType<FieldNode>()
         .singleWhere((field) => field.name.value != '__typename');
@@ -1280,7 +1702,7 @@ final class _ReviewServer {
     final isMutation = operation.type == OperationType.mutation;
     if (name == 'joinerReview' || isMutation) {
       expect(
-        request.url.path,
+        path,
         '/api/v2/graphql',
         reason: '${operation.name?.value} must use Tentura V2 GraphQL',
       );
@@ -1295,12 +1717,12 @@ final class _ReviewServer {
       ));
     }
     if (name == failingField) {
-      return _json({
+      return {
         'data': null,
         'errors': [
           {'message': 'The request failed'},
         ],
-      });
+      };
     }
     final Object? payload;
     switch (name) {
@@ -1348,12 +1770,12 @@ final class _ReviewServer {
       default:
         throw StateError('Unexpected GraphQL field $name');
     }
-    return _json({
+    return {
       'data': {
         '__typename': isMutation ? 'mutation_root' : 'query_root',
         root.alias?.value ?? name: payload,
       },
-    });
+    };
   }
 
   static Object? _argument(ValueNode value, Map<String, dynamic> variables) =>

@@ -6970,6 +6970,8 @@
   "joinerReviewReject": "Не я",
   "joinerReviewContinue": "Продолжить",
   "joinerReviewRemove": "Убрать меня со всех карт",
+  "joinerReviewRemoveEffect": "Ваш профиль будет отвязан от записей на чужих картах. Все неподтверждённые совпадения будут отклонены.",
+  "joinerReviewRemovalSent": "Запрос на удаление отправлен.",
   "personPanelLinkExisting": "Этот человек уже в Тентуре…",
   "personLinkMerged": "Запись «{name}» связана с аккаунтом в Тентуре",
   "personLinkUnlink": "Разъединить",
