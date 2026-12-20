@@ -1,5 +1,4 @@
 import 'package:injectable/injectable.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tentura/data/service/remote_api_client/remote_request_client.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
@@ -13,7 +12,6 @@ class EmailDiscoverabilityRepository
   EmailDiscoverabilityRepository(this._remote);
 
   final RemoteRequestClient _remote;
-  final _preferences = SharedPreferencesAsync();
 
   static const _label = 'EmailDiscoverability';
 
@@ -36,13 +34,18 @@ class EmailDiscoverabilityRepository
       );
 
   @override
-  Future<bool> isExplainerDismissed(String accountId) async =>
-      await _preferences.getBool(_dismissalKey(accountId)) ?? false;
+  Future<bool> isExplainerDismissed() => _remote
+      .request(GEmailDiscoverabilityExplainerDismissedReq())
+      .firstLinkResponse(label: _label)
+      .then(
+        (result) => result
+            .dataOrThrow(label: _label)
+            .emailDiscoverabilityExplainerDismissed,
+      );
 
   @override
-  Future<void> dismissExplainer(String accountId) =>
-      _preferences.setBool(_dismissalKey(accountId), true);
-
-  static String _dismissalKey(String accountId) =>
-      'emailDiscoverability:explainerDismissed:$accountId';
+  Future<void> dismissExplainer() => _remote
+      .request(GEmailDiscoverabilityExplainerDismissReq())
+      .firstLinkResponse(label: _label)
+      .then((result) => result.dataOrThrow(label: _label));
 }

@@ -317,7 +317,11 @@ Future<_SignupRouter> _openInvite(
         'expires_in': 3600,
       };
     } else {
-      expect(request.method, 'GET');
+      // A closed Request's dialog also POSTs the preview to consume the invite.
+      expect(
+        request.method,
+        (lapsed ?? false) && !(signup ?? false) ? isIn(['GET', 'POST']) : 'GET',
+      );
       expect(request.url.path, '/api/v2/invite/$_code/preview');
       expect(request.headers['Authorization'], 'Bearer test-token');
       body = _preview(lapsed: lapsed, signup: signup);

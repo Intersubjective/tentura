@@ -16,4 +16,8 @@ abstract interface class RequestInvitePreviewPort
     String code,
     String requestId,
   );
+
+  /// Records that the signed-in account opened the closed-Request dialog,
+  /// which uses the invite up on the server.
+  Future<void> recordClosedRequestOpened(String code, {String? requestId});
 }

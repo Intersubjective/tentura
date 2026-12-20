@@ -129,7 +129,10 @@ SELECT user_id, origin FROM public.phantom_merge WHERE phantom_id = @phantom
       expect(await mergeRows(), isEmpty);
     }
 
-    Future<T> withMergeCommitFailure<T>(Future<T> Function() body) async {
+    Future<T> withMergeCommitFailure<T>(
+      Future<T> Function() body, {
+      String table = 'phantom_merge',
+    }) async {
       await writer.execute('''
 CREATE FUNCTION public.test_fail_merge_commit() RETURNS trigger
 LANGUAGE plpgsql AS \$\$
@@ -141,13 +144,13 @@ END;
       try {
         await writer.execute('''
 CREATE CONSTRAINT TRIGGER test_fail_merge_commit
-AFTER INSERT ON public.phantom_merge DEFERRABLE INITIALLY DEFERRED
+AFTER INSERT ON public.$table DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.test_fail_merge_commit()
 ''');
         return await body();
       } finally {
         await writer.execute(
-          'DROP TRIGGER IF EXISTS test_fail_merge_commit ON public.phantom_merge',
+          'DROP TRIGGER IF EXISTS test_fail_merge_commit ON public.$table',
         );
         await writer.execute('DROP FUNCTION public.test_fail_merge_commit()');
       }
@@ -274,7 +277,7 @@ VALUES (@owner, @joiner, 1)
         Future<bool> link() =>
             merges.link(ownerId: _owner, phantomId: phantom, userId: _joiner);
 
-        await withMergeCommitFailure(() async {
+        await withMergeCommitFailure(table: 'phantom_link_proposal', () async {
           await expectLater(
             link(),
             throwsA(
@@ -291,7 +294,7 @@ VALUES (@owner, @joiner, 1)
             recorder.messages,
             isNot(contains(containsPair('user_ids', contains(_joiner)))),
             reason:
-                'A rolled-back merge cannot invalidate the joiner’s review.',
+                'A rolled-back proposal cannot invalidate the joiner’s review.',
           );
         });
         recorder.messages.clear();
@@ -299,16 +302,16 @@ VALUES (@owner, @joiner, 1)
         expect(await link(), isTrue);
         await recorder.flush(sendBarrier: barrier);
 
-        expect((await mergeRows()).single.toColumnMap(), {
-          'user_id': _joiner,
-          'origin': 3,
-        });
+        expect(
+          await mergeRows(),
+          isEmpty,
+          reason: 'The link waits for the joiner’s answer.',
+        );
         final proposals = await writer.execute(
           Sql.named('''
 SELECT p.id, p.user_id, p.state
 FROM public.phantom_link_proposal p
-JOIN public.phantom_merge m ON m.id = p.merge_id
-WHERE m.phantom_id = @phantom
+WHERE p.phantom_id = @phantom
 '''),
           parameters: {'phantom': phantom},
         );

@@ -17,6 +17,8 @@ import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_cards.dart';
 import 'package:tentura/features/my_work/ui/widget/my_work_empty_body.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/beacon_card_primitives.dart';
 
 import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
@@ -32,6 +34,7 @@ MyWorkCardViewModel _card(
   bool helping = false,
   bool roomAccess = false,
   bool archived = false,
+  bool admitted = false,
 }) {
   final updatedAt = DateTime.now().subtract(
     const Duration(hours: 2, minutes: 15),
@@ -54,8 +57,10 @@ MyWorkCardViewModel _card(
         ? (roomAccess ? BeaconAccessReason.steward : BeaconAccessReason.applied)
               .bit
         : BeaconAccessReason.author.bit,
-    admittedHelperCount: status == BeaconStatus.enoughHelp ? 1 : 0,
-    admittedHelperUsers: status == BeaconStatus.enoughHelp ? [_neighbor] : [],
+    admittedHelperCount: admitted || status == BeaconStatus.enoughHelp ? 1 : 0,
+    admittedHelperUsers: admitted || status == BeaconStatus.enoughHelp
+        ? [_neighbor]
+        : [],
   );
   final List<MyWorkHelpOfferedRow> offers = helping
       ? [
@@ -141,6 +146,221 @@ Future<void> _mount(
 
 void main() {
   setUpRequestsTitleTests();
+
+  testWidgets(
+    'An aligned overdue step leaves Open discussion as the only action',
+    (tester) async {
+      final navigator = registerFakeAppNavigator();
+      final vm = _card('arranged', BeaconStatus.enoughHelp);
+      await _mount(tester, [
+        vm.copyWith(
+          beacon: vm.beacon.copyWith(
+            endAt: DateTime.now().subtract(const Duration(days: 1)),
+          ),
+          roomCurrentLine: 'Collect paint',
+        ),
+      ]);
+      final card = _renderedCard('arranged');
+      final discussion = _control(card, 'Open discussion');
+      expect(_controls(card), findsOneWidget);
+      expect(discussion, findsOneWidget);
+      final step = tester.getRect(
+        descendantOf(card, find.text('Collect paint')),
+      );
+      final deadline = tester.getRect(
+        descendantOf(card, find.text('Deadline passed')),
+      );
+      expect(tester.getTopLeft(discussion).dy, greaterThan(step.bottom));
+      await tester.tap(discussion);
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'arranged'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+      expect(step.left, closeTo(deadline.left, .5));
+    },
+  );
+
+  // Who may do what on a card, per role: the visible action, the overflow
+  // menu and the lifecycle phase the header names.
+  for (final (
+        role,
+        id,
+        status,
+        helping,
+        roomAccess,
+        filter,
+        lifecycle,
+        controls,
+        menu,
+      )
+      in [
+        (
+          'author of a seeking Request',
+          'seeking',
+          BeaconStatus.open,
+          false,
+          false,
+          MyWorkFilter.active,
+          'Looking for helpers',
+          ['Forward'],
+          [
+            'Cancel request',
+            'Edit request',
+            'Create from this request',
+            'Forward',
+            'Track of forwards',
+            'Delete request',
+          ],
+        ),
+        (
+          'author coordinating an admitted helper',
+          'coordinating',
+          BeaconStatus.open,
+          false,
+          false,
+          MyWorkFilter.active,
+          'Coordinating the plan',
+          ['Open discussion'],
+          [
+            'Cancel request',
+            'Edit request',
+            'Create from this request',
+            'Forward',
+            'Track of forwards',
+            'Delete request',
+          ],
+        ),
+        (
+          'author of an arranged Request',
+          'arranged',
+          BeaconStatus.enoughHelp,
+          false,
+          false,
+          MyWorkFilter.active,
+          'Enough help',
+          ['Open discussion'],
+          [
+            'Edit request',
+            'Create from this request',
+            'Forward',
+            'Track of forwards',
+            'Delete request',
+          ],
+        ),
+        (
+          'helper in the room',
+          'helping',
+          BeaconStatus.open,
+          true,
+          true,
+          MyWorkFilter.helpOffered,
+          'Open',
+          ['Open discussion'],
+          [
+            'Create from this request',
+            'Withdraw help offer',
+            'Archive',
+            'Forward',
+            'Track of forwards',
+            'Complaint',
+          ],
+        ),
+        (
+          'helper waiting for an answer',
+          'waiting',
+          BeaconStatus.open,
+          true,
+          false,
+          MyWorkFilter.helpOffered,
+          'Open',
+          ['View offer'],
+          [
+            'Create from this request',
+            'Withdraw help offer',
+            'Archive',
+            'Forward',
+            'Track of forwards',
+            'Complaint',
+          ],
+        ),
+        (
+          'author of a closed Request',
+          'finished',
+          BeaconStatus.closed,
+          false,
+          false,
+          MyWorkFilter.active,
+          null,
+          ['Archive'],
+          ['Create from this request', 'Track of forwards', 'Delete request'],
+        ),
+      ]) {
+    testWidgets(
+      'the $role keeps the same visible actions and overflow menu',
+      (tester) async {
+        await _mount(tester, [
+          _card(
+            id,
+            status,
+            helping: helping,
+            roomAccess: roomAccess,
+            admitted: id == 'coordinating',
+          ),
+        ], filter: filter);
+        final card = _renderedCard(id);
+        expect(card, findsOneWidget);
+
+        final statusNode = descendantOf(
+          card,
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.identifier == TestIds.myWorkRoomStatus(id),
+          ),
+        );
+        final statusText = [
+          for (final text in tester.widgetList<RichText>(
+            descendantOf(statusNode, find.byType(RichText)),
+          ))
+            text.text.toPlainText(),
+        ].join(' ');
+        if (lifecycle != null) {
+          expect(statusText, lifecycle);
+        } else {
+          expect(statusText, isNot(statusText.toUpperCase()));
+        }
+
+        final visible = [
+          for (final action in _controls(card).evaluate())
+            for (final label
+                in find
+                    .descendant(
+                      of: find.byWidget(action.widget),
+                      matching: find.byType(Text),
+                    )
+                    .evaluate())
+              (label.widget as Text).data,
+        ];
+        expect(visible, controls);
+
+        await tester.tap(descendantOf(card, find.byType(BeaconOverflowMenu)));
+        await tester.pumpAndSettle();
+        final items = [
+          for (final item in find.byType(PopupMenuItem<String>).evaluate())
+            for (final label
+                in find
+                    .descendant(
+                      of: find.byWidget(item.widget),
+                      matching: find.byType(Text),
+                    )
+                    .evaluate())
+              (label.widget as Text).data,
+        ];
+        expect(items, menu);
+      },
+    );
+  }
 
   testWidgets('a seeking Request has one tonal Forward action', (tester) async {
     await _mount(tester, [_card('seeking', BeaconStatus.open)]);
@@ -354,7 +574,7 @@ void main() {
       expect(_control(card, 'Send'), findsOneWidget);
       expect(_controls(card), findsNWidgets(2));
       expect(
-        descendantOf(card, find.text('DRAFT · NOT POSTED')),
+        descendantOf(card, find.text('Draft · not posted')),
         findsOneWidget,
       );
     },
@@ -580,4 +800,163 @@ void main() {
       },
     );
   }
+
+  group('Footer layout keeps states and callbacks', () {
+    testWidgets('Forward opens the forward flow for that Request', (
+      tester,
+    ) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(tester, [_card('seeking', BeaconStatus.open)]);
+      await tester.tap(_control(_renderedCard('seeking'), 'Forward'));
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'forwardBeacon');
+      expect(intent.args, containsPair('beaconId', 'seeking'));
+    });
+
+    testWidgets('Open discussion opens the Request on its chat tab', (
+      tester,
+    ) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(tester, [_card('arranged', BeaconStatus.enoughHelp)]);
+      await tester.tap(_control(_renderedCard('arranged'), 'Open discussion'));
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'arranged'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+    });
+
+    testWidgets('a helper Open discussion opens the chat tab', (tester) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(tester, [
+        _card('offered', BeaconStatus.open, helping: true, roomAccess: true),
+      ], filter: MyWorkFilter.helpOffered);
+      await tester.tap(_control(_renderedCard('offered'), 'Open discussion'));
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'offered'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabThreads));
+    });
+
+    testWidgets('View offer opens the people tab', (tester) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(tester, [
+        _card('offered', BeaconStatus.open, helping: true),
+      ], filter: MyWorkFilter.helpOffered);
+      await tester.tap(_control(_renderedCard('offered'), 'View offer'));
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'openBeacon');
+      expect(intent.args, containsPair('id', 'offered'));
+      expect(intent.args, containsPair('viewTab', kBeaconViewTabPeople));
+    });
+
+    testWidgets('Send opens the draft on its recipients tab', (tester) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(
+        tester,
+        [_card('draft', BeaconStatus.draft)],
+        filter: MyWorkFilter.drafts,
+      );
+      await tester.tap(_control(_renderedCard('draft'), 'Send'));
+      await tester.pump();
+      final intent = navigator.intents.single;
+      expect(intent.method, 'createBeacon');
+      expect(intent.args, containsPair('draftId', 'draft'));
+      expect(
+        intent.args,
+        containsPair('initialTab', kBeaconCreateTabRecipients),
+      );
+    });
+
+    testWidgets('a needs-you card keeps the attention surface and its rows', (
+      tester,
+    ) async {
+      await mountRequests(
+        tester,
+        stubRequestsDesk(loadedRequests(needsYou: 1)),
+      );
+      final card = _renderedCard('review-0');
+      expect(card, findsOneWidget);
+      final shell = descendantOf(card, find.byType(BeaconCardShell));
+      expect(tester.widget<BeaconCardShell>(shell).attention, isTrue);
+      final tech = descendantOf(shell, find.byType(TenturaTechCard)).first;
+      expect(
+        tester
+            .widget<Material>(descendantOf(tech, find.byType(Material)).first)
+            .color,
+        tester.element(card).tt.attentionContainer,
+      );
+      expect(
+        descendantOf(
+          card,
+          find.text(lookupL10n(const Locale('en')).myWorkMoreDecisions(1)),
+        ),
+        findsOneWidget,
+        reason: 'The decisions waiting on the viewer are still counted',
+      );
+    });
+
+    testWidgets('unread messages keep their count on the card', (
+      tester,
+    ) async {
+      final vm = _card('chatty', BeaconStatus.enoughHelp).copyWith(
+        roomLatestMessageText: 'Parking sorted?',
+        roomLatestMessageAuthorId: _neighbor.id,
+        roomLatestMessageAuthorName: _neighbor.displayName,
+        roomLatestMessageAt: DateTime.now().subtract(
+          const Duration(minutes: 3),
+        ),
+        roomUnreadCount: 2,
+      );
+      await _mount(tester, [vm]);
+      final l10n = lookupL10n(const Locale('en'));
+      expect(
+        descendantOf(
+          _renderedCard('chatty'),
+          find.text(l10n.myWorkUnreadCount(2)),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('while decisions refresh the footer action is withheld', (
+      tester,
+    ) async {
+      await mountRequests(
+        tester,
+        stubRequestsDesk(
+          loadedRequests().copyWith(
+            refreshingDecisions: true,
+            nonArchivedCards: [_card('arranged', BeaconStatus.enoughHelp)],
+          ),
+        ),
+      );
+      final card = _renderedCard('arranged');
+      expect(card, findsOneWidget);
+      expect(_control(card, 'Open discussion'), findsNothing);
+    });
+
+    testWidgets('an archived card keeps its role line and Restore', (
+      tester,
+    ) async {
+      final navigator = registerFakeAppNavigator();
+      await _mount(
+        tester,
+        [_card('old', BeaconStatus.closed, archived: true)],
+        filter: MyWorkFilter.archived,
+      );
+      final l10n = lookupL10n(const Locale('en'));
+      final card = _renderedCard('old');
+      expect(card, findsOneWidget);
+      expect(
+        descendantOf(card, find.text(l10n.myWorkArchivedAuthoredRole)),
+        findsOneWidget,
+      );
+      expect(_control(card, l10n.myWorkUnarchive), findsOneWidget);
+      expect(navigator.intents, isEmpty);
+    });
+  });
 }

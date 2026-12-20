@@ -22,6 +22,7 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/request_schedule_cases.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../my_work/requests_title_test_support.dart';
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 
@@ -193,6 +194,65 @@ void main() {
               matching: find.textContaining(shortDate),
             ),
             findsOneWidget,
+          );
+        });
+      },
+    );
+  });
+
+  group('Schedule edits on the Requests list', () {
+    setUpRequestsTitleTests();
+    testWidgets(
+      'The picked deadline replaces both event dates and aligns with the next step',
+      (tester) async {
+        final now = DateTime(2026, 6, 1, 12);
+        // A Request has either an event window or a deadline, never both
+        // (beacon_deadline_date_shape_ck). Render both edits of the same ID.
+        final request = {
+          ..._closedRequest(),
+          'status': BeaconStatus.open.smallintValue,
+          'author': {
+            '__typename': 'user',
+            'id': _viewer.id,
+            'display_name': _viewer.displayName,
+            'description': '',
+          },
+        };
+        final event = (await _loadRequest(tester, {
+          ...request,
+          'start_at': DateTime(2026, 6, 10, 12).toUtc().toIso8601String(),
+          'end_at': DateTime(2026, 6, 12, 12).toUtc().toIso8601String(),
+          'deadline_date': null,
+        }))!;
+        final deadline = (await _loadRequest(tester, request))!;
+        expect(event.id, _requestId);
+        expect(deadline.id, event.id);
+        expect(deadline.deadlineDate, DateTime.utc(2026, 6, 15));
+        const step = 'Bring ladder';
+        await withClock(Clock.fixed(now), () async {
+          final range = find.text('Jun 10 – Jun 12');
+          final picked = find.text('by Jun 15');
+          final before = await mountAuthoredRequest(
+            tester,
+            event,
+            currentLine: step,
+          );
+          expect(descendantOf(before, range), findsOneWidget);
+          expect(descendantOf(before, picked), findsNothing);
+          expect(descendantOf(before, find.text(step)), findsOneWidget);
+          final after = await mountAuthoredRequest(
+            tester,
+            deadline,
+            currentLine: step,
+          );
+          expect(descendantOf(after, range), findsNothing);
+          expect(descendantOf(after, picked), findsOneWidget);
+          expect(
+            tester.getTopLeft(descendantOf(after, picked)).dx,
+            closeTo(
+              tester.getTopLeft(descendantOf(after, find.text(step))).dx,
+              .5,
+            ),
           );
         });
       },

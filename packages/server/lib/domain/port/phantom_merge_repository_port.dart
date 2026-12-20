@@ -61,6 +61,8 @@ abstract interface class PhantomMergeRepositoryPort {
   );
 
   /// Persists the guarded merge, its undo record and owner attention event.
+  /// A manual merge confirms the entry's pending link proposal; any other
+  /// merge withdraws it.
   Future<String> merge(
     OwnerGraphScope scope,
     PhantomMergeTarget target, {
@@ -68,23 +70,49 @@ abstract interface class PhantomMergeRepositoryPort {
     required String displayName,
   });
 
-  Future<List<({String id, String ownerId})>> pendingLinkProposals(
-    String userId,
-  );
+  /// Stores a pending link proposal for the guarded entry, replacing the
+  /// entry's earlier pending proposal.
+  Future<void> propose(OwnerGraphScope scope, PhantomMergeTarget target);
+
+  /// Withdraws the entry's pending link proposal, if it has one.
+  Future<bool> withdrawLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String phantomId,
+  });
+
+  Future<List<String>> pendingLinkProposalIds(String userId);
 
   Future<PhantomJoinerReview> joinerReview(String userId);
 
-  /// Applies an answer only while the proposal is pending for this account.
-  Future<bool> answerLinkProposal({
+  /// The owner of a pending proposal [userId] may answer, or null.
+  Future<String?> linkProposalOwner({
     required String id,
     required String userId,
-    required bool confirm,
   });
 
-  /// Rejects all pending proposals for [userId] and marks the affected entries.
-  /// If any pending proposal is outside [scope], returns those owners without
-  /// writing so the caller can acquire the full scope and try again.
-  Future<Set<String>> rejectLinkProposalsForRemoval(
+  /// Locks a pending proposal [userId] may answer. A proposal stored before
+  /// manual links waited for an answer already has its merge.
+  Future<({PhantomMergeTarget target, String? mergeId})?> lockLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required String userId,
+  });
+
+  /// Records the answer to a proposal locked in [scope] that needs no merge.
+  Future<void> settleLinkProposal(
+    OwnerGraphScope scope, {
+    required String ownerId,
+    required String id,
+    required bool confirmed,
+  });
+
+  /// Rejects all pending proposals for [userId], undoes every current merge
+  /// into it and marks the affected entries. If any of them belongs to an
+  /// owner outside [scope], returns those owners without writing so the
+  /// caller can acquire the full scope and try again.
+  Future<Set<String>> removeFromMaps(
     OwnerGraphScope scope, {
     required String userId,
   });

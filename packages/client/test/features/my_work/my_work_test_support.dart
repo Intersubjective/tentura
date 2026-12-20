@@ -239,7 +239,7 @@ class FakePollingRepository implements PollingRepository {
 }
 
 BeaconThreadsCase buildTestBeaconThreadsCase(
-  FakeRoomHints hints, {
+  BeaconRoomHintsRepository hints, {
   RoomReadWatermarkStore? watermarkStore,
   FakeBeaconThreadsRepository? roomRepo,
 }) {
@@ -258,7 +258,7 @@ MyWorkCase buildTestMyWorkCase({
   BeaconRepository? beaconRepo,
   FakeForwardRepository? forwardRepo,
   ArchiveRepository? archiveRepo,
-  FakeRoomHints? roomHints,
+  BeaconRoomHintsRepository? roomHints,
   FakeBeaconDisplayRepository? displayRepo,
   FakeMyWorkClosureRepository? closureRepo,
   RoomReadWatermarkStore? watermarkStore,

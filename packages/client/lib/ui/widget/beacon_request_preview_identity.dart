@@ -203,6 +203,14 @@ BeaconIdentity resolveRequestPreviewIdentity(
   return const BeaconIdentityNeutral();
 }
 
+/// Where a Requests-list card's title text starts, measured from the card's
+/// content edge: one compact media slot and the avatar–text gap
+/// ([BeaconRequestPreviewIdentity] with [BeaconRequestPreviewIdentity.statusAsEyebrow]
+/// and no [BeaconRequestPreviewIdentity.identitySize]). Content that belongs
+/// to the title, like a card's single footer action, starts here too.
+double beaconRequestPreviewTextStart(TenturaTokens tt) =>
+    tt.compactMediaSlotSize + tt.avatarTextGap;
+
 /// Shared request-list identity: tile, title, status, named people, face pile.
 ///
 /// Desk wrappers supply [trailing] (overflow menu). Child cards pass
@@ -221,6 +229,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     this.eyebrow,
     this.statusAsEyebrow = false,
     this.statusSemanticsIdentifier,
+    this.titleContext,
     super.key,
   });
 
@@ -238,6 +247,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
   final String? eyebrow;
   final bool statusAsEyebrow;
   final String? statusSemanticsIdentifier;
+
+  /// One line right under the title (e.g. «Пока нет предложений»), beside
+  /// the menu like the title itself.
+  final Widget? titleContext;
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +280,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     if (statusLine.isNotEmpty) {
       statusText = statusAsEyebrow
           ? Text(
-              statusLine.toUpperCase(),
+              statusLine,
               style: TenturaText.eyebrow(scheme.onSurfaceVariant),
             )
           : TenturaStatusLine(
@@ -283,9 +296,8 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
       }
     }
 
-    final titleColumn = Column(
+    final headColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (hasExplicitEyebrow)
@@ -293,8 +305,10 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             label.toUpperCase(),
             style: TenturaText.eyebrow(scheme.onSurfaceVariant),
           )
-        else if (statusAsEyebrow && statusText != null)
+        else if (statusAsEyebrow && statusText != null) ...[
           statusText,
+          const SizedBox(height: TenturaSpacing.cardStatusToTitle),
+        ],
         Text(
           data.title.isEmpty ? '—' : data.title,
           style: titleStyle,
@@ -302,6 +316,32 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         if (!statusAsEyebrow && statusText != null) statusText,
+        if (titleContext case final context?) ...[
+          const SizedBox(height: TenturaSpacing.cardTitleToContext),
+          context,
+        ],
+      ],
+    );
+    // Only the head shares its height with the menu; the footer below it
+    // keeps the full text width.
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: headColumn),
+            if (trailing != null) ...[
+              SizedBox(width: tt.tightGap),
+              SizedBox(
+                width: kBeaconCardMenuSlotWidth,
+                height: kBeaconCardMenuSlotHeight,
+                child: trailing,
+              ),
+            ],
+          ],
+        ),
         ?titleFooter,
       ],
     );
@@ -310,13 +350,14 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
     final identity = finished
         ? const BeaconIdentityNeutral()
         : resolveRequestPreviewIdentity(data, allowPhoto: true);
-    final tileSize =
+    // Requests: one compact slot for every identity, so the text of photo,
+    // category and fallback cards starts at the same x.
+    final leadingSize =
         identitySize ??
-        (redesigned
-            ? (identity is BeaconIdentityPhoto
-                  ? tt.thumbnailSize
-                  : tt.categoryTileSize)
-            : kBeaconCardHeaderIconSize);
+        (redesigned ? tt.compactMediaSlotSize : kBeaconCardHeaderIconSize);
+    final tileSize = redesigned && identity is! BeaconIdentityPhoto
+        ? tt.categoryTileSize
+        : leadingSize;
     final hasFacePile =
         BeaconInvolvedPeopleFacePile.hasVisibleProfiles(
           author: author,
@@ -332,23 +373,20 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PreviewIdentityTile(
-              data: data,
-              identity: identity,
-              size: tileSize,
-              redesigned: redesigned,
-              finished: finished,
+            SizedBox.square(
+              dimension: leadingSize,
+              child: Center(
+                child: _PreviewIdentityTile(
+                  data: data,
+                  identity: identity,
+                  size: tileSize,
+                  redesigned: redesigned,
+                  finished: finished,
+                ),
+              ),
             ),
             SizedBox(width: tt.avatarTextGap),
             Expanded(child: titleColumn),
-            if (trailing != null) ...[
-              SizedBox(width: tt.tightGap),
-              SizedBox(
-                width: kBeaconCardMenuSlotWidth,
-                height: kBeaconCardMenuSlotHeight,
-                child: trailing,
-              ),
-            ],
           ],
         ),
         if (showPeople && (authorName.isNotEmpty || hasFacePile)) ...[
@@ -357,7 +395,7 @@ class BeaconRequestPreviewIdentity extends StatelessWidget {
             // Under the title column, not under the tile: the people line
             // belongs to the text it describes.
             padding: EdgeInsetsDirectional.only(
-              start: tileSize + tt.avatarTextGap,
+              start: leadingSize + tt.avatarTextGap,
             ),
             child: Row(
               children: [

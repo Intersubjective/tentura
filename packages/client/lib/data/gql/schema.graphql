@@ -4029,6 +4029,7 @@ type mutation_root {
   agentGrantUpdate(id: String!, scopes: [String!], policy: v2_AgentGrantPolicyInput!, version: String!): Boolean!
   agentGrantRevoke(id: String!): Boolean!
   agentOperationUndo(id: String!): Boolean!
+  emailDiscoverabilityExplainerDismiss: Boolean!
   emailDiscoverabilitySet(enabled: Boolean!): Boolean!
   evaluationDraftDelete(evaluatedUserId: String!, id: String!): Boolean!
   evaluationDraftSave(evaluatedUserId: String!, id: String!, note: String, reasonTags: [String!], value: Int!): Boolean!
@@ -4201,6 +4202,7 @@ type mutation_root {
   phantomForwardCancel(id: String!, mergeId: String!): Boolean!
   phantomUnmerge(mergeId: String, phantomId: String!): Boolean!
   phantomHintDismiss(phantomId: String!, userId: String!): Boolean!
+  phantomTieDelete(id: String!): Boolean!
   phantomTieCreate(fromId: String!, toId: String!, kind: String!): String!
   pollingAct(pollingId: String!, score: Int, variantIds: [String!]): Boolean!
   postClose(id: String!): Boolean!
@@ -5287,6 +5289,7 @@ type query_root {
   myAgentGrants: [v2_AgentGrant!]
   agentOperations(grantId: String!, cursor: String): v2_AgentOperationPage!
   emailDiscoverability: Boolean!
+  emailDiscoverabilityExplainerDismissed: Boolean!
   evaluationDraftParticipants(id: String!): [v2_EvaluationParticipant!]
   evaluationDrafts(id: String!): [v2_EvaluationDraftRow!]
   evaluationParticipants(id: String!): [v2_EvaluationParticipant!]
@@ -8511,6 +8514,7 @@ type v2_ConstellationLinkHint {
 }
 
 type v2_PhantomTie {
+  isMine: Boolean
   id: String!
   fromId: String!
   toId: String!

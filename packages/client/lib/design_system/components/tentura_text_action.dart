@@ -17,6 +17,7 @@ class TenturaTextAction extends StatelessWidget {
     this.semanticsLabel,
     this.flushStart = false,
     this.minInteractive = false,
+    this.inActionRow = false,
   });
 
   final String label;
@@ -35,13 +36,25 @@ class TenturaTextAction extends StatelessWidget {
   /// visual minimum. The padded touch target is at least 48 either way.
   final bool minInteractive;
 
+  /// Laid out beside theme buttons in a wrapping action row (a card footer):
+  /// the visual minimum is the theme button height, so the row's buttons
+  /// share one height (the padded tap target stays 48), and a long label
+  /// wraps onto more lines instead of being cut.
+  final bool inActionRow;
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     // A disabled action must look disabled (#258): the label's own style
     // fixes its colour, so TextButton's disabled foreground never reached it.
     final color = onPressed == null ? tt.textFaint : tenturaToneColor(tt, tone);
-    final minSide = minInteractive ? kMinInteractiveDimension : 44.0;
+    final minSide = minInteractive
+        ? kMinInteractiveDimension
+        : inActionRow
+        ? tt.buttonHeight
+        : 44.0;
+    final maxLines = inActionRow ? null : 1;
+    final overflow = inActionRow ? null : TextOverflow.ellipsis;
     final button = TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
@@ -61,8 +74,8 @@ class TenturaTextAction extends StatelessWidget {
               label,
               semanticsLabel: semanticsLabel,
               style: TenturaText.command(color),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              maxLines: maxLines,
+              overflow: overflow,
             )
           : Row(
               mainAxisSize: MainAxisSize.min,
@@ -77,8 +90,8 @@ class TenturaTextAction extends StatelessWidget {
                     label,
                     semanticsLabel: semanticsLabel,
                     style: TenturaText.command(color),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: maxLines,
+                    overflow: overflow,
                   ),
                 ),
               ],

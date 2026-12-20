@@ -21,6 +21,7 @@ import 'package:tentura_server/env.dart' show Env;
 import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/pg_notification_recorder.dart';
 import '../../../support/session_database_di_harness.dart';
 
@@ -181,6 +182,9 @@ mutation {
 ''',
                     ),
                     'phantomLink',
+                  );
+                  await confirmPendingLink(
+                    (query, variables) => api.send(_third, query, variables),
                   );
                 case 'the entry is already mine':
                   inaccessible = (await fixture.seedEntries(_asker)).single;
@@ -487,14 +491,18 @@ final class _MapApi {
 
   final GraphqlController controller;
 
-  Future<Map<String, Object?>> send(String actor, String operation) async {
+  Future<Map<String, Object?>> send(
+    String actor,
+    String operation, [
+    Map<String, Object?> variables = const {},
+  ]) async {
     final response = await controller.handler(
       Request(
         'POST',
         Uri.parse('$_origin/api/v2/graphql'),
         headers: {'content-type': 'application/json'},
         context: {kContextJwtKey: JwtEntity(sub: actor)},
-        body: jsonEncode({'query': operation}),
+        body: jsonEncode({'query': operation, 'variables': variables}),
       ),
     );
     final body = await response.readAsString();

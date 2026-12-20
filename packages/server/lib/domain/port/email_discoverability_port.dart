@@ -11,6 +11,13 @@ abstract interface class EmailDiscoverabilityPort {
   /// Persists an explicit choice and returns the stored value.
   Future<bool> setForAccount({required String userId, required bool enabled});
 
+  /// Whether the account has answered the «Find me by email» explainer, by
+  /// choosing a setting or dismissing it.
+  Future<bool> isExplainerDismissedForAccount(String userId);
+
+  /// Records that the account answered the explainer; keeps its setting.
+  Future<void> dismissExplainerForAccount(String userId);
+
   /// Charges one check for a match or miss. Returns null at the daily limit.
   /// Joins the import transaction and reads its owner's batch cache when
   /// [useCache] is set.

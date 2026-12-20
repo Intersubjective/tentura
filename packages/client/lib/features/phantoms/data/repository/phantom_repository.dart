@@ -35,6 +35,7 @@ import '../gql/_g/phantom_link_proposal_answer.req.gql.dart';
 import '../gql/_g/phantom_link_proposal_remove_me.req.gql.dart';
 import '../gql/_g/phantom_request_removal.req.gql.dart';
 import '../gql/_g/phantom_tie_create.req.gql.dart';
+import '../gql/_g/phantom_tie_delete.req.gql.dart';
 import '../gql/_g/phantom_unmerge.req.gql.dart';
 import '../gql/_g/phantom_update.req.gql.dart';
 
@@ -320,6 +321,12 @@ final class PhantomRepository implements PhantomRepositoryPort {
   );
 
   @override
+  Future<void> deleteTie(String id) => _write(
+    GPhantomTieDeleteReq((builder) => builder.vars.id = id),
+    (data) => data.phantomTieDelete,
+  );
+
+  @override
   Future<String> createTie({
     required String fromId,
     required String toId,
@@ -345,6 +352,9 @@ final class PhantomRepository implements PhantomRepositoryPort {
           .firstLinkResponse(label: label);
       return select(response.dataOrThrow(label: label));
     } on RemoteApiException catch (error) {
+      if (request is GPhantomTieCreateReq && error.code == '1003') {
+        throw PhantomTieDuplicateException(error);
+      }
       if (error.code == '1006') throw PhantomCapReachedException(error);
       if (error.code == '1007') throw const PhantomJoiningException();
       rethrow;

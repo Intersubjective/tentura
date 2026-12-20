@@ -35,6 +35,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/transactional_attention_case.dart';
 
 import '../../../support/disposable_pg_target.dart';
+import '../../../support/link_proposal_confirm.dart';
 import '../../../support/owner_graph_contention.dart';
 import '../../../support/pg_notification_recorder.dart';
 import '../../../support/pg_test_public_keys.dart';
@@ -1174,6 +1175,9 @@ WHERE o.account_id = @owner AND e.event_type <> 'phantomMerged'
     );
     expect(reply['errors'], isNull, reason: jsonEncode(reply));
     expect(reply['data'], {'phantomLink': true});
+    await confirmPendingLink(
+      (query, variables) => _graphql(query, variables, actor: recipient),
+    );
     return currentMerge(entry);
   }
 

@@ -227,7 +227,7 @@ WHERE user_id = @owner AND invited_id IS NULL
     for (final explicitRequest in [false, true]) {
       test(
         explicitRequest
-            ? 'an explicit Request adds its ID and title only to the shared draft'
+            ? 'an explicit Request queues its share for the unshared person, so both drafts carry its ID and title'
             : 'without a Request argument the second person’s pending share supplies the ID and title',
         () async {
           final ids = await contacts(2);
@@ -252,8 +252,22 @@ WHERE user_id = @owner AND invited_id IS NULL
           expect(_link(shared).queryParameters['r'], request);
           expect(_text(shared['request_title']), title);
           expect(_link(plain).path, '/invite/$plainCode');
-          expect(_link(plain).queryParameters, isNot(contains('r')));
-          expect(plain['request_title'], isNull);
+          if (explicitRequest) {
+            expect(_link(plain).queryParameters['r'], request);
+            expect(_text(plain['request_title']), title);
+            final queued = await harness.oauth.query(
+              '''
+SELECT 1 FROM public.phantom_pending_forward
+WHERE sender_id = @owner AND phantom_id = @person
+  AND beacon_id = @request AND state = 'pending'
+''',
+              {'owner': owner, 'person': plainId, 'request': request},
+            );
+            expect(queued, hasLength(1));
+          } else {
+            expect(_link(plain).queryParameters, isNot(contains('r')));
+            expect(plain['request_title'], isNull);
+          }
         },
       );
     }

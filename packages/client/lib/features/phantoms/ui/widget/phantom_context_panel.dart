@@ -37,6 +37,7 @@ class PhantomContextPanel extends StatefulWidget {
     required List<({String id, String name})> Function() linkCandidates,
     required Future<void> Function() onChanged,
     required this.onClose,
+    this.ties,
     VoidCallback? onSuggestTie,
     super.key,
   }) : _editable = (
@@ -55,12 +56,14 @@ class PhantomContextPanel extends StatefulWidget {
     required String status,
     required this.onClose,
     super.key,
-  }) : _editable = null,
+  }) : ties = null,
+       _editable = null,
        _summary = (displayName, status);
 
   final _EditablePhantom? _editable;
   final (String, String)? _summary;
   final VoidCallback onClose;
+  final Widget? ties;
 
   @override
   State<PhantomContextPanel> createState() => _PhantomContextPanelState();
@@ -324,6 +327,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           ],
         ),
       ],
+      if (widget.ties case final ties?) ties,
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
       OutlinedButton(

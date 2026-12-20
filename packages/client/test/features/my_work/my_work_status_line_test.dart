@@ -129,7 +129,6 @@ void main() {
     tester,
   ) async {
     final l10n = await loadL10n(tester);
-    final closesAt = DateTime.utc(2026, 6, 25, 12);
     final now = DateTime.utc(2026, 6, 22, 12);
     final vm = MyWorkCardViewModel(
       beaconId: 'a',

@@ -48,7 +48,7 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
   /// Optional profile-route recipient to preselect.
   final String forwardToUserId;
 
-  /// Recipients preselected by the map composer's radius selection.
+  /// Recipients explicitly picked in the map composer.
   final Set<String> initialRecipientIds;
 
   final void Function(Set<String>, Map<String, String>)? onRecipientsChanged;

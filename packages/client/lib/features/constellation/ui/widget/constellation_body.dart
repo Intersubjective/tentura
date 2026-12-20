@@ -52,7 +52,6 @@ import '../../domain/constellation_trust_chain.dart';
 import '../../domain/constellation_field_map_person.dart';
 import '../../domain/constellation_field_unread_glow.dart';
 import '../../domain/entity/constellation_field.dart';
-import '../../domain/radius_recipient_selection.dart';
 import '../bloc/constellation_composer_cubit.dart';
 import '../bloc/constellation_cubit.dart';
 import '../bloc/constellation_selection_cubit.dart';
@@ -70,7 +69,7 @@ import 'constellation_field_topo_backdrop.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_anchor_controls.dart';
 import 'constellation_camera_controls.dart';
-import 'constellation_composer_radius.dart';
+import 'constellation_composer_handle.dart';
 import 'constellation_composer_sheet.dart';
 import 'constellation_create_entry.dart';
 import 'constellation_filter_bar.dart';
@@ -1111,6 +1110,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ConstellationSelectionCubit.modifierHeld)) {
       return;
     }
+    if (selection?.state.arranging != true &&
+        selectFieldTieAt(context, cubit, scene)) {
+      return;
+    }
     if (widget.peopleTagsEnabled &&
         state.tagView == null &&
         selection?.state.arranging != true) {
@@ -1410,6 +1413,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
         SharedPhantomContextPanel(
           key: ValueKey(placeholder.id),
           person: placeholder,
+          ties: fieldTieSection(context, cubit, placeholder.id),
           cubit: cubit,
           onChanged: cubit.refreshAfterPhantomWrite,
           onClose: () => cubit.selectPhantom(null),
@@ -1427,6 +1431,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           builder: (context, _) => PhantomContextPanel(
             key: ValueKey(personWithoutAccount.id),
             person: personWithoutAccount,
+            ties: fieldTieSection(context, cubit, personWithoutAccount.id),
             tags: [
               for (final tag in peopleTags?.tags ?? const <PersonTag>[])
                 if (personWithoutAccount.ownTagIds.contains(tag.id)) tag,
@@ -1529,6 +1534,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (fieldTieSection(context, cubit, personId) case final ties?)
+                ties,
               ConstellationAnchorTargetButton(
                 target: ConstellationAnchorTarget.person(personId),
               ),
@@ -1764,6 +1771,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.selectedPhantomId != current.selectedPhantomId ||
               previous.selectedMapPlaceholder !=
                   current.selectedMapPlaceholder ||
+              previous.field?.ties != current.field?.ties ||
+              previous.field?.ownTieIds != current.field?.ownTieIds ||
               previous.field?.linkHints != current.field?.linkHints ||
               previous.field?.peers != current.field?.peers ||
               previous.visibility != current.visibility ||
@@ -2384,11 +2393,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
     );
   }
 
-  /// Scene background of the map: the tag hulls, then the composer circle.
+  /// Scene background of the map: the backdrop and tag hulls.
   Widget _buildCanvasBackground(
     BuildContext context,
     ConstellationCubit cubit,
-    ConstellationComposerCubit? composer,
   ) {
     final store = _peopleTags;
     final lensCubit = maybeConstellationTagLens(context);
@@ -2444,7 +2452,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ],
           ),
         ),
-        if (composer != null) ConstellationComposerCircle(composer: composer),
       ],
     );
   }
@@ -2827,7 +2834,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
               controller: cubit.graphController,
               canvasSize: ConstellationBody._canvasSize,
               canvasBackgroundBuilder: (context) =>
-                  _buildCanvasBackground(context, cubit, composer),
+                  _buildCanvasBackground(context, cubit),
               // A click on an empty spot clears the selection (#680); a pan
               // or a long press never counts as one. The Field screen always
               // provides a composer, so only a composing session turns it off.
@@ -2924,7 +2931,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
                 if (node is FieldPersonNode && cubit.isComposerDragActive) {
                   cubit.endComposerDrag(node, position);
                   _syncComposerPersonPositions(cubit, composer);
-                  composer?.personDropped(node.id);
                   return;
                 }
                 if (!tagLifted &&
@@ -3203,32 +3209,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
               child: _tagHullLabels(cubit, store, cameraInsets),
             ),
           ),
-        // The handle paints before the sheet below, so panning the circle
-        // under the sheet does not draw the handle on top of it.
         if (composer != null)
           Positioned.fill(
             child: ConstellationComposerHandle(
               composer: composer,
               controller: cubit.graphController,
-              hitsPerson: (point) =>
-                  cubit.mapNodeAtSceneCentre(point, peopleOnly: true)
-                      is FieldPersonNode,
             ),
-          ),
-        if (composer != null)
-          BlocBuilder<ConstellationComposerCubit, RadiusRecipientSelection>(
-            bloc: composer,
-            builder: (context, _) => composer.createCubit == null
-                ? const SizedBox.shrink()
-                : Positioned.fill(
-                    child: ConstellationComposerSheet(
-                      composer: composer,
-                      onOpenFullForm: (open) => unawaited(() async {
-                        await open(GetIt.I<AppNavigator>());
-                        if (context.mounted) await cubit.load();
-                      }()),
-                    ),
-                  ),
           ),
         Positioned.fill(
           child: ConstellationPlacementMarkerLayer(cubit: cubit),
@@ -3277,6 +3263,22 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ),
           ),
         ),
+        // Above the camera controls: a tall sheet never hides its own Create.
+        if (composer != null)
+          BlocBuilder<ConstellationComposerCubit, ConstellationComposerState>(
+            bloc: composer,
+            builder: (context, _) => composer.createCubit == null
+                ? const SizedBox.shrink()
+                : Positioned.fill(
+                    child: ConstellationComposerSheet(
+                      composer: composer,
+                      onOpenFullForm: (open) => unawaited(() async {
+                        await open(GetIt.I<AppNavigator>());
+                        if (context.mounted) await cubit.load();
+                      }()),
+                    ),
+                  ),
+          ),
         if (!(panelVisible && context.windowClass == WindowClass.compact))
           Positioned(
             right: cameraRightInset,

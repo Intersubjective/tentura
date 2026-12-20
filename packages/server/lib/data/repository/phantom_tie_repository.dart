@@ -3,6 +3,7 @@ import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/port/phantom_tie_repository_port.dart';
@@ -62,23 +63,13 @@ final class PhantomTieRepository implements PhantomTieRepositoryPort {
       return null;
     }
 
-    // The author scope serializes identical submissions. Return the original
-    // ID on replay without rewriting the tie or its creation time.
     final rows = await _db.customWriteReturning(
       r'''
-WITH added AS (
-  INSERT INTO public.phantom_tie
-    (id, author_id, from_user_id, from_phantom_id, to_user_id, to_phantom_id, kind)
-  VALUES ($1, $2, $3, $4, $5, $6, $7)
-  ON CONFLICT ON CONSTRAINT phantom_tie_author_ends_kind_key DO NOTHING
-  RETURNING id
-)
-SELECT id FROM added
-UNION ALL
-SELECT id FROM public.phantom_tie
-WHERE author_id = $2 AND kind = $7
-  AND (from_user_id, from_phantom_id, to_user_id, to_phantom_id)
-      IS NOT DISTINCT FROM ($3, $4, $5, $6)
+INSERT INTO public.phantom_tie
+  (id, author_id, from_user_id, from_phantom_id, to_user_id, to_phantom_id, kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT ON CONSTRAINT phantom_tie_author_ends_kind_key DO NOTHING
+RETURNING id
 ''',
       variables: [
         Variable.withString(id),
@@ -90,6 +81,12 @@ WHERE author_id = $2 AND kind = $7
         Variable.withString(kind.value),
       ],
     );
+    if (rows.isEmpty) {
+      throw const IdDuplicateException(
+        description: 'Suggested tie already exists',
+      );
+    }
+    await _notifyAuthor(author);
     return rows.single.read<String>('id');
   }
 
@@ -145,8 +142,21 @@ FOR KEY SHARE OF u
       variables: [Variable.withString(author), Variable.withString(id)],
       updateKind: UpdateKind.delete,
     );
-    return count != 0;
+    if (count == 0) return false;
+    await _notifyAuthor(author);
+    return true;
   }
+
+  // Use the same private Field invalidation as an entry change. The enclosing
+  // owner transaction delivers it to the author's sessions only on commit.
+  Future<void> _notifyAuthor(String author) => _db.customStatement(
+    r'''
+SELECT public.emit_realtime_entity_change_strict(
+  'phantom', $1::text, 'update', ARRAY[$1::text]
+)
+''',
+    [author],
+  );
 
   @override
   Future<List<PhantomTie>> list(String author) => _db

@@ -384,6 +384,9 @@ final class McpToolCall {
             'code': 'confirmation_required',
             'operation_id': operationId,
             'summary': summary,
+            'next_step':
+                'To confirm, repeat this call with the same operation_id '
+                'and confirm: true.',
           }, error: true);
         }
         final signature = _sign(
@@ -509,6 +512,10 @@ final class McpToolCall {
 
   static final _refused = _result({
     'code': 'confirmation_refused',
+    'next_step':
+        'No confirmation is pending for this operation_id. Call the tool '
+        'without confirm to get a confirmation request, then repeat that '
+        'call with the same operation_id and confirm: true.',
   }, error: true);
 
   // A fixed tool notice is public output, not part of the IDs-only audit.

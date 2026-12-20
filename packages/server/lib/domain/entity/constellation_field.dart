@@ -25,6 +25,7 @@ class ConstellationFieldSnapshot {
     this.phantoms = const [],
     this.foreignPhantoms = const [],
     this.ties = const [],
+    this.ownTieIds = const {},
     ConstellationAnchorProjection? anchorProjection,
   }) : anchorProjection =
            anchorProjection ?? ConstellationAnchorProjection.empty;
@@ -51,6 +52,7 @@ class ConstellationFieldSnapshot {
   final List<PhantomRecord> phantoms;
   final List<ForeignPhantomRecord> foreignPhantoms;
   final List<PhantomTie> ties;
+  final Set<String> ownTieIds;
   final ConstellationAnchorProjection anchorProjection;
 }
 
@@ -72,6 +74,7 @@ class PhantomRecord {
     this.privateAvatarObjectKey,
     this.removalRequested = false,
     this.removalRequests = const [],
+    this.pendingLinkUserId,
   });
 
   final String id;
@@ -84,6 +87,9 @@ class PhantomRecord {
   final String? privateAvatarObjectKey;
   final bool removalRequested;
   final List<({String askerId, String askerDisplayName})> removalRequests;
+
+  /// The account a pending manual link waits for.
+  final String? pendingLinkUserId;
 
   bool get hasPrivateAvatar => privateAvatarObjectKey != null;
 

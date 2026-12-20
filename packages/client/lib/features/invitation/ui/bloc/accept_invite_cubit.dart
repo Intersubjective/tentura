@@ -199,6 +199,16 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
           _finishWithMessage(const InviteNoLongerValidMessage());
           return;
         }
+        final repository = _repository;
+        if (readOnly &&
+            preview.isAvailable &&
+            repository is RequestInvitePreviewPort) {
+          await repository.recordClosedRequestOpened(
+            code,
+            requestId: _requestId,
+          );
+          if (isClosed) return;
+        }
         emit(
           state.copyWith(
             status: StateStatus.isSuccess,

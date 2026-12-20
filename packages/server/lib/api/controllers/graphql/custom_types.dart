@@ -1534,6 +1534,7 @@ final gqlTypeConstellationPhantom =
         field('id', graphQLString.nonNullable()),
         field('ownerId', graphQLString),
         field('removalRequested', graphQLBoolean.nonNullable()),
+        field('pendingLinkUserId', graphQLString),
         field(
           'removalRequests',
           GraphQLListType(
@@ -1586,6 +1587,7 @@ final gqlTypeConstellationForeignPhantom =
 
 final gqlTypePhantomTie = GraphQLObjectType('PhantomTie', null)
   ..fields.addAll([
+    field('isMine', graphQLBoolean.nonNullable()),
     field('id', graphQLString.nonNullable()),
     field('fromId', graphQLString.nonNullable()),
     field('toId', graphQLString.nonNullable()),

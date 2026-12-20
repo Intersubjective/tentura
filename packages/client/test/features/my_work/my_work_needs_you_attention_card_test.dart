@@ -557,8 +557,8 @@ void main() {
 
     for (final width in [358.0, 900.0]) {
       for (final scale in [1.3, 2.0]) {
-        testWidgets('independent excerpt is muted, one line and title-aligned '
-            'at $width and ${scale}x', (tester) async {
+        testWidgets('independent excerpt is muted, wraps to two lines and is '
+            'title-aligned at $width and ${scale}x', (tester) async {
           // Same words as the offer, but another participant's chat message.
           await _pumpCard(
             tester,
@@ -573,7 +573,8 @@ void main() {
           expect(excerpt, findsOneWidget);
           expect(_insetText(_quote), findsOneWidget);
           final paragraph = tester.renderObject<RenderParagraph>(excerpt);
-          expect(paragraph.maxLines, 1);
+          // Two lines, not one: a long name at large text keeps the age.
+          expect(paragraph.maxLines, 2);
           expect(
             paragraph.text.style?.color,
             tester.element(excerpt).tt.textMuted,

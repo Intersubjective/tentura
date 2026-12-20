@@ -1,5 +1,5 @@
 // The graph composer sheet offers the same tag chip row as the forward
-// picker: a tag adds its people to the recipients (circle untouched), a second
+// picker: a tag adds its people to the recipients (draft untouched), a second
 // tap takes back only the people it added alone.
 
 import 'dart:convert';
@@ -181,10 +181,13 @@ void main() {
     await realtimePort.dispose();
   });
 
-  /// Starts a Post composer at the origin (start radius 33: Ua, Ub, Uc are
+  /// Starts a Post composer at the origin (Ua, Ub, Uc are manually
   /// selected) and creates the server draft with its list candidates.
   Future<ForwardCubit> startPost(WidgetTester tester) async {
     composer.start(BeaconKind.post, Offset.zero);
+    for (final id in ['Ua', 'Ub', 'Uc']) {
+      await composer.toggle(id);
+    }
     await tester.runAsync(() async {
       await composer.contentChanged();
       await Future<void>.delayed(Duration.zero);
@@ -326,11 +329,11 @@ void main() {
         expect(isActive(tester, _tagChip('Tn')), isFalse);
       });
 
-      testWidgets('tapping a tag adds its people outside the circle as '
+      testWidgets('tapping a tag adds its people as '
           'recipient chips and to the forward draft', (tester) async {
         final forward = await startPost(tester);
         await pumpSheet(tester, size: size);
-        final radius = composer.selection.radius;
+        final center = composer.selection.center;
 
         await tester.tap(find.byKey(_tagChip('Tn')));
         await tester.pumpAndSettle();
@@ -338,7 +341,7 @@ void main() {
         expect(composer.selection.selected, {'Ua', 'Ub', 'Uc', 'Ud'});
         expect(forward.state.selectedIds, {'Ua', 'Ub', 'Uc', 'Ud'});
         expect(find.byKey(_recipientChip('Ud')), findsOneWidget);
-        expect(composer.selection.radius, radius);
+        expect(composer.selection.center, center);
       });
 
       testWidgets('a picked tag shows the forward note and an outside-the-tag '
@@ -369,7 +372,7 @@ void main() {
       });
 
       testWidgets('tapping the tag again removes only the people it added, '
-          'not those inside the circle', (tester) async {
+          'not those picked manually', (tester) async {
         final forward = await startPost(tester);
         await pumpSheet(tester, size: size);
 

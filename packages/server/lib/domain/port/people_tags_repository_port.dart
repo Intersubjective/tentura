@@ -122,11 +122,13 @@ abstract interface class ScopedPeopleTagsRepositoryPort
 
   Future<void> requireOwnedTags(String ownerId, Iterable<String> ids);
 
-  /// Adds newly imported people to the owner's Imported tag in the same
-  /// transaction that created them.
+  /// Adds newly imported people to their requested tags in the same
+  /// transaction that created them and, with [importedTag], to the owner's
+  /// Imported tag.
   Future<void> addImportedPhantoms(
     OwnerGraphScope scope, {
     required String ownerId,
     required Map<String, List<String>> tagsByPhantom,
+    bool importedTag = true,
   });
 }

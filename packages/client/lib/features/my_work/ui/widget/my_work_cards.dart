@@ -224,7 +224,7 @@ Widget _myWorkPartOfParentLine(BuildContext context, MyWorkCardViewModel vm) {
     style: theme.textTheme.bodySmall!.copyWith(color: tt.textMuted),
   );
   return Padding(
-    // On the text keyline with the title and HUD rows. The link's own
+    // On the title keyline. The link's own
     // 48 dp band supplies the gap above it.
     padding: EdgeInsetsDirectional.only(
       start: tt.avatarSize + tt.avatarTextGap,
@@ -272,9 +272,19 @@ bool _myWorkHasObligationRows(BuildContext context, MyWorkCardViewModel vm) =>
 ///
 /// Publication repeats the author byline, and lifecycle changes repeat status.
 /// Keep only substantive events here, without the generic updated fallback.
+/// The latest-message line already shows the event when it is the same one
+/// (same actor, same instant): its age is not repeated under it.
 bool myWorkWhatsNewLineVisible(MyWorkCardViewModel vm) {
   final last = vm.lastActivityEvent;
+  final messageAt = vm.roomLatestMessageAt;
+  final isLatestMessage =
+      last != null &&
+      messageAt != null &&
+      vm.hasRoomLatestMessage &&
+      last.event.actorId == vm.roomLatestMessageAuthorId &&
+      last.event.createdAt.isAtSameMomentAs(messageAt);
   return last != null &&
+      !isLatestMessage &&
       last.event.type != BeaconActivityEventTypeBits.beaconLifecycleChanged &&
       last.event.type != BeaconActivityEventTypeBits.beaconPublished;
 }
@@ -292,6 +302,30 @@ Widget _myWorkLatestMessage(
   ),
 );
 
+/// Active cards show the latest message in the identity block. Keep a
+/// distinct activity preview next to the information it describes.
+Widget _myWorkActiveMetadata(
+  BuildContext context,
+  MyWorkCardViewModel vm,
+  String currentUserId, {
+  bool showPreview = true,
+}) => MyWorkCardMetadataRow(
+  beacon: vm.beacon,
+  viewModel: vm,
+  currentUserId: currentUserId,
+  hidePeople: true,
+  hideYou: _myWorkHasObligationRows(context, vm),
+  preview: showPreview
+      ? ({required inFlag}) => _myWorkWhatsNewSection(
+          context,
+          vm: vm,
+          currentUserId: currentUserId,
+          includeLatestMessage: false,
+          inFlag: inFlag,
+        )
+      : null,
+);
+
 /// Last-event preview — stays inside the card [InkWell] child.
 ///
 /// The what's-new emphasis line is gone: uncleared optional events are rows in
@@ -302,14 +336,22 @@ Widget _myWorkWhatsNewSection(
   required MyWorkCardViewModel vm,
   required String currentUserId,
   bool includeLatestMessage = true,
+  bool inFlag = false,
 }) {
   final tt = context.tt;
+  final visible = myWorkWhatsNewLineVisible(vm);
+  final gap = switch ((includeLatestMessage, visible, inFlag)) {
+    (true, _, _) => tt.tightGap,
+    (_, false, _) => 0.0,
+    (_, _, true) => TenturaSpacing.cardStatusToTitle,
+    _ => tt.rowGap,
+  };
   final row = Padding(
-    padding: EdgeInsets.only(top: tt.tightGap),
+    padding: EdgeInsets.only(top: gap),
     child: Row(
       children: [
         Expanded(
-          child: myWorkWhatsNewLineVisible(vm)
+          child: visible
               ? Semantics(
                   identifier: TestIds.myWorkWhatsNew(vm.beaconId),
                   child: MyWorkLastEventBody(
@@ -317,8 +359,8 @@ Widget _myWorkWhatsNewSection(
                     viewModel: vm,
                     currentUserId: currentUserId,
                     muted: true,
-                    // On the text keyline with the title and HUD rows.
-                    alignToCardKeyline: true,
+                    // The flag already supplies its icon column.
+                    alignToCardKeyline: !inFlag,
                   ),
                 )
               : const SizedBox.shrink(),
@@ -342,12 +384,18 @@ Widget _myWorkWhatsNewSection(
   );
 }
 
-/// Composes shell footer: obligations first, then existing controls.
+/// Composes shell footer: obligations first, then the card's [actions].
 /// Returns null only when every section is absent (D-SC8).
+///
+/// [actions] start at the title text edge when one stands alone and fits
+/// there, at the footer's leading edge when they follow a full-width section,
+/// are several or are too long (then they wrap over the full width), and at
+/// the end edge with [actionsAtEnd] (Forward).
 Widget? _composeMyWorkFooter(
   BuildContext context, {
   required MyWorkCardViewModel vm,
-  Widget? existingFooter,
+  List<Widget> actions = const [],
+  bool actionsAtEnd = false,
   bool suppressReviewHelpOffersFallback = false,
   bool decisionsInPane = false,
   String? currentUserId,
@@ -418,44 +466,70 @@ Widget? _composeMyWorkFooter(
     suppressReviewHelpOffersFallback: suppressReviewHelpOffersFallback,
     hasPlanRows: planRows != null,
   );
-  if (!showObligations && existingFooter == null && acceptedEvent == null) {
+  if (!showObligations && actions.isEmpty && acceptedEvent == null) {
     return null;
   }
   final tt = context.tt;
+  // A lone action belongs to the title: it starts on the title text edge.
+  final onTitleEdge =
+      actions.length == 1 &&
+      !actionsAtEnd &&
+      !showObligations &&
+      acceptedEvent == null;
+  final actionRow = actions.isEmpty
+      ? null
+      : Wrap(
+          alignment: actionsAtEnd ? WrapAlignment.end : WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: onTitleEdge ? 0 : tt.rowGap,
+          runSpacing: onTitleEdge ? 0 : tt.tightGap,
+          children: [
+            // Holds the lone action on the title text edge; a label too long
+            // to fit there wraps under this empty run and takes the full
+            // width.
+            if (onTitleEdge) SizedBox(width: beaconRequestPreviewTextStart(tt)),
+            ...actions,
+          ],
+        );
+  // Sections one row gap apart, the action last.
+  final sections = [
+    ?acceptedEvent,
+    if (showObligations)
+      MyWorkObligationBlock(
+        vm: vm,
+        obligations: obligations,
+        optionalEvents: optionalEvents,
+        planRows: planRows,
+        // The server's total, not the rows in hand (U14b addition 4).
+        optionalTotal: optionalTotal,
+        onClearEvent: (receiptId) => unawaited(
+          context.read<MyWorkCubit>().clearOptionalEvent(
+            vm.beaconId,
+            receiptId,
+          ),
+        ),
+        onOpenTimeline: () => unawaited(
+          showRequestAttentionTimelineSheet(context, beaconId: vm.beaconId),
+        ),
+        suppressReviewHelpOffersFallback: suppressReviewHelpOffersFallback,
+        onReviewHelpOffers: () => _openBeaconReviewHelpOffers(context, vm),
+        onRespondHelpOffer: (offererId) => _respondToDeskOffer(
+          context,
+          vm,
+          groupMyWorkObligations(obligations),
+          offererId,
+        ),
+      ),
+    ?actionRow,
+  ];
   return Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ?acceptedEvent,
-      if (showObligations)
-        MyWorkObligationBlock(
-          vm: vm,
-          obligations: obligations,
-          optionalEvents: optionalEvents,
-          planRows: planRows,
-          // The server's total, not the rows in hand (U14b addition 4).
-          optionalTotal: optionalTotal,
-          onClearEvent: (receiptId) => unawaited(
-            context.read<MyWorkCubit>().clearOptionalEvent(
-              vm.beaconId,
-              receiptId,
-            ),
-          ),
-          onOpenTimeline: () => unawaited(
-            showRequestAttentionTimelineSheet(context, beaconId: vm.beaconId),
-          ),
-          suppressReviewHelpOffersFallback: suppressReviewHelpOffersFallback,
-          onReviewHelpOffers: () => _openBeaconReviewHelpOffers(context, vm),
-          onRespondHelpOffer: (offererId) => _respondToDeskOffer(
-            context,
-            vm,
-            groupMyWorkObligations(obligations),
-            offererId,
-          ),
-        ),
-      if (showObligations && existingFooter != null)
-        SizedBox(height: tt.rowGap),
-      ?existingFooter,
+      for (final (i, section) in sections.indexed) ...[
+        if (i > 0) SizedBox(height: tt.rowGap),
+        section,
+      ],
     ],
   );
 }
@@ -571,12 +645,15 @@ Widget _myWorkSharedPreviewHeader(
   bool showAuthorName = true,
 }) {
   final l10n = L10n.of(context)!;
-  final phaseStatus =
-      status ??
-      myWorkHeaderPhaseStatus(
-        myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
-        roomSubtitle: vm.roomInboxSubtitle,
-      );
+  final header = status != null
+      ? (lifecycle: status, context: '')
+      : myWorkHeaderStatus(
+          l10n,
+          myWorkStatusLine(l10n: l10n, vm: vm, showActiveToday: false),
+          roomSubtitle: vm.roomInboxSubtitle,
+          hasPreview: vm.hasRoomLatestMessage || myWorkWhatsNewLineVisible(vm),
+        );
+  final phaseStatus = header.lifecycle;
   final data = BeaconRequestPreviewData.fromBeacon(
     l10n,
     vm.beacon,
@@ -591,6 +668,12 @@ Widget _myWorkSharedPreviewHeader(
     showPeople: showPeople,
     showAuthorName: showAuthorName,
     titleFooter: titleFooter,
+    titleContext: header.context.isEmpty
+        ? null
+        : Text(
+            header.context,
+            style: TenturaText.bodySmall(context.tt.textMuted),
+          ),
     // Two lines: at one, "Teen Garden Food Drive Fundra…" ×3 hid the part
     // that told the Requests apart.
     statusSemanticsIdentifier: statusSemanticsIdentifier,
@@ -795,6 +878,12 @@ class _AuthoredActiveCard extends StatelessWidget {
       phaseAction,
       isAuthor: true,
     );
+    // Forward floats at the card's bottom end; every other action starts on
+    // the card's text edges.
+    final forwardCta =
+        !vm.showCloseNowCta &&
+        phaseAction == BeaconPhasePrimaryAction.forward &&
+        myWorkNeedsForwardCta(vm);
     final footerAction = needsYou || refreshing
         ? null
         : vm.showCloseNowCta
@@ -829,13 +918,15 @@ class _AuthoredActiveCard extends StatelessWidget {
             BeaconPhasePrimaryAction.openRoom => TenturaTextAction(
               label: l10n.myWorkOpenChat,
               icon: const Icon(Icons.chat_bubble_outline),
+              flushStart: true,
+              inActionRow: true,
               onPressed: () => _openBeaconOrSelect(
                 context,
                 vm,
                 viewTab: kBeaconViewTabThreads,
               ),
             ),
-            BeaconPhasePrimaryAction.forward when myWorkNeedsForwardCta(vm) =>
+            BeaconPhasePrimaryAction.forward when forwardCta =>
               FilledButton.tonal(
                 onPressed: () =>
                     unawaited(GetIt.I<AppNavigator>().forwardBeacon(b.id)),
@@ -864,12 +955,8 @@ class _AuthoredActiveCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: footerAction == null
-            ? null
-            : Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: footerAction,
-              ),
+        actions: [?footerAction],
+        actionsAtEnd: forwardCta,
         decisionsInPane: needsYou || refreshing,
         suppressReviewHelpOffersFallback:
             needsYou ||
@@ -946,20 +1033,12 @@ class _AuthoredActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
+          _myWorkActiveMetadata(
+            context,
+            vm,
+            currentUserId,
+            showPreview: !needsYou,
           ),
-          if (!needsYou)
-            _myWorkWhatsNewSection(
-              context,
-              vm: vm,
-              currentUserId: currentUserId,
-              includeLatestMessage: false,
-            ),
         ],
       ),
     );
@@ -998,10 +1077,11 @@ class _HelpOfferedActiveCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: TenturaTextAction(
+        actions: [
+          TenturaTextAction(
             label: canOpenChat ? l10n.myWorkOpenChat : l10n.myWorkViewOffer,
+            flushStart: true,
+            inActionRow: true,
             onPressed: () => _openBeaconOrSelect(
               context,
               vm,
@@ -1010,7 +1090,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
                   : kBeaconViewTabPeople,
             ),
           ),
-        ),
+        ],
         currentUserId: currentUserId,
       ),
       child: Column(
@@ -1071,19 +1151,7 @@ class _HelpOfferedActiveCard extends StatelessWidget {
             ),
           ),
           _myWorkPartOfParentLine(context, vm),
-          MyWorkCardMetadataRow(
-            beacon: b,
-            viewModel: vm,
-            currentUserId: currentUserId,
-            hidePeople: true,
-            hideYou: _myWorkHasObligationRows(context, vm),
-          ),
-          _myWorkWhatsNewSection(
-            context,
-            vm: vm,
-            currentUserId: currentUserId,
-            includeLatestMessage: false,
-          ),
+          _myWorkActiveMetadata(context, vm, currentUserId),
         ],
       ),
     );
@@ -1113,23 +1181,19 @@ class _DraftAuthoredCard extends StatelessWidget {
       footer: _composeMyWorkFooter(
         context,
         vm: vm,
-        existingFooter: Wrap(
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: context.tt.rowGap,
-          runSpacing: context.tt.tightGap,
-          children: [
-            TenturaTextAction(
-              label: l10n.myWorkEditDraft,
-              onPressed: () => _openEditDraft(context, b.id),
-            ),
-            FilledButton.tonalIcon(
-              label: Text(l10n.myWorkSendDraft),
-              icon: const Icon(Icons.send_outlined),
-              onPressed: () => _openSendDraft(context, b.id),
-            ),
-          ],
-        ),
+        actions: [
+          TenturaTextAction(
+            label: l10n.myWorkEditDraft,
+            flushStart: true,
+            inActionRow: true,
+            onPressed: () => _openEditDraft(context, b.id),
+          ),
+          FilledButton.tonalIcon(
+            label: Text(l10n.myWorkSendDraft),
+            icon: const Icon(Icons.send_outlined),
+            onPressed: () => _openSendDraft(context, b.id),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
