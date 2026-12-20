@@ -486,10 +486,11 @@ final class AgentOnboardingResume {
         final subject = id.startsWith('PH')
             ? PersonSubject.phantom(id)
             : PersonSubject.user(id);
-        final own = (await _notes.read(
-          run.owner,
-          subject,
-        )).where((section) => section.phantom == null).firstOrNull?.body;
+        final sections = await _notes.read(run.owner, subject);
+        final own = sections
+            .where((section) => section.phantom?.id == subject.phantomId)
+            .firstOrNull
+            ?.body;
         // Never replace what the owner wrote: add the run's note to it.
         final body = own == null || own.trim().isEmpty
             ? note
@@ -662,6 +663,8 @@ final class AgentOnboardingResume {
         performed: performed,
       );
     }
+    // A merge changes the reported person, not the subject of the note.
+    final hasNote = (view.notes[id] ?? '').isNotEmpty;
     if (phantom != null && phantom.merged) {
       final joined = phantom.mergedUserId;
       return OnboardingItemReport(
@@ -672,7 +675,7 @@ final class AgentOnboardingResume {
         personId: joined,
         personState: OnboardingPersonState.merged,
         tagIds: tagIds,
-        note: joined != null && view.notes.containsKey(joined),
+        note: joined != null && hasNote,
         performed: performed,
         intervention: joined == null
             ? OnboardingIntervention.personUnavailable
@@ -750,7 +753,7 @@ final class AgentOnboardingResume {
           : OnboardingPersonState.privatePerson,
       inviteCode: phantom?.liveCode ?? (joining ? phantom?.acceptedCode : null),
       tagIds: tagIds,
-      note: (view.notes[id] ?? '').isNotEmpty,
+      note: hasNote,
       performed: performed,
       refusal: status == OnboardingStatus.pending ? item.refusal : null,
       intervention: intervention,

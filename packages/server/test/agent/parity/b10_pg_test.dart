@@ -905,6 +905,65 @@ GROUP BY 1, 2
         });
 
         test(
+          'a note the owner already wrote for an existing private person is kept and the run’s note is appended once',
+          () async {
+            const own = 'Owner wrote this';
+            final id =
+                (await gql(
+                      'mutation { phantomCreate(name: "Stall neighbour $run") }',
+                      'phantomCreate',
+                    ))!
+                    as String;
+            await gql(
+              'mutation { personNoteUpsert(${subject(id)}: ${jsonEncode(id)}, '
+                  'body: ${jsonEncode(own)}) }',
+              'personNoteUpsert',
+            );
+            final items = [
+              {
+                'item_key': 'x',
+                'person_id': id,
+                'note': 'Met at the market stall (x)',
+              },
+            ];
+            const kept = '$own\n\nMet at the market stall (x)';
+            Future<int> noteRows() => count(
+              'SELECT count(*) FROM public.person_note '
+              'WHERE owner_id = @owner AND subject_phantom_id = @id',
+              {'id': id},
+            );
+
+            expect(await appNote(id), own);
+            final args = arguments(items);
+            final first = byKey(
+              await resume({...args, 'operation_id': 'append-note'}),
+            )['x']!;
+            final firstBody = await appNote(id);
+            final firstRows = await noteRows();
+
+            _skew = _replayWindow;
+            final again = byKey(
+              await resume({...args, 'operation_id': 'resume-note'}),
+            )['x']!;
+
+            expect(firstBody, kept, reason: 'owner’s note kept');
+            expect(firstRows, 1);
+            expect(first['status'], 'done', reason: '$first');
+            expect(first['note'], isTrue, reason: '$first');
+            expect(first['performed'], contains('note'), reason: '$first');
+            expect(await appNote(id), kept, reason: 'no second copy');
+            expect(await noteRows(), 1);
+            expect(again['status'], 'done', reason: '$again');
+            expect(again['note'], isTrue, reason: '$again');
+            expect(
+              again['performed']! as List<Object?>,
+              isNot(contains('note')),
+              reason: '$again',
+            );
+          },
+        );
+
+        test(
           'a tag the owner removed later is reported and stays removed',
           () async {
             final first = await completeRun();
@@ -1073,8 +1132,48 @@ mutation {
             await expectChanged(items['a']);
             expect(items['a']!['person_state'], 'merged');
             expect(items['a']!['person_id'], joiner);
+            expect(
+              items['a']!['note'],
+              isTrue,
+              reason: 'the private note kept through the merge: ${items['a']}',
+            );
             expectDone(items, ['b', 'c']);
             expect(await effects(), before, reason: 'no phantom recreated');
+          },
+        );
+
+        test(
+          'an invitee without a private note who accepted and merged is reported with no note',
+          () async {
+            final planned = [
+              {...plan().first}..remove('note'),
+              ...plan().skip(1),
+            ];
+            final first = byKey(await resume(arguments(planned)));
+            expectDone(first, ['a', 'b', 'c']);
+            final a = first['a']!['person_id']! as String;
+            final code = (await codes(a)).single;
+            final joiner = await people.createUser('Joined helper, no note');
+            expect(
+              await getIt<InvitationCase>().accept(
+                invitationId: code,
+                userId: joiner,
+              ),
+              InviteAcceptance.accepted,
+            );
+            await getIt<PhantomMergeCase>().runDue(
+              leaseOwner: 'invite-acceptance',
+              clock: DateTime.timestamp,
+            );
+            _skew = _replayWindow;
+            final items = await report(planned);
+            expect(
+              items['a']!['person_state'],
+              'merged',
+              reason: '${items['a']}',
+            );
+            expect(items['a']!['person_id'], joiner);
+            expect(items['a']!['note'], isFalse, reason: '${items['a']}');
           },
         );
 
