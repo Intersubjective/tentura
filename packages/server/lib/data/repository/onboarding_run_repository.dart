@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/onboarding_run_repository_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 
@@ -49,11 +50,14 @@ FROM public.agent_onboarding_run WHERE $_run
     if (run.readNullable<int>('busy') case final seconds?) {
       return OnboardingRunBusy(revision, seconds);
     }
-    await _db.customUpdate(
-      r'UPDATE public.agent_onboarding_run SET lease_until = $3, '
-      'updated_at = clock_timestamp() WHERE $_run',
-      variables: [..._key(ownerId, runDigest), _timestamp(now.add(lease))],
-    );
+    final fence = await _db
+        .customWriteReturning(
+          r'UPDATE public.agent_onboarding_run SET lease_until = $3, '
+          'lease_fence = lease_fence + 1, updated_at = clock_timestamp() '
+          'WHERE $_run RETURNING lease_fence',
+          variables: [..._key(ownerId, runDigest), _timestamp(now.add(lease))],
+        )
+        .then((rows) => rows.single.read<int>('lease_fence'));
     await _db.customUpdate(
       r'''
 INSERT INTO public.agent_onboarding_item (owner_id, run_digest, item_digest)
@@ -78,6 +82,7 @@ WHERE $_run AND item_digest = ANY(\$3::text[])
         .get();
     return OnboardingRunClaimed(
       revision,
+      fence: fence,
       postId: run.readNullable<String>('post_id'),
       postDigest: run.readNullable<String>('post_digest'),
       items: {
@@ -110,13 +115,20 @@ WHERE $_run AND item_digest = ANY(\$3::text[])
     OwnerGraphScope scope, {
     required String ownerId,
     required String runDigest,
+    required int fence,
     required DateTime until,
   }) async {
     requireOwnerGraphScope(_db, scope, ownerId);
-    await _db.customUpdate(
-      'UPDATE public.agent_onboarding_run SET lease_until = \$3 WHERE $_run',
-      variables: [..._key(ownerId, runDigest), _timestamp(until)],
+    final renewed = await _db.customUpdate(
+      r'UPDATE public.agent_onboarding_run SET lease_until = $4 '
+      'WHERE $_run AND lease_fence = \$3',
+      variables: [
+        ..._key(ownerId, runDigest),
+        Variable.withInt(fence),
+        _timestamp(until),
+      ],
     );
+    if (renewed == 0) throw const AgentOperationStaleFence();
   }
 
   @override
@@ -257,11 +269,13 @@ RETURNING i.item_digest, i.changed_revision
     OwnerGraphScope scope, {
     required String ownerId,
     required String runDigest,
+    required int fence,
   }) async {
     requireOwnerGraphScope(_db, scope, ownerId);
     await _db.customUpdate(
-      'UPDATE public.agent_onboarding_run SET lease_until = NULL WHERE $_run',
-      variables: _key(ownerId, runDigest),
+      'UPDATE public.agent_onboarding_run SET lease_until = NULL '
+      'WHERE $_run AND lease_fence = \$3',
+      variables: [..._key(ownerId, runDigest), Variable.withInt(fence)],
     );
   }
 

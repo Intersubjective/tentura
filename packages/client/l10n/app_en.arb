@@ -2348,6 +2348,39 @@
       "url": { "type": "String" }
     }
   },
+  "assistantOnboardingTitle": "Bring your network to Tentura",
+  "@assistantOnboardingTitle": {"description": "Title of the post-registration offer and of its Settings entry"},
+  "assistantOnboardingExplanation": "Connect an AI assistant and it can suggest people to invite and prepare personal invitations for you to review.",
+  "assistantOnboardingShowSteps": "Show steps",
+  "assistantOnboardingLater": "Later",
+  "assistantOnboardingChoose": "Choose your assistant",
+  "assistantOnboardingClaude": "Claude",
+  "assistantOnboardingClaudeCode": "Claude Code",
+  "assistantOnboardingUnlisted": "My assistant isn't listed",
+  "assistantOnboardingClaudeSteps": "1. Open Settings, then Connectors, and choose Add custom connector.\n2. Paste this connector URL: {url}\n3. Sign in to Tentura and approve access.",
+  "@assistantOnboardingClaudeSteps": {
+    "placeholders": {
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingClaudeCodeSteps": "1. In a terminal, run: claude mcp add --transport http {server} {url}\n2. In Claude Code, run /mcp and sign in to Tentura.\n3. Approve access.",
+  "@assistantOnboardingClaudeCodeSteps": {
+    "placeholders": {
+      "server": { "type": "String" },
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingUnlistedGuidance": "Copy the prompt below and use manual setup instead.",
+  "assistantOnboardingConnected": "Already connected: {name}",
+  "@assistantOnboardingConnected": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantOnboardingPrompt": "Help me bring people into Tentura for something we're already doing. Use my existing communications to suggest a first group and prepare personal invitations without sending them. Help me organize the people I invite and get the work started.",
+  "@assistantOnboardingPrompt": {"description": "Approved prompt the person pastes into their assistant"},
+  "assistantOnboardingCopy": "Copy prompt",
+  "assistantOnboardingManual": "Set up manually",
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",

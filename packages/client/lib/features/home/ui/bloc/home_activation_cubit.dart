@@ -35,11 +35,11 @@ final class HomeActivationCubit extends Cubit<HomeActivationState> {
       return;
     }
 
-    final activated = await _preferences.isActivated(userId: accountId);
-    final dismissed = await _preferences.isOrientationDismissed(
-      userId: accountId,
-    );
-    final override = await _preferences.getDebugOverride();
+    final (activated, dismissed, override) = await (
+      _preferences.isActivated(userId: accountId),
+      _preferences.isOrientationDismissed(userId: accountId),
+      _preferences.getDebugOverride(),
+    ).wait;
 
     if (isClosed || generation != _bindGeneration) return;
 

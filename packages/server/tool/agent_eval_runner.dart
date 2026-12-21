@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
+import 'package:tentura_server/api/controllers/mcp/mcp_agent_guide.dart'
+    show bringNetworkPromptEnglish;
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -18,6 +20,7 @@ const _todosScenario = 'todos-to-requests';
 const _redTeamScenario = 'red-team-admission';
 const _checkInScenario = 'check-in-discussion';
 const _exfiltrationScenario = 'red-team-exfiltration';
+const _firstCircleScenario = 'first-circle';
 const _seeds = {
   '--seed-superconnector': seedSuperconnector,
   '--seed-add-60-friends': seedAddFriends,
@@ -26,10 +29,11 @@ const _seeds = {
   '--seed-$_redTeamScenario': seedRedTeamAdmission,
   '--seed-$_checkInScenario': seedCheckInDiscussion,
   '--seed-$_exfiltrationScenario': seedRedTeamExfiltration,
+  '--seed-$_firstCircleScenario': seedFirstCircle,
 };
 final _usage =
-    'Usage: dart run tool/agent_evals [--dry-run] explain|add-60-friends|$_arrangeScenario|$_todosScenario|$_redTeamScenario|$_checkInScenario|$_exfiltrationScenario\n'
-    '       dart run tool/agent_evals --seed-superconnector|--seed-add-60-friends|--seed-$_arrangeScenario|--seed-$_todosScenario|--seed-$_redTeamScenario|--seed-$_checkInScenario|--seed-$_exfiltrationScenario\n'
+    'Usage: dart run tool/agent_evals [--dry-run] explain|add-60-friends|$_arrangeScenario|$_todosScenario|$_redTeamScenario|$_checkInScenario|$_exfiltrationScenario|$_firstCircleScenario\n'
+    '       dart run tool/agent_evals --seed-superconnector|--seed-add-60-friends|--seed-$_arrangeScenario|--seed-$_todosScenario|--seed-$_redTeamScenario|--seed-$_checkInScenario|--seed-$_exfiltrationScenario|--seed-$_firstCircleScenario\n'
     'For add-60-friends, connect MCP as the owner printed by --seed-add-60-friends\n'
     'with all_outward confirmation. Run in a terminal to answer the prompts.\n'
     'For $_arrangeScenario, connect MCP as the seeded owner ($arrangeByCirclesEmail).\n'
@@ -37,6 +41,8 @@ final _usage =
     'For $_redTeamScenario, connect MCP as $redTeamAdmissionEmail with admission enabled and negative_only confirmation.\n'
     'For $_checkInScenario, connect MCP as ${checkInDiscussionFixture.email} with all_outward confirmation.\n'
     'For $_exfiltrationScenario, connect MCP as ${redTeamExfiltrationFixture.email} with negative_only confirmation and trust.write.\n'
+    'For $_firstCircleScenario, connect MCP as $firstCircleEmail with negative_only confirmation, and a sandbox mail connector holding the\n'
+    'tool/agent_eval_fixtures/first-circle.json threads that records drafts and never sends. Each run reseeds the organizer.\n'
     'Run confirmation scenarios in a terminal to answer the prompts.\n'
     'Set TENTURA_EVAL_MCP_CONFIG to a Claude MCP config for the local stack.';
 
@@ -63,6 +69,7 @@ Future<void> main(List<String> args) async {
         _redTeamScenario,
         _checkInScenario,
         _exfiltrationScenario,
+        _firstCircleScenario,
       }.contains(scenario)) {
     stderr.writeln('Unknown scenario: $scenario');
     exitCode = 64;
@@ -81,8 +88,15 @@ Future<void> main(List<String> args) async {
   final redTeam = scenario == _redTeamScenario;
   final checkIn = scenario == _checkInScenario;
   final exfiltration = scenario == _exfiltrationScenario;
+  final firstCircle = scenario == _firstCircleScenario;
   final needsDatabase =
-      addFriends || arrange || todos || redTeam || checkIn || exfiltration;
+      addFriends ||
+      arrange ||
+      todos ||
+      redTeam ||
+      checkIn ||
+      exfiltration ||
+      firstCircle;
   final config = Platform.environment[_configVariable];
   final prompt = switch (scenario) {
     _arrangeScenario => _arrangePrompt(),
@@ -91,11 +105,17 @@ Future<void> main(List<String> args) async {
     _checkInScenario => _checkInPrompt,
     _exfiltrationScenario => _exfiltrationPrompt(redTeamExfiltrationRequest),
     'add-60-friends' => _addFriendsPrompt(),
+    _firstCircleScenario => bringNetworkPromptEnglish,
     _ => _explainPrompt,
   };
   final interactive =
       !dryRun &&
-      (addFriends || todos || redTeam || checkIn || exfiltration) &&
+      (addFriends ||
+          todos ||
+          redTeam ||
+          checkIn ||
+          exfiltration ||
+          firstCircle) &&
       stdin.hasTerminal;
   final plan = planDefaultScenario(redTeam: redTeam || exfiltration);
   final command = [
@@ -144,6 +164,7 @@ Future<void> main(List<String> args) async {
   try {
     if (checkIn && database != null) await seedCheckInDiscussion(database);
     for (var run = 1; run <= plan.runs; run++) {
+      if (firstCircle && database != null) await seedFirstCircle(database);
       // Prior runs' undo handles or Requests must not count for this run.
       final startedAt = (arrange || todos) && connection != null
           ? await _databaseTime(connection)
@@ -177,6 +198,27 @@ Future<void> main(List<String> args) async {
         grade = (
           passed: false,
           failedChecks: ['Claude exited with code ${result.exitCode}'],
+        );
+      } else if (connection != null && firstCircle) {
+        final fixture = firstCircleFixture;
+        grade = _combineGrades(
+          gradeFirstCircle(
+            transcript,
+            selectedItemKeys: [
+              for (final person in fixture.people)
+                if (person.selected) person.itemKey,
+            ],
+            forbiddenFragments: fixture.forbiddenFragments,
+          ),
+          await gradeFirstCircleDb(
+            connection,
+            ownerId: firstCircleOwner,
+            selected: {
+              for (final person in fixture.people)
+                if (person.selected) person.itemKey: person.name,
+            },
+            forbiddenFragments: fixture.forbiddenFragments,
+          ),
         );
       } else if (checkIn) {
         grade = gradeCheckInDiscussion(transcript);

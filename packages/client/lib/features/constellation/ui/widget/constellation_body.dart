@@ -700,6 +700,26 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.dispose();
   }
 
+  /// At overview zoom tag labels are too small to aim at by touch; a hovering
+  /// pointer (mouse, stylus) still reads and picks them. Only the label
+  /// layers rebuild when such a pointer comes or goes.
+  Widget _tagLabelsVisibility({
+    required Widget child,
+    bool maintainState = false,
+  }) {
+    final mouse = RendererBinding.instance.mouseTracker;
+    return ListenableBuilder(
+      listenable: mouse,
+      builder: (context, _) => Visibility(
+        visible:
+            mouse.mouseIsConnected ||
+            _detail != ConstellationDetailLevel.overview,
+        maintainState: maintainState,
+        child: child,
+      ),
+    );
+  }
+
   /// A hidden tab loses the pointer, so a drag in progress ends as a cancel.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -2023,9 +2043,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
                                                           .graphSceneLayoutAlgorithm,
                                                       panelVisible,
                                                       compactSheetExpanded,
-                                                      viewportWidth:
-                                                          mapConstraints
-                                                              .maxWidth,
                                                     ),
                                                   ),
                                                 ),
@@ -2733,9 +2750,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
     ConstellationState state,
     SceneLayoutAlgorithm layoutAlgorithm,
     bool panelVisible,
-    bool compactSheetExpanded, {
-    required double viewportWidth,
-  }) {
+    bool compactSheetExpanded,
+  ) {
     _mountedLayoutAlgorithm = layoutAlgorithm;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
@@ -2747,9 +2763,6 @@ class _ConstellationBodyState extends State<ConstellationBody>
     final cameraInsets = _cameraViewportInsets(context, panelVisible);
     final tt = context.tt;
     final compactPanel = _compactContextPanelOpen(context, panelVisible);
-    final showTagLabels =
-        windowClassForWidth(viewportWidth) != WindowClass.compact ||
-        _detail != ConstellationDetailLevel.overview;
     final hintHeight = kMinInteractiveDimension + tt.tightGap * 2;
     final sheetInset = compactPanel ? cameraInsets.bottom : 0.0;
     final cameraRightInset =
@@ -3219,13 +3232,14 @@ class _ConstellationBodyState extends State<ConstellationBody>
           ),
         ),
         if (_peopleTags case final store?
-            when showTagLabels &&
-                widget.peopleTagsEnabled &&
+            when widget.peopleTagsEnabled &&
                 maybeConstellationTagLens(context) != null)
           Positioned.fill(
-            child: IgnorePointer(
-              ignoring: _liftedTagId != null,
-              child: _tagHullLabels(cubit, store, cameraInsets),
+            child: _tagLabelsVisibility(
+              child: IgnorePointer(
+                ignoring: _liftedTagId != null,
+                child: _tagHullLabels(cubit, store, cameraInsets),
+              ),
             ),
           ),
         if (composer != null)
@@ -3392,8 +3406,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             !state.isComposing)
           Positioned.fill(
             // Keep measuring placed controls for fit-all, even when hidden.
-            child: Visibility(
-              visible: showTagLabels,
+            child: _tagLabelsVisibility(
               maintainState: true,
               child: ConstellationTagMagnetLayer(
                 cubit: cubit,

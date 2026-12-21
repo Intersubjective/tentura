@@ -103,13 +103,17 @@ CREATE TABLE public.test_mcp_confirmation_effect (
     probe = newProbe(oauth);
   }
 
-  McpProbe newProbe(OAuthAuthorizeFixture instance) => createMcpProbe(
+  McpProbe newProbe(
+    OAuthAuthorizeFixture instance, {
+    Future<void>? beforeEffect,
+  }) => createMcpProbe(
     instance.api,
     Uri.parse(instance.origin),
     requestContext: registryContext(
       outwardTextFields: outwardTextFields,
       recordEffect: (name, text) async {
         toolInvocations++;
+        if (beforeEffect != null) await beforeEffect;
         if (name == outwardTool) beforeOutwardEffect?.call();
         await oauth.query(
           'INSERT INTO public.test_mcp_confirmation_effect (tool, contact) '

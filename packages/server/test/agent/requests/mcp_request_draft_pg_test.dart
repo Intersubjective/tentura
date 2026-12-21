@@ -393,6 +393,22 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
           {...fullDraft(), 'deadline_date': '20/03/2027'},
           fullDraft(),
         ),
+        (
+          'an impossible start day',
+          {
+            ...fullDraft(timing: windowTiming),
+            'start_at': '2027-02-30T10:00:00Z',
+          },
+          fullDraft(timing: windowTiming),
+        ),
+        (
+          'an impossible end day',
+          {
+            ...fullDraft(timing: windowTiming),
+            'end_at': '2027-02-30T10:00:00Z',
+          },
+          fullDraft(timing: windowTiming),
+        ),
         ('a blank title', {...fullDraft(), 'title': '   '}, fullDraft()),
       ]) {
         test(
@@ -411,6 +427,43 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
         );
       }
     });
+
+    group(
+      'An impossible calendar day in an edit of a windowed draft is refused',
+      () {
+        for (final (reason, invalid) in <(String, JsonObject)>[
+          ('an impossible start day', {'start_at': '2027-02-30T10:00:00Z'}),
+          ('an impossible end day', {'end_at': '2027-02-30T10:00:00Z'}),
+        ]) {
+          test(
+            '$reason leaves the stored draft text and window unchanged',
+            () async {
+              final data = fixture();
+              final id = await saveDraft(
+                data,
+                'prepare-before-impossible-day',
+                fullDraft(timing: windowTiming),
+              );
+              final before = await storedRequest(data, id);
+              expectStoredTiming(before, windowTiming);
+
+              expectRefusedWithoutRequestId(
+                await data.call(requestDraftTool, 'impossible-day-edit', {
+                  'request_id': id,
+                  'title': 'Changed by a refused edit',
+                  ...invalid,
+                }),
+              );
+              final after = await storedRequest(data, id);
+              expect(after, before);
+              expect(after['title'], fullDraft()['title']);
+              expectStoredTiming(after, windowTiming);
+              expect(await ownRequestIds(data), [id]);
+            },
+          );
+        }
+      },
+    );
 
     group('An invalid draft edit changes nothing and returns no request ID', () {
       for (final (reason, invalid) in <(String, JsonObject)>[

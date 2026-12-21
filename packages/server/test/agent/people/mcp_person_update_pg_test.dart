@@ -1,5 +1,7 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
+
+import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
@@ -8,11 +10,13 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/disposable_pg_target.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../mcp/mcp_refusal_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import '../token/oauth_token_pg_fixture.dart';
 
@@ -189,6 +193,66 @@ WHERE c.viewer_id = @owner AND c.subject_id = @peer
           {'owner': owner, 'peer': peer},
         );
         expect(contact.single.toList(), ['Anna from the garden', 'Anna K.']);
+      },
+    );
+
+    test(
+      'a contact name for a missing ID, a real user outside my Field and a '
+      'user who blocked me gets one identical person_unavailable refusal and '
+      'writes nothing',
+      () async {
+        final stranger = await people.createUser('Unrelated organizer');
+        final blocker = await people.createUser('Former neighbour');
+        // The blocker is otherwise in my Field: mutual votes and a shared
+        // active Request, so only the block may hide them.
+        await people.voteFor(owner, blocker);
+        await people.voteFor(blocker, owner);
+        final request = await people.createRequest(owner, 'Shared cleanup');
+        await harness.oauth.query(
+          'INSERT INTO public.beacon_participant '
+          '(beacon_id, user_id, role, status, room_access) '
+          'VALUES (@request, @person, 2, 0, 3)',
+          {'request': request, 'person': blocker},
+        );
+        await harness.oauth.query(
+          'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) '
+          'VALUES (@blocker, @blocked, @blocker)',
+          {'blocker': blocker, 'blocked': owner},
+        );
+        final targets = {
+          'missing': generateId('U'),
+          'invisible': stranger,
+          'blocked': blocker,
+        };
+
+        final bodies = <String, Object?>{};
+        var index = 0;
+        for (final MapEntry(key: label, value: person) in targets.entries) {
+          final response = await call(_tool, {
+            'operation_id': 'hidden-${index++}',
+            'person_id': person,
+            'contact_name': 'Renamed by the agent',
+          });
+          final details = expectMcpRefusal(response, 'person_unavailable');
+          expect(
+            details,
+            {'code': 'person_unavailable', 'message': 'Person is unavailable'},
+            reason: '$label: ${response.body}',
+          );
+          expect(response.body, isNot(contains(person)), reason: label);
+          bodies[label] = _withoutRpcId(response.body);
+        }
+        expect(
+          bodies.values.toSet(),
+          hasLength(1),
+          reason: 'every hidden target must be refused alike: $bodies',
+        );
+
+        final written = await harness.oauth.query(
+          'SELECT subject_id FROM public.user_contact WHERE viewer_id = @owner',
+          {'owner': owner},
+        );
+        expect(written, isEmpty);
       },
     );
 
@@ -394,4 +458,11 @@ ORDER BY e.chunk_index, e.effect_index
       },
     );
   }, skip: skip);
+}
+
+Object? _withoutRpcId(String body) {
+  final decoded = jsonDecode(body);
+  return decoded is Map<String, Object?>
+      ? jsonEncode({...decoded}..remove('id'))
+      : body;
 }

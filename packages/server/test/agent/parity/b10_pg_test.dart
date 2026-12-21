@@ -80,6 +80,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/invite_acceptance.dart';
+import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
@@ -539,11 +540,16 @@ GROUP BY 1, 2
           for (final key in ['a', 'c']) {
             final id = items[key]!['person_id']! as String;
             expect(logged['phantom:$id'], 1, reason: 'phantom $key logged');
-            final code = (await codes(id)).single;
+            // The audit references the link by its person, never by the code.
             expect(
-              logged['invitation:$code'],
+              logged['invitation:$id'],
               1,
               reason: 'invitation $key logged',
+            );
+            expect(
+              logged.keys,
+              isNot(contains('invitation:${(await codes(id)).single}')),
+              reason: 'the redeemable code is not audited',
             );
           }
           expect(
@@ -905,6 +911,65 @@ GROUP BY 1, 2
         });
 
         test(
+          'a note the owner already wrote for an existing private person is kept and the run’s note is appended once',
+          () async {
+            const own = 'Owner wrote this';
+            final id =
+                (await gql(
+                      'mutation { phantomCreate(name: "Stall neighbour $run") }',
+                      'phantomCreate',
+                    ))!
+                    as String;
+            await gql(
+              'mutation { personNoteUpsert(${subject(id)}: ${jsonEncode(id)}, '
+                  'body: ${jsonEncode(own)}) }',
+              'personNoteUpsert',
+            );
+            final items = [
+              {
+                'item_key': 'x',
+                'person_id': id,
+                'note': 'Met at the market stall (x)',
+              },
+            ];
+            const kept = '$own\n\nMet at the market stall (x)';
+            Future<int> noteRows() => count(
+              'SELECT count(*) FROM public.person_note '
+              'WHERE owner_id = @owner AND subject_phantom_id = @id',
+              {'id': id},
+            );
+
+            expect(await appNote(id), own);
+            final args = arguments(items);
+            final first = byKey(
+              await resume({...args, 'operation_id': 'append-note'}),
+            )['x']!;
+            final firstBody = await appNote(id);
+            final firstRows = await noteRows();
+
+            _skew = _replayWindow;
+            final again = byKey(
+              await resume({...args, 'operation_id': 'resume-note'}),
+            )['x']!;
+
+            expect(firstBody, kept, reason: 'owner’s note kept');
+            expect(firstRows, 1);
+            expect(first['status'], 'done', reason: '$first');
+            expect(first['note'], isTrue, reason: '$first');
+            expect(first['performed'], contains('note'), reason: '$first');
+            expect(await appNote(id), kept, reason: 'no second copy');
+            expect(await noteRows(), 1);
+            expect(again['status'], 'done', reason: '$again');
+            expect(again['note'], isTrue, reason: '$again');
+            expect(
+              again['performed']! as List<Object?>,
+              isNot(contains('note')),
+              reason: '$again',
+            );
+          },
+        );
+
+        test(
           'a tag the owner removed later is reported and stays removed',
           () async {
             final first = await completeRun();
@@ -1073,8 +1138,48 @@ mutation {
             await expectChanged(items['a']);
             expect(items['a']!['person_state'], 'merged');
             expect(items['a']!['person_id'], joiner);
+            expect(
+              items['a']!['note'],
+              isTrue,
+              reason: 'the private note kept through the merge: ${items['a']}',
+            );
             expectDone(items, ['b', 'c']);
             expect(await effects(), before, reason: 'no phantom recreated');
+          },
+        );
+
+        test(
+          'an invitee without a private note who accepted and merged is reported with no note',
+          () async {
+            final planned = [
+              {...plan().first}..remove('note'),
+              ...plan().skip(1),
+            ];
+            final first = byKey(await resume(arguments(planned)));
+            expectDone(first, ['a', 'b', 'c']);
+            final a = first['a']!['person_id']! as String;
+            final code = (await codes(a)).single;
+            final joiner = await people.createUser('Joined helper, no note');
+            expect(
+              await getIt<InvitationCase>().accept(
+                invitationId: code,
+                userId: joiner,
+              ),
+              InviteAcceptance.accepted,
+            );
+            await getIt<PhantomMergeCase>().runDue(
+              leaseOwner: 'invite-acceptance',
+              clock: DateTime.timestamp,
+            );
+            _skew = _replayWindow;
+            final items = await report(planned);
+            expect(
+              items['a']!['person_state'],
+              'merged',
+              reason: '${items['a']}',
+            );
+            expect(items['a']!['person_id'], joiner);
+            expect(items['a']!['note'], isFalse, reason: '${items['a']}');
           },
         );
 
@@ -1570,6 +1675,291 @@ mutation {
             await expectSingleEffects(finished);
           },
         );
+
+        // A crash or a fenced write never reaches the assistant as a
+        // completed run.
+        void expectNotCompleted(http.Response response) {
+          if (response.statusCode == 200) {
+            final body = jsonDecode(response.body) as JsonObject;
+            if (body['error'] == null) {
+              expect(
+                (body['result']! as JsonObject)['isError'],
+                isTrue,
+                reason: response.body,
+              );
+            }
+          } else {
+            expect(response.statusCode, greaterThanOrEqualTo(500));
+          }
+        }
+
+        JsonObject withOperation(String id) => {
+          ...arguments(plan()),
+          'operation_id': '$id-$run',
+        };
+
+        group('A retry under the same operation_id', () {
+          for (final (index, step) in _steps.indexed) {
+            test(
+              'after a crash right after the $step step continues from the first unfinished step',
+              () async {
+                final args = withOperation('same-op-$step');
+                var fired = 0;
+                _failAfter = (s) {
+                  if (s != step) return false;
+                  fired++;
+                  return true;
+                };
+                expectNotCompleted(await call(args));
+                expect(fired, 1, reason: 'crashed once after $step');
+
+                final ran = <String>[];
+                _failAfter = (s) {
+                  ran.add(s);
+                  return false;
+                };
+                // Inside the replay window, identical arguments.
+                final output = await resume(args);
+                final items = byKey(output);
+                final after = _steps.sublist(index + 1);
+                expect(
+                  ran,
+                  after,
+                  reason: 'the retry ran every step after $step, in order',
+                );
+                for (final key in ['a', 'b', 'c']) {
+                  final performed = (items[key]!['performed']! as List<Object?>)
+                      .cast<String>();
+                  expect(
+                    performed,
+                    unorderedEquals([
+                      for (final s in after)
+                        if (s != 'post' && (key != 'b' || s != 'invite')) s,
+                    ]),
+                    reason: 'the remaining steps for $key: ${items[key]}',
+                  );
+                }
+                expect(
+                  (output['post']! as JsonObject)['performed'],
+                  after.contains('post'),
+                );
+                expectDone(items, ['a', 'b', 'c']);
+                for (final later in _steps) {
+                  expect(await committed(later), isTrue, reason: later);
+                }
+                await expectSingleEffects(items);
+              },
+            );
+          }
+
+          test(
+            'after a crash right after the person step still issues each new person’s link',
+            () async {
+              final args = withOperation('same-op-links');
+              _failAfter = (s) => s == 'person';
+              expectNotCompleted(await call(args));
+              _failAfter = (_) => false;
+
+              final items = byKey(await resume(args));
+              for (final key in ['a', 'c']) {
+                final item = items[key]!;
+                final id = item['person_id']! as String;
+                final links = await codes(id);
+                expect(links, hasLength(1), reason: 'one link for $key');
+                expect(item['link'], contains('/invite/${links.single}'));
+                expect(item['performed'], contains('invite'), reason: '$item');
+                expect(item['status'], 'done', reason: '$item');
+              }
+            },
+          );
+
+          test(
+            'after repeated crashes keeps the progress of every earlier call',
+            () async {
+              final args = withOperation('twice');
+              _failAfter = (s) => s == 'person';
+              expectNotCompleted(await call(args));
+
+              final second = <String>[];
+              _failAfter = (s) {
+                second.add(s);
+                return s == 'note';
+              };
+              expectNotCompleted(await call(args));
+              expect(second, ['invite', 'tags', 'note']);
+
+              final third = <String>[];
+              _failAfter = (s) {
+                third.add(s);
+                return false;
+              };
+              final items = byKey(await resume(args));
+              expect(third, ['post', 'arrange']);
+              expectDone(items, ['a', 'b', 'c']);
+              expect(
+                await count(
+                  'SELECT count(*) FROM public.beacon '
+                  'WHERE user_id = @owner AND description = @body',
+                  {'body': postBody},
+                ),
+                1,
+              );
+              for (final s in _steps) {
+                expect(await committed(s), isTrue, reason: s);
+              }
+              await expectSingleEffects(items);
+            },
+          );
+        });
+
+        group('A run whose lease expired', () {
+          final pastLease =
+              AgentOnboardingResume.lease + const Duration(seconds: 1);
+          const wait = Duration(seconds: 20);
+
+          // Awaits until [reached] completes; fails if [running] returns
+          // first.
+          Future<void> pausedAt(
+            Completer<void> reached,
+            Future<http.Response> running,
+          ) async {
+            final early = await Future.any<http.Response?>([
+              reached.future.then((_) => null),
+              running,
+            ]).timeout(wait);
+            expect(
+              early,
+              isNull,
+              reason: 'the call returned before pausing: ${early?.body}',
+            );
+          }
+
+          Future<int> drafts() => count(
+            'SELECT count(*) FROM public.beacon '
+            'WHERE user_id = @owner AND description = @body',
+            {'body': postBody},
+          );
+
+          for (final pause in ['person', 'note']) {
+            test(
+              'and was taken over after its $pause step fails its stale holder instead of writing',
+              () async {
+                final reached = Completer<void>();
+                final release = Completer<void>();
+                _failAfter = (step) async {
+                  if (step == pause && !reached.isCompleted) {
+                    reached.complete();
+                    await release.future;
+                  }
+                  return false;
+                };
+                final stale = call(withOperation('lease-a'));
+                await pausedAt(reached, stale);
+
+                _skew += pastLease;
+                final taken = await resume(
+                  withOperation('lease-b'),
+                ).timeout(wait);
+                final items = byKey(taken);
+                expectDone(items, ['a', 'b', 'c']);
+                expect((taken['post']! as JsonObject)['status'], 'draft');
+                final settled = await effects();
+
+                release.complete();
+                expectNotCompleted(await stale.timeout(wait));
+                expect(await effects(), settled, reason: 'stale holder wrote');
+                for (final key in ['a', 'c']) {
+                  expect(await phantomsNamed(key), 1, reason: key);
+                  final id = items[key]!['person_id']! as String;
+                  expect(await codes(id), hasLength(1), reason: key);
+                }
+                expect(await drafts(), 1);
+
+                final finished = byKey(await resume(arguments(plan())));
+                expectDone(finished, ['a', 'b', 'c']);
+                await expectSingleEffects(finished);
+              },
+            );
+          }
+
+          test(
+            'and was taken over does not let its stale holder release the new holder’s lease',
+            () async {
+              final reachedStale = Completer<void>();
+              final releaseStale = Completer<void>();
+              final reachedNew = Completer<void>();
+              final releaseNew = Completer<void>();
+              _failAfter = (step) async {
+                if (!reachedStale.isCompleted) {
+                  if (step == 'person') {
+                    reachedStale.complete();
+                    await releaseStale.future;
+                  }
+                } else if (!releaseStale.isCompleted &&
+                    !reachedNew.isCompleted) {
+                  // While the stale holder is paused, only the new holder
+                  // reaches a step: pause it at its first one.
+                  reachedNew.complete();
+                  await releaseNew.future;
+                }
+                return false;
+              };
+              final stale = call(withOperation('lease-a'));
+              await pausedAt(reachedStale, stale);
+
+              _skew += pastLease;
+              final holder = call(withOperation('lease-b'));
+              await pausedAt(reachedNew, holder);
+
+              releaseStale.complete();
+              expectNotCompleted(await stale.timeout(wait));
+
+              final during = await effects();
+              final busy = byKey(
+                await resume(withOperation('lease-c')).timeout(wait),
+              );
+              expect(busy.keys, unorderedEquals(['a', 'b', 'c']));
+              for (final item in busy.values) {
+                expect(item['status'], 'pending', reason: '$item');
+                await expectCode(item, 'operation_in_progress');
+              }
+              expect(await effects(), during, reason: 'the third call waits');
+
+              releaseNew.complete();
+              final response = await holder.timeout(wait);
+              final result = requireResult(response);
+              expect(result['isError'], isNot(true), reason: response.body);
+              final items = byKey(result['structuredContent']! as JsonObject);
+              expectDone(items, ['a', 'b', 'c']);
+              await expectSingleEffects(items);
+            },
+          );
+
+          test('with no competing call still finishes the run', () async {
+            final reached = Completer<void>();
+            final release = Completer<void>();
+            _failAfter = (step) async {
+              if (step == 'person' && !reached.isCompleted) {
+                reached.complete();
+                await release.future;
+              }
+              return false;
+            };
+            final running = call(withOperation('lease-alone'));
+            await pausedAt(reached, running);
+
+            _skew += pastLease;
+            release.complete();
+            final response = await running.timeout(wait);
+            final result = requireResult(response);
+            expect(result['isError'], isNot(true), reason: response.body);
+            final output = result['structuredContent']! as JsonObject;
+            final items = byKey(output);
+            expectDone(items, ['a', 'b', 'c']);
+            expect((output['post']! as JsonObject)['status'], 'draft');
+            await expectSingleEffects(items);
+          });
+        });
 
         test(
           'an unknown external draft outcome asks to check first, keeps the link and stores nothing of it',

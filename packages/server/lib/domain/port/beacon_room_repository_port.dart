@@ -238,6 +238,7 @@ abstract class BeaconRoomRepositoryPort {
     required String viewerUserId,
     String? threadItemId,
     RoomMessageCursor? before,
+    String? messageId,
     int limit = 50,
   });
 

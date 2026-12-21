@@ -250,7 +250,7 @@ WHERE $_keyWhere
         await settleBudget();
 
         // Take agent row locks after the tool has taken its domain locks.
-        await _renewLease(key, fence);
+        await renewLease(key, fence);
         if (await _hasChunk(key, chunkIndex)) {
           throw const _ChunkAlreadyCommitted();
         }
@@ -273,7 +273,7 @@ WHERE $_keyWhere
     // The in-transaction renewal protects a worker lost at commit. Renew
     // again after commit so the recovered deadline covers a full 60 seconds
     // even if the domain commit itself took time.
-    if (wroteChunk) await _renewLease(key, fence);
+    if (wroteChunk) await renewLease(key, fence);
   }
 
   Future<void> _insertEffects(
@@ -325,7 +325,8 @@ WHERE $_keyWhere AND fence = \$4 AND state = 'running'
         variables: [..._keyVariables(key), Variable.withInt(fence)],
       );
 
-  Future<void> _renewLease(AgentOperationKey key, int fence) async {
+  @override
+  Future<void> renewLease(AgentOperationKey key, int fence) async {
     final updated = await _database.customUpdate(
       '''
 UPDATE public.agent_operation

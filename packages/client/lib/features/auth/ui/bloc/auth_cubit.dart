@@ -527,6 +527,7 @@ class AuthCubit extends Cubit<AuthState> {
           accounts: [newProfile],
           currentAccountId: newProfile.id,
           signupRequestLapsed: result.requestLapsed,
+          registeredThisSession: true,
           updatedAt: DateTime.timestamp(),
         ),
       );
@@ -611,6 +612,8 @@ class AuthCubit extends Cubit<AuthState> {
       AuthState(
         accounts: state.accounts,
         currentAccountId: id,
+        registeredThisSession:
+            state.registeredThisSession && state.currentAccountId == id,
         isBootstrapping: state.isBootstrapping,
         authRecoveryNeeded: state.authRecoveryNeeded,
         authSessionLossCount: state.authSessionLossCount,
@@ -653,6 +656,7 @@ class AuthCubit extends Cubit<AuthState> {
             AuthState(
               accounts: state.accounts,
               currentAccountId: state.currentAccountId,
+              registeredThisSession: state.registeredThisSession,
               isBootstrapping: state.isBootstrapping,
               authRecoveryNeeded: state.authRecoveryNeeded,
               authSessionLossCount: state.authSessionLossCount,

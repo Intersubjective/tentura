@@ -51,6 +51,7 @@
     "invalid_handle",
     "invalid_tie_endpoints",
     "tie_unavailable",
+    "tie_exists",
     "conflict",
     "layout_write_failed",
     "not_on_field",
@@ -1587,7 +1588,8 @@
         "operation_id_reused",
         "operation_in_progress",
         "invalid_tie_endpoints",
-        "tie_unavailable"
+        "tie_unavailable",
+        "tie_exists"
       ]
     },
     "tentura_unblock": {
@@ -7700,9 +7702,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "M01",
-      "testPath": "packages/server/test/agent/mcp/mcp_discussion_read_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m01_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageMarkSemanticDone",
@@ -7753,15 +7754,22 @@
       "operation": "RoomMessageTarget",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.roomMessageTarget",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query RoomMessageTarget in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql",
-      "outputSchema": "selection set of RoomMessageTarget (roomMessageTarget) in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M01",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.roomMessageTarget; MCP tentura_discussion_read with message_id (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.read",
+      "inputSchema": "variables of query RoomMessageTarget in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql; tools/list inputSchema of tentura_discussion_read (message_id)",
+      "outputSchema": "selection set of RoomMessageTarget (roomMessageTarget) in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql; tools/list outputSchema of tentura_discussion_read",
+      "tools": [
+        "tentura_discussion_read"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomNowLineUpdate",
@@ -8381,12 +8389,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_preview_controller.dart#InvitePreviewController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to GET /api/v2/invite/<code>/preview",
-      "outputSchema": "HTTP response of InvitePreviewController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InvitePreviewResult.toJson (packages/server/lib/domain/entity/invite_preview_result.dart): codeStatus, callerStatus, suggestedAction, inviter {id, displayName} or null, optional beacon {id, kind, title, description, lapsed}",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.post.api-v2-invite-code-preview",
@@ -8398,12 +8415,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_preview_controller.dart#InvitePreviewController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to POST /api/v2/invite/<code>/preview",
-      "outputSchema": "HTTP response of InvitePreviewController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InvitePreviewResult.toJson (packages/server/lib/domain/entity/invite_preview_result.dart): codeStatus, callerStatus, suggestedAction, inviter {id, displayName} or null, optional beacon {id, kind, title, description, lapsed}",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.post.api-v2-session-access-token",
@@ -8699,12 +8725,21 @@
       "liveHandler": "packages/server/lib/api/controllers/invite_accept_existing_controller.dart#InviteAcceptExistingController.handler",
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to POST /api/v2/invite/<code>/accept-as-existing",
-      "outputSchema": "HTTP response of InviteAcceptExistingController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "outputSchema": "InviteAcceptExistingController.handler (packages/server/lib/api/controllers/invite_accept_existing_controller.dart): 200 {ok, requestLapsed}, 401 without a signed-in caller, 404 for an unknown, used, expired or deleted code",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/api/controllers/invite_admission_busy_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b13_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.api-v2-accounts-me-credentials",
@@ -8955,6 +8990,48 @@
       "testPath": "packages/server/test/agent/dev/dev_closure_expire_pg_test.dart"
     },
     {
+      "id": "route.post.qa-integration-first-circle-fixture",
+      "action": "QA: first-circle fixture",
+      "surface": "REST/media",
+      "route": "POST /_qa/integration/first-circle-fixture",
+      "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /_qa/integration/first-circle-fixture)",
+      "transport": "HTTP POST /_qa/integration/first-circle-fixture",
+      "liveHandler": "packages/server/lib/api/controllers/qa_integration_controller.dart#QaIntegrationController.firstCircleFixture",
+      "authorization": "dev/QA switch and operator secret",
+      "inputSchema": "HTTP request to POST /_qa/integration/first-circle-fixture",
+      "outputSchema": "HTTP response of QaIntegrationController.firstCircleFixture",
+      "tools": [],
+      "visibleUnder": [],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "excluded",
+      "exclusion": "internal/dev",
+      "exclusionReason": "QA: first-circle fixture (POST /_qa/integration/first-circle-fixture) is a QA fixture behind the QA and agent API switches, not a product action.",
+      "testPath": "packages/client/integration_test/first_circle_web_test.dart"
+    },
+    {
+      "id": "route.post.qa-integration-mcp",
+      "action": "QA: assistant MCP relay",
+      "surface": "REST/media",
+      "route": "POST /_qa/integration/mcp",
+      "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /_qa/integration/mcp)",
+      "transport": "HTTP POST /_qa/integration/mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_stub_controller.dart#McpStubController.post",
+      "authorization": "dev/QA switch and operator secret",
+      "inputSchema": "HTTP request to POST /_qa/integration/mcp",
+      "outputSchema": "HTTP response of McpStubController.post",
+      "tools": [],
+      "visibleUnder": [],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "excluded",
+      "exclusion": "internal/dev",
+      "exclusionReason": "QA: assistant MCP relay (POST /_qa/integration/mcp) passes a QA browser test's assistant call to the production /mcp handler behind the QA and agent API switches; it is not a product action and adds no tool.",
+      "testPath": "packages/client/integration_test/first_circle_web_test.dart"
+    },
+    {
       "id": "route.post.qa-mcp",
       "action": "Developer MCP route (puppet registry)",
       "surface": "REST/media",
@@ -9060,7 +9137,7 @@
         "AGENT_API_ENABLED": true
       },
       "status": "full",
-      "testPath": "packages/server/test/agent/mcp/mcp_agent_guide_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "route.get.well-known-oauth-authorization-server",
@@ -9304,11 +9381,20 @@
       "authorization": "signed-in client session",
       "inputSchema": "route parameters of the screen",
       "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_invites_prepare",
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "B13",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/client/integration_test/invitee_journey_web_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.AuthLoginScreen",
@@ -9770,8 +9856,8 @@
       "tools": [],
       "visibleUnder": [],
       "status": "missing",
-      "owner": "B11",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "owner": "B12",
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "screen.InviteGenealogyScreen",
@@ -10298,6 +10384,42 @@
       "status": "excluded",
       "exclusion": "device-only",
       "exclusionReason": "launchUserLink in settings_screen.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "device.assistant_onboarding.launchUserLink.1",
+      "action": "Open a user link outside the app in showAssistantOnboardingSheet",
+      "surface": "non-GQL",
+      "deviceCall": "launchUserLink",
+      "uiEntry": "packages/client/lib/features/settings/ui/sheet/assistant_onboarding.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/settings/ui/sheet/assistant_onboarding.dart#showAssistantOnboardingSheet",
+      "authorization": "local device user",
+      "inputSchema": "arguments of launchUserLink",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "launchUserLink in assistant_onboarding.dart opens a link in this device's browser or app. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "device.assistant_onboarding.copyTextToClipboard.1",
+      "action": "Copy text to the clipboard in _copyPrompt",
+      "surface": "non-GQL",
+      "deviceCall": "copyTextToClipboard",
+      "uiEntry": "packages/client/lib/features/settings/ui/sheet/assistant_onboarding.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/settings/ui/sheet/assistant_onboarding.dart#_copyPrompt",
+      "authorization": "local device user",
+      "inputSchema": "arguments of copyTextToClipboard",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "copyTextToClipboard in assistant_onboarding.dart writes to this device's clipboard. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {
@@ -11146,6 +11268,38 @@
       "exclusion": "internal/dev",
       "exclusionReason": "Developer tool dev_notifications_rendered exists only in the dev puppet registry (DEV_MCP_ENABLED, ENVIRONMENT=dev); it is never advertised in production and never counts as parity.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "mcp.tentura_bring_network",
+      "action": "Read the bilingual community onboarding prompt and its playbook",
+      "surface": "MCP-only",
+      "uiEntry": "MCP client prompt picker (registration entry stays with B12)",
+      "transport": "HTTP POST /mcp: prompts/list, prompts/get, resources/read and tools/call",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_agent_guide.dart#loadMcpAgentGuide",
+      "authorization": "OAuth bearer for the /mcp resource; static text, no account projection or writes",
+      "inputSchema": "prompts/get name tentura_bring_network with optional arguments.lang en or ru; resources/read tentura://guide/superconnector-playbook; tentura_guide topic superconnector-playbook and optional lang",
+      "outputSchema": "One MCP user text message (English by default) and Markdown playbook via resource or guide tool",
+      "tools": [
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read",
+        "profile.write",
+        "discussions.read",
+        "discussions.write",
+        "people.write",
+        "field.write",
+        "requests.write",
+        "admission.write",
+        "trust.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "owner": "B11",
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
     },
     {
       "id": "mcp.tentura_onboarding_resume",

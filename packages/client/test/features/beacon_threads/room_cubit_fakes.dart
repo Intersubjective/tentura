@@ -312,11 +312,11 @@ PresenceRepository roomCubitFakePresenceRepository() => PresenceRepository(
 );
 
 BeaconThreadsCase roomCubitMakeCase(
-  FakeBeaconThreadsRepository fakeRoom, {
+  BeaconThreadsRepository room, {
   RealtimeSyncCase? realtimeSyncCase,
   RoomReadWatermarkStore? watermarkStore,
 }) => BeaconThreadsCase(
-  fakeRoom,
+  room,
   FakeBeaconFactCardRepository(),
   FakePollingRepository(),
   FakeBeaconRoomHintsRepository(),

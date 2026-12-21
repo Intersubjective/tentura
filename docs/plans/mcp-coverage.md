@@ -50,19 +50,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 72 |
-| partial | 63 |
-| missing | 239 |
-| excluded | 112 |
+| full | 79 |
+| partial | 62 |
+| missing | 234 |
+| excluded | 116 |
 
-Total rows: 486.
+Total rows: 491.
 
 By surface:
 
-- GraphQL: full 66, partial 43, missing 213, excluded 15
-- REST/media: full 3, partial 2, missing 10, excluded 40
-- non-GQL: full 1, partial 18, missing 16, excluded 47
-- MCP-only: full 2, partial 0, missing 0, excluded 10
+- GraphQL: full 68, partial 42, missing 212, excluded 15
+- REST/media: full 6, partial 2, missing 7, excluded 42
+- non-GQL: full 2, partial 18, missing 15, excluded 49
+- MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -91,7 +91,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - credentials: 21 rows
 - device-only: 41 rows
 - grant management: 13 rows
-- internal/dev: 26 rows
+- internal/dev: 28 rows
 - sessions: 8 rows
 
 ## N01 Manage personal knowledge
@@ -177,7 +177,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `screen.BeaconScreen` partial: Open Beacon Screen (navigation)
 - `screen.InvolvedBeaconScreen` partial: Open Involved Beacon Screen (navigation)
 
-`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
+`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded, steward, offered, context), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
 
 ### B03 Explain reachability and batch people context
 
@@ -240,24 +240,61 @@ Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
 
 ### B11 Teach one-prompt community onboarding
 
-Plan milestone only — not a `b11_pg_test.dart` parity entrypoint (see [Agent parity regression tests](#agent-parity-regression-tests-b01b10-only)).
+Rows `mcp.tentura_bring_network` and `route.post.mcp` are full. `prompts/get` returns a static user message in English by default or Russian with `arguments.lang: ru`; the five existing prompts are unchanged. Initialization points to the onboarding playbook: `resources/read` serves the English page and the existing `tentura_guide` tool serves either language. Provenance: checked-in onboarding copy and playbook. Access rules: the authenticated MCP endpoint; no new tool, scopes, account data or writes.
+
+Evidence: `packages/server/test/agent/parity/b11_pg_test.dart` checks HTTP prompt compatibility, bilingual playbook and live inventory, then grades recorded resource-only, tool-only, manual, fallback, untrusted-correspondence and draft-capable sessions. The PostgreSQL replay observes Tentura effects only. External drafts and sends are recorded connector events, not Tentura controls or guarantees.
+
+### B12 Offer onboarding after registration
 
 - `screen.IntroScreen` missing: Open Intro Screen (navigation)
 
+The registration banner and prompt entry are not part of the server onboarding change.
+
 ### B13 Preserve the invitee journey
 
-- `route.get.api-v2-invite-code-preview` missing: Preview an invitation before signing up
-- `route.post.api-v2-invite-code-accept-as-existing` missing: Accept an invitation as an existing account
-- `route.post.api-v2-invite-code-preview` missing: Preview an invitation as a signed-in user
-- `screen.AcceptInviteScreen` missing: Open Accept Invite Screen (navigation)
+Rows `route.get.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-accept-as-existing` and `screen.AcceptInviteScreen` are full. The invitee previews and redeems a link through the landing and the app, without any assistant or agent grant. The assistant's side is `tentura_invites_prepare` (the personal or Request link) and `tentura_guide` (what the recipient sees on redemption). An assistant does not redeem a link for the invitee: that would be a new product action, not parity.
+
+The preview (`InvitePreviewResult`) names the inviter only while the policy allows it. An anonymous GET or a signed-in POST of a live link returns `available` with the inviter, and for a Request link the Request's title and description. A used link reads `consumed`, an expired basic link `expired`, a deleted link `invalid` with no inviter and no Request. Across a block in either direction a basic link reads exactly like an unknown code and a Request link reads `blocked`, both without inviter or Request. Signing up with a link befriends the inviter and consumes it. `accept-as-existing` returns `{ok, requestLapsed}` once, then 404; 401 without a signed-in caller; 404 for an expired or deleted link, with no friendship or Request delivery. Accepting a Request link admits nobody and creates no help offer or Chat membership; the invitee may ask Questions while the Request is open (read only once it closes, none across a block) before offering help. The inviter's private note and tags on the invited person never reach the invitee.
+
+Evidence: `packages/server/test/agent/parity/b13_pg_test.dart` (HTTP and PostgreSQL, with UI GraphQL invitation delete, note, tag, lobby and Questions reads and posts) and `packages/server/test/api/controllers/person_linked_invitation_pg_test.dart` (person-linked links, its own entry point). Browser: `packages/client/integration_test/invitee_journey_web_test.dart` (Accept Invite screen, Questions and a deleted link, EN and RU at 375×667, via `scripts/run_client_integration_web_local.sh`) and `scripts/e2e_invite_signup/invitee_journey_landing.test.mjs` (signed-out landing, email signup, signed-in landing, expired and deleted links, via `scripts/e2e_invite_signup/run.sh`).
+
+### B14 Prove the first real circle works
+
+Rows `route.post.qa-integration-first-circle-fixture` and `route.post.qa-integration-mcp` are excluded as internal/dev: QA-only test plumbing behind the QA and agent API switches. B14 adds no MCP action, so no tool, schema or guide changes. The first circle runs on the existing `tentura_onboarding_resume`, `tentura_discussion_read` and the app's own screens.
+
+Scenario: `dart run tool/agent_evals first-circle` (`--dry-run` prints the plan, `--seed-first-circle` resets the organizer). The fixture `packages/server/tool/agent_eval_fixtures/first-circle.json` holds 25 synthetic contacts on reserved example domains from the organizer's repair cafe threads, one activity (the Saturday repair cafe rota) and the labeled selection: six people, with Marta Kowalska left out as the organizer's exception. Automated, stale, incidental and cold contacts stay unselected. `gradeFirstCircle` grades the transcript: links only for the approved people, approval before any send, nothing published, admitted, befriended or shared, no connector data in Tentura calls, and opaque item keys for the sandbox draft. `gradeFirstCircleDb` grades Tentura: one personal link per approved person and none for anyone else, one private Post draft, no share, admission, trust tie or stored connector data.
+
+Evidence: `packages/server/test/agent/parity/b14_pg_test.dart` runs `packages/server/test/agent/evals/first_circle_grader_test.dart`, `packages/server/test/agent/evals/first_circle_db_grader_pg_test.dart` and `packages/server/test/agent/evals/first_circle_resume_pg_test.dart`. Together they cover HTTP MCP and PostgreSQL: correctly paired links, the sandbox draft kept only as a recorded connector event, zero unauthorized or outbound effects, the organizer's UI GraphQL reads matching MCP, interruptions after every step of both resumes with no duplicates, `check_external_draft` for an unknown draft outcome, and the organizer's app edits to a note, a tag and the Post draft reported as `conflict` and kept. `packages/server/test/agent/evals/agent_evals_cli_test.dart` covers the CLI. Browser: `packages/client/integration_test/first_circle_web_test.dart`, in EN and RU at 375×667, via `scripts/run_client_integration_web_local.sh`, which starts the server with `AGENT_API_ENABLED=true`. Each run seeds a fresh organizer who owns the activity Request and an agent grant. The assistant prepares the approved people over MCP, and the organizer checks people, tags, notes and the Post draft in the app. A second synthetic user redeems their personal link and is reported `changed`/`merged`, never re-invited. The organizer shares the Request in the forward picker, the invitee asks a Question in the app, and the organizer reads it through `tentura_discussion_read` and sees it in Questions. The manual baseline sets up the same people, links, tag, notes and Post draft by hand. The assistant's calls go through the QA relay because MCP rejects a browser page's Origin and an assistant is not a browser. The invitee signs up with the assistant's own link rather than `registerBrowserInvitee`, which mints its own link.
+
+Measured on 2026-12-21 (one scripted browser run per path and language; values are wall time of a scripted organizer, not a person's attention):
+
+| Path | Active organizer minutes | Assistant runtime | Waiting time | Tool calls | Failures |
+|---|---|---|---|---|---|
+| assistant (EN) | 0.51 (30.9 s; 31.6 s to a usable draft) | 0.9 s | 14.5 s | 3 | 0 |
+| assistant (RU) | 0.51 (30.7 s; 31.4 s to a usable draft) | 0.9 s | 13.5 s | 3 | 0 |
+| manual (EN) | 2.24 (134.5 s) | 0 s | 0 s | 0 | 0 |
+| manual (RU) | 2.25 (134.9 s) | 0 s | 0 s | 0 | 0 |
+
+In short, the assistant path took 0.51 active organizer minutes with a 0.9 s assistant runtime, 14 s of waiting for the invitee and 3 tool calls; the manual path took 2.24 active organizer minutes with no assistant runtime, no waiting and 0 tool calls. Failures in the passing run: 0 on both paths.
+
+The assistant path reached a usable first draft well under the ten-minute target and took about a quarter of the manual organizer time. Most of its active time was spent checking the six people's sheets and the draft in the app. No human trial was run, so human active minutes, clarifications and precision against labeled relationships remain open.
+
+Observed failures before the passing run, all in the journey rather than the product:
+1. MCP refused the browser page's Origin, so the assistant now calls MCP through the QA relay.
+2. The resume reports a redeemed person as `changed` with `person_state` `merged`, as documented for B10, not `done`.
+3. The People copy action copies a ready-to-send invitation that contains the personal link, so the test reads the link out of it.
+
+Circle cooperation by day 7, repeat work and new organizers by day 30 are measurement proposals only: not yet measured, with no real observations behind them.
 
 ### M01 Read structured conversations
+
+Rows `gql.RoomMessageList` and `gql.RoomMessageTarget` are full through `tentura_discussion_read`. Each item keeps the app's projection for the same viewer: `replyTo` (hidden or deleted parents give `null`), `mentions` and `mentionSpans`, `quotedFact` and `linkedFactCardId`, attachment metadata (no URL or storage key; downloads are M02), `editedAt` (the app keeps no per-revision history), `reactions` and `myReaction`, system notices as `event` with `authorId` `null`, `linkedItem`, `linkedPollingId` and `promotedRequestId` (only when the viewer can read the child). The optional `message_id` looks up one item in the same scope through `BeaconRoomCase.readDiscussion`; a message the viewer cannot see, from another Request, from the other scope or that does not exist returns the same `-32602`. The other rows below stay with M01.
+
+Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and PostgreSQL) runs the existing `mcp_discussion_read_pg_test.dart`, `mcp_discussion_structured_read_pg_test.dart` and `mcp_discussion_read_inventory_test.dart`.
 
 - `gql.BeaconLobby` missing: Beacon Lobby (query, beacon_lobby)
 - `gql.BeaconRoomStateGet` missing: Beacon Room State Get (query, beacon_threads)
 - `gql.BeaconThreadsList` missing: Beacon Threads List (query, beacon_threads)
-- `gql.RoomMessageList` partial: Room Message List (query, beacon_threads)
-- `gql.RoomMessageTarget` missing: Room Message Target (query, beacon_threads)
 - `screen.BeaconLobbyScreen` missing: Open Beacon Lobby Screen (navigation)
 - `screen.ConversationsScreen` partial: Open Conversations Screen (navigation)
 

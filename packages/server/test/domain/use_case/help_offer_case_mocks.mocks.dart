@@ -2900,6 +2900,7 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
     required String? viewerUserId,
     String? threadItemId,
     ({DateTime createdAt, String? id})? before,
+    String? messageId,
     int? limit = 50,
   }) =>
       (super.noSuchMethod(
@@ -2908,6 +2909,7 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
               #viewerUserId: viewerUserId,
               #threadItemId: threadItemId,
               #before: before,
+              #messageId: messageId,
               #limit: limit,
             }),
             returnValue: _i3.Future<List<Map<String, Object?>>>.value(

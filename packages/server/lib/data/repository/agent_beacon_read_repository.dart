@@ -31,7 +31,16 @@ b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
     final rows = await _db
         .customSelect(
           r'''
-WITH relations AS (
+WITH members AS (
+  -- Requests whose hierarchy the viewer may read (m0319
+  -- beacon_can_read_content: contextChild and contextAncestor).
+  SELECT id FROM public.beacon WHERE user_id = $1
+  UNION
+  SELECT beacon_id FROM public.beacon_steward WHERE user_id = $1
+  UNION
+  SELECT beacon_id FROM public.beacon_participant
+  WHERE user_id = $1 AND (role = $9 OR room_access = $4)
+), relations AS (
   SELECT id, 0 AS priority FROM public.beacon WHERE user_id = $1
   UNION ALL
   SELECT beacon_id, 1 FROM public.beacon_participant
@@ -39,6 +48,17 @@ WITH relations AS (
   UNION ALL
   SELECT beacon_id, 2 FROM public.beacon_forward_edge
   WHERE recipient_id = $1 AND cancelled_at IS NULL
+  UNION ALL
+  SELECT beacon_id, 3 FROM public.beacon_steward WHERE user_id = $1
+  UNION ALL
+  SELECT beacon_id, 4 FROM public.beacon_help_offer
+  WHERE user_id = $1 AND status = 0
+  UNION ALL
+  SELECT child.id, 5 FROM members
+  JOIN public.beacon child ON child.parent_beacon_id = members.id
+  UNION ALL
+  SELECT a.ancestor_id, 5 FROM members
+  JOIN public.beacon_ancestor a ON a.beacon_id = members.id
 ), involved AS (
   SELECT id, min(priority) AS priority FROM relations GROUP BY id
 )
@@ -71,6 +91,7 @@ LIMIT $3
             Variable(
               TypedValue(Type.textArray, search?.words ?? const <String>[]),
             ),
+            Variable.withInt(BeaconParticipantRoleBits.helper),
           ],
         )
         .get();
@@ -174,26 +195,31 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
   @override
   Future<List<AgentRequestImage>> listRequestImages({
     required String beaconId,
+    required String viewerId,
     required AgentRequestImageKey? after,
     required int limit,
   }) async {
     final rows = await _db
         .customSelect(
-          r'''
+          '''
 SELECT bi.position, i.id::text AS id, i.width, i.height
 FROM public.beacon_image bi
 JOIN public.image i ON i.id = bi.image_id
-WHERE bi.beacon_id = $1
+JOIN public.beacon b ON b.id = bi.beacon_id
+WHERE bi.beacon_id = \$5 AND ($_readableRequest OR $_ownDraft)
+'''
+          r'''
   AND ($2::int IS NULL
     OR (bi.position, bi.image_id::text) > ($2::int, $3::text))
 ORDER BY bi.position, bi.image_id::text
 LIMIT $4
 ''',
           variables: [
-            Variable.withString(beaconId),
+            Variable.withString(viewerId),
             Variable<int>(after?.position),
             Variable<String>(after?.id),
             Variable.withInt(limit),
+            Variable.withString(beaconId),
           ],
         )
         .get();

@@ -40,6 +40,13 @@ final class McpPrivateWriteRefusal implements Exception {
   final Map<String, Object?> output;
 }
 
+/// A missing, hidden or blocked person is refused alike, so a refusal never
+/// tells whether an account exists.
+const mcpPersonUnavailable = McpPrivateWriteRefusal({
+  'code': 'person_unavailable',
+  'message': 'Person is unavailable',
+});
+
 /// Private tools claim the same lease and replay the same audit result.
 /// A write that completes the claim inside its domain transaction sets
 /// [completesInTransaction]; chunked writes complete after their final chunk.
@@ -285,15 +292,22 @@ final class McpToolCall {
       ),
     );
     switch (claim) {
-      case AgentOperationAcquired(:final fence)
+      case AgentOperationAcquired(:final fence, :final nextChunk)
           when name == mcpOnboardingResumeName:
         // Each step commits with its own effects and budget charge.
         final Map<String, Object?> output;
         try {
           output = await tool.invoke({
             ...business,
-            'onboarding': (operation: key, fence: fence),
+            'onboarding': (
+              operation: key,
+              fence: fence,
+              firstChunk: nextChunk,
+            ),
           });
+        } on McpPrivateWriteRefusal catch (refusal) {
+          await operations.releaseForRetry(key, fence);
+          return _result(refusal.output, error: true);
         } on Object {
           // Committed steps keep their effects; the run resumes after them.
           await operations.releaseForRetry(key, fence);
@@ -459,6 +473,20 @@ final class McpToolCall {
           );
         }
         return outcome.value;
+      case AgentOperationDone() when name == mcpOnboardingResumeName:
+        // The stored result is only an audit summary. A finished run has no
+        // step left, so reconciling it reports the full state and writes
+        // nothing; a stale fence makes any unexpected write refuse.
+        try {
+          return _result(
+            await tool.invoke({
+              ...business,
+              'onboarding': (operation: key, fence: -1, firstChunk: 0),
+            }),
+          );
+        } on McpPrivateWriteRefusal catch (refusal) {
+          return _result(refusal.output, error: true);
+        }
       case AgentOperationDone(:final result):
         if (invitation?.personalLink == true) {
           try {

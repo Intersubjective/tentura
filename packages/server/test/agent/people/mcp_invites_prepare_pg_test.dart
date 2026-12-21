@@ -15,8 +15,12 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/phantom_invite_batch_locks.dart';
+import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
+import '../requests/mcp_request_draft_pg_fixture.dart';
+import '../requests/mcp_request_pg_fixture.dart';
+import '../token/oauth_token_pg_fixture.dart';
 
 const _tool = 'tentura_invites_prepare';
 const _inviter = 'Sasha Green';
@@ -119,19 +123,26 @@ Future<void> main() => McpPgFixture.register('invites_prepare', (fixture) {
   group('Preparing invitation links through MCP', () {
     late String grant;
 
-    setUp(() async {
-      token = await people.token(owner, scopes: ['people.write']);
-      // The OAuth fixture otherwise requires confirmation and caps usage at 37.
+    // Issues a token for [scopes] and lifts confirmation on its grant. The
+    // OAuth fixture otherwise requires confirmation and caps usage at 37.
+    Future<void> authorize(List<String> scopes) async {
+      token = await people.token(owner, scopes: scopes);
+      // The grant behind this exact token, not merely the owner's newest one.
+      final active = await harness.oauth.lookupAccess(token);
+      expect(active, isNotNull, reason: 'The fixture must issue a live token');
+      grant = active!.grant.consent.id;
       final updated = await harness.oauth.query(
         '''
 UPDATE public.agent_grant
 SET policy = policy || '{"confirm_mode":"none","daily_outward_budget":200}'::jsonb
-WHERE user_id = @owner RETURNING id::text
+WHERE id = @grant::uuid RETURNING id::text
 ''',
-        {'owner': owner},
+        {'grant': grant},
       );
-      grant = updated.single.single! as String;
-    });
+      expect(updated, hasLength(1));
+    }
+
+    setUp(() => authorize(['people.write']));
 
     Future<int> units() async =>
         (await harness.oauth.query(
@@ -230,6 +241,10 @@ WHERE user_id = @owner AND invited_id IS NULL
             ? 'an explicit Request queues its share for the unshared person, so both drafts carry its ID and title'
             : 'without a Request argument the second person’s pending share supplies the ID and title',
         () async {
+          // Naming a Request queues a share, so it also needs requests.write.
+          if (explicitRequest) {
+            await authorize(['people.write', 'requests.write']);
+          }
           final ids = await contacts(2);
           final sharedId = explicitRequest ? ids.first : ids.last;
           final plainId = explicitRequest ? ids.last : ids.first;
@@ -271,6 +286,227 @@ WHERE sender_id = @owner AND phantom_id = @person
         },
       );
     }
+
+    group('naming a Request', () {
+      Future<int> pending(String person, String request) async =>
+          (await harness.oauth.query(
+                '''
+SELECT count(*) FROM public.phantom_pending_forward
+WHERE sender_id = @owner AND phantom_id = @person
+  AND beacon_id = @request AND state = 'pending'
+''',
+                {'owner': owner, 'person': person, 'request': request},
+              )).single.single!
+              as int;
+
+      Future<int> anyForward(String request) async =>
+          (await harness.oauth.query(
+                '''
+SELECT count(*) FROM public.phantom_pending_forward
+WHERE sender_id = @owner AND beacon_id = @request
+''',
+                {'owner': owner, 'request': request},
+              )).single.single!
+              as int;
+
+      int performed(http.Response response) {
+        final result = requireResult(response);
+        expect(result['isError'], isNot(true), reason: response.body);
+        final output = result['structuredContent']! as JsonObject;
+        return output['performed_count']! as int;
+      }
+
+      test(
+        'people.write alone cannot share a Request: it is refused for requests.write and queues nothing',
+        () async {
+          final ids = await contacts(2);
+          final request = await people.createRequest(owner, 'Fix the fence');
+          final before = await invitationCount();
+          final response = await call(ids, request: request);
+          requireInsufficientScope(response, 'requests.write');
+          expect(await invitationCount(), before);
+          expect(await anyForward(request), 0);
+        },
+      );
+
+      test(
+        'people.write alone still prepares plain links when no Request is named',
+        () async {
+          final ids = await contacts(2);
+          final rows = await prepare(ids, operation: 'plain-links');
+          for (final id in ids) {
+            final link = _link(rows[id]!);
+            expect(link.path, '/invite/${(await codes(id)).single}');
+            expect(link.queryParameters, isNot(contains('r')));
+          }
+        },
+      );
+
+      group('with requests.write', () {
+        late List<String> ids;
+        late Map<String, String> existing;
+        late String request;
+
+        setUp(() async {
+          await authorize(['people.write', 'requests.write']);
+          ids = await contacts(2);
+          // Both people already have a live link, so only the share is new.
+          existing = {for (final id in ids) id: await saveInvite(id)};
+          request = await people.createRequest(owner, 'Plant trees');
+        });
+
+        Future<http.Response> shareToBoth(String operation) async {
+          final before = await units();
+          final response = await call(
+            ids,
+            operation: operation,
+            request: request,
+          );
+          expect(performed(response), 2, reason: 'two new shares were queued');
+          expect(await units() - before, 2);
+          for (final id in ids) {
+            expect(await pending(id, request), 1);
+          }
+          return response;
+        }
+
+        test(
+          'sharing a Request with two people who already have links costs one unit per new share',
+          () => shareToBoth('share-both'),
+        );
+
+        test(
+          'a person who already has the Request pending is not charged again or shared twice',
+          () async {
+            final shared = ids.first;
+            final fresh = ids.last;
+            await getIt<PhantomCase>().forwardRequest(
+              ownerId: owner,
+              phantomId: shared,
+              beaconId: request,
+              note: '',
+            );
+            final before = await units();
+            final response = await call(
+              ids,
+              operation: 'share-one',
+              request: request,
+            );
+            expect(performed(response), 1);
+            expect(await units() - before, 1);
+            expect(await pending(shared, request), 1);
+            expect(await pending(fresh, request), 1);
+          },
+        );
+
+        test(
+          'sharing the same Request again in a new operation queues nothing and costs nothing',
+          () async {
+            await shareToBoth('share-both');
+            final before = await units();
+            final response = await call(
+              ids,
+              operation: 'share-again',
+              request: request,
+            );
+            expect(performed(response), 0);
+            expect(await units() - before, 0);
+            for (final id in ids) {
+              expect(await pending(id, request), 1);
+            }
+          },
+        );
+
+        test(
+          'replaying the share operation returns the first outcome without charging again',
+          () async {
+            final first = readBatch(await shareToBoth('share-both'), ids);
+            final before = await units();
+            final replay = await call(
+              ids,
+              operation: 'share-both',
+              request: request,
+            );
+            expect(performed(replay), 2);
+            final rows = readBatch(replay, ids);
+            for (final id in ids) {
+              expect(_link(rows[id]!), _link(first[id]!));
+            }
+            expect(await units() - before, 0);
+            for (final id in ids) {
+              expect(await pending(id, request), 1);
+            }
+          },
+        );
+
+        test(
+          'new Request shares beyond the daily outward budget are refused and nothing is queued',
+          () async {
+            await harness.oauth.query(
+              '''
+UPDATE public.agent_grant
+SET policy = jsonb_set(policy, '{daily_outward_budget}', '1'::jsonb)
+WHERE id = @grant::uuid
+''',
+              {'grant': grant},
+            );
+            final before = await units();
+            final response = await call(
+              ids,
+              operation: 'over-budget',
+              request: request,
+            );
+            final result = requireResult(response);
+            expect(result['isError'], isTrue, reason: response.body);
+            final refusal = result['structuredContent']! as JsonObject;
+            expect(refusal['code'], 'rate_limited', reason: response.body);
+            expect(await units() - before, 0);
+            expect(await anyForward(request), 0);
+            for (final id in ids) {
+              expect(await codes(id), [existing[id]]);
+            }
+          },
+        );
+
+        test(
+          'naming the owner’s unpublished draft queues no share and costs nothing',
+          () async {
+            // Saved through tentura_request_draft, as the assistant would.
+            final draft = await saveDraft(
+              RequestPgFixture(
+                ConfirmationPgFixture(harness.oauth),
+                (id: grant, token: token),
+                owner,
+              ),
+              'save-draft',
+              fullDraft(title: 'Draft plan'),
+            );
+            final stored = await harness.oauth.query(
+              'SELECT user_id, published_at FROM public.beacon WHERE id = @id',
+              {'id': draft},
+            );
+            expect(stored.single.toColumnMap(), {
+              'user_id': owner,
+              'published_at': null,
+            });
+            final before = await units();
+            final response = await call(
+              ids,
+              operation: 'share-draft',
+              request: draft,
+            );
+            expect(performed(response), 0);
+            final rows = readBatch(response, ids);
+            for (final id in ids) {
+              expect(_link(rows[id]!).path, '/invite/${existing[id]}');
+              expect(_link(rows[id]!).queryParameters, isNot(contains('r')));
+            }
+            expect(await units() - before, 0);
+            expect(await anyForward(draft), 0);
+          },
+        );
+      });
+    });
 
     test(
       'each draft names the inviter and explains signup without sending anything',

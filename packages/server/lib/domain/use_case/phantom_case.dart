@@ -518,6 +518,9 @@ final class PhantomCase {
             plan[i] = NewPerson.saved(id, onTentura: true);
           }
           tags[id] = row.tagIds;
+          // Each saved person can take a while; keep the claim alive so the
+          // completion below still holds it.
+          await operations.renewLease(key, claim.fence);
         }
         if (outcome case NewPerson(:final id) || ExistingPerson(:final id)) {
           final digest = selection[i].keyDigest;
@@ -985,6 +988,7 @@ final class PhantomCase {
               code,
               created: created.contains(invite.phantomId),
               share: invite.share,
+              shareQueued: unshared.contains(invite.phantomId),
             )
           else
             invite,

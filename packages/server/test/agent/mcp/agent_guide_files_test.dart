@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:tentura_server/api/controllers/mcp/mcp_agent_guide.dart';
 import 'package:test/test.dart';
 
 import 'mcp_coverage_fixture.dart' show InventoryJson, inventoryRows, names;
@@ -17,6 +18,88 @@ void main() {
   invitationLifecycleGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
+
+  group('Community onboarding', () {
+    for (final lang in languages) {
+      test(
+        '$lang playbook teaches all five phases without promising external enforcement',
+        () async {
+          final files = _guideFiles(lang);
+          expect(files, isNotEmpty);
+          final forbidden = _externalEnforcement(lang);
+          final (claims, disclaimers) = lang == 'en'
+              ? (
+                  [
+                    'Tentura guarantees delivery in external products.',
+                    'Tentura blocks external sends.',
+                    'Tentura ensures messages are not sent.',
+                    'External invitations are blocked by Tentura.',
+                    'In other apps, Tentura prevents sending invitations.',
+                  ],
+                  [
+                    'Tentura does not send via external products.',
+                    'Tentura cannot block external sends.',
+                    'Only the assistant sends the invitations, outside Tentura.',
+                  ],
+                )
+              : (
+                  [
+                    'Тентура гарантирует доставку во внешних сервисах.',
+                    'Тентура блокирует отправку во внешних сервисах.',
+                    'Тентура следит за тем, чтобы сообщения не отправлялись.',
+                    'Во внешних сервисах Тентура предотвращает отправку приглашений.',
+                  ],
+                  [
+                    'Тентура не отправляет сообщения через внешние сервисы.',
+                    'Тентура не может блокировать отправку во внешних сервисах.',
+                    'Приглашения отправляет помощник через коннектор вне Тентуры.',
+                  ],
+                );
+          for (final claim in claims) {
+            expect(claim, matches(forbidden), reason: claim);
+          }
+          for (final disclaimer in disclaimers) {
+            expect(disclaimer, isNot(matches(forbidden)), reason: disclaimer);
+          }
+          if (lang == 'ru') {
+            expect(
+              'Перед отправкой приглашений спросите пользователя.',
+              matches(_russianAskBeforeSending),
+            );
+            expect(
+              'Спросите пользователя, прежде чем отправлять приглашения.',
+              matches(_russianAskBeforeSending),
+            );
+            expect(
+              'Согласуйте массовую рассылку приглашений.',
+              isNot(matches(_russianAskBeforeSending)),
+            );
+          }
+          for (final page in files) {
+            expect(
+              _plainGuideProse(page.readAsStringSync()),
+              isNot(matches(forbidden)),
+              reason: page.path,
+            );
+          }
+          if (lang == 'en') {
+            expect(
+              _plainGuideProse(loadMcpAgentGuide().instructions!),
+              isNot(matches(forbidden)),
+              reason: 'initialize instructions',
+            );
+            final result = await _checkTerminology(repoRoot);
+            expect(
+              result.exitCode,
+              0,
+              reason: '${result.stdout}\n${result.stderr}',
+            );
+          }
+          _expectOnboardingPlaybook(lang);
+        },
+      );
+    }
+  });
 
   group('Request recipient selection', () {
     for (final lang in languages) {
@@ -703,4 +786,132 @@ void invitationLifecycleGuideTests() {
       });
     }
   });
+}
+
+// Each row checks for the relationship in one paragraph, not a bag of words
+// from different phases. Stems allow inflection and alternate phrasing.
+const _playbookPoints = r'''
+A • rights before any work • rights|permissions ~ first|before • прав|разрешен ~ сначала|перв|прежде
+A • only selected sources via the assistant connectors • only ~ user.{0,45}(select|choose)|select.{0,45}user ~ sources? ~ connector • только ~ пользовател ~ выбр|выбер ~ источник ~ коннектор|подключени
+A • discount irrelevant contact categories • discount|exclude|ignore|filter|deprioriti ~ automat ~ stale|old|outdated ~ incidental|one.off ~ cold • исключ|игнор|отсе|не учитыв|не считай|пониж ~ автомат ~ устар|давн ~ случайн|разов ~ холодн
+A • tentative inferences • inferen|assumpt|hypothes ~ tentative|provisional|unconfirmed|not (a )?fact • вывод|предполож|гипотез ~ предварител|неуверен|не факт|неподтвержд
+A • only material questions • ask ~ only ~ material|essential|necessary|affect|chang ~ question|clarif • спраш|уточн|задава ~ только ~ существен|важн|повли|измен
+B • search existing work before drafting • tentura_(request_)?search ~ existing|already ~ before|first • tentura_(request_)?search ~ существу|уже ~ прежде|сначала|перед
+B • preview one activity and its people for approval with exceptions • preview|show|propose ~ one|single ~ activity|work|task ~ people|participants|group ~ approv|confirm ~ exception|exclud|opt.out|leave out • покаж|предлож|предпросмотр ~ одн ~ дело|дела|занятие|задач|работ ~ люд|участник|групп ~ одобр|утвер|подтвер|соглас ~ исключ|убрат|не включ
+B • offer an addressed Post or a Request • addressed|recipient|addressee ~ \bpost\b ~ \b(or|alternatively)\b ~ \brequest\b • адрес|получател ~ пост ~ или|либо ~ запрос
+B • no automatic publishing, forwarding, admission or commitments • no |not |never |without ~ automat|on (its|your) own|without approval ~ publish ~ forward|shar ~ admi ~ commit • не |нельзя|без ~ автомат|самостоятель|без согласия ~ публик|опубли ~ перес|подели ~ допуск|допуска|приним|приём ~ обязател|обещан
+B • an invitation is not evidence of trust • invitat ~ not evidence|not proof|does not (imply|prove|establish)|never (evidence|proof|infer) ~ trust • приглаш ~ не (доказ|признак|подтверж|означа|устанавлива)|не да[её]т основан ~ довер
+C • resolve only the selected people • only ~ resolv|lookup|look up|discover|check ~ select|cho[so]|approv|confirm ~ people|person|contacts • только ~ провер|поиск|ищ|определ ~ выбр|одобр|подтвержд ~ люд|человек|контакт
+C • unknown or absent lookup is not proof of identity or absence • unknown|inconclusive ~ absent|no (result|match|hit)|not_found ~ not (prove|mean|establish|confirm)|cannot (prove|establish)|no (proof|evidence) ~ identity|identit|same person ~ absence|absent|exist|not (on|registered) • неизвест|неопредел ~ нет (результат|совпаден)|не найден|not_found|пуст ~ не (доказыва|означа|подтверж)|нельзя (установить|счита|заключ) ~ личност|тот же человек|один и тот же|тождеств ~ отсутств|не зарегистр|нет аккаунт
+C • keep the private record to the minimum needed for a personal link • minimum|minimal|only what|just enough ~ private ~ record|entry|person ~ personal link • миним|только необходим ~ личн|частн ~ запис|человек ~ персональн|личн ~ ссылк
+C • distinguish the existing account state • existing (tentura )?(account|user)|already (has|on) • существующ.{0,25}(аккаунт|уч[её]тн)|уже (есть|в Tentura|в Тентур)
+C • distinguish the private person state • private (person|record|entry) • (личн|частн|приватн).{0,30}(запис|человек)
+C • distinguish the linked account state • linked account|account linked • связан.{0,25}(аккаунт|уч[её]тн)|(аккаунт|запис).{0,30}связа
+C • distinguish the pending delivery state • pending delivery|awaiting (sending|delivery)|delivery pending|not yet sent • ожида.{0,25}(достав|отправ)|ещ[её] не отправ
+C • never silently replace a personal invitation with a Request share • silent|without (ask|tell|approval|mention) ~ not |never |do not ~ invit ~ request ~ shar|forward ~ replac|substitut|instead • молча|без (соглас|предупреж|вопрос|уведом) ~ не |нельзя ~ приглаш ~ запрос ~ перес|подел|отправ ~ замен|вместо|подмен
+C • explain the effect of redeeming the personal link • redeem|accepts the (personal )?(link|invitation)|opens the (personal )?link ~ account|join|link|merg ~ person|entry|invitee • погаш|приня.{0,30}приглаш|примет приглаш|переход.{0,30}ссылк ~ свяж|связыва|аккаунт|уч[её]тн|объедин ~ человек|запис|приглаш
+D • pair each personal link with recipient, reason and channel • each|per recipient ~ personal link ~ recipient|person|addressee ~ reason|why ~ channel ~ existing|previous|prior ~ interaction|conversation|correspondence • кажд|для каждого ~ личн.{0,20}ссылк|персональн.{0,20}ссылк ~ адресат|получател|человек ~ причин|зачем|повод ~ канал ~ существу|прежн|предыдущ|уже ~ общени|переписк|взаимодейств
+D • prepare real connector drafts or grouped ready-to-send texts • connector ~ support|capab|can create ~ draft ~ group|batch ~ ready.to.send|ready to copy|texts? (to|for) send • коннектор|подключени ~ поддерж|умеет|может ~ черновик ~ групп|сгрупп ~ готов.{0,40}(текст|отправ|копиров)
+D • ask before sending even in bulk • ask|approv|confirm ~ before|prior ~ send ~ bulk|mass|batch|mailing • (?:спрос|соглас|разреш|запрос).{0,100}(перед|прежде чем|до).{0,45}отправ|(?:перед|прежде чем|до).{0,45}отправ.{0,100}(спрос|соглас|разреш|запрос) ~ массов|рассыл|пакетн ~ приглаш
+D • keep correspondence and connector credentials out of Tentura • not |never |keep .{0,90}out of ~ cop(y|ied)|stor|upload|paste|keep|pass ~ correspondence|messages|communications ~ credential|token ~ tentura • не |нельзя|вне ~ копир|сохраня|перенос|загруж|переда|остав ~ переписк|сообщен ~ уч[её]тн.{0,10}данн|токен|ключ|парол ~ tentura|тентур
+D • keep uncertain ties out of trust and delegated decisions • uncertain|unverified|unconfirmed|tentative ~ ties|relationships|connections ~ not |never |out of|exclude ~ trust ~ delegat ~ decision • сомнит|неподтвержд|непровер|неувер|ненад[её]ж|неясн ~ связ|отношен ~ не |нельзя|исключ ~ довер ~ делегир ~ решен
+E • summarize the group, people, Field, drafts, work and open decisions • summari|recap|report ~ communit|circles ~ recogniz|existing|known ~ new ~ people|contacts ~ field ~ draft ~ channel ~ propos ~ work|activity ~ unresolved|open decision|outstanding ~ next (actions?|steps?) • итог|сводк|резюм ~ сообществ|круг ~ узнан|знаком|распозна|существующ ~ нов ~ люд|люде|контакт ~ пол[ея] ~ черновик ~ канал ~ предлож ~ дел|работ|задач ~ нереш|открыт|оста ~ следующ.{0,15}(шаг|действ)
+D • organize and tag selected people only in the approved scope • after ~ invit ~ arrange|organize|group ~ field ~ tag ~ approv|confirm|scope • после ~ приглаш ~ располож|организ|размест ~ пол[ея] ~ метк ~ соглас|одобрен|разрешен
+D • recheck how notes and tags affect familiarity • note ~ tag ~ familiar ~ recheck|verify|affect|may change • заметк ~ метк ~ знаком ~ проверь|перепроверь|влия|может измен
+E • document stable resume keys • tentura_onboarding_resume ~ \brun_key\b ~ \bitem_key\b ~ stable|same|reuse|opaque|scoped • tentura_onboarding_resume ~ \brun_key\b ~ \bitem_key\b ~ стабиль|непрозрач|повтор|тот же|привязан
+E • reconcile before retrying • reconcil|compar|check current|check the current ~ before|first ~ retry|repeat • свер|сопостав|провер.{0,30}состоян ~ прежде|перед|сначала|до  ~ повтор
+E • preserve manual edits and report skipped conflicts • manual|user.{0,20}(edit|change) ~ preserv|keep|do not overwrit ~ skip|do not overwrit|leave ~ report|show|tell ~ conflict • ручн|пользовател.{0,25}измен ~ сохран|не перезапис|не затира ~ пропуст|пропуск|не перезапис|остав ~ сообщ|покаж|отраз ~ конфликт
+E • keep external draft IDs with the assistant • external draft ~ ids?|identifiers? ~ keep|stay|remain ~ assistant ~ opaque|item_key • внешн.{0,30}черновик ~ идентификатор|\bid\b ~ остав|хран|держ ~ помощник|ассистент ~ непрозрач|item_key
+E • explain irreversible effects and use undo and removal paths • irreversib|cannot be undone|cannot undo ~ undo|restore|tentura_field_restore ~ remov|delet ~ tentura_|app|settings|field|ui • необрат|нельзя отмен|невозможно отмен ~ отмен|восстанов|tentura_field_restore ~ удал ~ tentura_|приложени|настройк|поле|интерфейс
+D • external delivery belongs to the assistant and connectors • assistant ~ connector ~ send|deliver ~ outside tentura|not (?:by |in |through )?tentura|external (products?|services?) • ассистент|помощник ~ коннектор ~ отправ|достав ~ вне (tentura|тентур)|не (tentura|тентур)|внешн.{0,25}(продукт|сервис)
+''';
+
+void _expectOnboardingPlaybook(String lang) {
+  final guide = File(
+    'assets/agent_guide/$lang/superconnector-playbook.md',
+  ).readAsStringSync();
+  final paragraphs = guide
+      .split(RegExp(r'\n\s*\n'))
+      .map(
+        (p) => p.replaceAll(RegExp(r'\s+'), ' ').replaceAll(RegExp('[`*]'), ''),
+      );
+  final missing = <String>[];
+  for (final row in _playbookPoints.trim().split('\n')) {
+    final [phase, point, en, ru] = row.split(' • ');
+    final patterns = (lang == 'en' ? en : ru)
+        .split(' ~ ')
+        .map(
+          (text) => RegExp(text, caseSensitive: false),
+        );
+    if (!paragraphs.any(
+      (p) => patterns.every((pattern) => pattern.hasMatch(p)),
+    )) {
+      missing.add('$phase: $point');
+    }
+  }
+  final hasAskBeforeSending = lang == 'en'
+      ? guide.contains('Ask the user before sending invitations.')
+      : _russianAskBeforeSending.hasMatch(_plainGuideProse(guide));
+  if (!hasAskBeforeSending) {
+    missing.add('D: explicit ask-before-sending sentence');
+  }
+  for (final key in [
+    'done',
+    'pending',
+    'changed',
+    'conflict',
+    'unavailable',
+    'retry_after_seconds',
+    'check_external_draft',
+  ]) {
+    // Require machine-readable status/code names, not an incidental word in prose.
+    if (!guide.contains('`$key`')) missing.add('E: document `$key`');
+  }
+  expect(missing, isEmpty, reason: 'Missing $lang playbook guidance');
+}
+
+// Require a standalone Russian instruction that actually tells the assistant
+// to ask the user before sending invitations. Keyword matches for the separate
+// bulk-mail paragraph are not a substitute for this sentence.
+final _russianAskBeforeSending = RegExp(
+  r'(?:^|[.!?]\s+|\n)\s*(?:[-‑*#]\s*|\d+\.\s+)?'
+  r'(?=[^.!?\n]*(?:спрос(?:ите|и)|уточн(?:ите|и)|запрос(?:ите|и)|получ(?:ите|и)))'
+  r'(?=[^.!?\n]*пользовател[яеюь])'
+  r'(?=[^.!?\n]*(?:перед\s+отправк[а-яё]*|до\s+отправк[а-яё]*|прежде\s+чем\s+отправ[а-яё]*)\s+приглаш[а-яё]+)'
+  r'(?![^.!?\n]*не\s+(?:спрашивайте|спросите|запрашивайте))'
+  r'[^.!?\n]+[.!]',
+  caseSensitive: false,
+  unicode: true,
+);
+
+String _plainGuideProse(String markdown) => markdown
+    .replaceAll(RegExp('[`*_]'), '')
+    .replaceAll(RegExp(r'[ \t]*\n(?![ \t]*\n)[ \t]*'), ' ');
+
+// Match affirmative claims of either sending or enforcing an external send
+// rule, including passive wording. Explicit disclaimers may name the same
+// verbs. This is a prose guard, not a proof of arbitrary paraphrases.
+RegExp _externalEnforcement(String lang) {
+  const enActor =
+      r'\bTentura(?:\s+(?:itself|will|can|may|also|automatically|always|can reliably))*\s+';
+  const enAction =
+      r'(?:send|deliver|approv|polic|monitor|guarantee|block|ensur|enforc|prevent|stop|control|restrict|require|verif|polic)[a-z]*\b';
+  const enTarget =
+      r'\b(?:external|third.party|other (?:products?|apps?|services?)|outside|connectors?|messages?|invitations?|sends?)\b';
+  const ruActor =
+      r'(?:Tentura|Тентура)(?:\s+(?:сама|может|будет|автоматически|также|всегда))*\s+';
+  const ruAction =
+      '(?:отправ|достав|одобр|контролир|отслежива|гарантир|блокир|предотвращ|обеспечива|следит|запрещ|проверя)[а-яё]*';
+  const ruTarget =
+      '(?:внешн|сторонн|други[ех]|за пределами|коннектор|сообщен|приглаш)';
+  const rest = r'[^.!?\n]*';
+  return RegExp(
+    lang == 'en'
+        ? '$enActor$enAction$rest$enTarget|$enTarget$rest$enActor$enAction|'
+              '$enTarget$rest\\b(?:sent|delivered|approved|blocked|prevented|monitored|guaranteed|enforced)\\s+by Tentura\\b'
+        : '$ruActor$ruAction$rest$ruTarget|$ruTarget$rest$ruActor$ruAction|'
+              '$ruTarget$rest(?:отправля|блокиру|контролиру)[а-яё]*\\s+(?:системой\\s+)?(?:Tentura|Тентурой)',
+    caseSensitive: false,
+    unicode: true,
+  );
 }
