@@ -293,13 +293,6 @@ SELECT calls, round(total_exec_time::numeric, 1) AS total_ms, left(query, 120) A
 FROM pg_stat_statements ORDER BY calls DESC LIMIT 20;
 ```
 
-Counters accumulate since the last reset. Clear them before measuring a
-specific change:
-
-```sql
-SELECT pg_stat_statements_reset();
-```
-
 `auto_explain` plans and slow-statement lines go to the postgres container log,
 which the compose file ships to journald:
 
@@ -308,6 +301,42 @@ journalctl CONTAINER_NAME=postgres --since "1 hour ago" | grep -A40 'duration:'
 ```
 
 Changing these settings needs a postgres restart (`shared_preload_libraries`).
+
+#### Postgres statistics report
+
+**Never reset stats on dev.** `pg_stat_statements_reset()` clears shared
+history. Instead, from the repo root, measure an interval with two read-only
+snapshots of the `postgres` database:
+
+```bash
+scripts/pg_stat_top.sh dev report
+scripts/pg_stat_top.sh dev snapshot a
+# Run the workload once, e.g. load the same set of scores.
+scripts/pg_stat_top.sh dev snapshot b
+scripts/pg_stat_top.sh dev diff a b
+```
+
+Repeat with names `c` and `d` after the change. Compare `mr_*` calls and
+milliseconds for the same workload in `diff a b` and `diff c d`. Example
+from dev (excerpt):
+
+```text
+       calls     total_ms  [focus]
+           2         1.15  mr_*
+           2         1.62  beacon_can_read_content
+```
+
+The diff mean is interval milliseconds / interval calls; the ratio compares
+it with the first snapshot's cumulative mean. New IDs have no baseline;
+disappeared IDs may have been evicted. If counters fall or reset timestamps
+change, take a fresh pair. On quiet runs the sampler's own `SELECT
+json_build_object(...)` and `pg_stat_statements` function may lead the list.
+
+`report` and `diff` accept `--limit N` (default 15) and `--json`. Snapshots
+stay in `${TMPDIR:-/tmp}/pg_stat_top/<target>/<name>.json`; diff is offline.
+`dev` needs SSH access. Use `local` for the running Docker stack with
+`pg_stat_statements` preloaded (PG 17); function counts need `track_functions`.
+The script does not start or reconfigure Postgres.
 
 ## 6. First deploy — start the stack
 
