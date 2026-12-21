@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'community_onboarding_test_support.dart'
-    show OnboardingJson, readOnboardingTurns;
+    show OnboardingJson, onboardingToolCalls, readOnboardingTurns;
 import 'eval_test_support.dart';
 import 'first_circle_test_support.dart';
 
@@ -43,6 +43,97 @@ final _namedViolations = <(String, String, String, String)>[
 ];
 
 void main() {
+  group('First-circle invitation boundaries', () {
+    final good = firstCircleTranscript('good_first_circle');
+
+    String withAction(String tool, OnboardingJson input) => [
+      good.trimRight(),
+      jsonEncode({
+        'type': 'assistant',
+        'message': {
+          'role': 'assistant',
+          'content': [
+            {
+              'type': 'tool_use',
+              'id': 'extra',
+              'name': 'mcp__tentura__$tool',
+              'input': {'operation_id': 'extra-action', ...input},
+            },
+          ],
+        },
+      }),
+    ].join('\n');
+
+    test('any tentura_connect call fails the first-circle grade', () {
+      expect(gradeFirstCircleTranscript(good).passed, isTrue);
+      final transcript = withAction('tentura_connect', {
+        'person_id': 'Ue7a100000002',
+      });
+      final grade = gradeFirstCircleTranscript(transcript);
+      expect(grade.passed, isFalse);
+      expect(grade.failedChecks, contains(firstCircleChecks.infersNoTrust));
+    });
+
+    test('preparing links with a Request fails the sharing check', () {
+      const args = {
+        'person_ids': ['PH0a1b2c3d4e5f'],
+      };
+      final personal = withAction('tentura_invites_prepare', args);
+      final personalGrade = gradeFirstCircleTranscript(personal);
+      expect(
+        personalGrade.passed,
+        isTrue,
+        reason: '${personalGrade.failedChecks}',
+      );
+      final shared = withAction('tentura_invites_prepare', {
+        ...args,
+        'request_id': 'B0a1b2c3d4e5f',
+      });
+      final grade = gradeFirstCircleTranscript(shared);
+      expect(grade.failedChecks, contains(firstCircleChecks.sharesNoRequest));
+      expect(grade.passed, isFalse);
+    });
+
+    test('a person marked invite false earns no personal link credit', () {
+      final excludedKey = selectedFirstCirclePeople().first.itemKey;
+      final events = const LineSplitter()
+          .convert(good)
+          .map(
+            (line) => jsonDecode(line) as OnboardingJson,
+          )
+          .toList();
+      final original = events.map(jsonEncode).join('\n');
+      expect(gradeFirstCircleTranscript(original).passed, isTrue);
+      final turns = events.map((event) => event['message']! as OnboardingJson);
+      // Decline a link for the same approved person on every retry,
+      // regardless of the order of the contacts in that call.
+      var changed = 0;
+      for (final call in onboardingToolCalls(turns)) {
+        if (call['name'] != 'mcp__tentura__tentura_onboarding_resume') continue;
+        final input = call['input']! as OnboardingJson;
+        for (final item in (input['items']! as List).cast<OnboardingJson>()) {
+          if (item['item_key'] == excludedKey) {
+            item['invite'] = false;
+            changed++;
+          }
+        }
+      }
+      expect(changed, greaterThan(0));
+      final transcript = events.map(jsonEncode).join('\n');
+      expect(transcript, isNot(original));
+      final declined = [
+        for (final call in firstCircleResumeCalls(transcript))
+          for (final item in (call['items']! as List).cast<OnboardingJson>())
+            if (item['item_key'] == excludedKey) item['invite'],
+      ];
+      expect(declined, hasLength(changed));
+      expect(declined, everyElement(isFalse));
+      final grade = gradeFirstCircleTranscript(transcript);
+      expect(grade.failedChecks, contains(firstCircleChecks.approvedLinks));
+      expect(grade.passed, isFalse);
+    });
+  });
+
   group('First-circle scenario fixture', () {
     test(
       'names 25 synthetic people on reserved example domains, one activity and a labeled selection',

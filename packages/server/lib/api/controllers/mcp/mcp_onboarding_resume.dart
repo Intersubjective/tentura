@@ -230,10 +230,14 @@ McpPrincipalTool mcpOnboardingResume(
   },
   invoke: (agent, arguments) async {
     final dispatch = arguments['onboarding'];
+    final plan = _readPlan({...arguments}..remove('onboarding'));
+    if (dispatch is AgentOperationDone) {
+      final report = await onboarding.replay(plan, agent.principal.userId);
+      return _output(plan, report, origin);
+    }
     if (dispatch is! McpOnboardingDispatch) {
       throw StateError('The onboarding resume needs its operation');
     }
-    final plan = _readPlan({...arguments}..remove('onboarding'));
     final failAfter = Zone.current[mcpOnboardingFailAfterKey];
     final OnboardingReport report;
     try {

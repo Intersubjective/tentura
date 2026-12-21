@@ -7,11 +7,13 @@ import 'user_entity.dart';
 
 part 'invitation_entity.freezed.dart';
 
-/// Owner-only projection for pending invitation pages.
-typedef PendingInvitation = ({
+/// Owner-only projection for pending and accepted invitation pages.
+typedef OwnerInvitation = ({
   String id,
   String? name,
   DateTime created,
+  String? invitedId,
+  DateTime? acceptedAt,
   String? phantomId,
 });
 

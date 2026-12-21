@@ -7,11 +7,15 @@ _Json _sharedEntry(String id, String name, String owner) => {
 };
 
 extension _InvitationReads on McpPeopleReads {
-  _Json _invitation(UserEntity owner, PendingInvitation row) => {
+  _Json _invitation(UserEntity owner, OwnerInvitation row) => {
     'id': row.id,
     'phantom_id': row.phantomId,
     'created_at': row.created.toIso8601String(),
-    'expires_at': row.phantomId == null
+    if (row.invitedId != null) ...{
+      'invited_id': row.invitedId,
+      'accepted_at': row.acceptedAt?.toIso8601String(),
+    },
+    'expires_at': row.phantomId == null && row.invitedId == null
         ? row.created.add(_invitationTTL).toIso8601String()
         : null,
     'addressee_name': switch (row.name) {
@@ -52,7 +56,7 @@ extension _InvitationReads on McpPeopleReads {
       outputFields: const ['id', 'addressee_name', 'created_at', 'expires_at'],
     ),
     'tentura_invitations_list': _readTool(
-      'List my live invitations and ordinary lifetime',
+      'List my pending and accepted invitations and ordinary lifetime',
       (agent, args) async {
         final request = _pageRequest(agent, args, 'mcp-invitations');
         final rows = await _invitations(

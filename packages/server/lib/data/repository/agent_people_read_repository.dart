@@ -54,7 +54,7 @@ WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
     return row?.read<String>('id');
   }
 
-  Future<List<PendingInvitation>> invitations(
+  Future<List<OwnerInvitation>> invitations(
     String ownerId,
     DateTime cutoff, {
     required int limit,
@@ -62,12 +62,13 @@ WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
     String? after,
   }) async {
     final query = _db.select(_db.invitations)
-      ..where((t) => t.userId.equals(ownerId) & t.invitedId.isNull());
+      ..where((t) => t.userId.equals(ownerId));
     if (id != null) {
-      query.where((t) => t.id.equals(id));
+      query.where((t) => t.id.equals(id) & t.invitedId.isNull());
     } else {
       query.where(
         (t) =>
+            t.invitedId.isNotNull() |
             t.phantomId.isNotNull() |
             t.createdAt.isBiggerOrEqualValue(PgDateTime(cutoff)),
       );
@@ -83,6 +84,8 @@ WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
             name: row.addresseeName,
             created: row.createdAt.dateTime.toUtc(),
             phantomId: row.phantomId,
+            invitedId: row.invitedId,
+            acceptedAt: row.acceptedAt?.dateTime.toUtc(),
           ),
         )
         .get();

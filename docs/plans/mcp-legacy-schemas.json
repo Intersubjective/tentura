@@ -912,7 +912,7 @@
                         "type": "integer"
                       },
                       "fileName": {
-                        "type": "string"
+                        "type": "object"
                       }
                     }
                   }

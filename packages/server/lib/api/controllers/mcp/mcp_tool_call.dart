@@ -484,16 +484,10 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone() when name == mcpOnboardingResumeName:
-        // The stored result is only an audit summary. A finished run has no
-        // step left, so reconciling it reports the full state and writes
-        // nothing; a stale fence makes any unexpected write refuse.
+        // A completed operation can still have pending items. Only a new
+        // operation may work on them; a replay reads the current report.
         try {
-          return _result(
-            await tool.invoke({
-              ...business,
-              'onboarding': (operation: key, fence: -1, firstChunk: 0),
-            }),
-          );
+          return _result(await tool.invoke({...business, 'onboarding': claim}));
         } on McpPrivateWriteRefusal catch (refusal) {
           return _result(refusal.output, error: true);
         }

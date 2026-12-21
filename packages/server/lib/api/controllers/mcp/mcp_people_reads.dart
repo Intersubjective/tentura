@@ -150,7 +150,7 @@ final class McpPeopleReads {
   final PhantomMergeCase _merges;
   final InviteSeedAttestationCase _seeds;
   final Duration _invitationTTL;
-  final Future<List<PendingInvitation>> Function(
+  final Future<List<OwnerInvitation>> Function(
     String,
     DateTime, {
     required int limit,
@@ -253,9 +253,15 @@ final class McpPeopleReads {
       (agent, args) async {
         final query = _stringArgument(args, 'query');
         if (query == null) throw const FormatException('Expected query');
+        final request = _pageRequest(agent, args, 'mcp-notes:$query');
         final page = _page(
-          _pageRequest(agent, args, 'mcp-notes:$query'),
-          await _notes.search(agent.user.id, query),
+          request,
+          await _notes.search(
+            agent.user.id,
+            query,
+            after: request.after,
+            limit: request.limit + 1,
+          ),
           (subject) => subject.id,
         );
         return {
@@ -1742,7 +1748,7 @@ const _discussionItemSchema = {
         'kind': {'type': 'integer'},
         'mime': {'type': 'string'},
         'sizeBytes': {'type': 'integer'},
-        'fileName': {'type': 'string'},
+        'fileName': _untrustedText,
       },
     },
   },

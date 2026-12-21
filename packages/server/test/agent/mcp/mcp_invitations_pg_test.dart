@@ -14,6 +14,29 @@ Future<void> main() async {
   final noHasura = await knowledgeHasuraSkipReason();
   await McpPgFixture.register('invitations', (fixture) {
     test(
+      'organizers can list accepted invitations alongside pending links',
+      () async {
+        final owner = await actor(fixture(), 'Organizer');
+        final guest = await actor(fixture(), 'Guest', allScopes: true);
+        final accepted = (await owner.appInvite())['id']! as String;
+        await guest.apply(invitationAccept, 'accept-link', {'id': accepted});
+        final pending = (await owner.appInvite())['id']! as String;
+        final listed = await owner.read(invitationsList);
+        final rows = [
+          ...jsonRows(listed['invitations']),
+          if (listed['accepted'] != null) ...jsonRows(listed['accepted']),
+        ];
+        expect(
+          rows.map((row) => row['id']),
+          unorderedEquals([accepted, pending]),
+        );
+        final redeemed = rows.singleWhere((row) => row['id'] == accepted);
+        expect(redeemed['invited_id'], guest.id);
+        expect(redeemed['accepted_at'], isNotEmpty);
+      },
+    );
+
+    test(
       'ordinary invitation edits, expiry and deletion agree across both app reads and MCP',
       () async {
         final owner = await actor(fixture(), 'Organizer');

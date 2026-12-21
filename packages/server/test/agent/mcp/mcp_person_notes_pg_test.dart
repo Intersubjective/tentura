@@ -9,6 +9,44 @@ import 'mcp_pg_fixture.dart';
 
 Future<void> main() => McpPgFixture.register('person_notes', (fixture) {
   test(
+    'private note search returns every match across the first fifty results',
+    () async {
+      final mcp = fixture();
+      final people = PeopleReadPgFixture(mcp);
+      final owner = await KnowledgeViewer.create(
+        mcp,
+        await people.createUser('Reader'),
+      );
+      final ids = [
+        for (var i = 0; i < 53; i++)
+          await people.createPhantom(owner.id, 'Cyclist $i'),
+      ];
+      for (final id in ids) {
+        await people.ownerWrite(
+          owner.id,
+          'INSERT INTO public.person_note (owner_id, subject_phantom_id, body) '
+          "VALUES (@owner, @id, 'Repairs bicycles')",
+          {'owner': owner.id, 'id': id},
+        );
+      }
+      final first = await owner.read('tentura_person_note_search', {
+        'query': 'bicycle',
+        'limit': 50,
+      });
+      final page = first['person_ids']! as List;
+      expect(page, hasLength(50));
+      expect(first['nextCursor'], allOf(isA<String>(), isNotEmpty));
+      final last = await owner.read('tentura_person_note_search', {
+        'query': 'bicycle',
+        'limit': 50,
+        'cursor': first['nextCursor'],
+      });
+      expect([...page, ...last['person_ids']! as List], unorderedEquals(ids));
+      expect(last['nextCursor'], isNull);
+    },
+  );
+
+  test(
     'note search matches only my user and phantom notes, including edits and deletions',
     () async {
       final mcp = fixture();

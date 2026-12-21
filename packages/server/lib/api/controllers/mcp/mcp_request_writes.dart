@@ -670,34 +670,30 @@ _Timing? _readTiming(Map<String, Object?> args) {
     null when !args.containsKey(key) => null,
     _ => throw const FormatException('Invalid Request timing'),
   };
+  DateTime? calendarDay(String? day) {
+    if (day == null) return null;
+    final parsed = _dayPattern.hasMatch(day)
+        ? DateTime.tryParse('${day}T00:00:00Z')
+        : null;
+    // DateTime.parse normalizes impossible months and days.
+    if (parsed?.toIso8601String().substring(0, 10) != day) {
+      throw const FormatException('Invalid Request timing');
+    }
+    return parsed;
+  }
+
   DateTime? instant(String key) {
     final value = text(key);
     if (value == null) return null;
-    final parsed = _instantPattern.hasMatch(value)
-        ? DateTime.tryParse(value)
-        : null;
-    // DateTime.tryParse rolls an impossible day (2027-02-30) into the next
-    // month: the day must exist in its month.
-    final month = int.tryParse(value.substring(5, 7));
-    final dayOfMonth = int.tryParse(value.substring(8, 10));
-    if (parsed == null ||
-        month == null ||
-        dayOfMonth == null ||
-        DateTime.utc(int.parse(value.substring(0, 4)), month, dayOfMonth).day !=
-            dayOfMonth) {
+    if (!_instantPattern.hasMatch(value)) {
       throw const FormatException('Invalid Request timing');
     }
-    return parsed.toUtc();
+    // Validate the local calendar date before applying the zone offset.
+    calendarDay(value.substring(0, 10));
+    return DateTime.parse(value).toUtc();
   }
 
-  final day = text('deadline_date');
-  final deadline = day == null || !_dayPattern.hasMatch(day)
-      ? null
-      : DateTime.tryParse('${day}T00:00:00Z');
-  // DateTime.tryParse rolls an impossible day (2027-02-30) into the next month.
-  if (day != null && deadline?.toIso8601String().substring(0, 10) != day) {
-    throw const FormatException('Invalid Request timing');
-  }
+  final deadline = calendarDay(text('deadline_date'));
   return (
     startAt: instant('start_at'),
     endAt: instant('end_at'),

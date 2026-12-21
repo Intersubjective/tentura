@@ -18,6 +18,7 @@ const _discussionFields = {
 
 const _freeTextFields = {
   'displayName',
+  'fileName',
   'authorTitle',
   'senderName',
   'ownerName',

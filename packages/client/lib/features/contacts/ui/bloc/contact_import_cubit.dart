@@ -81,8 +81,12 @@ final class ContactImportCubit extends Cubit<ContactImportState> {
   final ContactImportCase _import;
   final Set<String> _namesOnMap;
 
+  // The server matches contacts with email by address. A name match alone
+  // must not prevent sending a namesake for that check.
   bool isOnMap(ContactImportRow row) =>
-      row.created || _namesOnMap.contains(ContactImportRow.foldName(row.name));
+      row.created ||
+      (row.source.emails.isEmpty &&
+          _namesOnMap.contains(ContactImportRow.foldName(row.name)));
 
   Future<void> loadLimits() async {
     try {

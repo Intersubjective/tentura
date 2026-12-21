@@ -1001,6 +1001,32 @@ void main() {
       },
     );
 
+    for (final hasProposal in [false, true]) {
+      testWidgets(
+        'legacy proposal history leaves a new map owner for review '
+        '(pending proposal: $hasProposal)',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = kPhoneSurface;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          await JoinerReviewDismissals().save(_viewer, {_firstProposal});
+          final server = _ReviewServer(
+            proposals: {if (hasProposal) _firstProposal: 'Вадим'},
+            owners: {_olgaId: 'Ольга'},
+          );
+          await _openWireReview(tester, server, (_) async {
+            expect(
+              server.acknowledgements.expand((ack) => ack['ownerIds']!),
+              isNot(contains(_olgaId)),
+              reason: 'The legacy record only describes proposals',
+            );
+            _expectReviewShowing('Ольга');
+          }, locale: const Locale('ru'));
+        },
+      );
+    }
+
     testWidgets(
       'A legacy device record covering every proposal is moved to the '
       'account once',
@@ -1026,12 +1052,15 @@ void main() {
     );
 
     testWidgets(
-      'A legacy "seen" flag with no pending proposals is moved to the '
-      'account once',
+      'A legacy seen flag leaves owners unacknowledged until Continue',
       (tester) async {
         await SharedPreferencesAsync().setBool(_legacyDismissedKey, true);
         final server = _ReviewServer(owners: {'U000000000001': 'Vadim'});
         await _openApp(tester, server, (_) async {
+          _expectReviewShowing('Vadim');
+          expect(server.acknowledgements, isEmpty);
+          expect(await JoinerReviewDismissals().read(_viewer), isNull);
+          await _tap(tester, find.text(_continue));
           _expectProfileWithoutReview();
           expect(server.acknowledgements, [
             {

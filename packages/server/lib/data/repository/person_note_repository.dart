@@ -56,44 +56,54 @@ ORDER BY m.created_at NULLS FIRST, m.id
   }
 
   @override
-  Future<List<PersonSubject>> search(String ownerId, String query) =>
-      _database.withTransaction(() async {
-        await _suppressNoteTextLogging();
-        final escaped = query
-            .replaceAll('!', '!!')
-            .replaceAll('%', '!%')
-            .replaceAll('_', '!_');
-        final rows = await DbSpanDatabase.withoutStatementLogging(
-          () => _database
-              .customSelect(
-                '''
+  Future<List<PersonSubject>> search(
+    String ownerId,
+    String query, {
+    String? after,
+    int limit = 50,
+  }) => _database.withTransaction(() async {
+    await _suppressNoteTextLogging();
+    final escaped = query
+        .replaceAll('!', '!!')
+        .replaceAll('%', '!%')
+        .replaceAll('_', '!_');
+    final rows = await DbSpanDatabase.withoutStatementLogging(
+      () => _database
+          .customSelect(
+            '''
+SELECT * FROM (
 SELECT DISTINCT COALESCE(n.subject_user_id, m.user_id) AS subject_user_id,
   CASE WHEN m.id IS NULL THEN n.subject_phantom_id END AS subject_phantom_id
 FROM public.person_note n
 LEFT JOIN public.phantom p ON p.id = n.subject_phantom_id AND p.owner_id = n.owner_id
 $_activeMergeJoin
 '''
-                r'''
+            r'''
 WHERE n.owner_id = $1 AND n.body ILIKE $2 ESCAPE '!'
-LIMIT 50
+) AS subjects
+WHERE coalesce(subject_user_id, subject_phantom_id) COLLATE "C" > $3
+ORDER BY coalesce(subject_user_id, subject_phantom_id) COLLATE "C"
+LIMIT $4
 ''',
-                variables: [
-                  Variable.withString(ownerId),
-                  Variable.withString('%$escaped%'),
-                ],
-              )
-              .get(),
-        );
-        return [
-          for (final row in rows)
-            switch (row.readNullable<String>('subject_user_id')) {
-              final String id => PersonSubject.user(id),
-              null => PersonSubject.phantom(
-                row.read<String>('subject_phantom_id'),
-              ),
-            },
-        ];
-      });
+            variables: [
+              Variable.withString(ownerId),
+              Variable.withString('%$escaped%'),
+              Variable.withString(after ?? ''),
+              Variable.withInt(limit),
+            ],
+          )
+          .get(),
+    );
+    return [
+      for (final row in rows)
+        switch (row.readNullable<String>('subject_user_id')) {
+          final String id => PersonSubject.user(id),
+          null => PersonSubject.phantom(
+            row.read<String>('subject_phantom_id'),
+          ),
+        },
+    ];
+  });
 
   @override
   Future<bool> upsert(

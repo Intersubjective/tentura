@@ -121,6 +121,29 @@ Future<void> main() => RequestPgFixture.register('request_draft', (fixture) {
       );
     });
 
+    for (final (label, instant) in [
+      ('short timestamp', '2'),
+      ('month outside the calendar', '2027-13-06T12:00:00Z'),
+    ]) {
+      test(
+        'draft timing rejects a $label as invalid params without saving',
+        () async {
+          final data = fixture();
+          final response = await data.call(
+            requestDraftTool,
+            'invalid-end',
+            fullDraft(timing: {...windowTiming, 'end_at': instant}),
+          );
+          expect(
+            refusalCodeOf(response),
+            containsPair('error', -32602),
+            reason: response.body,
+          );
+          expect(await ownRequestIds(data), isEmpty);
+        },
+      );
+    }
+
     for (final (shape, timing) in [
       ('a start and end window', windowTiming),
       ('a deadline day', deadlineTiming),
