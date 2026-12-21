@@ -2,6 +2,8 @@
 
 High-level proposal · 21 December 2026 · Tentura base `9baf17dbc`
 
+[Alloy implementation plan and tracker IDs](capability-alloy.md) · [Adversarial implementation reviews](capability-alloy-review.md)
+
 ## Product contract
 
 A person asks “Who can help me configure PostgreSQL?” Alex appears once with Maria’s words, “Alex helped me set up PostgreSQL.” If Maria becomes invisible to the seeker, her words disappear and cannot affect Alex’s position. Alex can still appear for another eligible statement.
@@ -19,6 +21,8 @@ Supersede the relevant decisions in [ADR 0001](../adr/0001-capability-event-stor
 ## 1. Authoring, approval and Activity
 
 Any signed-in person may write about another registered person, without prior cooperation or reciprocal visibility. Accept an already known subject reference without creating a directory of hidden accounts. Keep ordinary target lookup permissioned. Never reveal whether someone can see the author, has blocked them or received a card. Rate-limit abuse and support reporting. A submitted statement is intended for attribution, never a private label.
+
+**Pilot consent boundary proposed in M01.** MCP can surface an authorized review and open the first-party Activity flow. Only the authenticated subject in Tentura can decide or publish a self-description. An agent’s confirmation field alone cannot grant approval. Document these exclusions explicitly in MCP coverage. Apply uniform submission limits, cooldown and expiry regardless of delivery or decision, so silent decline or loss of visibility cannot be inferred from retries.
 
 **Approval belongs to an exact revision.** The author submits → the subject reviews in Activity (internally: inbox) → explicit approval makes the revision eligible for display. Decline, withdrawal or subject removal suppresses it. Editing unpublishes the previous version and requires fresh approval. Reject stale actions atomically. For self-authored text, “Publish” is explicit subject approval. No implicit approval on submission, timeout, cooperation or positive evaluation.
 
