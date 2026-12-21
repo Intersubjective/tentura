@@ -12,12 +12,14 @@ class JoinerReviewScreen extends StatefulWidget {
     required this.review,
     required this.repository,
     required this.onPendingChanged,
+    this.acceptedOwnerId,
     super.key,
   });
 
   final JoinerReview review;
   final PhantomRepositoryPort repository;
   final ValueChanged<bool> onPendingChanged;
+  final String? acceptedOwnerId;
 
   @override
   State<JoinerReviewScreen> createState() => _JoinerReviewScreenState();
@@ -98,6 +100,9 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
     final theme = Theme.of(context);
     final tt = context.tt;
     final owners = widget.review.owners;
+    final acceptedOwner = owners
+        .where((owner) => owner.id == widget.acceptedOwnerId)
+        .firstOrNull;
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): _dismissOnEscape,
@@ -112,6 +117,15 @@ class _JoinerReviewScreenState extends State<JoinerReviewScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (acceptedOwner != null) ...[
+                      TenturaNotice(
+                        message: l10n.joinerReviewInviteAccepted(
+                          acceptedOwner.title,
+                        ),
+                        tone: TenturaTone.good,
+                      ),
+                      SizedBox(height: tt.sectionGap),
+                    ],
                     if (owners.isNotEmpty) ...[
                       Text(
                         l10n.joinerReviewOwners(owners.length),

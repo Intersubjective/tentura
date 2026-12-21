@@ -937,6 +937,7 @@
       }
     }
   },
+  "confirmMapInvite": "Примите приглашение, и вы будете на карте пользователя {name}.",
   "confirmFriendAccept": "Принять приглашение в друзья?",
   "@confirmFriendAccept": {
     "context": "FriendAcceptInvitationDialog"
@@ -6965,6 +6966,7 @@
   "personPanelNamedRemovalRequest": "{asker} попросил(а) удалить «{name}» с вашей карты",
   "personPanelRemovalRequested": "Кто-то попросил удалить эту запись",
   "joinerReviewOwners": "{count, plural, one{У {count} человека вы уже были на карте} few{У {count} человек вы уже были на карте} many{У {count} человек вы уже были на карте} other{У {count} человек вы уже были на карте}}",
+  "joinerReviewInviteAccepted": "Приглашение принято. Вы на карте пользователя {name}.",
   "joinerReviewQuestion": "Это вы?",
   "joinerReviewOpen": "Проверить совпадения на картах",
   "joinerReviewConfirm": "Это я",
@@ -6975,6 +6977,7 @@
   "joinerReviewRemovalSent": "Запрос на удаление отправлен.",
   "personPanelLinkExisting": "Этот человек уже в Тентуре…",
   "personLinkMerged": "Запись «{name}» связана с аккаунтом в Тентуре",
+  "personLinkMergedWithAccount": "«{name}» теперь «{accountName}»",
   "personLinkUnlink": "Разъединить",
   "personLinkUnlinkConfirmation": "Связь человека с аккаунтом будет удалена.",
   "personLinkUnlinkTitle": "Разъединить человека и аккаунт?",

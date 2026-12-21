@@ -805,7 +805,7 @@ Future<void> main() async {
     );
 
     test(
-      'a confirmed link is immediately visible in the owner Field feed',
+      'a confirmed link immediately gives only the owner both names in the Field feed',
       () async {
         const name = 'Morgan';
         final entry = await fixture._createEntry(_alice, displayName: name);
@@ -835,16 +835,79 @@ Future<void> main() async {
         final payload =
             jsonDecode(receipt['presentationPayloadJson']! as String)
                 as Map<String, Object?>;
-        expect(payload, {
-          'targetEntityId': entry,
-          'displayName': name,
-          'mergeId': isNotEmpty,
-        });
+        expect(
+          payload,
+          allOf(
+            containsPair('targetEntityId', entry),
+            containsPair('displayName', name),
+            containsPair('mergeId', isNotEmpty),
+          ),
+        );
         expect(
           receipt['sourceEventKey'],
           'phantomMerged:${payload['mergeId']}',
         );
         expect(await api.fieldLinkNotices(_joiner), isEmpty);
+        expect(await api.fieldLinkNotices(_other), isEmpty);
+        expect(
+          payload,
+          containsPair('linkedDisplayName', _accountNames[_joiner]),
+        );
+      },
+    );
+
+    test(
+      'an invite merge gives the owner the account name but a blocked join does not',
+      () async {
+        final blockedEntry = await fixture._queueInviteFrom(_boris);
+        // The incoming block is after acceptance but before the worker writes
+        // either notice. Alice's invite remains eligible for a merge.
+        await fixture.block(blocker: _joiner, blocked: _boris);
+        final entry = await fixture.acceptInviteFrom(
+          _alice,
+          entryName: _privateEntryName,
+        );
+        final blockedField = await api.fieldWithRemovalMarks(_boris);
+        expect(
+          blockedField['peers'],
+          isNot(contains(containsPair('id', _joiner))),
+        );
+        final blockedNotices = await api.fieldLinkNotices(_boris);
+        expect(blockedNotices, [
+          allOf(
+            containsPair('targetEntityId', blockedEntry),
+            containsPair('presentationKey', 'person_link_joined'),
+          ),
+        ]);
+        expect(
+          jsonEncode(blockedNotices),
+          isNot(contains(_accountNames[_joiner]!)),
+        );
+
+        final receipts = await api.fieldLinkNotices(_alice);
+        expect(receipts, [
+          allOf(
+            containsPair('targetEntityId', entry),
+            containsPair('presentationKey', 'person_link_merged'),
+            containsPair('sourceEventKey', startsWith('phantomMerged:')),
+          ),
+        ]);
+        expect(await api.fieldLinkNotices(_joiner), isEmpty);
+        expect(await api.fieldLinkNotices(_other), isEmpty);
+        final visibleField = await api.fieldWithRemovalMarks(_alice);
+        expect(visibleField['peers'], contains(containsPair('id', _joiner)));
+
+        final receipt = receipts.single! as Map<String, Object?>;
+        final payload = jsonDecode(
+          receipt['presentationPayloadJson']! as String,
+        );
+        expect(
+          payload,
+          allOf(
+            containsPair('displayName', _privateEntryName),
+            containsPair('linkedDisplayName', _accountNames[_joiner]),
+          ),
+        );
       },
     );
 
@@ -1634,19 +1697,28 @@ VALUES (@id, @name, @key)
   Future<String> acceptInviteFrom(
     String owner, {
     String recipient = _joiner,
+    String? entryName,
   }) async {
-    final invite = await _createInvite(owner);
+    final entry = await _queueInviteFrom(
+      owner,
+      recipient: recipient,
+      entryName: entryName,
+    );
+    await _finishInviteMerge(owner, entry, recipient: recipient, origin: 2);
+    return entry;
+  }
+
+  Future<String> _queueInviteFrom(
+    String owner, {
+    String recipient = _joiner,
+    String? entryName,
+  }) async {
+    final invite = await _createInvite(owner, entryName: entryName);
     await _api.mutate(
       'invitationAccept',
       r'mutation Accept($id: String!) { invitationAccept(id: $id) }',
       {'id': invite.code},
       actor: recipient,
-    );
-    await _finishInviteMerge(
-      owner,
-      invite.entry,
-      recipient: recipient,
-      origin: 2,
     );
     return invite.entry;
   }

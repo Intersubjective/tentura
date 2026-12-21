@@ -1037,6 +1037,8 @@
       }
     }
   },
+  "confirmMapInvite": "Accept the invitation and you'll be on {name}'s map.",
+  "@confirmMapInvite": {"description": "Confirmation for an existing account before accepting a map invite.", "placeholders": {"name": {"type": "String"}}},
   "confirmFriendAccept": "Accept friend invitation?",
   "@confirmFriendAccept": {
     "context": "FriendAcceptInvitationDialog"
@@ -11115,7 +11117,7 @@
   "personNoteTooLong": "Use 4,000 characters or fewer.",
   "personNoteRetry": "Try again",
   "forwardPickMyPlaceholders": "Pick from my placeholders",
-  "forwardNoPlaceholders": "You have no placeholders to choose from.",
+  "forwardNoPlaceholders": "You have no saved people to choose from.",
   "personAttachRequest": "Attach a request",
   "personNoForwardableRequests": "You have no requests available to forward.",
   "placeholderForwardName": "{name} (not on Tentura yet)",
@@ -11171,6 +11173,8 @@
       "count": {"type": "int"}
     }
   },
+  "joinerReviewInviteAccepted": "Invitation accepted. You're on {name}'s map.",
+  "@joinerReviewInviteAccepted": {"description": "Confirmation next to the map matches review, after accepting an existing-account map invite.", "placeholders": {"name": {"type": "String"}}},
   "joinerReviewQuestion": "Is this you?",
   "joinerReviewOpen": "Review map matches",
   "joinerReviewConfirm": "That's me",
@@ -11182,6 +11186,8 @@
   "personPanelLinkExisting": "This is someone already on Tentura…",
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},
+  "personLinkMergedWithAccount": "{name} is now {accountName}",
+  "@personLinkMergedWithAccount": {"description": "Owner notice after a private map entry links to an account whose name the owner can see.", "placeholders": {"name": {"type": "String"}, "accountName": {"type": "String"}}},
   "personLinkUnlink": "Unlink",
   "personLinkUnlinkConfirmation": "This removes the link between the person and the account.",
   "personLinkUnlinkTitle": "Unlink this person?",

@@ -762,8 +762,12 @@ function renderExistingUser(p) {
         body = t('Accept the invite in the app to open the post.');
         break;
       default:
-        heading = t('{name} wants to connect', { name });
-        body = t('Accept the invite in the app to become friends.');
+        if (p.phantomInvite === true) {
+          heading = t("Accept the invitation and you'll be on {name}'s map.", { name });
+        } else {
+          heading = t('{name} wants to connect', { name });
+          body = t('Accept the invite in the app to become friends.');
+        }
     }
   }
   return el(

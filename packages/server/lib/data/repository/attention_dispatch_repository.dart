@@ -82,13 +82,18 @@ class AttentionDispatchRepository implements AttentionDispatchPort {
     required String phantomId,
     required String mergeId,
     required String displayName,
+    String? linkedDisplayName,
   }) => _recordPersonLink(
     ownerId: ownerId,
     phantomId: phantomId,
     eventType: 'phantomMerged',
     eventId: mergeId,
     presentationKey: 'person_link_merged',
-    facts: {'mergeId': mergeId, 'displayName': displayName},
+    facts: {
+      'mergeId': mergeId,
+      'displayName': displayName,
+      'linkedDisplayName': ?linkedDisplayName,
+    },
   );
 
   Future<void> recordPersonJoined({

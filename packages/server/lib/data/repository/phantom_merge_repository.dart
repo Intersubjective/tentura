@@ -517,11 +517,27 @@ WHERE owner_id = $1 AND phantom_id = $2 AND state = 'pending'
         mergeId,
       ],
     );
+    // A block can commit while a manual link is waiting for audit admission.
+    // Snapshot only the name this owner is allowed to see in the merge scope.
+    final linkedAccount = await _database
+        .customSelect(
+          r'''
+SELECT NULLIF(btrim(display_name), '') AS display_name
+FROM public."user"
+WHERE id = $2 AND NOT public.block_hides($1, id)
+''',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(userId),
+          ],
+        )
+        .getSingleOrNull();
     await _attention.recordPersonMerged(
       ownerId: ownerId,
       phantomId: phantomId,
       mergeId: mergeId,
       displayName: displayName,
+      linkedDisplayName: linkedAccount?.readNullable<String>('display_name'),
     );
     return mergeId;
   }

@@ -6,13 +6,18 @@ import 'package:tentura/domain/entity/realtime/realtime_catch_up.dart';
 import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/domain/use_case/realtime_sync_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
+import 'package:tentura/features/invitation/ui/message/accept_invite_messages.dart';
 import 'package:tentura/features/phantoms/data/repository/joiner_review_dismissals.dart';
 import 'package:tentura/features/phantoms/domain/entity/joiner_review.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/screen/joiner_review_screen.dart';
 import 'package:tentura/features/phantoms/ui/widget/joiner_review_entry_scope.dart';
+import 'package:tentura/ui/effect/ui_effect.dart';
+import 'package:tentura/ui/effect/ui_effect_port.dart';
 
 import 'router/root_router.dart';
+
+typedef _ReviewSnapshot = ({JoinerReview review, String? acceptedOwnerId});
 
 /// Presents a joiner review the account has not acknowledged.
 class JoinerReviewHost extends StatefulWidget {
@@ -35,8 +40,10 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
   final _dismissals = GetIt.I.maybeGet<JoinerReviewDismissals>();
   StreamSubscription<RealtimeCatchUp>? _catchUps;
   StreamSubscription<RealtimeEntityChange>? _phantomChanges;
+  StreamSubscription<UiEffect>? _inviteEffects;
   MaterialPageRoute<void>? _visibleReview;
-  ValueNotifier<JoinerReview>? _displayed;
+  ValueNotifier<_ReviewSnapshot>? _displayed;
+  String? _pendingAcceptedOwnerId;
   Future<void>? _acknowledging;
   bool _checking = false;
   bool _refreshRequested = false;
@@ -58,12 +65,23 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
               _scheduleReview();
             }
           });
+      _inviteEffects = GetIt.I.maybeGet<UiEffectPort>()?.effects.listen((
+        effect,
+      ) {
+        if (effect case ShowMessage(
+          message: InviteMapConfirmationMessage(:final inviterId),
+        ) when authCubit.state.isAuthenticated) {
+          _pendingAcceptedOwnerId = inviterId;
+          _scheduleReview();
+        }
+      });
       _scheduleReview();
     }
   }
 
   @override
   void dispose() {
+    unawaited(_inviteEffects?.cancel());
     unawaited(_catchUps?.cancel());
     unawaited(_phantomChanges?.cancel());
     super.dispose();
@@ -76,6 +94,7 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         previous.isBootstrapping != current.isBootstrapping,
     listener: (_, _) {
       _accountGeneration++;
+      _pendingAcceptedOwnerId = null;
       _openPendingRequested = false;
       _setHasPending(false);
       final route = _visibleReview;
@@ -109,6 +128,17 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
       if (mounted) unawaited(_showReview());
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  // Acceptance and the merge arrive separately. Only a matching owner in the
+  // server's review can turn the pending acknowledgement into inline copy.
+  String? _takeAcceptedOwner(JoinerReview review) {
+    final id = _pendingAcceptedOwnerId;
+    if (id == null || !review.owners.any((owner) => owner.id == id)) {
+      return null;
+    }
+    _pendingAcceptedOwnerId = null;
+    return id;
   }
 
   Future<void> _showReview() async {
@@ -149,7 +179,11 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
       // Acknowledgement controls automatic presentation, not Profile access.
       _setHasPending(!review.isEmpty);
       if (displayed != null) {
-        displayed.value = review;
+        displayed.value = (
+          review: review,
+          acceptedOwnerId:
+              _takeAcceptedOwner(review) ?? displayed.value.acceptedOwnerId,
+        );
         return;
       }
       if (review.isEmpty) return;
@@ -181,13 +215,17 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         navigator = widget.router.navigatorKey.currentState;
       }
       if (navigator == null || !navigator.mounted) return;
-      final snapshot = ValueNotifier(review);
+      final snapshot = ValueNotifier<_ReviewSnapshot>((
+        review: review,
+        acceptedOwnerId: _takeAcceptedOwner(review),
+      ));
       final route = MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => ValueListenableBuilder(
           valueListenable: snapshot,
           builder: (_, current, _) => JoinerReviewScreen(
-            review: current,
+            review: current.review,
+            acceptedOwnerId: current.acceptedOwnerId,
             repository: repository,
             onPendingChanged: (hasPending) {
               if (isCurrent()) _setHasPending(hasPending);
@@ -204,7 +242,7 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
         navigator.push(route).then((_) {
           _visibleReview = null;
           _displayed = null;
-          final shown = snapshot.value;
+          final shown = snapshot.value.review;
           if (isCurrent() && !shown.acknowledged) {
             _acknowledging = _acknowledge(repository, shown);
           }

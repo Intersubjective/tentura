@@ -107,6 +107,113 @@ void main() {
   });
 
   group('Unanswered map matches', () {
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'the invitee sees acceptance and the named map alongside map review ($language)',
+        (tester) async {
+          final locale = Locale(language);
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = kPhoneSurface;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          final owners = <String, String>{};
+          final server = _ReviewServer(owners: owners, offersMapInvite: true);
+          final hints = _ReviewHints();
+          await _openWireReview(
+            tester,
+            server,
+            (remote) async {
+              _expectProfileWithoutReview();
+              final invitation = InvitationRepository(remote);
+              addTearDown(invitation.dispose);
+              GetIt.I.registerFactory<AcceptInviteCubit>(
+                () => AcceptInviteCubit(
+                  invitation,
+                  GetIt.I<UiEffectPort>(),
+                  GetIt.I<PostJoinNavigationCubit>(),
+                ),
+              );
+              unawaited(
+                GetIt.I<AppNavigator>().openPath('$kPathAcceptInvite/$_invite'),
+              );
+              // The invite route shows an animating progress indicator behind
+              // the confirmation dialog, so it cannot settle until accepted.
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 350));
+              await tester.pump(const Duration(milliseconds: 350));
+              expect(server.acceptRequests, 0);
+              final accept = find
+                  .text(lookupL10n(locale).buttonYes)
+                  .hitTestable();
+              expect(accept, findsOneWidget);
+              await tester.tap(accept);
+              await _settle(tester);
+              expect(server.acceptRequests, 1);
+
+              // The async merge publishes the owner and prompts the normal
+              // review; the test does not construct or open a replacement screen.
+              owners[_olgaId] = 'Olga';
+              await hints.deliver(tester);
+              _expectReviewShowing('Olga');
+              expect(
+                MediaQuery.sizeOf(
+                  tester.element(find.byType(JoinerReviewScreen)),
+                ),
+                kPhoneSurface,
+              );
+              expect(
+                find
+                    .text(lookupL10n(locale).joinerReviewContinue)
+                    .hitTestable(),
+                findsOneWidget,
+              );
+              expect(tester.takeException(), isNull);
+              expect(
+                find
+                    .textContaining(
+                      language == 'en'
+                          ? RegExp(
+                              r"\byou(?:['’]re| are) (?:now )?on Olga['’]s map\b",
+                              caseSensitive: false,
+                            )
+                          : RegExp(
+                              '(?:теперь )?вы (?:теперь )?на карте (?:пользователя )?Olga',
+                              caseSensitive: false,
+                            ),
+                      findRichText: true,
+                    )
+                    .hitTestable(),
+                findsWidgets,
+                reason:
+                    'Opening the review must not replace the named map confirmation.',
+              );
+              expect(
+                find
+                    .textContaining(
+                      language == 'en'
+                          ? RegExp(
+                              r'\binvitation (?:was |has been )?accepted\b',
+                              caseSensitive: false,
+                            )
+                          : RegExp(
+                              'приглашение (?:успешно )?принято',
+                              caseSensitive: false,
+                            ),
+                      findRichText: true,
+                    )
+                    .hitTestable(),
+                findsWidgets,
+                reason:
+                    'The review itself does not tell the invitee their invitation was accepted.',
+              );
+            },
+            locale: locale,
+            reviewSync: hints.sync,
+          );
+        },
+      );
+    }
+
     testWidgets(
       'After accepting a second invite both owners can be revisited from '
       'Profile without a manual proposal',

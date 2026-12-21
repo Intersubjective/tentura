@@ -366,6 +366,49 @@ void main() {
       );
 
       testWidgets(
+        'the owner sees the linked account name from the live Field notice with Undo ($locale)',
+        (tester) async {
+          await _withScreen(tester, locale, (field, _) async {
+            expect(_snack, findsNothing);
+            await field.deliver(
+              tester,
+              _merge,
+              displayName: _privateName,
+              // Deliberately differs from the name in the cached Field
+              // peer: only the GraphQL receipt supplies the new name.
+              linkedDisplayName: 'Anna Jones',
+              destination: AttentionFeedDestinationId.fieldPersonLinks,
+            );
+            expect(_snack, findsOneWidget);
+            final message = _textWithin(tester, _snack).toList();
+            final undo = find.descendant(
+              of: _snack,
+              matching: _text(locale == 'en' ? 'Undo' : 'Отменить'),
+            );
+            expect(undo.hitTestable(), findsOneWidget);
+            expect(field.writes, isEmpty);
+            await tester.tap(undo);
+            await tester.pumpAndSettle();
+            expect(field.writes, [_undoNoticeMerge]);
+            expect(tester.takeException(), isNull);
+
+            expect(
+              message,
+              contains(
+                matches(
+                  locale == 'en'
+                      ? RegExp(r'Anna K\.[”"]? is now [“"]?Anna Jones')
+                      : RegExp(r'Anna K\..*(?:теперь|стал[аи]?).*Anna Jones'),
+                ),
+              ),
+            );
+            expect(message.join(' '), isNot(contains(_memberName)));
+            expect(message.join(' '), isNot(matches(_internalWords)));
+          }, phone: true);
+        },
+      );
+
+      testWidgets(
         'the merged person panel offers Unlink to its owner ($locale)',
         (
           tester,
@@ -654,10 +697,12 @@ Future<void> _withScreen(
   Future<void> Function(_OwnerWire field, ConstellationCubit cubit) exercise, {
   bool merged = false,
   bool atCapacity = false,
+  bool phone = false,
 }) async {
   final wire = _OwnerWire(merged: merged, atCapacity: atCapacity);
-  final size = locale == 'ru' ? kPhoneSurface : const Size(1200, 900);
-  if (locale == 'ru') {
+  final compact = phone || locale == 'ru';
+  final size = compact ? kPhoneSurface : const Size(1200, 900);
+  if (compact) {
     await usePhoneSurface(tester);
   } else {
     await tester.binding.setSurfaceSize(size);
@@ -819,6 +864,7 @@ class _OwnerWire {
   String? currentMergeId;
   String? eventType;
   String? eventDisplayName;
+  String? eventLinkedDisplayName;
   bool includeSecondJoinedCard = false;
   final seenReceiptIds = <String>{};
   late final Future<void> Function(WidgetTester tester) reopen;
@@ -833,6 +879,8 @@ class _OwnerWire {
     WidgetTester tester,
     String event, {
     String? displayName,
+    String? linkedDisplayName,
+    String destination = _history,
   }) async {
     if (event == _merge && eventType != event) {
       mergedUserId = _memberId;
@@ -840,11 +888,12 @@ class _OwnerWire {
     }
     eventType = event;
     eventDisplayName = displayName;
+    eventLinkedDisplayName = linkedDisplayName;
     final previousReads = sent
         .where((call) => call.operationName == 'AttentionFeed')
         .length;
     final key = _sourceKey(event);
-    final previousPage = attention.feedSession(_history);
+    final previousPage = attention.feedSession(destination);
     realtime.emitChange(
       const RealtimeEntityChange(
         kind: RealtimeEntityKind.notification,
@@ -853,14 +902,14 @@ class _OwnerWire {
         source: RealtimeChangeSource.serverInvalidation,
       ),
     );
-    var session = attention.feedSession(_history);
+    var session = attention.feedSession(destination);
     for (
       var frame = 0;
       frame < 20 && identical(session, previousPage);
       frame++
     ) {
       await tester.pump(const Duration(milliseconds: 100));
-      session = attention.feedSession(_history);
+      session = attention.feedSession(destination);
     }
     expect(
       sent.where((call) => call.operationName == 'AttentionFeed').length,
@@ -908,7 +957,10 @@ class _OwnerWire {
             'page': {
               '__typename': 'v2_AttentionPage',
               'items': [
-                if (event != null) _eventRow(event),
+                if (event != null &&
+                    (eventLinkedDisplayName == null ||
+                        call.variables['surface'] == 'fieldPersonLinks'))
+                  _eventRow(event),
                 if (event == _joined && includeSecondJoinedCard)
                   _eventRow(_joined, second: true),
               ],
@@ -974,8 +1026,8 @@ class _OwnerWire {
       'id': id,
       'sourceEventKey': second ? '$_joined:PJ0123456790' : _sourceKey(event),
       'seenAt': seenReceiptIds.contains(id) ? _now.toIso8601String() : null,
-      'kind': event,
-      'category': 'system',
+      'kind': 'coordinationChanged',
+      'category': 'connections',
       'priority': 'normal',
       'title': '',
       'body': '',
@@ -984,11 +1036,14 @@ class _OwnerWire {
       'collapsedCount': 1,
       'actorUserId': _viewer.id,
       'targetEntityId': phantom,
+      'presentationKey': event == _merge
+          ? 'person_link_merged'
+          : 'person_link_joined',
       'presentationPayloadJson': jsonEncode({
-        'eventType': event,
         'targetEntityId': phantom,
         if (event == _merge) 'mergeId': _noticeMergeId else 'userId': _memberId,
         'displayName': ?eventDisplayName,
+        'linkedDisplayName': ?eventLinkedDisplayName,
       }),
       'requiresAction': false,
       'surface': 'activity',
