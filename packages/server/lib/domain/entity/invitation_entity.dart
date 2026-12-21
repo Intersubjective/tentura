@@ -7,6 +7,9 @@ import 'user_entity.dart';
 
 part 'invitation_entity.freezed.dart';
 
+/// Direct registrations visible to the reader, with recorded edge times.
+typedef InviteePage = ({int total, List<({String id, DateTime at})> items});
+
 /// Owner-only projection for pending and accepted invitation pages.
 typedef OwnerInvitation = ({
   String id,

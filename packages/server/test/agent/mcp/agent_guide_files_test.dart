@@ -8,12 +8,14 @@ import 'package:tentura_server/api/controllers/mcp/mcp_agent_guide.dart';
 import 'package:test/test.dart';
 
 import 'mcp_coverage_fixture.dart' show InventoryJson, inventoryRows, names;
+import 'mcp_network_tools.dart' show networkReads;
 import 'mcp_phantom_lifecycle_tools.dart';
 
 const _guidePath = 'packages/server/assets/agent_guide';
 const _scriptPath = 'scripts/check-user-facing-terminology.sh';
 
 void main() {
+  networkGuideTests();
   fieldAndTagsGuideTests();
   personalKnowledgeGuideTests();
   invitationLifecycleGuideTests();
@@ -946,4 +948,36 @@ RegExp _externalEnforcement(String lang) {
     caseSensitive: false,
     unicode: true,
   );
+}
+
+void networkGuideTests() {
+  for (final lang in ['en', 'ru']) {
+    String readGuide() => File(
+      'assets/agent_guide/$lang/trust-and-visibility.md',
+    ).readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+    test(
+      '$lang trust guide identifies every network read by its exact code name',
+      () {
+        final guide = readGuide();
+        for (final tool in networkReads) {
+          expect(guide, contains('`$tool`'), reason: '$lang: $tool');
+        }
+      },
+    );
+    test(
+      '$lang trust guide explains that past trust changes are not recorded',
+      () {
+        final guide = readGuide();
+        // Keep the negation and verb tied to the subject. An unrelated
+        // privacy warning in the same paragraph is not a history disclosure.
+        final disclosure = lang == 'en'
+            ? r'\b(?:past trust changes|past changes (?:to|in) trust) are not recorded\b|\b(?:tentura|we) (?:does|do) not record past (?:trust changes|changes (?:to|in) trust)\b'
+            : r'(?:^|\s)(?:прошлые изменения доверия не (?:записываются|фиксируются|сохраняются)|история изменений доверия не (?:записывается|фиксируется|сохраняется|вед[ёе]тся)|(?:tentura|тентура) не (?:записывает|фиксирует|сохраняет) прошлые изменения доверия)(?=[\s.,;:!?]|$)';
+        expect(
+          guide,
+          matches(RegExp(disclosure, caseSensitive: false, unicode: true)),
+        );
+      },
+    );
+  }
 }

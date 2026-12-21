@@ -40,6 +40,10 @@ import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_mutual_trust_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_member_webs_case.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
@@ -68,6 +72,7 @@ import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 part 'mcp_field_reads.dart';
 part 'mcp_participant_reads.dart';
 part 'mcp_invitation_reads.dart';
+part 'mcp_network_reads.dart';
 
 typedef _Json = Map<String, Object?>;
 typedef _PageRequest = ({
@@ -95,6 +100,13 @@ final class McpPeopleReads {
     required this._limits,
     required this._attention,
     required this._contactChecksToday,
+    required this._genealogy,
+    required this._trustChain,
+    required this._mutualTrust,
+    required this._memberWebs,
+    required this._isVisible,
+    required this._mutualFriendIds,
+    required this._invitees,
     required this._profiles,
     required this._history,
     required this._labels,
@@ -145,6 +157,20 @@ final class McpPeopleReads {
   >
   Function(String, List<String>)
   _profiles;
+  final InviteGenealogyCase _genealogy;
+  final ConstellationTrustChainCase _trustChain;
+  final ConstellationMutualTrustCase _mutualTrust;
+  final BeaconMemberWebsCase _memberWebs;
+  final Future<bool> Function(String, String) _isVisible;
+  final Future<List<String>> Function(String, String) _mutualFriendIds;
+  final Future<InviteePage> Function(
+    String,
+    String, {
+    required int limit,
+    required int offset,
+    ({DateTime from, DateTime to})? window,
+  })
+  _invitees;
   final PeopleListMetaCase _history;
   final CapabilityCase _labels;
   final PhantomCase _phantoms;
@@ -189,6 +215,7 @@ final class McpPeopleReads {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
+    ..._networkReads,
     ..._invitationReads,
     ..._fieldReads,
     'tentura_overview': _readTool(

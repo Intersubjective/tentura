@@ -20,3 +20,14 @@ In `tentura_person_get`, `help_tags` gives your personal view of how someone can
 - `networkSeed` (`network_picked`): Someone in your network picked this person for this kind of help.
 
 Use `tentura_person_tag_evidence` with `person_id` and `tag` to see who confirmed the help, forwarded a Request or picked the person, when, and on which Request. Your access determines what you see: a hidden person appears as “someone in your network” and a hidden Request as “a Request you cannot see”. Pass `nextCursor` as `cursor` for the next page, until `nextCursor` is null.
+
+## Summarize my network
+
+These reads need `tentura.read`. Use `tentura_network_statistics` for current account and explicit trust counts as of `asOf`. Private contacts without an account do not count. `joinedByMyInvitation` counts visible direct registrations, not invitations sent.
+
+- `tentura_invite_genealogy` follows your inviters. Pass `person_id` to compare two chains and find the nearest common inviter. The end reason (`reason` for your chain, `targetReason` for theirs) is `no_recorded_inviter` for a visible root or `person_unavailable` for an unnamed root. An unnamed step hides both adjacent dates, not the visible inviters above it. `tentura_invite_genealogy_children` lists visible direct invitees of `person_id` (default: you), oldest account first.
+- `tentura_person_relationships` takes `person_id` and shows both explicit directions, mutual friends and a visible path. A path is not a trust mark. `tentura_person_mutual_trust` lists only visible accounts with explicit marks both ways with that person.
+- `tentura_request_member_webs` takes `request_id`. Content readers see admitted helpers; only readers of involvement also see forward recipients.
+- `tentura_network_changes` lists visible direct joins, newest first. Give UTC timestamps: `since` inclusive and `until` exclusive (default: now). Past trust changes are not recorded. Neither previous totals nor removals are available. Never infer a removal or its cause from changing visibility.
+
+For lists, pass `limit` (1–100, default 50) and reuse `nextCursor` as `cursor` with the same selection and grant until it is null.
