@@ -50,6 +50,8 @@ final class DiscussionPgFixture {
       tests(() => room);
     },
     contactMatchHmacKeys: '1:discussion-privacy-test-key',
+    // Each suite gets its own group, so a parity entrypoint can run several.
+    grouped: true,
   );
 
   Future<void> admitCaller() => admitMember(caller);

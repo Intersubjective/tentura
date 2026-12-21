@@ -10,6 +10,7 @@ import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import 'mcp_discussion_act_pg_fixture.dart';
+import 'mcp_discussion_actions_pg_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
 
 Future<void> main() => DiscussionPgFixture.register(
@@ -17,6 +18,81 @@ Future<void> main() => DiscussionPgFixture.register(
   (
     fixture,
   ) {
+    test(
+      'reading history, one message or watermarks never marks anything seen',
+      () async {
+        final room = fixture();
+        final lobby = await room.openQuestions();
+        await room.mcp.oauth.query(
+          '''
+INSERT INTO public.beacon_forward_edge (beacon_id, sender_id, recipient_id)
+VALUES (@id, @author, @recipient)
+''',
+          {
+            'id': room.request,
+            'author': room.organizer,
+            'recipient': room.caller,
+          },
+        );
+        final message = await room.humanMessage(
+          'I have the keys.',
+          other: true,
+        );
+        final question = await room.organizerQuestion(lobby, 'Which door?');
+        final seen = await room.seenRows(room.caller);
+        final lastSeen = await room.mainRoomLastSeen(room.caller);
+        final unread = await room.unread(room.caller);
+        expect(unread.discussion, greaterThan(0));
+        expect(unread.questions, greaterThan(0));
+
+        for (final (scope, id) in [
+          ('discussion', null),
+          ('discussion', message),
+          ('questions', null),
+          ('questions', question),
+        ]) {
+          final what = 'reading $scope ${id ?? 'history'}';
+          readToolOutput(await room.readResponse(scope: scope, messageId: id));
+          expect(
+            await room.seenRows(room.caller),
+            seen,
+            reason: '$what marked it seen',
+          );
+          expect(
+            await room.unread(room.caller),
+            unread,
+            reason: '$what changed the unread count',
+          );
+        }
+        readToolOutput(await room.watermarks());
+        expect(await room.seenRows(room.caller), seen);
+        expect(await room.mainRoomLastSeen(room.caller), lastSeen);
+        expect(await room.unread(room.caller), unread);
+
+        // Only the explicit action moves the caller's watermark, and to the
+        // same seenAt the app's MarkThreadSeen gives this caller.
+        final result = expectApplied(
+          await room.act('mark_read', 'read-after-reading'),
+        );
+        final output = requireJsonMap(result['structuredContent']);
+        final mcpSeen = DateTime.parse(output['seen_at']! as String);
+        expect(await room.mainRoomLastSeen(room.caller), mcpSeen);
+        expect(await room.mainRoomLastSeen(room.caller), isNot(lastSeen));
+        expect(
+          await room.unread(room.caller),
+          (discussion: 0, questions: unread.questions),
+        );
+
+        final appResult = await room.app.markThreadSeen(
+          beaconId: room.request,
+          userId: room.caller,
+          threadId: 'general',
+        );
+        expect(DateTime.parse(appResult['seenAt']! as String), mcpSeen);
+        expect(await room.mainRoomLastSeen(room.caller), mcpSeen);
+      },
+    );
+
     test('mark read returns the same advanced watermark as the app', () async {
       final room = fixture();
       final appMember = await PeopleReadPgFixture(

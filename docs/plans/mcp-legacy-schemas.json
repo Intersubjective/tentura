@@ -631,7 +631,9 @@
               "baton_respond",
               "baton_partner_respond",
               "baton_select",
-              "mark_read"
+              "mark_read",
+              "now_line",
+              "semantic_done"
             ]
           },
           "message_id": {
@@ -642,6 +644,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32
+          },
+          "scope": {
+            "enum": [
+              "discussion",
+              "questions"
+            ]
           },
           "polling_id": {
             "type": "string",
@@ -680,6 +688,15 @@
             "type": "string",
             "minLength": 1
           },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "base_revision": {
+            "type": "integer",
+            "minimum": 0
+          },
           "operation_id": {
             "type": "string",
             "minLength": 1
@@ -703,6 +720,12 @@
           "seen_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "current_line": {
+            "type": "string"
+          },
+          "current_line_revision": {
+            "type": "integer"
           }
         }
       },
@@ -870,6 +893,35 @@
           "body": {
             "type": "string",
             "maxLength": 4000
+          },
+          "reply_to_message_id": {
+            "type": "string"
+          },
+          "mentions": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "properties": {
+                "user_id": {
+                  "type": "string"
+                },
+                "offset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "user_id",
+                "offset",
+                "length"
+              ],
+              "additionalProperties": false
+            }
           },
           "operation_id": {
             "type": "string"
@@ -1133,6 +1185,52 @@
         {
           "request_id": "B0a1b2c3d4e5f",
           "scope": "discussion"
+        }
+      ]
+    },
+    "tentura_discussion_watermarks": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "lastSeenAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "userId",
+                "lastSeenAt"
+              ]
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
         }
       ]
     },

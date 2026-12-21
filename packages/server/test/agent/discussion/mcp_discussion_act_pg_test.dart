@@ -11,6 +11,7 @@ import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import 'mcp_discussion_act_pg_fixture.dart';
+import 'mcp_discussion_actions_pg_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
 
 const _thumbsUp = '👍';
@@ -32,9 +33,15 @@ Future<void> main() => DiscussionPgFixture.register(
 
         expectApplied(await room.act('react', 'add-thumbs-up', args));
         _expectThumbsUp(await _reactions(room, message), room, message);
+        final added = messageItem(await room.readItems(), message);
+        expect(added['reactions'], {_thumbsUp: 1});
+        expect(added['myReaction'], _thumbsUp);
 
         expectApplied(await room.act('react', 'remove-thumbs-up', args));
         expect(await _reactions(room, message), isEmpty);
+        final removed = messageItem(await room.readItems(), message);
+        expect(removed['reactions'], anyOf(isNull, isEmpty));
+        expect(removed['myReaction'], isNull);
       });
 
       test(

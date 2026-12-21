@@ -338,7 +338,8 @@
         "operation_in_progress",
         "rate_limited",
         "discussion_unavailable",
-        "invalid_discussion_action"
+        "invalid_discussion_action",
+        "conflict"
       ]
     },
     "tentura_discussion_attach": {
@@ -408,6 +409,16 @@
       ]
     },
     "tentura_discussion_read": {
+      "kind": "read",
+      "scopes": [
+        "discussions.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_discussion_watermarks": {
       "kind": "read",
       "scopes": [
         "discussions.read"
@@ -3487,15 +3498,22 @@
       "operation": "BeaconRoomReadWatermarks",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconRoomReadWatermarks",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconRoomReadWatermarks in packages/client/lib/features/beacon_threads/data/gql/beacon_room_read_watermarks.graphql",
-      "outputSchema": "selection set of BeaconRoomReadWatermarks (BeaconRoomReadWatermarks) in packages/client/lib/features/beacon_threads/data/gql/beacon_room_read_watermarks.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M03",
-      "testPath": "packages/server/test/api/controllers/graphql/query_beacon_room_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconRoomReadWatermarks; MCP tentura_discussion_watermarks (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.read",
+      "inputSchema": "variables of query BeaconRoomReadWatermarks in packages/client/lib/features/beacon_threads/data/gql/beacon_room_read_watermarks.graphql; tools/list inputSchema of tentura_discussion_watermarks",
+      "outputSchema": "selection set of BeaconRoomReadWatermarks (BeaconRoomReadWatermarks) in packages/client/lib/features/beacon_threads/data/gql/beacon_room_read_watermarks.graphql; tools/list outputSchema of tentura_discussion_watermarks",
+      "tools": [
+        "tentura_discussion_watermarks"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.BeaconRoomStateGet",
@@ -5706,9 +5724,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "M03",
-      "testPath": "packages/server/test/agent/discussion/mcp_discussion_act_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.MutualFriendsFetch",
@@ -7735,9 +7752,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "M03",
-      "testPath": "packages/server/test/agent/discussion/mcp_discussion_post_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageDelete",
@@ -7770,15 +7786,22 @@
       "operation": "RoomMessageEdit",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageEdit",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomMessageEdit in packages/client/lib/features/beacon_threads/data/gql/room_message_edit.graphql",
-      "outputSchema": "selection set of RoomMessageEdit (RoomMessageEdit) in packages/client/lib/features/beacon_threads/data/gql/room_message_edit.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageEdit; MCP tentura_discussion_post with message_id (packages/server/lib/api/controllers/mcp/mcp_discussion_writes.dart#mcpDiscussionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomMessageEdit in packages/client/lib/features/beacon_threads/data/gql/room_message_edit.graphql; tools/list inputSchema of tentura_discussion_post",
+      "outputSchema": "selection set of RoomMessageEdit (RoomMessageEdit) in packages/client/lib/features/beacon_threads/data/gql/room_message_edit.graphql; tools/list outputSchema of tentura_discussion_post",
+      "tools": [
+        "tentura_discussion_post"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageList",
@@ -7811,15 +7834,22 @@
       "operation": "RoomMessageMarkSemanticDone",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageMarkSemanticDone",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomMessageMarkSemanticDone in packages/client/lib/features/beacon_threads/data/gql/room_message_mark_semantic_done.graphql",
-      "outputSchema": "selection set of RoomMessageMarkSemanticDone (RoomMessageMarkSemanticDone) in packages/client/lib/features/beacon_threads/data/gql/room_message_mark_semantic_done.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageMarkSemanticDone; MCP tentura_discussion_act (action semantic_done) (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomMessageMarkSemanticDone in packages/client/lib/features/beacon_threads/data/gql/room_message_mark_semantic_done.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomMessageMarkSemanticDone (RoomMessageMarkSemanticDone) in packages/client/lib/features/beacon_threads/data/gql/room_message_mark_semantic_done.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageReactionToggle",
@@ -7842,9 +7872,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "M03",
-      "testPath": "packages/server/test/agent/discussion/mcp_discussion_act_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageTarget",
@@ -7877,15 +7906,22 @@
       "operation": "RoomNowLineUpdate",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.beaconRoomNowLineUpdate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomNowLineUpdate in packages/client/lib/features/beacon_threads/data/gql/room_now_line_update.graphql",
-      "outputSchema": "selection set of RoomNowLineUpdate (BeaconRoomNowLineUpdate) in packages/client/lib/features/beacon_threads/data/gql/room_now_line_update.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.beaconRoomNowLineUpdate; MCP tentura_discussion_act (action now_line) (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomNowLineUpdate in packages/client/lib/features/beacon_threads/data/gql/room_now_line_update.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomNowLineUpdate (BeaconRoomNowLineUpdate) in packages/client/lib/features/beacon_threads/data/gql/room_now_line_update.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart"
     },
     {
       "id": "gql.RoomPollCreate",

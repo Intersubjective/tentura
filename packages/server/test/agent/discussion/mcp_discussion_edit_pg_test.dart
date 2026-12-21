@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import 'mcp_discussion_actions_pg_fixture.dart';
 import 'mcp_discussion_pg_fixture.dart';
 
 Future<void> main() => DiscussionPgFixture.register('discussion_edit', (
@@ -52,6 +53,25 @@ Future<void> main() => DiscussionPgFixture.register('discussion_edit', (
     expect(row['via_agent'], isTrue);
     expect(row['via_agent_grant_id'], grant);
   });
+
+  test(
+    'an assistant edit shows the same editedAt in the assistant read and the app list',
+    () async {
+      final room = fixture();
+      final id = await room.humanMessage('Meet at noon.');
+      expect(messageItem(await room.readItems(), id)['editedAt'], isNull);
+
+      postedId(await room.post('change-time', 'Meet at one.', messageId: id));
+
+      final appRow = messageItem(await room.appMessages(room.caller), id);
+      expect(appRow['body'], 'Meet at one.');
+      expect(appRow['editedAt'], isA<String>());
+      expect(
+        messageItem(await room.readItems(), id),
+        containsPair('editedAt', appRow['editedAt']),
+      );
+    },
+  );
 
   test('a member cannot edit another member’s message', () async {
     final room = fixture();

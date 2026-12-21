@@ -1,3 +1,5 @@
+import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
@@ -12,11 +14,15 @@ const _string = {'type': 'string', 'minLength': 1};
 const _bool = {'type': 'boolean'};
 const _invalid = McpPrivateWriteRefusal({'code': 'invalid_discussion_action'});
 const _unavailable = McpPrivateWriteRefusal({'code': 'discussion_unavailable'});
+final _scopes = RoomHistoryScope.values.asNameMap();
 
 enum _Action {
   react('react', {
     'message_id': _string,
     'emoji': {'type': 'string', 'minLength': 1, 'maxLength': 32},
+    'scope': {
+      'enum': ['discussion', 'questions'],
+    },
   }),
   vote('poll_vote', {
     'polling_id': _string,
@@ -34,7 +40,16 @@ enum _Action {
     'accept': _bool,
   }),
   select('baton_select', {'baton_id': _string, 'user_id': _string}),
-  markRead('mark_read', {});
+  markRead('mark_read', {}),
+  nowLine('now_line', {
+    'text': {
+      'type': 'string',
+      'minLength': 1,
+      'maxLength': kBeaconRoomCurrentLineMaxLength,
+    },
+    'base_revision': {'type': 'integer', 'minimum': 0},
+  }),
+  semanticDone('semantic_done', {'message_id': _string});
 
   const _Action(this.wireName, this.properties);
   final String wireName;
@@ -50,7 +65,9 @@ McpPrincipalTool mcpDiscussionAct(
   RoomBatonCase batons,
   RoomBatonRepositoryPort batonRecords,
 ) => (
-  title: 'React, vote, respond to a baton, or mark a discussion read',
+  title:
+      'React, vote, respond to a baton, mark a discussion read, set the next '
+      'step or mark a message done',
   requiredScopes: const ['discussions.write'],
   readOnlyHint: false,
   openWorldHint: true,
@@ -72,6 +89,8 @@ McpPrincipalTool mcpDiscussionAct(
     'properties': {
       'performed_count': {'type': 'integer'},
       'seen_at': {'type': 'string', 'format': 'date-time'},
+      'current_line': {'type': 'string'},
+      'current_line_revision': {'type': 'integer'},
     },
   },
   invoke: (agent, args) async {
@@ -103,11 +122,14 @@ McpPrincipalTool mcpDiscussionAct(
               {'message_id': final String id, 'emoji': final String emoji},
             )
             when id.isNotEmpty && emoji.isNotEmpty && emoji.runes.length <= 32:
+          final scope = _scopes[args['scope'] ?? 'discussion'];
+          if (scope == null) throw _invalid;
           await room.reactionToggle(
             beaconId: request,
             messageId: id,
             userId: user,
             emoji: emoji,
+            scope: scope,
           );
         case (
               _Action.vote,
@@ -179,9 +201,38 @@ McpPrincipalTool mcpDiscussionAct(
             threadId: 'general',
           );
           return {'seen_at': receipt['seenAt']};
+        case (
+              _Action.nowLine,
+              {'text': final String text, 'base_revision': final int base},
+            )
+            when base >= 0:
+          final state = await room.updateRoomNowLine(
+            beaconId: request,
+            userId: user,
+            text: text,
+            baseRevision: base,
+          );
+          return {
+            'current_line': state['currentLine'],
+            'current_line_revision': state['currentLineRevision'],
+          };
+        case (_Action.semanticDone, {'message_id': final String id})
+            when id.isNotEmpty:
+          await room.roomMessageMarkSemanticDone(
+            beaconId: request,
+            userId: user,
+            messageId: id,
+          );
         default:
           throw _invalid;
       }
+    } on BeaconRoomNowLineConflictException catch (conflict) {
+      // The caller may coordinate this Request: the line is theirs to see.
+      throw McpPrivateWriteRefusal({
+        'code': 'conflict',
+        'current_line': conflict.currentLine,
+        'current_line_revision': conflict.currentRevision,
+      });
     } on PollVoteRejected {
       throw _invalid;
     } on RateLimitedException catch (error) {

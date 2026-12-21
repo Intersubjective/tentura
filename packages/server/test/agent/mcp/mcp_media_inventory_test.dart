@@ -69,11 +69,11 @@ const _legacyDigests = {
   'tentura_disconnect':
       '13f01fa8d82a4cef2d75c8c6a11487b7ac77c0a3b0bbef1ce17246900de89a59',
   'tentura_discussion_act':
-      '790f0b8bc99961bd815eddb91a5ee8fa3ab8ce16f4ac8dbc8d48f39e1a8f6df0',
+      '584dd44904d0a07216c27471cac98f6204b13e7af0a237503da08e9212225112',
   'tentura_discussion_delete':
       'f71d427a00f4dea3044a60ed6fc76ee0ccb5be2c221e64627c6e4e186ac3534f',
   'tentura_discussion_post':
-      '874b62fcae6d185f28553b962ab869bc521cb22d28dba36e738c4cccc5ad8172',
+      '7ff85ac39aef66db84ef0b9594618727dea3d139fbde01fb459e1d76693ea4fc',
   'tentura_discussion_read':
       'a08450fa53597baf8a9f3d43c114cb92d61028eb52877d79060cc97f445ddf24',
   'tentura_field_arrange':
@@ -113,7 +113,7 @@ const _legacyDigests = {
   'tentura_person_explain_reachability':
       'b13e19c8ce5554d2eaaa6b9e2bf1e851031241869474be4a3d0b9a8ac86951e3',
   'tentura_person_get':
-      '750040fdbb5ecf4cdb3c568f417154532b1ff2533829df517cfe3c9731cfdb53',
+      '2d26e99385505c8e8eb389d30470e851697ecd18d4e82803aeb5bbf1f8a18e80',
   'tentura_person_remove':
       '22706a1aa0aeb3f0b6d6cc0be0cf4f45cb9f949e2e2a426d2d13bc52558219d4',
   'tentura_person_tag_evidence':

@@ -417,6 +417,30 @@ final class McpPeopleReads {
         },
       },
     ),
+    'tentura_discussion_watermarks': _readTool(
+      'Read how far each Discussion member has read (seen-by watermarks)',
+      _watermarks,
+      requiredScopes: const [mcpDiscussionReadScope],
+      properties: const {
+        'request_id': {'type': 'string'},
+      },
+      requiredFields: const ['request_id'],
+      closed: true,
+      outputFields: const ['items'],
+      outputProperties: const {
+        'items': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'userId': {'type': 'string'},
+              'lastSeenAt': {'type': 'string', 'format': 'date-time'},
+            },
+            'required': ['userId', 'lastSeenAt'],
+          },
+        },
+      },
+    ),
     'tentura_post_get': _readTool(
       'Read an addressed Post summary',
       _post,
@@ -713,6 +737,30 @@ final class McpPeopleReads {
             )
           : null,
     };
+  }
+
+  /// The General room's peer read watermarks, as the app's "seen by" shows
+  /// them. Reading them marks nothing seen.
+  Future<_Json> _watermarks(AuthenticatedAgent agent, _Json arguments) async {
+    final beaconId = _requestId(arguments);
+    try {
+      final rows = await _room.listMainRoomReadWatermarks(
+        beaconId: beaconId,
+        userId: agent.user.id,
+      );
+      return {
+        'items': [
+          for (final row in rows)
+            {
+              'userId': row.userId,
+              'lastSeenAt': row.lastSeenAt.toUtc().toIso8601String(),
+            },
+        ],
+      };
+    } on UnauthorizedException {
+      // Outside the room reads exactly like an unknown Request.
+      throw const FormatException('Discussion unavailable');
+    }
   }
 
   Future<_Json> _requestState(
@@ -1829,6 +1877,7 @@ McpPrincipalTool _readTool(
   List<String> requiredScopes = const ['tentura.read'],
   _Json properties = const {},
   List<String> requiredFields = const [],
+  bool closed = false,
   _Json? outputProperties,
 }) => (
   title: title,
@@ -1840,6 +1889,7 @@ McpPrincipalTool _readTool(
     'type': 'object',
     'properties': properties,
     if (requiredFields.isNotEmpty) 'required': requiredFields,
+    if (closed) 'additionalProperties': false,
   },
   outputSchema: {
     'type': 'object',

@@ -247,11 +247,11 @@ void main({bool auditLiveCoverage = false}) {
           'tentura_disconnect':
               '7058fc840ce70d68e65d68208edef7eeb0f616b4fefe8438de23038a33c22646',
           'tentura_discussion_act':
-              'eff646e99602dc9155e0bb84918da855c8c0e967c3000b42a27489d6dbff9bff',
+              '905af83a342f0d8383e548cc56b13f04d5337b5d6188bf231eaba7cde582636f',
           'tentura_discussion_delete':
               '747ef93aa6cca1879a9be64a2f761274acf3115517988d5ccaa15a18666b80c9',
           'tentura_discussion_post':
-              'abf1c9a7d574a2c1998de694b3f7377c1f6aad73e82f8f473b71ca3c8ba977d4',
+              'ac531cfe447942acd2b6e3b5035118d340058d8147a4f53c3c5cb7896fde134a',
           'tentura_discussion_read':
               'a45aefef4833c071a0464f16eea238918f71c73204c9e53d3b905e9c0ce3221b',
           'tentura_field_arrange':
@@ -1403,7 +1403,9 @@ void main({bool auditLiveCoverage = false}) {
           _ => value,
         };
         // The 56 tools frozen before onboarding resume (with the reviewed
-        // shared-entry shape for person_get), and SHA-256 of their
+        // shared-entry shape for person_get and the reviewed additive
+        // conversation-action fields of discussion_post and discussion_act),
+        // and SHA-256 of their
         // sorted-key [inputSchema, outputSchema] pairs together.
         const earlier =
             'tentura_attention,tentura_attention_ack,tentura_block,'
@@ -1429,7 +1431,7 @@ void main({bool auditLiveCoverage = false}) {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '655460bcc568cb143a3158a0bcb520fb8930b8d0a1b99d632dc0fbac127b2b21';
+            '0bb1cd4a9bd766ba2a22d3a0e47e5397a392f5dd4a092090695382c760c3ec6d';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {

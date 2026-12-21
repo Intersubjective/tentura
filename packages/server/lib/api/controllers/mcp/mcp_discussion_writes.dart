@@ -1,3 +1,5 @@
+import 'package:tentura_root/domain/mention_span_validation.dart';
+
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -36,6 +38,21 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
           'type': 'string',
           'maxLength': kMaxRoomMessageBodyLength,
         },
+        'reply_to_message_id': _string,
+        'mentions': const {
+          'type': 'array',
+          'maxItems': kMaxExplicitMentionsPerRoomMessage,
+          'items': {
+            'type': 'object',
+            'properties': {
+              'user_id': _string,
+              'offset': {'type': 'integer', 'minimum': 0},
+              'length': {'type': 'integer', 'minimum': 1},
+            },
+            'required': ['user_id', 'offset', 'length'],
+            'additionalProperties': false,
+          },
+        },
       },
       'operation_id': _string,
       'confirm': const {'type': 'boolean'},
@@ -57,11 +74,7 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
     if (request is! String || request.isEmpty) {
       throw const FormatException('Expected request_id');
     }
-    final message = switch (args['message_id']) {
-      final String id when id.isNotEmpty => id,
-      null when !delete && !args.containsKey('message_id') => null,
-      _ => throw const FormatException('Expected message_id'),
-    };
+    final message = _optionalId(args, 'message_id');
     try {
       if (delete) {
         if (message == null || args.length != 2) {
@@ -76,10 +89,17 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
         final scope = _scopes[args['scope']];
         final body = args['body'];
         final key = args['operation'];
+        // A reply target belongs to a new message only.
+        final replyTo = _optionalId(
+          args,
+          'reply_to_message_id',
+          allowed: message == null,
+        );
+        final mentions = _mentions(args['mentions']);
         if (scope == null ||
             body is! String ||
             key is! AgentOperationKey ||
-            args.length != (message == null ? 4 : 5)) {
+            args.keys.any((name) => !_postArguments.contains(name))) {
           throw const FormatException('Invalid discussion post');
         }
         if (message == null) {
@@ -88,6 +108,8 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
             userId: userId,
             scope: scope,
             body: body,
+            replyToMessageId: replyTo,
+            mentions: mentions ?? const [],
             grantId: key.grantId,
             clientMessageId: deriveAgentOperationKey(
               key.grantId,
@@ -105,6 +127,7 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
           messageId: message,
           newBody: body,
           scope: scope,
+          mentions: mentions,
           grantId: key.grantId,
         );
       }
@@ -119,3 +142,50 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
     }
   },
 );
+
+const _postArguments = {
+  'request_id',
+  'scope',
+  'body',
+  'operation',
+  'message_id',
+  'reply_to_message_id',
+  'mentions',
+};
+
+/// An optional message id argument: null when absent; when present it must
+/// be a non-empty id, and [allowed] in this call.
+String? _optionalId(
+  Map<String, Object?> args,
+  String name, {
+  bool allowed = true,
+}) => switch (args[name]) {
+  null when !args.containsKey(name) => null,
+  final String id when allowed && id.isNotEmpty => id,
+  _ => throw FormatException('Unexpected $name'),
+};
+
+/// Explicit mentions as the app sends them; null when none were given, so an
+/// edit keeps the mentions already stored.
+List<ExplicitMentionProposal>? _mentions(Object? raw) => switch (raw) {
+  null => null,
+  final List<Object?> items
+      when items.length <= kMaxExplicitMentionsPerRoomMessage =>
+    [
+      for (final item in items)
+        switch (item) {
+          {
+            'user_id': final String userId,
+            'offset': final int offset,
+            'length': final int length,
+          }
+              when item.length == 3 &&
+                  userId.isNotEmpty &&
+                  offset >= 0 &&
+                  length > 0 =>
+            (userId: userId, offset: offset, length: length),
+          _ => throw const FormatException('Invalid mention'),
+        },
+    ],
+  _ => throw const FormatException('Invalid mentions'),
+};

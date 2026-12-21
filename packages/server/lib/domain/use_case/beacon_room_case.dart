@@ -591,20 +591,28 @@ class BeaconRoomCase extends UseCaseBase {
         !await _userBlockRepository.isBlockedPair(a: userId, b: authorId);
   }
 
-  /// Loads [messageId] (must belong to [beaconId]) and checks [userId] may
-  /// mutate it; with [authorOnlyAction] the caller must also be its author
-  /// (the action names the refusal: "Only the message author can …").
+  /// Loads [messageId] (must belong to [beaconId], and to [scope] when given)
+  /// and checks [userId] may mutate it; with [authorOnlyAction] the caller
+  /// must also be its author (the action names the refusal: "Only the message
+  /// author can …").
   Future<BeaconRoomMessageRecord> _requireMutableMessage({
     required String beaconId,
     required String messageId,
     required String userId,
     String? authorOnlyAction,
+    RoomHistoryScope? scope,
   }) async {
     final msg = await _room.getRoomMessageById(messageId);
     if (msg == null || msg.beaconId != beaconId) {
       throw IdNotFoundException(
         id: messageId,
         description: 'Room message not found',
+      );
+    }
+    if (scope != null &&
+        (scope == RoomHistoryScope.discussion) != (msg.threadItemId == null)) {
+      throw const UnauthorizedException(
+        description: 'Wrong discussion scope',
       );
     }
     final allowed = await _canMutateMessage(
@@ -708,6 +716,8 @@ class BeaconRoomCase extends UseCaseBase {
     required String body,
     required String clientMessageId,
     required String grantId,
+    String? replyToMessageId,
+    List<ExplicitMentionProposal> mentions = const [],
     List<UploadedRoomAttachment> savedAttachments = const [],
   }) async {
     final threadId = switch (scope) {
@@ -725,9 +735,13 @@ class BeaconRoomCase extends UseCaseBase {
         beaconId: beaconId,
         userId: userId,
         body: body,
+        replyToMessageId: replyToMessageId,
         threadItemId: threadId,
         clientMessageId: clientMessageId,
         savedAttachments: savedAttachments,
+        explicitMentionUserIds: [for (final m in mentions) m.userId],
+        explicitMentionOffsets: [for (final m in mentions) m.offset],
+        explicitMentionLengths: [for (final m in mentions) m.length],
       ),
     );
     if (message['id'] case final String id) return id;
@@ -2009,17 +2023,20 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  /// With [scope], the message must be in that scope of the Request.
   Future<void> reactionToggle({
     required String beaconId,
     required String messageId,
     required String userId,
     required String emoji,
+    RoomHistoryScope? scope,
   }) async {
     return _translateRoomWriteError(() async {
       final msg = await _requireMutableMessage(
         beaconId: beaconId,
         messageId: messageId,
         userId: userId,
+        scope: scope,
       );
       await _guardMessageMutation(beaconId: beaconId, msg: msg);
       final postAuthorId = await _postAuthorId(beaconId);
@@ -2169,6 +2186,7 @@ class BeaconRoomCase extends UseCaseBase {
     required String newBody,
     required RoomHistoryScope scope,
     required String grantId,
+    List<ExplicitMentionProposal>? mentions,
   }) => _room.withAgentMessageWrite(
     grantId: grantId,
     target: (id: messageId, isEdit: true),
@@ -2178,6 +2196,10 @@ class BeaconRoomCase extends UseCaseBase {
       userId: userId,
       newBody: newBody,
       scope: scope,
+      explicitMentionUserIds: [...?mentions?.map((m) => m.userId)],
+      explicitMentionOffsets: [...?mentions?.map((m) => m.offset)],
+      explicitMentionLengths: [...?mentions?.map((m) => m.length)],
+      explicitMentionsProvided: mentions != null,
     ),
   );
 
@@ -2198,14 +2220,8 @@ class BeaconRoomCase extends UseCaseBase {
         messageId: messageId,
         userId: userId,
         authorOnlyAction: 'edit messages',
+        scope: scope,
       );
-      if (scope != null &&
-          (scope == RoomHistoryScope.discussion) !=
-              (msg.threadItemId == null)) {
-        throw const UnauthorizedException(
-          description: 'Wrong discussion scope',
-        );
-      }
       await _guardMessageMutation(beaconId: beaconId, msg: msg);
       final trimmed = newBody.trim();
       if (trimmed.isEmpty) {
