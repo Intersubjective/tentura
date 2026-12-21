@@ -782,6 +782,30 @@
       ],
       "reasonCodes": []
     },
+    "tentura_invite_genealogy": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
+    "tentura_invite_genealogy_children": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
     "tentura_invite_prompt_states": {
       "kind": "read",
       "scopes": [
@@ -896,6 +920,26 @@
         "request_unavailable",
         "admission_not_allowed"
       ]
+    },
+    "tentura_network_changes": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_network_statistics": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     },
     "tentura_offer_accept": {
       "kind": "outward",
@@ -1129,6 +1173,18 @@
         "person_unavailable"
       ]
     },
+    "tentura_person_mutual_trust": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
     "tentura_person_note_delete": {
       "kind": "destructive",
       "scopes": [
@@ -1199,6 +1255,18 @@
       "reasonCodes": [
         "operation_id_reused",
         "operation_in_progress",
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_relationships": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
         "person_unavailable"
       ]
     },
@@ -1768,6 +1836,18 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_request_member_webs": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
     },
     "tentura_request_publish": {
       "kind": "outward",
@@ -3413,15 +3493,23 @@
       "operation": "BeaconMemberWebs",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_member_webs_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_member_webs.dart#QueryBeaconMemberWebs.beaconMemberWebs",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconMemberWebs in packages/client/lib/features/constellation/data/gql/beacon_member_webs.graphql",
-      "outputSchema": "selection set of BeaconMemberWebs (beaconMemberWebs) in packages/client/lib/features/constellation/data/gql/beacon_member_webs.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_member_webs.dart#QueryBeaconMemberWebs.beaconMemberWebs; MCP tentura_request_member_webs (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconMemberWebs in packages/client/lib/features/constellation/data/gql/beacon_member_webs.graphql; tools/list inputSchema of tentura_request_member_webs",
+      "outputSchema": "selection set of BeaconMemberWebs (beaconMemberWebs) in packages/client/lib/features/constellation/data/gql/beacon_member_webs.graphql; tools/list outputSchema of tentura_request_member_webs",
+      "tools": [
+        "tentura_request_member_webs"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/api/controllers/graphql/query_beacon_member_webs_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconMuteClear",
@@ -4637,15 +4725,23 @@
       "operation": "ConstellationMutualTrustFetch",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_mutual_trust_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_mutual_trust.dart#QueryConstellationMutualTrust.constellationMutualTrust",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationMutualTrustFetch in packages/client/lib/features/constellation/data/gql/constellation_mutual_trust_fetch.graphql",
-      "outputSchema": "selection set of ConstellationMutualTrustFetch (constellationMutualTrust) in packages/client/lib/features/constellation/data/gql/constellation_mutual_trust_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_mutual_trust.dart#QueryConstellationMutualTrust.constellationMutualTrust; MCP tentura_person_mutual_trust (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationMutualTrustFetch in packages/client/lib/features/constellation/data/gql/constellation_mutual_trust_fetch.graphql; tools/list inputSchema of tentura_person_mutual_trust",
+      "outputSchema": "selection set of ConstellationMutualTrustFetch (constellationMutualTrust) in packages/client/lib/features/constellation/data/gql/constellation_mutual_trust_fetch.graphql; tools/list outputSchema of tentura_person_mutual_trust",
+      "tools": [
+        "tentura_person_mutual_trust"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/client/test/features/constellation/constellation_off_field_chain_dimming_wire_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationTagMagnetRemove",
@@ -4729,15 +4825,23 @@
       "operation": "ConstellationTrustChainFetch",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_trust_chain_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_trust_chain.dart#QueryConstellationTrustChain.constellationTrustChain",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationTrustChainFetch in packages/client/lib/features/constellation/data/gql/constellation_trust_chain_fetch.graphql",
-      "outputSchema": "selection set of ConstellationTrustChainFetch (constellationTrustChain) in packages/client/lib/features/constellation/data/gql/constellation_trust_chain_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_trust_chain.dart#QueryConstellationTrustChain.constellationTrustChain; MCP tentura_person_relationships (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationTrustChainFetch in packages/client/lib/features/constellation/data/gql/constellation_trust_chain_fetch.graphql; tools/list inputSchema of tentura_person_relationships",
+      "outputSchema": "selection set of ConstellationTrustChainFetch (constellationTrustChain) in packages/client/lib/features/constellation/data/gql/constellation_trust_chain_fetch.graphql; tools/list outputSchema of tentura_person_relationships",
+      "tools": [
+        "tentura_person_relationships"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/domain/use_case/constellation_trust_chain_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationViewerRelations",
@@ -4746,15 +4850,23 @@
       "operation": "ConstellationViewerRelations",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_targeted_read_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "Hasura `user` over packages/server/lib/data/database/table/users.dart#Users",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query ConstellationViewerRelations in packages/client/lib/features/constellation/data/gql/constellation_viewer_relations.graphql",
-      "outputSchema": "selection set of ConstellationViewerRelations (user) in packages/client/lib/features/constellation/data/gql/constellation_viewer_relations.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `user` over packages/server/lib/data/database/table/users.dart#Users; MCP tentura_person_relationships (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationViewerRelations in packages/client/lib/features/constellation/data/gql/constellation_viewer_relations.graphql; tools/list inputSchema of tentura_person_relationships",
+      "outputSchema": "selection set of ConstellationViewerRelations (user) in packages/client/lib/features/constellation/data/gql/constellation_viewer_relations.graphql; tools/list outputSchema of tentura_person_relationships",
+      "tools": [
+        "tentura_person_relationships"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/client/test/data/service/remote_api_client/direct_operation_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContactDelete",
@@ -5455,9 +5567,11 @@
       "outputSchema": "selection set of GraphEdgesBetween (graph_edges_between) in packages/client/lib/features/graph/data/gql/graph_edges_between.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N04",
-      "testPath": "packages/client/test/features/graph/trust_graph_phone_open_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "Pairwise raw edge scores and neighbour totals disclose internal ranking signals."
     },
     {
       "id": "gql.GraphFetch",
@@ -5472,9 +5586,11 @@
       "outputSchema": "selection set of GraphFetch (graph, beacon_by_pk) in packages/client/lib/features/graph/data/gql/graph_fetch.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N04",
-      "testPath": "packages/client/test/features/graph/trust_graph_phone_open_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "Ranked graph edges expose internal scores and unfiltered neighbour counts."
     },
     {
       "id": "gql.GraphFetchWithExclude",
@@ -5489,9 +5605,11 @@
       "outputSchema": "selection set of GraphFetchWithExclude (graph, beacon_by_pk) in packages/client/lib/features/graph/data/gql/graph_fetch_with_exclude.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "Comparing ranked graphs with different exclusions exposes internal scores and hidden neighbours."
     },
     {
       "id": "gql.HelpOffersFetch",
@@ -5834,15 +5952,23 @@
       "operation": "InviteGenealogy",
       "uiEntry": "packages/client/lib/features/invite_genealogy/data/repository/invite_genealogy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogy",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InviteGenealogy in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_fetch.graphql",
-      "outputSchema": "selection set of InviteGenealogy (inviteGenealogy) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogy; MCP tentura_invite_genealogy (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InviteGenealogy in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_fetch.graphql; tools/list inputSchema of tentura_invite_genealogy",
+      "outputSchema": "selection set of InviteGenealogy (inviteGenealogy) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_fetch.graphql; tools/list outputSchema of tentura_invite_genealogy",
+      "tools": [
+        "tentura_invite_genealogy"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/api/controllers/graphql/query_invite_genealogy_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteGenealogyBetween",
@@ -5851,15 +5977,23 @@
       "operation": "InviteGenealogyBetween",
       "uiEntry": "packages/client/lib/features/invite_genealogy/data/repository/invite_genealogy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyBetween",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InviteGenealogyBetween in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_between_fetch.graphql",
-      "outputSchema": "selection set of InviteGenealogyBetween (inviteGenealogyBetween) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_between_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyBetween; MCP tentura_invite_genealogy (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InviteGenealogyBetween in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_between_fetch.graphql; tools/list inputSchema of tentura_invite_genealogy",
+      "outputSchema": "selection set of InviteGenealogyBetween (inviteGenealogyBetween) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_between_fetch.graphql; tools/list outputSchema of tentura_invite_genealogy",
+      "tools": [
+        "tentura_invite_genealogy"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteGenealogyChildCounts",
@@ -5868,15 +6002,23 @@
       "operation": "InviteGenealogyChildCounts",
       "uiEntry": "packages/client/lib/features/invite_genealogy/data/repository/invite_genealogy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyChildCounts",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InviteGenealogyChildCounts in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_child_counts_fetch.graphql",
-      "outputSchema": "selection set of InviteGenealogyChildCounts (inviteGenealogyChildCounts) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_child_counts_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyChildCounts; MCP tentura_invite_genealogy_children (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InviteGenealogyChildCounts in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_child_counts_fetch.graphql; tools/list inputSchema of tentura_invite_genealogy_children",
+      "outputSchema": "selection set of InviteGenealogyChildCounts (inviteGenealogyChildCounts) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_child_counts_fetch.graphql; tools/list outputSchema of tentura_invite_genealogy_children",
+      "tools": [
+        "tentura_invite_genealogy_children"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/api/controllers/graphql/query_invite_genealogy_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteGenealogyChildren",
@@ -5885,15 +6027,23 @@
       "operation": "InviteGenealogyChildren",
       "uiEntry": "packages/client/lib/features/invite_genealogy/data/repository/invite_genealogy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyChildren",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InviteGenealogyChildren in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_children_fetch.graphql",
-      "outputSchema": "selection set of InviteGenealogyChildren (inviteGenealogyChildren) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_children_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_genealogy.dart#QueryInviteGenealogy.inviteGenealogyChildren; MCP tentura_invite_genealogy_children (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InviteGenealogyChildren in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_children_fetch.graphql; tools/list inputSchema of tentura_invite_genealogy_children",
+      "outputSchema": "selection set of InviteGenealogyChildren (inviteGenealogyChildren) in packages/client/lib/features/invite_genealogy/data/gql/invite_genealogy_children_fetch.graphql; tools/list outputSchema of tentura_invite_genealogy_children",
+      "tools": [
+        "tentura_invite_genealogy_children"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/api/controllers/graphql/query_invite_genealogy_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitePromptStates",
@@ -6128,15 +6278,23 @@
       "operation": "MutualFriendsFetch",
       "uiEntry": "packages/client/lib/features/profile_view/data/repository/mutual_friends_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_mutual_friends.dart#QueryMutualFriends.mutualFriends",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MutualFriendsFetch in packages/client/lib/features/profile_view/data/gql/mutual_friends_fetch.graphql",
-      "outputSchema": "selection set of MutualFriendsFetch (mutualFriends) in packages/client/lib/features/profile_view/data/gql/mutual_friends_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_mutual_friends.dart#QueryMutualFriends.mutualFriends; MCP tentura_person_relationships (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query MutualFriendsFetch in packages/client/lib/features/profile_view/data/gql/mutual_friends_fetch.graphql; tools/list inputSchema of tentura_person_relationships",
+      "outputSchema": "selection set of MutualFriendsFetch (mutualFriends) in packages/client/lib/features/profile_view/data/gql/mutual_friends_fetch.graphql; tools/list outputSchema of tentura_person_relationships",
+      "tools": [
+        "tentura_person_relationships"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/client/test/features/profile_view/mutual_friends_button_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyAgentGrants",
@@ -8011,9 +8169,11 @@
       "outputSchema": "selection set of RatingFetch (rating) in packages/client/lib/features/rating/data/gql/rating_fetch.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "Source and destination ranking scores are internal signals, not explicit trust."
     },
     {
       "id": "gql.RemoveFromRoom",
@@ -10323,15 +10483,24 @@
       "screen": "GraphScreen",
       "uiEntry": "packages/client/lib/features/graph/ui/screen/graph_screen.dart#GraphScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/graph/ui/screen/graph_screen.dart#GraphScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/graph/ui/screen/graph_screen.dart#GraphScreen; MCP tentura_person_relationships, tentura_person_mutual_trust (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_person_relationships, tentura_person_mutual_trust",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_person_relationships, tentura_person_mutual_trust",
+      "tools": [
+        "tentura_person_relationships",
+        "tentura_person_mutual_trust"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.HomeScreen",
@@ -10441,15 +10610,24 @@
       "screen": "InviteGenealogyScreen",
       "uiEntry": "packages/client/lib/features/invite_genealogy/ui/screen/invite_genealogy_screen.dart#InviteGenealogyScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/invite_genealogy/ui/screen/invite_genealogy_screen.dart#InviteGenealogyScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/invite_genealogy/ui/screen/invite_genealogy_screen.dart#InviteGenealogyScreen; MCP tentura_invite_genealogy, tentura_invite_genealogy_children (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_invite_genealogy, tentura_invite_genealogy_children",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_invite_genealogy, tentura_invite_genealogy_children",
+      "tools": [
+        "tentura_invite_genealogy",
+        "tentura_invite_genealogy_children"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.InvolvedBeaconScreen",
@@ -10739,15 +10917,24 @@
       "screen": "RatingScreen",
       "uiEntry": "packages/client/lib/features/rating/ui/screen/rating_screen.dart#RatingScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/rating/ui/screen/rating_screen.dart#RatingScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/rating/ui/screen/rating_screen.dart#RatingScreen; MCP tentura_person_relationships, tentura_person_mutual_trust (packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_person_relationships, tentura_person_mutual_trust",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_person_relationships, tentura_person_mutual_trust",
+      "tools": [
+        "tentura_person_relationships",
+        "tentura_person_mutual_trust"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.RecoverScreen",
@@ -11906,6 +12093,54 @@
       },
       "status": "full",
       "testPath": "packages/server/test/agent/parity/b10_pg_test.dart"
+    },
+    {
+      "id": "mcp.tentura_network_statistics",
+      "action": "Count visible accounts and explicit trust",
+      "surface": "MCP-only",
+      "uiEntry": "none (assistant only)",
+      "transport": "MCP tools/call over POST /mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads",
+      "authorization": "MCP OAuth scope tentura.read; only the viewer’s own totals at `asOf`, excluding blocked accounts",
+      "inputSchema": "tools/list inputSchema of tentura_network_statistics",
+      "outputSchema": "tools/list outputSchema of tentura_network_statistics (people, trustedByMe, trustsMe, mutualTrust, joinedByMyInvitation, asOf)",
+      "tools": [
+        "tentura_network_statistics"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "owner": "N04",
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart"
+    },
+    {
+      "id": "mcp.tentura_network_changes",
+      "action": "List direct registrations in a UTC interval",
+      "surface": "MCP-only",
+      "uiEntry": "none (assistant only)",
+      "transport": "MCP tools/call over POST /mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_network_reads.dart#_NetworkReads",
+      "authorization": "MCP OAuth scope tentura.read; only visible registrations through the viewer’s own invitations from `since` inclusive to `until` exclusive (default now); trust changes, past totals and removals are not recorded",
+      "inputSchema": "tools/list inputSchema of tentura_network_changes",
+      "outputSchema": "tools/list outputSchema of tentura_network_changes (from, to, events, unavailable, nextCursor)",
+      "tools": [
+        "tentura_network_changes"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
+      "owner": "N04",
+      "testPath": "packages/server/test/agent/parity/n04_pg_test.dart"
     }
   ]
 }

@@ -2176,6 +2176,65 @@
         {}
       ]
     },
+    "tentura_invite_genealogy": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "person_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "links",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_invite_genealogy_children": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "person_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "children",
+          "total",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
     "tentura_invite_prompt_states": {
       "inputSchema": {
         "type": "object",
@@ -2503,6 +2562,67 @@
           "user_id": "U0a1b2c3d4e5f",
           "reason": "Legacy-shaped call"
         }
+      ]
+    },
+    "tentura_network_changes": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "since": {
+            "type": "string",
+            "minLength": 1
+          },
+          "until": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "since"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "events",
+          "unavailable",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "since": "2024-01-01T00:00:00Z"
+        }
+      ]
+    },
+    "tentura_network_statistics": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "people",
+          "trustedByMe",
+          "trustsMe",
+          "mutualTrust",
+          "joinedByMyInvitation",
+          "asOf"
+        ]
+      },
+      "legacyCalls": [
+        {}
       ]
     },
     "tentura_offer_accept": {
@@ -3470,6 +3590,40 @@
         }
       ]
     },
+    "tentura_person_mutual_trust": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "person_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "personIds",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_person_note_delete": {
       "inputSchema": {
         "type": "object",
@@ -3645,6 +3799,43 @@
           "slugs": [
             "design"
           ]
+        }
+      ]
+    },
+    "tentura_person_relationships": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "person_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "trustedByMe",
+          "trustsMe",
+          "mutualFriends",
+          "trustChain",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "person_id": "U0a1b2c3d4e5f"
         }
       ]
     },
@@ -5179,6 +5370,40 @@
           "id",
           "title",
           "description"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_member_webs": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "members",
+          "nextCursor"
         ]
       },
       "legacyCalls": [

@@ -54,6 +54,68 @@ WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
     return row?.read<String>('id');
   }
 
+  /// The app's mutualFriends projection, without loading profiles or scores
+  /// for each match. Order by ID rather than exposing the ranking order.
+  Future<List<String>> mutualFriendIds(String viewer, String person) async {
+    final rows = await _db
+        .customSelect(
+          r'SELECT id FROM public.mutual_friends($1, $2, $3) ORDER BY id',
+          variables: [
+            Variable.withString(viewer),
+            Variable.withString(person),
+            Variable.withString(kConstellationContext),
+          ],
+        )
+        .get();
+    return [for (final row in rows) row.read<String>('id')];
+  }
+
+  /// Live, unblocked genealogy nodes only. Count after filtering, in the same
+  /// snapshot as the page. History uses edge time, not account creation time.
+  Future<InviteePage> invitees(
+    String viewer,
+    String inviter, {
+    required int limit,
+    required int offset,
+    ({DateTime from, DateTime to})? window,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          '''
+SELECT descendant_user_id AS id, created_at::text AS joined,
+       count(*) OVER () AS total
+FROM public.invite_genealogy
+WHERE ancestor_user_id = \$1 AND descendant_user_id IS NOT NULL
+  AND NOT public.block_hides(\$2, descendant_user_id)
+${window == null ? 'ORDER BY descendant_user_created_at, descendant_node_key' : r'''
+  AND created_at >= $5::text::timestamptz AND created_at < $6::text::timestamptz
+ORDER BY created_at DESC, descendant_node_key'''}
+LIMIT \$3 OFFSET \$4
+''',
+          variables: [
+            Variable.withString(inviter),
+            Variable.withString(viewer),
+            Variable.withInt(limit),
+            Variable.withInt(offset),
+            if (window != null) ...[
+              Variable.withString(window.from.toIso8601String()),
+              Variable.withString(window.to.toIso8601String()),
+            ],
+          ],
+        )
+        .get();
+    return (
+      total: rows.isEmpty ? 0 : rows.first.read<int>('total'),
+      items: [
+        for (final row in rows)
+          (
+            id: row.read<String>('id'),
+            at: DateTime.parse(row.read<String>('joined')).toUtc(),
+          ),
+      ],
+    );
+  }
+
   Future<List<OwnerInvitation>> invitations(
     String ownerId,
     DateTime cutoff, {

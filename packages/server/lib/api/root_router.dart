@@ -20,6 +20,10 @@ import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
+import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_mutual_trust_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_member_webs_case.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart'
@@ -614,6 +618,13 @@ class RootRouter {
       limits: GetIt.I<EffectiveLimitsService>(),
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
+      genealogy: GetIt.I<InviteGenealogyCase>(),
+      trustChain: GetIt.I<ConstellationTrustChainCase>(),
+      mutualTrust: GetIt.I<ConstellationMutualTrustCase>(),
+      memberWebs: GetIt.I<BeaconMemberWebsCase>(),
+      isVisible: peopleReadRepository.isVisible,
+      mutualFriendIds: peopleReadRepository.mutualFriendIds,
+      invitees: peopleReadRepository.invitees,
       profiles: peopleReadRepository.profiles,
       history: GetIt.I<PeopleListMetaCase>(),
       labels: GetIt.I<CapabilityCase>(),

@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -44,25 +44,29 @@ Machine-only tools (MCP-only rows that are not excluded) count only when their r
 - `tentura_contacts_check` (row `mcp.tentura_contacts_check`). Provenance: Tentura's own account records. The optional `contacts` form echoes the caller's opaque `client_key` for each email; `emails` still returns unkeyed results. For each submitted email it answers `on_tentura` when the email belongs to an account the caller may discover by email, `not_found` when it does not, or `unknown` for a malformed email or once the caller's daily check limit is spent. It fetches nothing from outside Tentura and returns no account id or name. Access rules: needs the `tentura.read` scope (visible under `full` and `tentura.read`), at most 100 emails per call, the per-user daily contact-check limit, and only accounts that allow email discovery and have not blocked the caller can match.
 - `tentura_onboarding_resume` (row `mcp.tentura_onboarding_resume`). Provenance: the owner's own people, personal links, tags, notes, Field anchors and Post drafts, reconciled against what the same owner-scoped run recorded (only digests of the run and item keys, link codes, note and Post text). External draft keys and outcomes the assistant reports are read for that call only and never stored or returned. Access rules: needs `people.write`, `field.write` and `requests.write` together (visible under `full`), follows the grant's confirmation mode, charges each new personal link to the grant's daily outward budget, and keeps the active private-person cap and the daily contact-check limit. Another owner's, a deleted or an unknown person reads the same as an unknown ID.
 
+- `tentura_network_statistics` (row `mcp.tentura_network_statistics`). Provenance: the account rows of `tentura_people_list`, current explicit marks and direct invitation registrations. Access rules: `tentura.read`; only the viewer’s own totals at `asOf`, excluding blocked accounts.
+
+- `tentura_network_changes` (row `mcp.tentura_network_changes`). Provenance: recorded `invite_genealogy.created_at` values, newest first. Access rules: `tentura.read`; only visible registrations through the viewer’s own invitations from `since` inclusive to `until` exclusive (default now); trust changes, past totals and removals are not recorded.
+
 Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`negative_manifest.json`) is a manifest copy that omits the advertised tool `tentura_contacts_check`, adds `gql.NegativeFixtureUnevidenced` without evidence, and blanks the `exclusionReason` of `gql.AgentGrantRevoke`. CI runs `! dart tool/check_mcp_coverage.dart --manifest=tool/mcp_coverage/negative_manifest.json`, so the job fails if the audit ever accepts it.
 
 ## Status totals
 
 | Status | Rows |
 |---|---|
-| full | 116 |
+| full | 130 |
 | partial | 50 |
-| missing | 209 |
-| excluded | 116 |
+| missing | 193 |
+| excluded | 120 |
 
-Total rows: 491.
+Total rows: 493.
 
 By surface:
 
-- GraphQL: full 101, partial 33, missing 188, excluded 15
+- GraphQL: full 110, partial 33, missing 175, excluded 19
 - REST/media: full 6, partial 2, missing 7, excluded 42
-- non-GQL: full 6, partial 15, missing 14, excluded 49
-- MCP-only: full 3, partial 0, missing 0, excluded 10
+- non-GQL: full 9, partial 15, missing 11, excluded 49
+- MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -199,6 +203,29 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 - `screen.PeopleAutoTagScreen` full: Open People Auto Tag Screen (navigation) — `tentura_person_auto_tags`
 - `screen.PeopleTagScreen` full: Open People Tag Screen (navigation) — `tentura_tags_list`, `tentura_person_tag_memberships`
 - `screen.PeopleTagsScreen` full: Open People Tags Screen (navigation) — `tentura_tags_list`
+
+## N04 Summarize authorized network changes
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n04_pg_test.dart` compares HTTP MCP with the same viewer’s GraphQL queries and trust withdrawal. All seven reads require `tentura.read`. Lists take `limit` (1–100) and a grant- and selection-bound `cursor`. The two relationship lists advance together. Request involvement governs forwarded rows. Genealogy omits hidden children before counting and masks unavailable ancestors without dates. No raw graph weights or rankings are returned.
+
+- `gql.BeaconMemberWebs` full: Beacon Member Webs (query, constellation) — `tentura_request_member_webs`
+- `gql.ConstellationMutualTrustFetch` full: Constellation Mutual Trust Fetch (query, constellation) — `tentura_person_mutual_trust`
+- `gql.ConstellationTrustChainFetch` full: Constellation Trust Chain Fetch (query, constellation) — `tentura_person_relationships`
+- `gql.ConstellationViewerRelations` full: Constellation Viewer Relations (query, constellation) — `tentura_person_relationships`
+- `gql.GraphEdgesBetween` excluded: Pairwise raw edge scores and neighbour totals disclose internal ranking signals.
+- `gql.GraphFetch` excluded: Ranked graph edges expose internal scores and unfiltered neighbour counts.
+- `gql.GraphFetchWithExclude` excluded: Comparing ranked graphs with different exclusions exposes internal scores and hidden neighbours.
+- `gql.InviteGenealogy` full: Invite Genealogy (query, invite_genealogy) — `tentura_invite_genealogy`
+- `gql.InviteGenealogyBetween` full: Invite Genealogy Between (query, invite_genealogy) — `tentura_invite_genealogy`
+- `gql.InviteGenealogyChildCounts` full: Invite Genealogy Child Counts (query, invite_genealogy) — `tentura_invite_genealogy_children`
+- `gql.InviteGenealogyChildren` full: Invite Genealogy Children (query, invite_genealogy) — `tentura_invite_genealogy_children`
+- `gql.MutualFriendsFetch` full: Mutual Friends Fetch (query, profile_view) — `tentura_person_relationships`
+- `gql.RatingFetch` excluded: Source and destination ranking scores are internal signals, not explicit trust.
+- `screen.GraphScreen` full: Open Graph Screen (navigation) — `tentura_person_relationships`, `tentura_person_mutual_trust`
+- `screen.InviteGenealogyScreen` full: Open Invite Genealogy Screen (navigation) — `tentura_invite_genealogy`, `tentura_invite_genealogy_children`
+- `screen.RatingScreen` full: Open Rating Screen (navigation) — `tentura_person_relationships`, `tentura_person_mutual_trust`
+- `mcp.tentura_network_statistics` full: Count visible accounts and explicit trust — `tentura_network_statistics`
+- `mcp.tentura_network_changes` full: List direct registrations in a UTC interval — `tentura_network_changes`
 
 ## C01 Complete Polls
 
@@ -576,25 +603,6 @@ Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and Pos
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
-
-### N04 Summarize authorized network changes
-
-- `gql.BeaconMemberWebs` missing: Beacon Member Webs (query, constellation)
-- `gql.ConstellationMutualTrustFetch` missing: Constellation Mutual Trust Fetch (query, constellation)
-- `gql.ConstellationTrustChainFetch` missing: Constellation Trust Chain Fetch (query, constellation)
-- `gql.ConstellationViewerRelations` missing: Constellation Viewer Relations (query, constellation)
-- `gql.GraphEdgesBetween` missing: Graph Edges Between (query, graph)
-- `gql.GraphFetch` missing: Graph Fetch (query, graph)
-- `gql.GraphFetchWithExclude` missing: Graph Fetch With Exclude (query, graph)
-- `gql.InviteGenealogy` missing: Invite Genealogy (query, invite_genealogy)
-- `gql.InviteGenealogyBetween` missing: Invite Genealogy Between (query, invite_genealogy)
-- `gql.InviteGenealogyChildCounts` missing: Invite Genealogy Child Counts (query, invite_genealogy)
-- `gql.InviteGenealogyChildren` missing: Invite Genealogy Children (query, invite_genealogy)
-- `gql.MutualFriendsFetch` missing: Mutual Friends Fetch (query, profile_view)
-- `gql.RatingFetch` missing: Rating Fetch (query, rating)
-- `screen.GraphScreen` missing: Open Graph Screen (navigation)
-- `screen.InviteGenealogyScreen` missing: Open Invite Genealogy Screen (navigation)
-- `screen.RatingScreen` missing: Open Rating Screen (navigation)
 
 ### N05 Complete personal cooperation controls
 
