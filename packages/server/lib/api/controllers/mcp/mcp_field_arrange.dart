@@ -14,6 +14,8 @@ import 'mcp_tool_call.dart';
 
 const _arrange = 'tentura_field_arrange';
 const _restore = 'tentura_field_restore';
+const _favourite = 'tentura_field_favourite_restore';
+const _place = 'tentura_field_anchors_apply';
 const _axis = {
   'type': 'number',
   'minimum': kConstellationCoordinateMinUnits,
@@ -152,8 +154,12 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
       };
     },
   ),
-  for (final action in [FieldAction.pin, FieldAction.unpin])
-    'tentura_field_${action.name}': (
+  for (final (name, action) in [
+    ('tentura_field_pin', FieldAction.pin),
+    ('tentura_field_unpin', FieldAction.unpin),
+    (_place, FieldAction.pin),
+  ])
+    name: (
       title: action == FieldAction.pin
           ? 'Preview or apply pins at current or specified Field positions by node ID'
           : 'Preview or apply releasing Field pins by node ID',
@@ -164,20 +170,21 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
       inputSchema: {
         'type': 'object',
         'properties': {
-          'ids': const {
-            'type': 'array',
-            'minItems': 1,
-            'maxItems': kConstellationAnchorBatchCap,
-            'items': _string,
-            'uniqueItems': true,
-          },
+          if (name != _place)
+            'ids': const {
+              'type': 'array',
+              'minItems': 1,
+              'maxItems': kConstellationAnchorBatchCap,
+              'items': _string,
+              'uniqueItems': true,
+            },
           if (action == FieldAction.pin) 'positions': _positions,
           'operation_id': _string,
           'preview_token': _string,
         },
-        'oneOf': const [
+        'oneOf': [
           {
-            'required': ['ids'],
+            'required': [if (name == _place) 'positions' else 'ids'],
           },
           {
             'required': ['operation_id', 'preview_token'],
@@ -196,25 +203,35 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
       },
       invoke: (agent, args) async {
         final owner = agent.user.id;
-        if (args.containsKey('preview_token')) {
-          return _write(
-            operations,
-            agent.principal.grantId,
-            'tentura_field_${action.name}',
-            args,
-            'preview_token',
-            (token, complete) => field.applyPins(
-              viewerId: owner,
-              action: action,
-              previewToken: token,
-              complete: complete,
-            ),
-          );
-        }
-        final rawIds = args['ids'];
+        Future<Map<String, Object?>> commit({
+          Future<String> Function()? prepare,
+        }) => _write(
+          operations,
+          agent.principal.grantId,
+          name,
+          args,
+          'preview_token',
+          (token, complete) => field.applyPins(
+            viewerId: owner,
+            action: action,
+            previewToken: token,
+            complete: complete,
+          ),
+          prepare: prepare,
+        );
+        if (args.containsKey('preview_token')) return commit();
+        final input = args['positions'];
+        final rawIds = name == _place && input is Map<String, Object?>
+            ? input.keys.toList()
+            : args['ids'];
         if (rawIds is! List<Object?> ||
             rawIds.isEmpty ||
-            !args.keys.every(const {'ids', 'positions'}.contains) ||
+            !args.keys.every(
+              (name == _place
+                      ? const {'positions', 'operation_id'}
+                      : const {'ids', 'positions'})
+                  .contains,
+            ) ||
             (action == FieldAction.unpin && args.containsKey('positions'))) {
           throw const FormatException('Expected Field node IDs');
         }
@@ -248,13 +265,20 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
             }
           }
         }
+        Future<({FieldPoints positions, String previewToken})> preview() =>
+            field.previewPins(
+              viewerId: owner,
+              ids: ids,
+              positions: positions,
+              action: action,
+            );
+        if (name == _place && args.containsKey('operation_id')) {
+          // Resolve the current positions only after claiming this operation.
+          // A replay must not re-plan against a changed Field.
+          return commit(prepare: () async => (await preview()).previewToken);
+        }
         try {
-          final plan = await field.previewPins(
-            viewerId: owner,
-            ids: ids,
-            positions: positions,
-            action: action,
-          );
+          final plan = await preview();
           return {
             'preview_token': plan.previewToken,
             if (action == FieldAction.pin)
@@ -263,40 +287,53 @@ Map<String, McpPrincipalTool> mcpFieldWrites(
               ),
           };
         } on FieldInvalidNodes catch (error) {
+          if (name == _place) {
+            throw const McpPrivateWriteRefusal({'code': 'person_unavailable'});
+          }
           throw _notOnField(error);
         }
       },
     ),
-  _restore: (
-    title: 'Restore a Field snapshot, overwriting later manual moves',
-    requiredScopes: const ['field.write'],
-    readOnlyHint: false,
-    openWorldHint: false,
-    destructiveHint: false,
-    inputSchema: const {
-      'type': 'object',
-      'properties': {'operation_id': _string, ..._snapshot},
-      'required': ['operation_id', 'snapshot_id'],
-      'additionalProperties': false,
-    },
-    outputSchema: const {
-      'type': 'object',
-      'properties': _snapshot,
-      'required': ['snapshot_id'],
-    },
-    invoke: (agent, args) => _write(
-      operations,
-      agent.principal.grantId,
-      _restore,
-      args,
-      'snapshot_id',
-      (id, complete) => field.restore(
-        viewerId: agent.user.id,
-        snapshotId: id,
-        complete: complete,
+  for (final name in [_restore, _favourite])
+    name: (
+      title: name == _restore
+          ? 'Restore a Field snapshot, overwriting later manual moves'
+          : 'Restore this layout and make it my favourite',
+      requiredScopes: const ['field.write'],
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      inputSchema: const {
+        'type': 'object',
+        'properties': {'operation_id': _string, ..._snapshot},
+        'required': ['operation_id', 'snapshot_id'],
+        'additionalProperties': false,
+      },
+      outputSchema: const {
+        'type': 'object',
+        'properties': {
+          ..._snapshot,
+          'skipped': {
+            'type': 'array',
+            'items': {'type': 'object'},
+          },
+        },
+        'required': ['snapshot_id'],
+      },
+      invoke: (agent, args) => _write(
+        operations,
+        agent.principal.grantId,
+        name,
+        args,
+        'snapshot_id',
+        (id, complete) => field.restore(
+          viewerId: agent.user.id,
+          snapshotId: id,
+          favourite: name == _favourite,
+          complete: (snapshot, skipped) => complete(snapshot, null, skipped),
+        ),
       ),
     ),
-  ),
 };
 
 McpPrivateWriteRefusal _notOnField(FieldInvalidNodes error) =>
@@ -328,16 +365,19 @@ Future<Map<String, Object?>> _write(
   String field,
   Future<AgentOperationResult> Function(
     String,
-    Future<AgentOperationResult> Function(String, [String?]),
+    Future<AgentOperationResult> Function(String, [String?, List<String>?]),
   )
-  commit,
-) async {
+  commit, {
+  Future<String> Function()? prepare,
+}) async {
   final operation = args['operation_id'];
-  final input = args[field];
-  if (operation is! String ||
-      input is! String ||
-      input.isEmpty ||
-      args.length != 2) {
+  final resolveInput =
+      prepare ??
+      switch (args[field]) {
+        final String token when token.isNotEmpty => () async => token,
+        _ => throw FormatException('Expected $field'),
+      };
+  if (operation is! String || args.length != 2) {
     throw FormatException('Expected operation_id and $field');
   }
   final key = AgentOperationKey(
@@ -347,10 +387,15 @@ Future<Map<String, Object?>> _write(
   );
   Future<AgentOperationResult> write(AgentOperationAcquired claim) async {
     try {
-      return await commit(input, (snapshot, [revision]) async {
+      return await commit(await resolveInput(), (
+        snapshot, [
+        revision,
+        skipped,
+      ]) async {
         final result = AgentOperationResult({
           'snapshot_id': snapshot,
           'revision': ?revision,
+          'skipped_ids': ?skipped,
         });
         await operations.complete(key, claim.fence, result);
         return result;
@@ -358,6 +403,10 @@ Future<Map<String, Object?>> _write(
     } on AgentOperationStaleFence {
       rethrow;
     } on Exception catch (error, stack) {
+      if (error is FieldInvalidNodes && tool == _place) {
+        await operations.withdraw(key, claim.fence);
+        throw const McpPrivateWriteRefusal({'code': 'person_unavailable'});
+      }
       if (error case PeopleTagsException(
         peopleTagsCode: PeopleTagsExceptionCode.snapshotNotFound,
       )) {
@@ -393,7 +442,15 @@ Future<Map<String, Object?>> _write(
       write,
       completesInTransaction: true,
     );
-    return result.fields;
+    final fields = {...result.fields};
+    final skipped = fields.remove('skipped_ids');
+    return {
+      ...fields,
+      if (skipped is List<Object?>)
+        'skipped': [
+          for (final id in skipped) {'targetId': id, 'reason': 'not_on_field'},
+        ],
+    };
   } on AgentOperationStaleFence catch (error) {
     throw McpPrivateWriteRefusal({'code': error.code});
   }

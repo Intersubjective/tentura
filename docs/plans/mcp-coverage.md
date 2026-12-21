@@ -19,9 +19,9 @@ The `mcp-parity` job in `.github/workflows/pipeline.yml` runs on every push and 
 
 Additions need evidence: a row's `testPath` must name a file that exists in the checkout, or the row must carry a non-empty `reviewedReason` saying why its test lands later. Otherwise the audit fails with `row <id>: no evidence or reviewed reason`.
 
-### Agent parity regression tests (`b01`–`b10`, `n01`–`n02`)
+### Agent parity regression tests (`b01`–`b10`, `n01`–`n03`)
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in twelve entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`, `n01_pg_test.dart` (personal knowledge) and `n02_pg_test.dart` (invitations and personal links). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in thirteen entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`, `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links) and `n03_pg_test.dart` (Field and tags). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -50,18 +50,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 72 |
-| partial | 63 |
-| missing | 239 |
+| full | 107 |
+| partial | 52 |
+| missing | 215 |
 | excluded | 112 |
 
 Total rows: 486.
 
 By surface:
 
-- GraphQL: full 66, partial 43, missing 213, excluded 15
+- GraphQL: full 97, partial 35, missing 190, excluded 15
 - REST/media: full 3, partial 2, missing 10, excluded 40
-- non-GQL: full 1, partial 18, missing 16, excluded 47
+- non-GQL: full 5, partial 15, missing 15, excluded 47
 - MCP-only: full 2, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -160,6 +160,46 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n02_pg_test.dart`
 - `gql.PhantomUnmerge` full: Phantom Unmerge (mutation, phantoms) — `tentura_phantom_unmerge`
 - `gql.PhantomUpdate` full: Phantom Update (mutation, phantoms) — `tentura_person_update`
 
+## N03 Complete Field and tags
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart` compares OAuth MCP actions with the viewer's GraphQL reads and edits. Reads require `tentura.read`; Field edits require `field.write`, private tag edits `people.write`. Tests exercise manual placement conflicts, stale restores, overlapping memberships, suggestion cooldowns, cursor boundaries, authorization and operation replay.
+
+- `gql.ConstellationAcknowledgeNew` full: Constellation Acknowledge New (mutation, constellation) — `tentura_field_acknowledge_new`
+- `gql.ConstellationAnchorsApply` full: Constellation Anchors Apply (mutation, constellation) — `tentura_field_arrange`, `tentura_field_pin`, `tentura_field_anchors_apply`
+- `gql.ConstellationAnchorsFetch` full: Constellation Anchors Fetch (query, constellation) — `tentura_field_anchors`
+- `gql.ConstellationAnchorsReset` full: Constellation Anchors Reset (mutation, constellation) — `tentura_field_unpin`, `tentura_field_anchors_reset`
+- `gql.ConstellationFieldFetch` full: Constellation Field Fetch (query, constellation) — `tentura_field_get`
+- `gql.ConstellationFieldRequestsFetch` full: Constellation Field Requests Fetch (query, constellation) — `tentura_field_requests`
+- `gql.ConstellationLayoutFavouriteRestore` full: Constellation Layout Favourite Restore (mutation, constellation) — `tentura_field_favourite_restore`
+- `gql.ConstellationLayoutSnapshotRestore` full: Constellation Layout Snapshot Restore (mutation, constellation) — `tentura_field_restore`
+- `gql.ConstellationLayoutSnapshotSave` full: Constellation Layout Snapshot Save (mutation, constellation) — `tentura_field_snapshot_save`
+- `gql.ConstellationLayoutSnapshots` full: Constellation Layout Snapshots (query, constellation) — `tentura_field_snapshots`
+- `gql.ConstellationTagMagnetRemove` full: Constellation Tag Magnet Remove (mutation, constellation) — `tentura_field_tag_magnet_remove`
+- `gql.ConstellationTagMagnetUpsert` full: Constellation Tag Magnet Upsert (mutation, constellation) — `tentura_field_tag_magnet_upsert`
+- `gql.ConstellationTagMagnets` full: Constellation Tag Magnets (query, constellation) — `tentura_field_tag_magnets`
+- `gql.FieldHiddenItems` full: Field Hidden Items (query, constellation) — `tentura_field_hidden_items`
+- `gql.FieldHide` full: Field Hide (mutation, constellation) — `tentura_field_hide`
+- `gql.FieldSearch` full: Field Search (query, constellation) — `tentura_field_search`
+- `gql.FieldUnhide` full: Field Unhide (mutation, constellation) — `tentura_field_unhide`
+- `gql.PersonAutoTagMembers` full: Person Auto Tag Members (query, people_tags) — `tentura_person_auto_tag_members`
+- `gql.PersonAutoTagPrefSet` full: Person Auto Tag Pref Set (mutation, people_tags) — `tentura_person_auto_tag_pref_set`
+- `gql.PersonAutoTags` full: Person Auto Tags (query, people_tags) — `tentura_person_auto_tags`
+- `gql.PersonFieldItems` full: Person Field Items (query, constellation) — `tentura_person_field_items`
+- `gql.PersonTagCreate` full: Person Tag Create (mutation, people_tags) — `tentura_tags_apply`, `tentura_person_tag_create`
+- `gql.PersonTagDelete` full: Person Tag Delete (mutation, people_tags) — `tentura_person_tag_delete`
+- `gql.PersonTagMembersApply` full: Person Tag Members Apply (mutation, people_tags) — `tentura_tags_apply`, `tentura_person_tag_members_apply`
+- `gql.PersonTagMemberships` full: Person Tag Memberships (query, people_tags) — `tentura_person_tag_memberships`
+- `gql.PersonTagRestore` full: Person Tag Restore (mutation, people_tags) — `tentura_person_tag_restore`
+- `gql.PersonTagSuggestionRecord` full: Person Tag Suggestion Record (mutation, people_tags) — `tentura_person_tag_suggestion_record`
+- `gql.PersonTagSuggestionState` full: Person Tag Suggestion State (query, people_tags) — `tentura_person_tag_suggestion_state`
+- `gql.PersonTagUpdate` full: Person Tag Update (mutation, people_tags) — `tentura_tags_apply`, `tentura_person_tag_update`
+- `gql.PersonTags` full: Person Tags (query, people_tags) — `tentura_tags_list`
+- `gql.PersonTagsOf` full: Person Tags Of (query, people_tags) — `tentura_person_tags_of`
+- `screen.ConstellationScreen` full: Open Constellation Screen (navigation) — `tentura_field_get`
+- `screen.PeopleAutoTagScreen` full: Open People Auto Tag Screen (navigation) — `tentura_person_auto_tags`
+- `screen.PeopleTagScreen` full: Open People Tag Screen (navigation) — `tentura_tags_list`, `tentura_person_tag_memberships`
+- `screen.PeopleTagsScreen` full: Open People Tags Screen (navigation) — `tentura_tags_list`
+
 ## Missing work
 
 Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
@@ -230,7 +270,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 
 ### B09 Organize the Field after inviting
 
-`tentura_tags_apply` (`people.write`) creates tags and puts the selected people in several overlapping tags in one call, keeping each membership's `source` as its evidence, which `tentura_tags_list` and the app's `personTagMemberships` read back as `members` with `personId` and `source`; `tentura_person_update` (`people.write`) keeps an owner-only private note on a phantom or an account. `tentura_field_arrange` (`field.write`) previews and applies the arrangement through `FieldArrangeCase`: with the default scope `unpinned_only` pinned people stay in place, and a preview taken before a later app move is refused as `conflict` with `changedNodes` and writes nothing. `tentura_field_restore` (`field.write`) moves people back to a snapshot's positions without deleting tags, notes or people added after it. Replays by `operation_id` return the first result without new rows and keep later app edits. After an invited phantom is accepted and merged, its tags, note and Field position belong to the account and the old ID is refused. Another owner's, a merged or a missing person is refused as `person_unavailable`, a person off the Field as `not_on_field`, and another owner's or a missing snapshot as `snapshot_not_found`, each without a write or an operation row. Nothing in the flow changes trust, MeritRank edges, Request admission or pending invitations. Evidence: `packages/server/test/agent/parity/b09_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL tag, note and anchor reads and mutations). The remaining Field and tag gaps stay with N02 and N03.
+`tentura_tags_apply` (`people.write`) creates tags and puts the selected people in several overlapping tags in one call, keeping each membership's `source` as its evidence, which `tentura_tags_list` and the app's `personTagMemberships` read back as `members` with `personId` and `source`; `tentura_person_update` (`people.write`) keeps an owner-only private note on a phantom or an account. `tentura_field_arrange` (`field.write`) previews and applies the arrangement through `FieldArrangeCase`: with the default scope `unpinned_only` pinned people stay in place, and a preview taken before a later app move is refused as `conflict` with `changedNodes` and writes nothing. `tentura_field_restore` (`field.write`) moves people back to a snapshot's positions without deleting tags, notes or people added after it. Replays by `operation_id` return the first result without new rows and keep later app edits. After an invited phantom is accepted and merged, its tags, note and Field position belong to the account and the old ID is refused. Another owner's, a merged or a missing person is refused as `person_unavailable`, a person off the Field as `not_on_field`, and another owner's or a missing snapshot as `snapshot_not_found`, each without a write or an operation row. Nothing in the flow changes trust, MeritRank edges, Request admission or pending invitations. Evidence: `packages/server/test/agent/parity/b09_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL tag, note and anchor reads and mutations). See N03 for complete Field and tag evidence.
 
 ### B10 Resume onboarding across sessions
 
@@ -495,44 +535,6 @@ Plan milestone only — not a `b11_pg_test.dart` parity entrypoint (see [Agent p
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
-
-### N03 Complete Field and tags
-
-- `gql.ConstellationAcknowledgeNew` missing: Constellation Acknowledge New (mutation, constellation)
-- `gql.ConstellationAnchorsApply` partial: Constellation Anchors Apply (mutation, constellation)
-- `gql.ConstellationAnchorsFetch` missing: Constellation Anchors Fetch (query, constellation)
-- `gql.ConstellationAnchorsReset` partial: Constellation Anchors Reset (mutation, constellation)
-- `gql.ConstellationFieldFetch` partial: Constellation Field Fetch (query, constellation)
-- `gql.ConstellationFieldRequestsFetch` missing: Constellation Field Requests Fetch (query, constellation)
-- `gql.ConstellationLayoutFavouriteRestore` missing: Constellation Layout Favourite Restore (mutation, constellation)
-- `gql.ConstellationLayoutSnapshotRestore` partial: Constellation Layout Snapshot Restore (mutation, constellation)
-- `gql.ConstellationLayoutSnapshotSave` missing: Constellation Layout Snapshot Save (mutation, constellation)
-- `gql.ConstellationLayoutSnapshots` missing: Constellation Layout Snapshots (query, constellation)
-- `gql.ConstellationTagMagnetRemove` missing: Constellation Tag Magnet Remove (mutation, constellation)
-- `gql.ConstellationTagMagnetUpsert` missing: Constellation Tag Magnet Upsert (mutation, constellation)
-- `gql.ConstellationTagMagnets` missing: Constellation Tag Magnets (query, constellation)
-- `gql.FieldHiddenItems` missing: Field Hidden Items (query, constellation)
-- `gql.FieldHide` missing: Field Hide (mutation, constellation)
-- `gql.FieldSearch` missing: Field Search (query, constellation)
-- `gql.FieldUnhide` missing: Field Unhide (mutation, constellation)
-- `gql.PersonAutoTagMembers` missing: Person Auto Tag Members (query, people_tags)
-- `gql.PersonAutoTagPrefSet` missing: Person Auto Tag Pref Set (mutation, people_tags)
-- `gql.PersonAutoTags` missing: Person Auto Tags (query, people_tags)
-- `gql.PersonFieldItems` missing: Person Field Items (query, constellation)
-- `gql.PersonTagCreate` partial: Person Tag Create (mutation, people_tags)
-- `gql.PersonTagDelete` missing: Person Tag Delete (mutation, people_tags)
-- `gql.PersonTagMembersApply` partial: Person Tag Members Apply (mutation, people_tags)
-- `gql.PersonTagMemberships` missing: Person Tag Memberships (query, people_tags)
-- `gql.PersonTagRestore` missing: Person Tag Restore (mutation, people_tags)
-- `gql.PersonTagSuggestionRecord` missing: Person Tag Suggestion Record (mutation, people_tags)
-- `gql.PersonTagSuggestionState` missing: Person Tag Suggestion State (query, people_tags)
-- `gql.PersonTagUpdate` partial: Person Tag Update (mutation, people_tags)
-- `gql.PersonTags` partial: Person Tags (query, people_tags)
-- `gql.PersonTagsOf` missing: Person Tags Of (query, people_tags)
-- `screen.ConstellationScreen` partial: Open Constellation Screen (navigation)
-- `screen.PeopleAutoTagScreen` missing: Open People Auto Tag Screen (navigation)
-- `screen.PeopleTagScreen` partial: Open People Tag Screen (navigation)
-- `screen.PeopleTagsScreen` partial: Open People Tags Screen (navigation)
 
 ### N04 Summarize authorized network changes
 

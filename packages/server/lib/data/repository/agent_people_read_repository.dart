@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/entity/person_tag.dart';
 
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
@@ -11,6 +14,26 @@ final class AgentPeopleReadRepository {
   const AgentPeopleReadRepository(this._db);
 
   final TenturaDb _db;
+
+  /// Use the owner's last delete result, never a caller-supplied snapshot.
+  Future<PersonTagSnapshot?> deletedTag(String ownerId, String tagId) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT result::text AS snapshot FROM public.person_tag_op_log
+WHERE owner_id = $1 AND result->'tag'->>'id' = $2
+ORDER BY created_at DESC, client_op_id DESC LIMIT 1
+''',
+          variables: [Variable.withString(ownerId), Variable.withString(tagId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : PersonTagSnapshot.fromJson(
+            jsonDecode(row.read<String>('snapshot')),
+            stored: true,
+          );
+  }
 
   Future<List<PendingInvitation>> invitations(
     String ownerId,

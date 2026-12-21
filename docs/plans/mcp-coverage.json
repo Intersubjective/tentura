@@ -376,6 +376,67 @@
       ],
       "reasonCodes": []
     },
+    "tentura_field_acknowledge_new": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_field_anchors": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_anchors_apply": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "conflict",
+        "layout_write_failed",
+        "person_unavailable",
+        "too_many_ids"
+      ]
+    },
+    "tentura_field_anchors_reset": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
     "tentura_field_arrange": {
       "kind": "private",
       "scopes": [
@@ -395,6 +456,23 @@
         "stale_fence"
       ]
     },
+    "tentura_field_favourite_restore": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "snapshot_not_found",
+        "layout_write_failed"
+      ]
+    },
     "tentura_field_get": {
       "kind": "read",
       "scopes": [
@@ -404,6 +482,32 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_field_hidden_items": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_hide": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
     },
     "tentura_field_pin": {
       "kind": "private",
@@ -424,6 +528,16 @@
         "stale_fence"
       ]
     },
+    "tentura_field_requests": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_field_restore": {
       "kind": "private",
       "scopes": [
@@ -442,6 +556,100 @@
         "too_many_ids",
         "snapshot_not_found",
         "stale_fence"
+      ]
+    },
+    "tentura_field_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_snapshot_save": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_field_snapshots": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_tag_magnet_remove": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_field_tag_magnet_upsert": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_field_tag_magnets": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_field_unhide": {
+      "kind": "private",
+      "scopes": [
+        "field.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
       ]
     },
     "tentura_field_unpin": {
@@ -849,6 +1057,42 @@
       ],
       "reasonCodes": []
     },
+    "tentura_person_auto_tag_members": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_auto_tag_pref_set": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_auto_tags": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_person_explain_reachability": {
       "kind": "read",
       "scopes": [
@@ -860,6 +1104,16 @@
       "reasonCodes": [
         "person_unavailable"
       ]
+    },
+    "tentura_person_field_items": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     },
     "tentura_person_get": {
       "kind": "read",
@@ -967,7 +1221,133 @@
         "phantom_joining"
       ]
     },
+    "tentura_person_tag_create": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_tag_delete": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
     "tentura_person_tag_evidence": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_tag_members_apply": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_tag_memberships": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_tag_restore": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_tag_suggestion_record": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_tag_suggestion_state": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_tag_update": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_person_tags_of": {
       "kind": "read",
       "scopes": [
         "tentura.read"
@@ -4001,15 +4381,23 @@
       "operation": "ConstellationAcknowledgeNew",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_new_people_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_new_people.dart#MutationConstellationNewPeople.constellationAcknowledgeNew",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ConstellationAcknowledgeNew in packages/client/lib/features/constellation/data/gql/constellation_acknowledge_new.graphql",
-      "outputSchema": "selection set of ConstellationAcknowledgeNew (constellationAcknowledgeNew) in packages/client/lib/features/constellation/data/gql/constellation_acknowledge_new.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_new_people.dart#MutationConstellationNewPeople.constellationAcknowledgeNew; MCP tentura_field_acknowledge_new (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation ConstellationAcknowledgeNew in packages/client/lib/features/constellation/data/gql/constellation_acknowledge_new.graphql; tools/list inputSchema of tentura_field_acknowledge_new",
+      "outputSchema": "selection set of ConstellationAcknowledgeNew (constellationAcknowledgeNew) in packages/client/lib/features/constellation/data/gql/constellation_acknowledge_new.graphql; tools/list outputSchema of tentura_field_acknowledge_new",
+      "tools": [
+        "tentura_field_acknowledge_new"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_new_people_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationAnchorsApply",
@@ -4018,13 +4406,14 @@
       "operation": "ConstellationAnchorsApply",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_anchor_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_anchor.dart#MutationConstellationAnchor.constellationAnchorsApply; MCP tentura_field_arrange (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites); MCP tentura_field_pin (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_anchor.dart#MutationConstellationAnchor.constellationAnchorsApply; MCP tentura_field_arrange (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites); MCP tentura_field_pin (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites); MCP tentura_field_anchors_apply (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write / field.write",
-      "inputSchema": "variables of mutation ConstellationAnchorsApply in packages/client/lib/features/constellation/data/gql/constellation_anchors_apply.graphql; tools/list inputSchema of tentura_field_arrange; tools/list inputSchema of tentura_field_pin",
-      "outputSchema": "selection set of ConstellationAnchorsApply (constellationAnchorsApply) in packages/client/lib/features/constellation/data/gql/constellation_anchors_apply.graphql; tools/list outputSchema of tentura_field_arrange; tools/list outputSchema of tentura_field_pin",
+      "inputSchema": "variables of mutation ConstellationAnchorsApply in packages/client/lib/features/constellation/data/gql/constellation_anchors_apply.graphql; tools/list inputSchema of tentura_field_arrange; tools/list inputSchema of tentura_field_pin; tools/list inputSchema of tentura_field_anchors_apply",
+      "outputSchema": "selection set of ConstellationAnchorsApply (constellationAnchorsApply) in packages/client/lib/features/constellation/data/gql/constellation_anchors_apply.graphql; tools/list outputSchema of tentura_field_arrange; tools/list outputSchema of tentura_field_pin; tools/list outputSchema of tentura_field_anchors_apply",
       "tools": [
         "tentura_field_arrange",
-        "tentura_field_pin"
+        "tentura_field_pin",
+        "tentura_field_anchors_apply"
       ],
       "visibleUnder": [
         "full",
@@ -4033,9 +4422,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.ConstellationAnchorsFetch",
@@ -4044,15 +4433,23 @@
       "operation": "ConstellationAnchorsFetch",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_field.dart#QueryConstellationField.constellationField",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationAnchorsFetch in packages/client/lib/features/constellation/data/gql/constellation_anchors_fetch.graphql",
-      "outputSchema": "selection set of ConstellationAnchorsFetch (constellationField) in packages/client/lib/features/constellation/data/gql/constellation_anchors_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_field.dart#QueryConstellationField.constellationField; MCP tentura_field_anchors (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationAnchorsFetch in packages/client/lib/features/constellation/data/gql/constellation_anchors_fetch.graphql; tools/list inputSchema of tentura_field_anchors",
+      "outputSchema": "selection set of ConstellationAnchorsFetch (constellationField) in packages/client/lib/features/constellation/data/gql/constellation_anchors_fetch.graphql; tools/list outputSchema of tentura_field_anchors",
+      "tools": [
+        "tentura_field_anchors"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_anchor_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationAnchorsReset",
@@ -4061,12 +4458,13 @@
       "operation": "ConstellationAnchorsReset",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_anchor_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_anchor.dart#MutationConstellationAnchor.constellationAnchorsReset; MCP tentura_field_unpin (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_anchor.dart#MutationConstellationAnchor.constellationAnchorsReset; MCP tentura_field_unpin (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites); MCP tentura_field_anchors_reset (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
-      "inputSchema": "variables of mutation ConstellationAnchorsReset in packages/client/lib/features/constellation/data/gql/constellation_anchors_reset.graphql; tools/list inputSchema of tentura_field_unpin",
-      "outputSchema": "selection set of ConstellationAnchorsReset (constellationAnchorsReset) in packages/client/lib/features/constellation/data/gql/constellation_anchors_reset.graphql; tools/list outputSchema of tentura_field_unpin",
+      "inputSchema": "variables of mutation ConstellationAnchorsReset in packages/client/lib/features/constellation/data/gql/constellation_anchors_reset.graphql; tools/list inputSchema of tentura_field_unpin; tools/list inputSchema of tentura_field_anchors_reset",
+      "outputSchema": "selection set of ConstellationAnchorsReset (constellationAnchorsReset) in packages/client/lib/features/constellation/data/gql/constellation_anchors_reset.graphql; tools/list outputSchema of tentura_field_unpin; tools/list outputSchema of tentura_field_anchors_reset",
       "tools": [
-        "tentura_field_unpin"
+        "tentura_field_unpin",
+        "tentura_field_anchors_reset"
       ],
       "visibleUnder": [
         "full",
@@ -4075,9 +4473,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/activity/agent_operation_undo_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.ConstellationFieldFetch",
@@ -4100,9 +4498,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_field_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.ConstellationFieldRequestsFetch",
@@ -4111,15 +4509,23 @@
       "operation": "ConstellationFieldRequestsFetch",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_targeted_read_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_field_requests.dart#QueryConstellationFieldRequests.constellationFieldRequests",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationFieldRequestsFetch in packages/client/lib/features/constellation/data/gql/constellation_field_requests_fetch.graphql",
-      "outputSchema": "selection set of ConstellationFieldRequestsFetch (constellationFieldRequests) in packages/client/lib/features/constellation/data/gql/constellation_field_requests_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_field_requests.dart#QueryConstellationFieldRequests.constellationFieldRequests; MCP tentura_field_requests (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationFieldRequestsFetch in packages/client/lib/features/constellation/data/gql/constellation_field_requests_fetch.graphql; tools/list inputSchema of tentura_field_requests",
+      "outputSchema": "selection set of ConstellationFieldRequestsFetch (constellationFieldRequests) in packages/client/lib/features/constellation/data/gql/constellation_field_requests_fetch.graphql; tools/list outputSchema of tentura_field_requests",
+      "tools": [
+        "tentura_field_requests"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_request_gallery_cover_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationLayoutFavouriteRestore",
@@ -4128,15 +4534,23 @@
       "operation": "ConstellationLayoutFavouriteRestore",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_anchor_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart#MutationConstellationLayoutSnapshot.constellationLayoutFavouriteRestore",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ConstellationLayoutFavouriteRestore in packages/client/lib/features/constellation/data/gql/constellation_layout_favourite_restore.graphql",
-      "outputSchema": "selection set of ConstellationLayoutFavouriteRestore (constellationLayoutFavouriteRestore) in packages/client/lib/features/constellation/data/gql/constellation_layout_favourite_restore.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart#MutationConstellationLayoutSnapshot.constellationLayoutFavouriteRestore; MCP tentura_field_favourite_restore (packages/server/lib/api/controllers/mcp/mcp_field_arrange.dart#mcpFieldWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation ConstellationLayoutFavouriteRestore in packages/client/lib/features/constellation/data/gql/constellation_layout_favourite_restore.graphql; tools/list inputSchema of tentura_field_favourite_restore",
+      "outputSchema": "selection set of ConstellationLayoutFavouriteRestore (constellationLayoutFavouriteRestore) in packages/client/lib/features/constellation/data/gql/constellation_layout_favourite_restore.graphql; tools/list outputSchema of tentura_field_favourite_restore",
+      "tools": [
+        "tentura_field_favourite_restore"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_layout_snapshot_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationLayoutSnapshotRestore",
@@ -4159,9 +4573,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.ConstellationLayoutSnapshotSave",
@@ -4170,15 +4584,23 @@
       "operation": "ConstellationLayoutSnapshotSave",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_anchor_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart#MutationConstellationLayoutSnapshot.constellationLayoutSnapshotSave",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ConstellationLayoutSnapshotSave in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshot_save.graphql",
-      "outputSchema": "selection set of ConstellationLayoutSnapshotSave (constellationLayoutSnapshotSave) in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshot_save.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_layout_snapshot.dart#MutationConstellationLayoutSnapshot.constellationLayoutSnapshotSave; MCP tentura_field_snapshot_save (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation ConstellationLayoutSnapshotSave in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshot_save.graphql; tools/list inputSchema of tentura_field_snapshot_save",
+      "outputSchema": "selection set of ConstellationLayoutSnapshotSave (constellationLayoutSnapshotSave) in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshot_save.graphql; tools/list outputSchema of tentura_field_snapshot_save",
+      "tools": [
+        "tentura_field_snapshot_save"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_layout_snapshot_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationLayoutSnapshots",
@@ -4187,15 +4609,23 @@
       "operation": "ConstellationLayoutSnapshots",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_anchor_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_layout_snapshots.dart#QueryConstellationLayoutSnapshots.constellationLayoutSnapshots",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationLayoutSnapshots in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshots.graphql",
-      "outputSchema": "selection set of ConstellationLayoutSnapshots (constellationLayoutSnapshots) in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshots.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_layout_snapshots.dart#QueryConstellationLayoutSnapshots.constellationLayoutSnapshots; MCP tentura_field_snapshots (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationLayoutSnapshots in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshots.graphql; tools/list inputSchema of tentura_field_snapshots",
+      "outputSchema": "selection set of ConstellationLayoutSnapshots (constellationLayoutSnapshots) in packages/client/lib/features/constellation/data/gql/constellation_layout_snapshots.graphql; tools/list outputSchema of tentura_field_snapshots",
+      "tools": [
+        "tentura_field_snapshots"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_layout_snapshot_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationMutualTrustFetch",
@@ -4221,15 +4651,23 @@
       "operation": "ConstellationTagMagnetRemove",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_tag_magnet_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_tag_magnet.dart#MutationConstellationTagMagnet.constellationTagMagnetRemove",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ConstellationTagMagnetRemove in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_remove.graphql",
-      "outputSchema": "selection set of ConstellationTagMagnetRemove (constellationTagMagnetRemove) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_remove.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_tag_magnet.dart#MutationConstellationTagMagnet.constellationTagMagnetRemove; MCP tentura_field_tag_magnet_remove (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation ConstellationTagMagnetRemove in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_remove.graphql; tools/list inputSchema of tentura_field_tag_magnet_remove",
+      "outputSchema": "selection set of ConstellationTagMagnetRemove (constellationTagMagnetRemove) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_remove.graphql; tools/list outputSchema of tentura_field_tag_magnet_remove",
+      "tools": [
+        "tentura_field_tag_magnet_remove"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_tag_magnet_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationTagMagnetUpsert",
@@ -4238,15 +4676,23 @@
       "operation": "ConstellationTagMagnetUpsert",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_tag_magnet_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_tag_magnet.dart#MutationConstellationTagMagnet.constellationTagMagnetUpsert",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ConstellationTagMagnetUpsert in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_upsert.graphql",
-      "outputSchema": "selection set of ConstellationTagMagnetUpsert (constellationTagMagnetUpsert) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_upsert.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_constellation_tag_magnet.dart#MutationConstellationTagMagnet.constellationTagMagnetUpsert; MCP tentura_field_tag_magnet_upsert (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation ConstellationTagMagnetUpsert in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_upsert.graphql; tools/list inputSchema of tentura_field_tag_magnet_upsert",
+      "outputSchema": "selection set of ConstellationTagMagnetUpsert (constellationTagMagnetUpsert) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnet_upsert.graphql; tools/list outputSchema of tentura_field_tag_magnet_upsert",
+      "tools": [
+        "tentura_field_tag_magnet_upsert"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_tag_magnet_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationTagMagnets",
@@ -4255,15 +4701,23 @@
       "operation": "ConstellationTagMagnets",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_tag_magnet_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_tag_magnets.dart#QueryConstellationTagMagnets.constellationTagMagnets",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ConstellationTagMagnets in packages/client/lib/features/constellation/data/gql/constellation_tag_magnets.graphql",
-      "outputSchema": "selection set of ConstellationTagMagnets (constellationTagMagnets) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnets.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_constellation_tag_magnets.dart#QueryConstellationTagMagnets.constellationTagMagnets; MCP tentura_field_tag_magnets (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ConstellationTagMagnets in packages/client/lib/features/constellation/data/gql/constellation_tag_magnets.graphql; tools/list inputSchema of tentura_field_tag_magnets",
+      "outputSchema": "selection set of ConstellationTagMagnets (constellationTagMagnets) in packages/client/lib/features/constellation/data/gql/constellation_tag_magnets.graphql; tools/list outputSchema of tentura_field_tag_magnets",
+      "tools": [
+        "tentura_field_tag_magnets"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_tag_magnet_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConstellationTrustChainFetch",
@@ -4647,15 +5101,23 @@
       "operation": "FieldHiddenItems",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_field_hide_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_field_hidden_items.dart#QueryFieldHiddenItems.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query FieldHiddenItems in packages/client/lib/features/constellation/data/gql/field_hidden_items.graphql",
-      "outputSchema": "selection set of FieldHiddenItems (fieldHiddenItems) in packages/client/lib/features/constellation/data/gql/field_hidden_items.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_field_hidden_items.dart#QueryFieldHiddenItems.all; MCP tentura_field_hidden_items (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query FieldHiddenItems in packages/client/lib/features/constellation/data/gql/field_hidden_items.graphql; tools/list inputSchema of tentura_field_hidden_items",
+      "outputSchema": "selection set of FieldHiddenItems (fieldHiddenItems) in packages/client/lib/features/constellation/data/gql/field_hidden_items.graphql; tools/list outputSchema of tentura_field_hidden_items",
+      "tools": [
+        "tentura_field_hidden_items"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/field_hide_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.FieldHide",
@@ -4664,15 +5126,23 @@
       "operation": "FieldHide",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_field_hide_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_field_visibility.dart#MutationFieldVisibility.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation FieldHide in packages/client/lib/features/constellation/data/gql/field_hide.graphql",
-      "outputSchema": "selection set of FieldHide (fieldHide) in packages/client/lib/features/constellation/data/gql/field_hide.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_field_visibility.dart#MutationFieldVisibility.all; MCP tentura_field_hide (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation FieldHide in packages/client/lib/features/constellation/data/gql/field_hide.graphql; tools/list inputSchema of tentura_field_hide",
+      "outputSchema": "selection set of FieldHide (fieldHide) in packages/client/lib/features/constellation/data/gql/field_hide.graphql; tools/list outputSchema of tentura_field_hide",
+      "tools": [
+        "tentura_field_hide"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/field_hide_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.FieldSearch",
@@ -4681,15 +5151,23 @@
       "operation": "FieldSearch",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_field_search_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_field_search.dart#QueryFieldSearch.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query FieldSearch in packages/client/lib/features/constellation/data/gql/field_search.graphql",
-      "outputSchema": "selection set of FieldSearch (fieldSearch) in packages/client/lib/features/constellation/data/gql/field_search.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_field_search.dart#QueryFieldSearch.all; MCP tentura_field_search (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query FieldSearch in packages/client/lib/features/constellation/data/gql/field_search.graphql; tools/list inputSchema of tentura_field_search",
+      "outputSchema": "selection set of FieldSearch (fieldSearch) in packages/client/lib/features/constellation/data/gql/field_search.graphql; tools/list outputSchema of tentura_field_search",
+      "tools": [
+        "tentura_field_search"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/field_search_client_schema_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.FieldUnhide",
@@ -4698,15 +5176,23 @@
       "operation": "FieldUnhide",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_field_hide_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_field_visibility.dart#MutationFieldVisibility.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation FieldUnhide in packages/client/lib/features/constellation/data/gql/field_hide.graphql",
-      "outputSchema": "selection set of FieldUnhide (fieldUnhide) in packages/client/lib/features/constellation/data/gql/field_hide.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_field_visibility.dart#MutationFieldVisibility.all; MCP tentura_field_unhide (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope field.write",
+      "inputSchema": "variables of mutation FieldUnhide in packages/client/lib/features/constellation/data/gql/field_hide.graphql; tools/list inputSchema of tentura_field_unhide",
+      "outputSchema": "selection set of FieldUnhide (fieldUnhide) in packages/client/lib/features/constellation/data/gql/field_hide.graphql; tools/list outputSchema of tentura_field_unhide",
+      "tools": [
+        "tentura_field_unhide"
+      ],
+      "visibleUnder": [
+        "full",
+        "field.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/field_hide_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ForwardBeacon",
@@ -6036,15 +6522,23 @@
       "operation": "PersonAutoTagMembers",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personAutoTagMembers",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonAutoTagMembers in packages/client/lib/features/people_tags/data/gql/person_auto_tag_members.graphql",
-      "outputSchema": "selection set of PersonAutoTagMembers (personAutoTagMembers) in packages/client/lib/features/people_tags/data/gql/person_auto_tag_members.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personAutoTagMembers; MCP tentura_person_auto_tag_members (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonAutoTagMembers in packages/client/lib/features/people_tags/data/gql/person_auto_tag_members.graphql; tools/list inputSchema of tentura_person_auto_tag_members",
+      "outputSchema": "selection set of PersonAutoTagMembers (personAutoTagMembers) in packages/client/lib/features/people_tags/data/gql/person_auto_tag_members.graphql; tools/list outputSchema of tentura_person_auto_tag_members",
+      "tools": [
+        "tentura_person_auto_tag_members"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/person_auto_tags_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonAutoTagPrefSet",
@@ -6053,15 +6547,23 @@
       "operation": "PersonAutoTagPrefSet",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personAutoTagPrefSet",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PersonAutoTagPrefSet in packages/client/lib/features/people_tags/data/gql/person_auto_tag_pref_set.graphql",
-      "outputSchema": "selection set of PersonAutoTagPrefSet (personAutoTagPrefSet) in packages/client/lib/features/people_tags/data/gql/person_auto_tag_pref_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personAutoTagPrefSet; MCP tentura_person_auto_tag_pref_set (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PersonAutoTagPrefSet in packages/client/lib/features/people_tags/data/gql/person_auto_tag_pref_set.graphql; tools/list inputSchema of tentura_person_auto_tag_pref_set",
+      "outputSchema": "selection set of PersonAutoTagPrefSet (personAutoTagPrefSet) in packages/client/lib/features/people_tags/data/gql/person_auto_tag_pref_set.graphql; tools/list outputSchema of tentura_person_auto_tag_pref_set",
+      "tools": [
+        "tentura_person_auto_tag_pref_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/person_auto_tags_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonAutoTags",
@@ -6070,15 +6572,23 @@
       "operation": "PersonAutoTags",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personAutoTags",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonAutoTags in packages/client/lib/features/people_tags/data/gql/person_auto_tags.graphql",
-      "outputSchema": "selection set of PersonAutoTags (personAutoTags) in packages/client/lib/features/people_tags/data/gql/person_auto_tags.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personAutoTags; MCP tentura_person_auto_tags (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonAutoTags in packages/client/lib/features/people_tags/data/gql/person_auto_tags.graphql; tools/list inputSchema of tentura_person_auto_tags",
+      "outputSchema": "selection set of PersonAutoTags (personAutoTags) in packages/client/lib/features/people_tags/data/gql/person_auto_tags.graphql; tools/list outputSchema of tentura_person_auto_tags",
+      "tools": [
+        "tentura_person_auto_tags"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/person_auto_tags_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonCapabilityCues",
@@ -6112,15 +6622,23 @@
       "operation": "PersonFieldItems",
       "uiEntry": "packages/client/lib/features/constellation/data/repository/constellation_person_field_items_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_person_field_items.dart#QueryPersonFieldItems.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonFieldItems in packages/client/lib/features/constellation/data/gql/person_field_items.graphql",
-      "outputSchema": "selection set of PersonFieldItems (personFieldItems) in packages/client/lib/features/constellation/data/gql/person_field_items.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_person_field_items.dart#QueryPersonFieldItems.all; MCP tentura_person_field_items (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonFieldItems in packages/client/lib/features/constellation/data/gql/person_field_items.graphql; tools/list inputSchema of tentura_person_field_items",
+      "outputSchema": "selection set of PersonFieldItems (personFieldItems) in packages/client/lib/features/constellation/data/gql/person_field_items.graphql; tools/list outputSchema of tentura_person_field_items",
+      "tools": [
+        "tentura_person_field_items"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/field_hide_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonFriendContextBatch",
@@ -6329,12 +6847,13 @@
       "operation": "PersonTagCreate",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagCreate; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagCreate; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply); MCP tentura_person_tag_create (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PersonTagCreate in packages/client/lib/features/people_tags/data/gql/person_tag_create.graphql; tools/list inputSchema of tentura_tags_apply",
-      "outputSchema": "selection set of PersonTagCreate (personTagCreate) in packages/client/lib/features/people_tags/data/gql/person_tag_create.graphql; tools/list outputSchema of tentura_tags_apply",
+      "inputSchema": "variables of mutation PersonTagCreate in packages/client/lib/features/people_tags/data/gql/person_tag_create.graphql; tools/list inputSchema of tentura_tags_apply; tools/list inputSchema of tentura_person_tag_create",
+      "outputSchema": "selection set of PersonTagCreate (personTagCreate) in packages/client/lib/features/people_tags/data/gql/person_tag_create.graphql; tools/list outputSchema of tentura_tags_apply; tools/list outputSchema of tentura_person_tag_create",
       "tools": [
-        "tentura_tags_apply"
+        "tentura_tags_apply",
+        "tentura_person_tag_create"
       ],
       "visibleUnder": [
         "full",
@@ -6343,9 +6862,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.PersonTagDelete",
@@ -6354,15 +6873,23 @@
       "operation": "PersonTagDelete",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagDelete",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PersonTagDelete in packages/client/lib/features/people_tags/data/gql/person_tag_delete.graphql",
-      "outputSchema": "selection set of PersonTagDelete (personTagDelete) in packages/client/lib/features/people_tags/data/gql/person_tag_delete.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagDelete; MCP tentura_person_tag_delete (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PersonTagDelete in packages/client/lib/features/people_tags/data/gql/person_tag_delete.graphql; tools/list inputSchema of tentura_person_tag_delete",
+      "outputSchema": "selection set of PersonTagDelete (personTagDelete) in packages/client/lib/features/people_tags/data/gql/person_tag_delete.graphql; tools/list outputSchema of tentura_person_tag_delete",
+      "tools": [
+        "tentura_person_tag_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_tag_magnet_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTagMembersApply",
@@ -6371,12 +6898,13 @@
       "operation": "PersonTagMembersApply",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagMembersApply; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagMembersApply; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply); MCP tentura_person_tag_members_apply (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PersonTagMembersApply in packages/client/lib/features/people_tags/data/gql/person_tag_members_apply.graphql; tools/list inputSchema of tentura_tags_apply",
-      "outputSchema": "selection set of PersonTagMembersApply (personTagMembersApply) in packages/client/lib/features/people_tags/data/gql/person_tag_members_apply.graphql; tools/list outputSchema of tentura_tags_apply",
+      "inputSchema": "variables of mutation PersonTagMembersApply in packages/client/lib/features/people_tags/data/gql/person_tag_members_apply.graphql; tools/list inputSchema of tentura_tags_apply; tools/list inputSchema of tentura_person_tag_members_apply",
+      "outputSchema": "selection set of PersonTagMembersApply (personTagMembersApply) in packages/client/lib/features/people_tags/data/gql/person_tag_members_apply.graphql; tools/list outputSchema of tentura_tags_apply; tools/list outputSchema of tentura_person_tag_members_apply",
       "tools": [
-        "tentura_tags_apply"
+        "tentura_tags_apply",
+        "tentura_person_tag_members_apply"
       ],
       "visibleUnder": [
         "full",
@@ -6385,9 +6913,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.PersonTagMemberships",
@@ -6396,15 +6924,23 @@
       "operation": "PersonTagMemberships",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagMemberships",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonTagMemberships in packages/client/lib/features/people_tags/data/gql/person_tag_memberships.graphql",
-      "outputSchema": "selection set of PersonTagMemberships (personTagMemberships) in packages/client/lib/features/people_tags/data/gql/person_tag_memberships.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagMemberships; MCP tentura_person_tag_memberships (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonTagMemberships in packages/client/lib/features/people_tags/data/gql/person_tag_memberships.graphql; tools/list inputSchema of tentura_person_tag_memberships",
+      "outputSchema": "selection set of PersonTagMemberships (personTagMemberships) in packages/client/lib/features/people_tags/data/gql/person_tag_memberships.graphql; tools/list outputSchema of tentura_person_tag_memberships",
+      "tools": [
+        "tentura_person_tag_memberships"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/people_tag_delete_restore_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTagRestore",
@@ -6413,15 +6949,23 @@
       "operation": "PersonTagRestore",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagRestore",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PersonTagRestore in packages/client/lib/features/people_tags/data/gql/person_tag_restore.graphql",
-      "outputSchema": "selection set of PersonTagRestore (personTagRestore) in packages/client/lib/features/people_tags/data/gql/person_tag_restore.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagRestore; MCP tentura_person_tag_restore (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PersonTagRestore in packages/client/lib/features/people_tags/data/gql/person_tag_restore.graphql; tools/list inputSchema of tentura_person_tag_restore",
+      "outputSchema": "selection set of PersonTagRestore (personTagRestore) in packages/client/lib/features/people_tags/data/gql/person_tag_restore.graphql; tools/list outputSchema of tentura_person_tag_restore",
+      "tools": [
+        "tentura_person_tag_restore"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_tags_apply_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTagSuggestionRecord",
@@ -6430,15 +6974,23 @@
       "operation": "PersonTagSuggestionRecord",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagSuggestionRecord",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PersonTagSuggestionRecord in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_record.graphql",
-      "outputSchema": "selection set of PersonTagSuggestionRecord (personTagSuggestionRecord) in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_record.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagSuggestionRecord; MCP tentura_person_tag_suggestion_record (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PersonTagSuggestionRecord in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_record.graphql; tools/list inputSchema of tentura_person_tag_suggestion_record",
+      "outputSchema": "selection set of PersonTagSuggestionRecord (personTagSuggestionRecord) in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_record.graphql; tools/list outputSchema of tentura_person_tag_suggestion_record",
+      "tools": [
+        "tentura_person_tag_suggestion_record"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/person_tag_suggestion_state_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTagSuggestionState",
@@ -6447,15 +6999,23 @@
       "operation": "PersonTagSuggestionState",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagSuggestionState",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonTagSuggestionState in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_state.graphql",
-      "outputSchema": "selection set of PersonTagSuggestionState (personTagSuggestionState) in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_state.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagSuggestionState; MCP tentura_person_tag_suggestion_state (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonTagSuggestionState in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_state.graphql; tools/list inputSchema of tentura_person_tag_suggestion_state",
+      "outputSchema": "selection set of PersonTagSuggestionState (personTagSuggestionState) in packages/client/lib/features/people_tags/data/gql/person_tag_suggestion_state.graphql; tools/list outputSchema of tentura_person_tag_suggestion_state",
+      "tools": [
+        "tentura_person_tag_suggestion_state"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/person_tag_suggestion_state_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTagUpdate",
@@ -6464,12 +7024,13 @@
       "operation": "PersonTagUpdate",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagUpdate; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_people_tags.dart#MutationPeopleTags.personTagUpdate; MCP tentura_tags_apply (packages/server/lib/api/controllers/mcp/mcp_tags_apply.dart#mcpTagsApply); MCP tentura_person_tag_update (packages/server/lib/api/controllers/mcp/mcp_field_edits.dart#mcpFieldEdits)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
-      "inputSchema": "variables of mutation PersonTagUpdate in packages/client/lib/features/people_tags/data/gql/person_tag_update.graphql; tools/list inputSchema of tentura_tags_apply",
-      "outputSchema": "selection set of PersonTagUpdate (personTagUpdate) in packages/client/lib/features/people_tags/data/gql/person_tag_update.graphql; tools/list outputSchema of tentura_tags_apply",
+      "inputSchema": "variables of mutation PersonTagUpdate in packages/client/lib/features/people_tags/data/gql/person_tag_update.graphql; tools/list inputSchema of tentura_tags_apply; tools/list inputSchema of tentura_person_tag_update",
+      "outputSchema": "selection set of PersonTagUpdate (personTagUpdate) in packages/client/lib/features/people_tags/data/gql/person_tag_update.graphql; tools/list outputSchema of tentura_tags_apply; tools/list outputSchema of tentura_person_tag_update",
       "tools": [
-        "tentura_tags_apply"
+        "tentura_tags_apply",
+        "tentura_person_tag_update"
       ],
       "visibleUnder": [
         "full",
@@ -6478,9 +7039,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/people/mcp_tags_apply_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.PersonTags",
@@ -6503,9 +7064,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_tags_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "gql.PersonTagsOf",
@@ -6514,15 +7075,23 @@
       "operation": "PersonTagsOf",
       "uiEntry": "packages/client/lib/features/people_tags/data/repository/people_tags_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagsOf",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PersonTagsOf in packages/client/lib/features/people_tags/data/gql/person_tags_of.graphql",
-      "outputSchema": "selection set of PersonTagsOf (personTagsOf) in packages/client/lib/features/people_tags/data/gql/person_tags_of.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_people_tags.dart#QueryPeopleTags.personTagsOf; MCP tentura_person_tags_of (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PersonTagsOf in packages/client/lib/features/people_tags/data/gql/person_tags_of.graphql; tools/list inputSchema of tentura_person_tags_of",
+      "outputSchema": "selection set of PersonTagsOf (personTagsOf) in packages/client/lib/features/people_tags/data/gql/person_tags_of.graphql; tools/list outputSchema of tentura_person_tags_of",
+      "tools": [
+        "tentura_person_tags_of"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/api/controllers/graphql/people_tags_membership_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonTopCapabilitiesBatch",
@@ -9523,9 +10092,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_field_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "screen.ConversationsScreen",
@@ -9865,15 +10434,23 @@
       "screen": "PeopleAutoTagScreen",
       "uiEntry": "packages/client/lib/features/people_tags/ui/screen/people_auto_tag_screen.dart#PeopleAutoTagScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/people_tags/ui/screen/people_auto_tag_screen.dart#PeopleAutoTagScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/people_tags/ui/screen/people_auto_tag_screen.dart#PeopleAutoTagScreen; MCP tentura_person_auto_tags (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_person_auto_tags",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_person_auto_tags",
+      "tools": [
+        "tentura_person_auto_tags"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.PeopleTagScreen",
@@ -9882,12 +10459,13 @@
       "screen": "PeopleTagScreen",
       "uiEntry": "packages/client/lib/features/people_tags/ui/screen/people_tag_screen.dart#PeopleTagScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/people_tags/ui/screen/people_tag_screen.dart#PeopleTagScreen; MCP tentura_tags_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "liveHandler": "packages/client/lib/features/people_tags/ui/screen/people_tag_screen.dart#PeopleTagScreen; MCP tentura_tags_list (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools); MCP tentura_person_tag_memberships (packages/server/lib/api/controllers/mcp/mcp_field_reads.dart#_FieldReads)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_tags_list",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_tags_list",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_tags_list; tools/list inputSchema of tentura_person_tag_memberships",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_tags_list; tools/list outputSchema of tentura_person_tag_memberships",
       "tools": [
-        "tentura_tags_list"
+        "tentura_tags_list",
+        "tentura_person_tag_memberships"
       ],
       "visibleUnder": [
         "full",
@@ -9896,9 +10474,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_tags_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "screen.PeopleTagsScreen",
@@ -9921,9 +10499,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N03",
-      "testPath": "packages/server/test/agent/mcp/mcp_tags_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n03_pg_test.dart"
     },
     {
       "id": "screen.PersonForwardScreen",

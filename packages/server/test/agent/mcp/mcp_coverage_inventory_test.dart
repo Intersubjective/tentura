@@ -22,6 +22,24 @@ import 'mcp_coverage_fixture.dart';
 const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
+// Check the additive restore result separately so both historical digests
+// still pin every original property and the exact required fields.
+Object? _historicalOutput(String name, InventoryJson tool) {
+  final output = tool['outputSchema'];
+  if (name != 'tentura_field_restore') return output;
+  if (output
+      case final InventoryJson outputMap &&
+          {'properties': final InventoryJson properties}) {
+    final original = {...properties};
+    expect(original.remove('skipped'), {
+      'type': 'array',
+      'items': {'type': 'object'},
+    });
+    return {...outputMap, 'properties': original};
+  }
+  fail('Expected the Field restore output schema');
+}
+
 void main() {
   group('Post tools document access, preserve schemas and defer media', () {
     const evidence = 'packages/server/test/agent/parity/b06_pg_test.dart';
@@ -268,7 +286,7 @@ void main() {
         for (final MapEntry(key: name, value: expected) in legacy.entries) {
           final tool = registry[name]! as InventoryJson;
           final encoded = jsonEncode(
-            canonical([tool['inputSchema'], tool['outputSchema']]),
+            canonical([tool['inputSchema'], _historicalOutput(name, tool)]),
           );
           expect(
             sha256.convert(utf8.encode(encoded)).toString(),
@@ -1041,10 +1059,10 @@ void main() {
           for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
             expect(row[field], contains(tool), reason: '$id $field');
           }
-          // PhantomUpdate is now exercised by the full lifecycle suite.
+          // These actions now have dedicated lifecycle and Field suites.
           final evidence = id == 'gql.PhantomUpdate'
               ? 'packages/server/test/agent/parity/n02_pg_test.dart'
-              : b09;
+              : 'packages/server/test/agent/parity/n03_pg_test.dart';
           expect(row['testPath'], evidence, reason: id);
         }
       },
@@ -1368,7 +1386,7 @@ void main() {
           for (final name in tools)
             name: canonical([
               (registry[name]! as InventoryJson)['inputSchema'],
-              (registry[name]! as InventoryJson)['outputSchema'],
+              _historicalOutput(name, registry[name]! as InventoryJson),
             ]),
         };
         expect(

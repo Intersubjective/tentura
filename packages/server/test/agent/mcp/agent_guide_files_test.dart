@@ -13,6 +13,7 @@ const _guidePath = 'packages/server/assets/agent_guide';
 const _scriptPath = 'scripts/check-user-facing-terminology.sh';
 
 void main() {
+  fieldAndTagsGuideTests();
   personalKnowledgeGuideTests();
   invitationLifecycleGuideTests();
   final repoRoot = Directory.current.parent.parent;
@@ -703,4 +704,35 @@ void invitationLifecycleGuideTests() {
       });
     }
   });
+}
+
+void fieldAndTagsGuideTests() {
+  for (final language in ['en', 'ru']) {
+    test('$language tags and Field guide names every supported action', () {
+      final page = File(
+        'assets/agent_guide/$language/tags-and-field.md',
+      ).readAsStringSync();
+      final inventory =
+          jsonDecode(
+                File('../../docs/plans/mcp-coverage.json').readAsStringSync(),
+              )
+              as InventoryJson;
+      final rows = inventoryRows(
+        inventory,
+      ).where((row) => row['owner'] == 'N03' && row['status'] != 'excluded');
+      final expected = <String>{for (final row in rows) ...names(row, 'tools')};
+      expect(expected, isNotEmpty);
+      final documented = RegExp(
+        r'\btentura_[a-z0-9_]+\b',
+      ).allMatches(page).map((match) => match[0]!).toSet();
+      expect(
+        expected.difference(documented),
+        isEmpty,
+        reason: 'Missing from the $language tags and Field guide',
+      );
+      for (final row in rows) {
+        expect(names(row, 'tools'), isNotEmpty, reason: '${row['id']}');
+      }
+    });
+  }
 }

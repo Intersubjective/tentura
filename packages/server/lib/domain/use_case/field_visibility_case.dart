@@ -13,19 +13,24 @@ final class FieldVisibilityCase {
 
   final FieldVisibilityRepositoryPort _repository;
 
+  static List<String> queryWords(String query) {
+    final folded = foldSearchQuery(query);
+    return folded.runes.length < 2 ? const [] : searchWords(folded);
+  }
+
   Future<FieldSearchResult> search({
     required String viewerId,
     required String query,
     required String context,
   }) {
-    final folded = foldSearchQuery(query);
-    if (viewerId.trim().isEmpty || folded.runes.length < 2) {
+    final words = queryWords(query);
+    if (viewerId.trim().isEmpty || words.isEmpty) {
       return Future.value(emptyFieldSearchResult);
     }
     return _repository.search(
       viewerId: viewerId,
       context: context,
-      words: searchWords(folded),
+      words: words,
     );
   }
 
