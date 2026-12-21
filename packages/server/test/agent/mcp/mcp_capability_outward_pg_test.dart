@@ -30,7 +30,7 @@ Future<void> main() => McpPgFixture.register('capability_outward', (fixture) {
         );
         final subject = await people.createUser('Helper');
         await people.voteFor(viewer.id, subject);
-        if (seed) await _directInvite(mcp, viewer.id, subject);
+        if (seed) await seedDirectInvite(mcp, viewer.id, subject);
 
         Future<List<Object?>> visible() async {
           if (seed) {
@@ -186,7 +186,7 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND state = 'done'
 
 // A real direct invitation and pending prompt are both required by the
 // routing policy. This is a local ledger fixture, not a sent invitation.
-Future<void> _directInvite(
+Future<void> seedDirectInvite(
   McpPgFixture mcp,
   String owner,
   String subject,

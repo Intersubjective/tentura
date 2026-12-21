@@ -38,11 +38,15 @@ final class KnowledgeViewer {
   final String token;
   final String grant;
 
-  static Future<KnowledgeViewer> create(McpPgFixture mcp, String id) async {
+  static Future<KnowledgeViewer> create(
+    McpPgFixture mcp,
+    String id, {
+    List<String> scopes = tokenScopes,
+  }) async {
     // The OAuth fixture uses a fixed state; clear only the previous
     // authorization transaction, never another viewer's active grant.
     await mcp.oauth.query('DELETE FROM public.oauth_authorize_tx');
-    final token = await PeopleReadPgFixture(mcp).token(id, scopes: tokenScopes);
+    final token = await PeopleReadPgFixture(mcp).token(id, scopes: scopes);
     final lookup = await mcp.oauth.lookupAccess(token);
     final grant = lookup!.grant.consent.id;
     await ConfirmationPgFixture(mcp.oauth).setMode(
@@ -67,8 +71,13 @@ final class KnowledgeViewer {
     expect(await privateBoundary(), before, reason: '$field must stay private');
   }
 
-  Future<http.Response> call(String tool, [JsonObject args = const {}]) =>
-      callPeopleReadTool(mcp, token, tool, args);
+  void Function(String tool, http.Response response)? onToolResponse;
+
+  Future<http.Response> call(String tool, [JsonObject args = const {}]) async {
+    final response = await callPeopleReadTool(mcp, token, tool, args);
+    onToolResponse?.call(tool, response);
+    return response;
+  }
 
   Future<JsonObject> read(String tool, [JsonObject args = const {}]) async =>
       readToolOutput(await call(tool, args));
@@ -173,7 +182,9 @@ Future<McpPgFixture> startWithAvatarStorage(
 }
 
 /// Run UI reads as the same user on the suite's isolated database.
-Future<Future<JsonObject> Function(KnowledgeViewer, String)>
+Future<
+  Future<JsonObject> Function(KnowledgeViewer, String, {JsonObject variables})
+>
 startKnowledgeHasura(McpPgFixture mcp) async {
   final session = await IsolatedHasuraSession.start(
     databaseEnv: mcp.oauth.target.databaseEnv,
@@ -181,14 +192,18 @@ startKnowledgeHasura(McpPgFixture mcp) async {
   );
   addTearDown(session.stop);
   await session.applyRepoMetadata();
-  Future<JsonObject> graph(KnowledgeViewer viewer, String query) async {
+  Future<JsonObject> graph(
+    KnowledgeViewer viewer,
+    String query, {
+    JsonObject variables = const {},
+  }) async {
     final reply = await http.post(
       Uri.parse('${session.baseUrl}/v1/graphql'),
       headers: {
         'authorization': 'Bearer ${viewer.jwt}',
         'content-type': 'application/json',
       },
-      body: jsonEncode({'query': query}),
+      body: jsonEncode({'query': query, 'variables': variables}),
     );
     expect(reply.statusCode, 200, reason: reply.body);
     final body = jsonDecode(reply.body) as JsonObject;

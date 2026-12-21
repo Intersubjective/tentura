@@ -93,6 +93,7 @@ abstract interface class PhantomMergeRepositoryPort {
     String userId, {
     required Set<String> proposalIds,
     required Set<String> ownerIds,
+    bool dismissProposals = false,
   });
 
   /// The owner of a pending proposal [userId] may answer, or null.

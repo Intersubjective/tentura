@@ -664,6 +664,7 @@ SELECT entry.id, entry.is_owner, account.display_name AS title,
 FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
 LEFT JOIN public.joiner_review_acknowledgement AS ack ON ack.user_id = \$1
 WHERE NOT public.block_hides(\$1, entry.owner_id)
+  AND (entry.is_owner OR NOT COALESCE(entry.id = ANY(ack.dismissed_proposal_ids), false))
 ORDER BY entry.id
 ''',
           variables: [
@@ -697,17 +698,28 @@ ORDER BY entry.id
     String userId, {
     required Set<String> proposalIds,
     required Set<String> ownerIds,
+    bool dismissProposals = false,
   }) => _database.customUpdate(
     r'''
-INSERT INTO public.joiner_review_acknowledgement (user_id, proposal_ids, owner_ids)
-VALUES ($1, $2, $3)
+INSERT INTO public.joiner_review_acknowledgement AS ack
+  (user_id, proposal_ids, owner_ids, dismissed_proposal_ids)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (user_id) DO UPDATE SET proposal_ids = excluded.proposal_ids,
-  owner_ids = excluded.owner_ids, updated_at = clock_timestamp()
+  owner_ids = excluded.owner_ids, updated_at = clock_timestamp(),
+  dismissed_proposal_ids = ARRAY(
+    SELECT id FROM public.phantom_link_proposal
+    WHERE user_id = $1 AND state = 'pending'
+      AND id = ANY(ack.dismissed_proposal_ids || excluded.dismissed_proposal_ids)
+  )
 ''',
     variables: [
       Variable.withString(userId),
       Variable<List<String>>(proposalIds.toList(), PgTypes.textArray),
       Variable<List<String>>(ownerIds.toList(), PgTypes.textArray),
+      Variable<List<String>>(
+        dismissProposals ? proposalIds.toList() : [],
+        PgTypes.textArray,
+      ),
     ],
   );
 

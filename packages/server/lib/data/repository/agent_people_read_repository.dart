@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/invitation_entity.dart';
 
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
@@ -10,6 +11,40 @@ final class AgentPeopleReadRepository {
   const AgentPeopleReadRepository(this._db);
 
   final TenturaDb _db;
+
+  Future<List<PendingInvitation>> invitations(
+    String ownerId,
+    DateTime cutoff, {
+    required int limit,
+    String? id,
+    String? after,
+  }) async {
+    final query = _db.select(_db.invitations)
+      ..where((t) => t.userId.equals(ownerId) & t.invitedId.isNull());
+    if (id != null) {
+      query.where((t) => t.id.equals(id));
+    } else {
+      query.where(
+        (t) =>
+            t.phantomId.isNotNull() |
+            t.createdAt.isBiggerOrEqualValue(PgDateTime(cutoff)),
+      );
+    }
+    if (after != null) query.where((t) => t.id.isBiggerThanValue(after));
+    query
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])
+      ..limit(limit);
+    return query
+        .map(
+          (row) => (
+            id: row.id,
+            name: row.addresseeName,
+            created: row.createdAt.dateTime.toUtc(),
+            phantomId: row.phantomId,
+          ),
+        )
+        .get();
+  }
 
   Future<int> contactChecksToday(String ownerId) async {
     final row = await _db

@@ -19,9 +19,9 @@ The `mcp-parity` job in `.github/workflows/pipeline.yml` runs on every push and 
 
 Additions need evidence: a row's `testPath` must name a file that exists in the checkout, or the row must carry a non-empty `reviewedReason` saying why its test lands later. Otherwise the audit fails with `row <id>: no evidence or reviewed reason`.
 
-### Agent parity regression tests (`b01`–`b10` only)
+### Agent parity regression tests (`b01`–`b10`, `n01`–`n02`)
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` as exactly eleven entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart` and `n01_pg_test.dart` (personal knowledge). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in twelve entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`, `n01_pg_test.dart` (personal knowledge) and `n02_pg_test.dart` (invitations and personal links). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -50,16 +50,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 43 |
-| partial | 67 |
-| missing | 264 |
+| full | 72 |
+| partial | 63 |
+| missing | 239 |
 | excluded | 112 |
 
 Total rows: 486.
 
 By surface:
 
-- GraphQL: full 37, partial 47, missing 238, excluded 15
+- GraphQL: full 66, partial 43, missing 213, excluded 15
 - REST/media: full 3, partial 2, missing 10, excluded 40
 - non-GQL: full 1, partial 18, missing 16, excluded 47
 - MCP-only: full 2, partial 0, missing 0, excluded 10
@@ -125,6 +125,40 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n01_pg_test.dart`
 - `gql.UsersFetchByIds` full: Users Fetch By Ids (query, profile) — `tentura_people_context`
 - `route.get.api-v2-private-avatars` full: Download a private avatar of a person in my Field — `tentura_person_get`
 - `screen.FriendsScreen` full: Open Friends Screen (navigation) — `tentura_people_list`
+
+## N02 Manage invitations and phantom lifecycle
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n02_pg_test.dart` compares OAuth MCP with the same account’s GraphQL and invite preview, including expiry, replay, ownership, minimized shared entries and unchanged trust edges. Reads require `tentura.read`; writes require `people.write`. Preparing a link never sends it. Acknowledging proposals dismisses the selected review items without confirming a match.
+
+- `gql.InvitationAccept` full: Invitation Accept (mutation, invitation) — `tentura_invitation_accept`
+- `gql.InvitationById` full: Invitation By Id (query, invitation) — `tentura_invitation_get`
+- `gql.InvitationCreate` full: Invitation Create (mutation, invitation) — `tentura_invitation_create`
+- `gql.InvitationDeleteById` full: Invitation Delete By Id (mutation, invitation) — `tentura_invitation_delete`
+- `gql.InvitationTtl` full: Invitation Ttl (query, invitation) — `tentura_invitations_list`
+- `gql.InvitationUpdate` full: Invitation Update (mutation, invitation) — `tentura_invitation_update`
+- `gql.InvitationsFetchByUserId` full: Invitations Fetch By User Id (query, invitation) — `tentura_invitations_list`
+- `gql.InvitePromptStates` full: Invite Prompt States (query, capability) — `tentura_invite_prompt_states`
+- `gql.InviteSeedPromptAnswer` full: Invite Seed Prompt Answer (mutation, capability) — `tentura_invite_seed_prompt_answer`
+- `gql.InviteSeedPromptSkip` full: Invite Seed Prompt Skip (mutation, capability) — `tentura_invite_seed_prompt_skip`
+- `gql.InviteSeedPromptState` full: Invite Seed Prompt State (query, capability) — `tentura_invite_prompt_states`
+- `gql.JoinerReview` full: Joiner Review (query, phantoms) — `tentura_joiner_review`
+- `gql.JoinerReviewAcknowledge` full: Joiner Review Acknowledge (mutation, phantoms) — `tentura_joiner_review_acknowledge`
+- `gql.PhantomAddToMyMap` full: Phantom Add To My Map (mutation, phantoms) — `tentura_phantom_add_to_my_map`
+- `gql.PhantomDelete` full: Phantom Delete (mutation, phantoms) — `tentura_person_remove`
+- `gql.PhantomHiddenEntries` full: Phantom Hidden Entries (query, phantoms) — `tentura_phantom_hidden_entries`
+- `gql.PhantomHide` full: Phantom Hide (mutation, phantoms) — `tentura_phantom_hide`
+- `gql.PhantomHintDismiss` full: Phantom Hint Dismiss (mutation, phantoms) — `tentura_phantom_hint_dismiss`
+- `gql.PhantomInviteFromShared` full: Phantom Invite From Shared (mutation, phantoms) — `tentura_phantom_invite_from_shared`
+- `gql.PhantomInviteRotate` full: Phantom Invite Rotate (mutation, phantoms) — `tentura_phantom_invite_rotate`
+- `gql.PhantomLink` full: Phantom Link (mutation, phantoms) — `tentura_phantom_link`
+- `gql.PhantomLinkProposalAnswer` full: Phantom Link Proposal Answer (mutation, phantoms) — `tentura_phantom_link_proposal_answer`
+- `gql.PhantomLinkProposalRemoveMe` full: Phantom Link Proposal Remove Me (mutation, phantoms) — `tentura_phantom_link_proposal_remove_me`
+- `gql.PhantomRequestRemoval` full: Phantom Request Removal (mutation, phantoms) — `tentura_phantom_request_removal`
+- `gql.PhantomTieCreate` full: Phantom Tie Create (mutation, phantoms) — `tentura_ties_set`
+- `gql.PhantomTieDelete` full: Phantom Tie Delete (mutation, phantoms) — `tentura_ties_set`
+- `gql.PhantomUnhide` full: Phantom Unhide (mutation, phantoms) — `tentura_phantom_unhide`
+- `gql.PhantomUnmerge` full: Phantom Unmerge (mutation, phantoms) — `tentura_phantom_unmerge`
+- `gql.PhantomUpdate` full: Phantom Update (mutation, phantoms) — `tentura_person_update`
 
 ## Missing work
 
@@ -461,38 +495,6 @@ Plan milestone only — not a `b11_pg_test.dart` parity entrypoint (see [Agent p
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
-
-### N02 Manage invitations and phantom lifecycle
-
-- `gql.InvitationAccept` missing: Invitation Accept (mutation, invitation)
-- `gql.InvitationById` missing: Invitation By Id (query, invitation)
-- `gql.InvitationCreate` missing: Invitation Create (mutation, invitation)
-- `gql.InvitationDeleteById` missing: Invitation Delete By Id (mutation, invitation)
-- `gql.InvitationTtl` missing: Invitation Ttl (query, invitation)
-- `gql.InvitationUpdate` missing: Invitation Update (mutation, invitation)
-- `gql.InvitationsFetchByUserId` missing: Invitations Fetch By User Id (query, invitation)
-- `gql.InvitePromptStates` missing: Invite Prompt States (query, capability)
-- `gql.InviteSeedPromptAnswer` missing: Invite Seed Prompt Answer (mutation, capability)
-- `gql.InviteSeedPromptSkip` missing: Invite Seed Prompt Skip (mutation, capability)
-- `gql.InviteSeedPromptState` missing: Invite Seed Prompt State (query, capability)
-- `gql.JoinerReview` missing: Joiner Review (query, phantoms)
-- `gql.JoinerReviewAcknowledge` missing: Joiner Review Acknowledge (mutation, phantoms)
-- `gql.PhantomAddToMyMap` missing: Phantom Add To My Map (mutation, phantoms)
-- `gql.PhantomDelete` partial: Phantom Delete (mutation, phantoms)
-- `gql.PhantomHiddenEntries` missing: Phantom Hidden Entries (query, phantoms)
-- `gql.PhantomHide` missing: Phantom Hide (mutation, phantoms)
-- `gql.PhantomHintDismiss` missing: Phantom Hint Dismiss (mutation, phantoms)
-- `gql.PhantomInviteFromShared` missing: Phantom Invite From Shared (mutation, phantoms)
-- `gql.PhantomInviteRotate` missing: Phantom Invite Rotate (mutation, phantoms)
-- `gql.PhantomLink` missing: Phantom Link (mutation, phantoms)
-- `gql.PhantomLinkProposalAnswer` missing: Phantom Link Proposal Answer (mutation, phantoms)
-- `gql.PhantomLinkProposalRemoveMe` missing: Phantom Link Proposal Remove Me (mutation, phantoms)
-- `gql.PhantomRequestRemoval` missing: Phantom Request Removal (mutation, phantoms)
-- `gql.PhantomTieCreate` partial: Phantom Tie Create (mutation, phantoms)
-- `gql.PhantomTieDelete` partial: Phantom Tie Delete (mutation, phantoms)
-- `gql.PhantomUnhide` missing: Phantom Unhide (mutation, phantoms)
-- `gql.PhantomUnmerge` missing: Phantom Unmerge (mutation, phantoms)
-- `gql.PhantomUpdate` partial: Phantom Update (mutation, phantoms)
 
 ### N03 Complete Field and tags
 

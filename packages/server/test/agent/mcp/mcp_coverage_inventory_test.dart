@@ -221,7 +221,7 @@ void main() {
           'tentura_person_explain_reachability':
               'f76fc4d6d98680050219e973afa3937efb6a192eb4afe5b463353ce830b228d1',
           'tentura_person_get':
-              '3b0f5ac776a94599e2964073593423958e30253a808aadad0c9228d222f61c8b',
+              '2666b3ab6efe6f68768a12376d3945c2eb780f05cd10ebda1a2a03f915f7052f',
           'tentura_person_remove':
               'db3618effda09a6ce760ce7ecd78c905214d2bd9100c2f81bebca08db800b7a9',
           'tentura_person_tag_evidence':
@@ -752,7 +752,16 @@ void main() {
         },
         'outputSchema': {
           'type': 'object',
-          'required': ['id', 'displayName', 'ties', 'help_tags'],
+          'required': ['id', 'displayName'],
+          'oneOf': [
+            {
+              'required': ['ties', 'help_tags'],
+            },
+            {
+              'required': ['ownerDisplayName'],
+              'maxProperties': 3,
+            },
+          ],
         },
         'legacyCalls': [
           {'person_id': 'U0a1b2c3d4e5f'},
@@ -1032,7 +1041,11 @@ void main() {
           for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
             expect(row[field], contains(tool), reason: '$id $field');
           }
-          expect(row['testPath'], contains(b09), reason: id);
+          // PhantomUpdate is now exercised by the full lifecycle suite.
+          final evidence = id == 'gql.PhantomUpdate'
+              ? 'packages/server/test/agent/parity/n02_pg_test.dart'
+              : b09;
+          expect(row['testPath'], evidence, reason: id);
         }
       },
     );
@@ -1321,7 +1334,8 @@ void main() {
           final List<Object?> items => items.map(canonical).toList(),
           _ => value,
         };
-        // The 56 tools frozen before onboarding resume, and SHA-256 of their
+        // The 56 tools frozen before onboarding resume (with the reviewed
+        // shared-entry shape for person_get), and SHA-256 of their
         // sorted-key [inputSchema, outputSchema] pairs together.
         const earlier =
             'tentura_attention,tentura_attention_ack,tentura_block,'
@@ -1347,7 +1361,7 @@ void main() {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '8a9395a39d5d2292de0d6882b0498d0cff35b9f5e1030fad800d66741b947ea9';
+            '4d87ed8beb20e929020ef9eba895796289d239dc9ccc45488f07fc8be214cc3e';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {

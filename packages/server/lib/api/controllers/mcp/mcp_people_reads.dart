@@ -20,6 +20,7 @@ import 'package:tentura_server/domain/entity/constellation_anchor_projection.dar
 import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
+import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
@@ -36,6 +37,8 @@ import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
+import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -55,6 +58,8 @@ import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
+
+part 'mcp_invitation_reads.dart';
 
 typedef _Json = Map<String, Object?>;
 typedef _PageRequest = ({
@@ -81,6 +86,10 @@ final class McpPeopleReads {
     required this._history,
     required this._labels,
     required this._phantoms,
+    required this._merges,
+    required this._seeds,
+    required this._invitations,
+    required this._invitationTTL,
     required this._memberships,
     required this._forwards,
     required this._forwardCandidates,
@@ -114,6 +123,17 @@ final class McpPeopleReads {
   final PeopleListMetaCase _history;
   final CapabilityCase _labels;
   final PhantomCase _phantoms;
+  final PhantomMergeCase _merges;
+  final InviteSeedAttestationCase _seeds;
+  final Duration _invitationTTL;
+  final Future<List<PendingInvitation>> Function(
+    String,
+    DateTime, {
+    required int limit,
+    String? id,
+    String? after,
+  })
+  _invitations;
   final Future<List<String>> Function(String) _memberships;
   final ForwardCase _forwards;
   final ForwardCandidatesCase _forwardCandidates;
@@ -143,6 +163,7 @@ final class McpPeopleReads {
   static final _relations = AgentBeaconRelation.values.asNameMap();
 
   Map<String, McpPrincipalTool> get tools => {
+    ..._invitationReads,
     'tentura_overview': _readTool(
       'Read my account overview',
       (agent, _) => _overview(agent),
@@ -267,7 +288,17 @@ final class McpPeopleReads {
     'tentura_person_get': _readTool(
       'Read a person on my map',
       (agent, arguments) => _person(agent.user, arguments),
-      outputFields: const ['id', 'displayName', 'ties', 'help_tags'],
+      outputFields: const ['id', 'displayName'],
+      // A shared entry is a name card, never a private dossier.
+      outputShapes: const [
+        {
+          'required': ['ties', 'help_tags'],
+        },
+        {
+          'required': ['ownerDisplayName'],
+          'maxProperties': 3,
+        },
+      ],
       properties: const {
         'person_id': {'type': 'string'},
       },
@@ -1303,21 +1334,7 @@ final class McpPeopleReads {
     }
     for (final foreign in snapshot.foreignPhantoms) {
       if (foreign.id != id) continue;
-      return {
-        'id': id,
-        'displayName': _authored(
-          foreign.displayName,
-          foreign.ownerId,
-          foreign.ownerDisplayName,
-        ),
-        'ties': ties,
-        'help_tags': const [],
-        'attribution': {
-          'visibleOwners': [
-            {'id': foreign.ownerId, 'displayName': foreign.ownerDisplayName},
-          ],
-        },
-      };
+      return _sharedEntry(id, foreign.displayName, foreign.ownerDisplayName);
     }
     for (final peer in snapshot.fieldUsers(owner.id)) {
       if (peer.id != id) continue;
@@ -1632,6 +1649,7 @@ McpPrincipalTool _readTool(
   String title,
   FutureOr<_Json> Function(AuthenticatedAgent, _Json) invoke, {
   required List<String> outputFields,
+  List<_Json>? outputShapes,
   List<String> requiredScopes = const ['tentura.read'],
   _Json properties = const {},
   List<String> requiredFields = const [],
@@ -1646,6 +1664,10 @@ McpPrincipalTool _readTool(
     'properties': properties,
     if (requiredFields.isNotEmpty) 'required': requiredFields,
   },
-  outputSchema: {'type': 'object', 'required': outputFields},
+  outputSchema: {
+    'type': 'object',
+    'required': outputFields,
+    'oneOf': ?outputShapes,
+  },
   invoke: invoke,
 );

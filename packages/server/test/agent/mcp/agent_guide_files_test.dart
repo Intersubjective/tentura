@@ -7,12 +7,14 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import 'mcp_coverage_fixture.dart' show InventoryJson, inventoryRows, names;
+import 'mcp_phantom_lifecycle_tools.dart';
 
 const _guidePath = 'packages/server/assets/agent_guide';
 const _scriptPath = 'scripts/check-user-facing-terminology.sh';
 
 void main() {
   personalKnowledgeGuideTests();
+  invitationLifecycleGuideTests();
   final repoRoot = Directory.current.parent.parent;
   final languages = ['en', 'ru'];
 
@@ -631,4 +633,74 @@ void personalKnowledgeGuideTests() {
       },
     );
   }
+}
+
+void invitationLifecycleGuideTests() {
+  final root = Directory(_guidePath).existsSync()
+      ? Directory.current
+      : Directory.current.parent.parent;
+  group('Invitation and placeholder lifecycle documentation', () {
+    for (final lang in ['en', 'ru']) {
+      test('$lang documents lifecycle tools and actionable refusal codes', () {
+        final manifest =
+            jsonDecode(
+                  File(
+                    '${root.path}/docs/plans/mcp-coverage.json',
+                  ).readAsStringSync(),
+                )
+                as InventoryJson;
+        final requiredNames = {
+          ...lifecycleReads,
+          ...lifecycleWrites,
+          for (final row in inventoryRows(manifest))
+            if (row['owner'] == 'N02' && row['status'] != 'excluded')
+              ...names(row, 'tools'),
+          'phantom_unavailable',
+          'phantom_joining',
+          'tie_unavailable',
+          'conflict',
+          'confirmation_required',
+        };
+        final lines = Directory('${root.path}/$_guidePath/$lang')
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.md'))
+            .expand((f) => f.readAsLinesSync())
+            .map((line) => line.trim())
+            .toList();
+        // Accept a dedicated heading, table entry, or glossary definition.
+        // A mention in a paragraph or a list of unrelated identifiers is
+        // not an explanation of how to use a tool or handle a refusal.
+        final documented = <String>{};
+        for (final line in lines) {
+          final heading = RegExp(r'^#{1,6}\s+').hasMatch(line);
+          final table = line.contains('|');
+          final definition = line
+              .replaceFirst(RegExp(r'^[-*+]\s+'), '')
+              .replaceAll(RegExp('[`*]'), '');
+          for (final name in requiredNames) {
+            final token = RegExp('\\b${RegExp.escape(name)}\\b');
+            if (!token.hasMatch(definition)) continue;
+            if (heading ||
+                (table &&
+                    definition.split('|').any((cell) => cell.trim() == name)) ||
+                RegExp(
+                  '^${RegExp.escape(name)}\\s*[:—–-]',
+                ).hasMatch(definition)) {
+              final explanation = definition.replaceAll(token, '');
+              if (heading ||
+                  RegExp('[A-Za-zА-Яа-яЁё]{3,}').hasMatch(explanation)) {
+                documented.add(name);
+              }
+            }
+          }
+        }
+        expect(
+          requiredNames.difference(documented),
+          isEmpty,
+          reason: 'Missing from the $lang guide',
+        );
+      });
+    }
+  });
 }

@@ -54,7 +54,7 @@ void main() {
   group('unchanged baseline: tool registry', registry_baseline.main);
 
   test(
-    'agent MCP parity entrypoints are exactly B01–B10 and N01',
+    'agent MCP parity entrypoints are exactly B01–B10 and N01–N02',
     () {
       final parityDir = Directory('test/agent/parity');
       expect(parityDir.existsSync(), isTrue);
@@ -68,6 +68,7 @@ void main() {
         for (var n = 1; n <= 10; n++)
           'b${n.toString().padLeft(2, '0')}_pg_test.dart',
         'n01_pg_test.dart',
+        'n02_pg_test.dart',
       };
       expect(files, expected);
       final coverage = File(coverageReport).readAsStringSync();

@@ -91,10 +91,20 @@ final class PhantomMergeCase {
     required String userId,
     required Set<String> proposalIds,
     required Set<String> ownerIds,
+    bool dismissProposals = false,
   }) async {
     final review = await _merges.joinerReview(userId);
+    if (dismissProposals &&
+        (!review.pendingProposals
+                .map((p) => p.id)
+                .toSet()
+                .containsAll(proposalIds) ||
+            !review.owners.map((o) => o.id).toSet().containsAll(ownerIds))) {
+      throw const IdNotFoundException();
+    }
     await _merges.acknowledgeJoinerReview(
       userId,
+      dismissProposals: dismissProposals,
       proposalIds: {
         for (final proposal in review.pendingProposals)
           if (proposalIds.contains(proposal.id)) proposal.id,
@@ -115,6 +125,7 @@ final class PhantomMergeCase {
     required String id,
     required String userId,
     required bool confirm,
+    Future<void> Function()? beforeCommit,
   }) async {
     const notFound = IdNotFoundException(
       description: 'Link proposal not found',
@@ -133,13 +144,13 @@ final class PhantomMergeCase {
       );
       if (proposal == null) return null;
       if (confirm && proposal.mergeId == null) {
-        return (
-          merged: await _mergeInScope(
-            scope,
-            proposal.target,
-            PhantomMergeOrigin.manualLink,
-          ),
+        final merged = await _mergeInScope(
+          scope,
+          proposal.target,
+          PhantomMergeOrigin.manualLink,
         );
+        if (merged is PhantomMerged) await beforeCommit?.call();
+        return (merged: merged);
       }
       await _merges.settleLinkProposal(
         scope,
@@ -152,6 +163,7 @@ final class PhantomMergeCase {
       if (!confirm && mergeId != null) {
         await _merges.unmerge(scope, ownerId: ownerId, mergeId: mergeId);
       }
+      await beforeCommit?.call();
       return (merged: null);
     });
     if (answer == null || answer.merged is PhantomMergeGuardFailure) {
@@ -161,14 +173,21 @@ final class PhantomMergeCase {
     return true;
   }
 
-  Future<bool> removeFromMaps(String userId) async {
+  Future<bool> removeFromMaps(
+    String userId, {
+    Future<void> Function()? beforeCommit,
+  }) async {
     final owners = <String>{};
     while (true) {
       // Owner invalidations must omit the requesting account's identity.
       final unlockedOwners = await _ownerGraph.run(
         Set.of(owners),
         '',
-        (scope) => _merges.removeFromMaps(scope, userId: userId),
+        (scope) async {
+          final missing = await _merges.removeFromMaps(scope, userId: userId);
+          if (missing.isEmpty) await beforeCommit?.call();
+          return missing;
+        },
       );
       if (unlockedOwners.isEmpty) return true;
       // Acquire the expanded set in order in a fresh transaction.
