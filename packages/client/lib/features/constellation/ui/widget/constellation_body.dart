@@ -656,8 +656,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.didChangeDependencies();
     if (!_minimapExpandedInitialized) {
       _minimapExpandedInitialized = true;
+      // A wide but short window cannot spare the expanded minimap's
+      // vertical band any more than a narrow phone can.
       _minimapExpanded.value =
-          windowClassForWidth(MediaQuery.sizeOf(context).width) !=
+          windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) !=
           WindowClass.compact;
     }
     if (!_minimapChromeVisibleInitialized) {
