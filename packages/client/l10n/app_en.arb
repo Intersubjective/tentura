@@ -2810,6 +2810,19 @@
   "@actionWatch": {
     "context": "InboxItemTile"
   },
+  "actionWatchExplanation": "Keep up with updates without offering help",
+  "@actionWatchExplanation": {
+    "context": "BeaconOverflowMenu"
+  },
+  "followForwarderDisclosure": "The person who forwarded this Request will see “{status}”.",
+  "@followForwarderDisclosure": {
+    "context": "BeaconViewScreen",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "inboxProvenanceCollapse": "Collapse",
   "@inboxProvenanceCollapse": {
     "context": "InboxItemTile"

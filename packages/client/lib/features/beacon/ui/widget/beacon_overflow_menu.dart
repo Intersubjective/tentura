@@ -104,7 +104,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     final l10n = L10n.of(context)!;
     final entries = <PopupMenuEntry<String>>[];
 
-    void add(String value, IconData icon, String label) {
+    void add(String value, IconData icon, String label, {String? subtitle}) {
       entries.add(
         PopupMenuItem<String>(
           key: switch (value) {
@@ -121,6 +121,7 @@ class BeaconOverflowMenu extends StatelessWidget {
           child: TenturaMenuItemLabel(
             icon: icon,
             label: label,
+            subtitle: subtitle,
             destructive: value == 'delete' || value == 'cancel_beacon',
           ),
         ),
@@ -232,7 +233,12 @@ class BeaconOverflowMenu extends StatelessWidget {
       );
     }
     if (onWatch != null) {
-      add('watch', Icons.visibility_outlined, l10n.actionWatch);
+      add(
+        'watch',
+        Icons.visibility_outlined,
+        l10n.actionWatch,
+        subtitle: l10n.actionWatchExplanation,
+      );
     }
     if (onStopWatching != null) {
       add(

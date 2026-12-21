@@ -9,12 +9,14 @@ class TenturaMenuItemLabel extends StatelessWidget {
   const TenturaMenuItemLabel({
     required this.icon,
     required this.label,
+    this.subtitle,
     this.destructive = false,
     super.key,
   });
 
   final IconData icon;
   final String label;
+  final String? subtitle;
   final bool destructive;
 
   @override
@@ -30,7 +32,22 @@ class TenturaMenuItemLabel extends StatelessWidget {
           color: destructive ? fg : scheme.onSurfaceVariant,
         ),
         SizedBox(width: tt.avatarTextGap),
-        Expanded(child: Text(label, style: TenturaText.bodyMedium(fg))),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TenturaText.bodyMedium(fg)),
+              if (subtitle case final explanation?) ...[
+                SizedBox(height: tt.tightGap),
+                Text(
+                  explanation,
+                  style: TenturaText.bodySmall(scheme.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }

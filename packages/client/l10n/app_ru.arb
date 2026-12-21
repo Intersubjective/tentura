@@ -2487,6 +2487,19 @@
   "@actionWatch": {
     "context": "InboxItemTile"
   },
+  "actionWatchExplanation": "Следите за обновлениями, не предлагая помощь",
+  "@actionWatchExplanation": {
+    "context": "BeaconOverflowMenu"
+  },
+  "followForwarderDisclosure": "Тот, кто переслал вам запрос, увидит статус «{status}».",
+  "@followForwarderDisclosure": {
+    "context": "BeaconViewScreen",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
   "inboxProvenanceCollapse": "Свернуть",
   "@inboxProvenanceCollapse": {
     "context": "InboxItemTile"
