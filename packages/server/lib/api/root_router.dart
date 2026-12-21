@@ -679,6 +679,7 @@ class RootRouter {
             publicOrigin,
           ),
           ...mcpInvitationWrites(
+            invitationByDigest: peopleReadRepository.invitationByDigest,
             invitations: GetIt.I<InvitationCase>(),
             people: GetIt.I<PhantomCase>(),
             merges: GetIt.I<PhantomMergeCase>(),

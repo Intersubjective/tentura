@@ -128,6 +128,8 @@ enum InvitationWrite {
       this == copy || this == invite || this == hide || this == request;
   bool get anonymous => this == respond || this == removeMe;
   bool get personalLink => this == rotate || this == invite;
+  bool get bearerId =>
+      this == create || this == rename || this == delete || this == accept;
 
   void validate(Map<String, Object?> args) {
     if (args.length != fields.length) {
@@ -156,6 +158,7 @@ final invitationWrites = {
 
 Map<String, McpPrincipalTool> mcpInvitationWrites({
   required InvitationCase invitations,
+  required Future<String?> Function(String, String) invitationByDigest,
   required PhantomCase people,
   required PhantomMergeCase merges,
   required InviteSeedAttestationCase seeds,
@@ -163,7 +166,10 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
   for (final edit in InvitationWrite.values)
     edit.tool: (
       title: edit.title,
-      requiredScopes: const ['people.write'],
+      requiredScopes: [
+        'people.write',
+        if (edit == InvitationWrite.accept) 'trust.write',
+      ],
       readOnlyHint: false,
       destructiveHint: edit.destructive,
       openWorldHint: edit.outward,
@@ -201,9 +207,20 @@ Map<String, McpPrincipalTool> mcpInvitationWrites({
           _ => throw StateError('Expected operation completion'),
         };
         try {
-          // Personal links never enter the operation audit. Re-read the
-          // current code for the recorded owned copy, never mint on replay.
+          // The claim already matched the business arguments. Echo a supplied
+          // code, or recover the original from the issuer's invitations.
           if (args['replay'] case AgentOperationDone(:final result)) {
+            if (edit.bearerId) {
+              if (edit != InvitationWrite.create) return {'id': id};
+              if (result.fields['invitation_digest'] case final String digest) {
+                final code = await invitationByDigest(owner, digest);
+                if (code == null) throw _notFound;
+                return {'id': code};
+              }
+              // Operations completed before redaction stored the ID itself.
+              return result.fields;
+            }
+            // Re-read the current personal link, never mint on replay.
             final person = result.fields['id'];
             if (person is! String) throw _unavailable;
             final links = await people.phantomInviteEnsureBatch(

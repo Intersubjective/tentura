@@ -683,7 +683,8 @@
     "tentura_invitation_accept": {
       "kind": "outward",
       "scopes": [
-        "people.write"
+        "people.write",
+        "trust.write"
       ],
       "restrictions": [
         "scope",
@@ -5660,15 +5661,14 @@
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.accept; MCP tentura_invitation_accept (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scopes people.write and trust.write",
       "inputSchema": "variables of mutation InvitationAccept in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql; tools/list inputSchema of tentura_invitation_accept",
       "outputSchema": "selection set of InvitationAccept (invitationAccept) in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql; tools/list outputSchema of tentura_invitation_accept",
       "tools": [
         "tentura_invitation_accept"
       ],
       "visibleUnder": [
-        "full",
-        "people.write"
+        "full"
       ],
       "status": "full",
       "owner": "N02",

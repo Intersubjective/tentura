@@ -54,7 +54,7 @@ void main() {
   group('unchanged baseline: tool registry', registry_baseline.main);
 
   test(
-    'agent MCP parity entrypoints are exactly B01–B10 and N01–N03',
+    'agent MCP parity entrypoints are exactly B01–B11, B13, B14, M01 and N01–N03',
     () {
       final parityDir = Directory('test/agent/parity');
       expect(parityDir.existsSync(), isTrue);
@@ -65,8 +65,11 @@ void main() {
           .where((name) => name.endsWith('_pg_test.dart'))
           .toSet();
       final expected = {
-        for (var n = 1; n <= 10; n++)
+        for (var n = 1; n <= 11; n++)
           'b${n.toString().padLeft(2, '0')}_pg_test.dart',
+        'b13_pg_test.dart',
+        'b14_pg_test.dart',
+        'm01_pg_test.dart',
         'n01_pg_test.dart',
         'n02_pg_test.dart',
         'n03_pg_test.dart',
@@ -75,9 +78,9 @@ void main() {
       final coverage = File(coverageReport).readAsStringSync();
       expect(
         coverage,
-        contains('There is no `b11_pg_test.dart`'),
+        contains('There is no `b12_pg_test.dart`'),
         reason:
-            'mcp-coverage.md must warn that plan milestone B11 is not a parity file',
+            'mcp-coverage.md must warn that plan milestone B12 is not a parity file',
       );
     },
   );

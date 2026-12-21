@@ -35,6 +35,25 @@ ORDER BY created_at DESC, client_op_id DESC LIMIT 1
           );
   }
 
+  /// Replay only the original issuer's creation, never a new invitation
+  /// to someone with the same addressee name.
+  Future<String?> invitationByDigest(String ownerId, String digest) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT id FROM public.invitation
+WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
+  AND encode(sha256(convert_to(user_id || ':' || id, 'UTF8')), 'hex') = $2
+''',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(digest),
+          ],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
   Future<List<PendingInvitation>> invitations(
     String ownerId,
     DateTime cutoff, {

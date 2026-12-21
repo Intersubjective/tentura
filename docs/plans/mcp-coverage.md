@@ -19,9 +19,9 @@ The `mcp-parity` job in `.github/workflows/pipeline.yml` runs on every push and 
 
 Additions need evidence: a row's `testPath` must name a file that exists in the checkout, or the row must carry a non-empty `reviewedReason` saying why its test lands later. Otherwise the audit fails with `row <id>: no evidence or reviewed reason`.
 
-### Agent parity regression tests (`b01`–`b10`, `n01`–`n03`)
+### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in thirteen entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`, `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links) and `n03_pg_test.dart` (Field and tags). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in seventeen entrypoints: `b01_pg_test.dart` through `b11_pg_test.dart`, `b13_pg_test.dart` (invitee journey), `b14_pg_test.dart` (first circle), `m01_pg_test.dart` (discussion reads), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links) and `n03_pg_test.dart` (Field and tags). There is no `b12_pg_test.dart`: [milestone B12](mcp-community-parity.md) covers the registration UI. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 

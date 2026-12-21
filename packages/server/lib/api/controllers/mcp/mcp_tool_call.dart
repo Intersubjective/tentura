@@ -321,6 +321,20 @@ final class McpToolCall {
         return _result(output);
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
+        AgentOperationResult audit(Map<String, Object?> output) {
+          if (invitation?.bearerId != true) {
+            return AgentOperationResult.fromToolOutput(output);
+          }
+          // An ordinary invitation ID is itself a bearer code. Only creation
+          // needs a lookup key; other calls already supply the ID on replay.
+          return AgentOperationResult({
+            if (invitation == InvitationWrite.create)
+              'invitation_digest': sha256
+                  .convert(utf8.encode('$owner:${output['id']}'))
+                  .toString(),
+          });
+        }
+
         final preparesInvites = name == mcpInvitesPrepareName;
         final shares = name == mcpRequestShareName;
         Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() async {
@@ -333,11 +347,7 @@ final class McpToolCall {
           // but never reserve an outward unit, even at the daily limit.
           if (privateEdit) {
             final output = await tool.invoke(business);
-            await operations.complete(
-              key,
-              fence,
-              AgentOperationResult.fromToolOutput(output),
-            );
+            await operations.complete(key, fence, audit(output));
             return (value: _result(output), forwardAlertCount: null);
           }
           return _budget.runOutward(
@@ -370,7 +380,7 @@ final class McpToolCall {
               await operations.complete(
                 key,
                 fence,
-                batch?.audit ?? AgentOperationResult.fromToolOutput(output),
+                batch?.audit ?? audit(output),
                 effects: batch?.effects ?? const [],
               );
               return (
@@ -488,9 +498,10 @@ final class McpToolCall {
           return _result(refusal.output, error: true);
         }
       case AgentOperationDone(:final result):
-        if (invitation?.personalLink == true) {
+        if (invitation != null &&
+            (invitation.personalLink || invitation.bearerId)) {
           try {
-            return _result(await tool.invoke({'replay': claim}));
+            return _result(await tool.invoke({...business, 'replay': claim}));
           } on McpPrivateWriteRefusal catch (refusal) {
             return _result(refusal.output, error: true);
           }

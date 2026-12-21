@@ -3,10 +3,12 @@ import 'dart:convert';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/phantom_pending_forward.dart';
 import 'package:tentura_server/domain/port/agent_activity_port.dart';
 
 import '../database/tentura_db.dart';
+import 'field_population_sql.dart';
 
 @Injectable(as: AgentActivityPort)
 final class AgentActivityRepository implements AgentActivityPort {
@@ -23,12 +25,12 @@ final class AgentActivityRepository implements AgentActivityPort {
     final rows = await _read(
       owner,
       r'''
-AND o.grant_id = $2::text::uuid
-AND ($3::text IS NULL OR (o.created_at, o.id) < (
+AND o.grant_id = $3::text::uuid
+AND ($4::text IS NULL OR (o.created_at, o.id) < (
   SELECT created_at, id FROM public.agent_operation
-  WHERE grant_id = o.grant_id AND id = $3::text::uuid AND state = 'done'
+  WHERE grant_id = o.grant_id AND id = $4::text::uuid AND state = 'done'
 ))
-ORDER BY o.created_at DESC, o.id DESC LIMIT $4
+ORDER BY o.created_at DESC, o.id DESC LIMIT $5
 ''',
       [
         Variable.withString(grantId),
@@ -44,7 +46,7 @@ ORDER BY o.created_at DESC, o.id DESC LIMIT $4
   @override
   Future<AgentActivity?> lock(String owner, String id) async => (await _read(
     owner,
-    r'AND o.id = $2::text::uuid FOR UPDATE OF o',
+    r'AND o.id = $3::text::uuid FOR UPDATE OF o',
     [Variable.withString(id)],
   )).singleOrNull;
 
@@ -58,7 +60,7 @@ ORDER BY o.created_at DESC, o.id DESC LIMIT $4
     final rows = await _db
         .customSelect(
           '''
-WITH page AS (
+WITH $fieldPopulationCtesSql, page AS (
   SELECT o.* FROM public.agent_operation o
   JOIN public.agent_grant g ON g.id = o.grant_id
   WHERE g.user_id = \$1 AND o.state = 'done' $filter
@@ -83,11 +85,16 @@ LEFT JOIN public.beacon b ON t.tool = 'tentura_request_draft' AND b.id = t.targe
 LEFT JOIN public.vote_user v ON v.subject = \$1 AND v.object = t.result->>'person_id'
   AND v.amount = 1 AND v.connection_id = t.undo_handle
 LEFT JOIN public.phantom p ON p.id = t.target AND p.owner_id = \$1
-LEFT JOIN public."user" u ON u.id = t.target AND NOT public.block_hides(\$1, u.id)
+LEFT JOIN population visible_target ON visible_target.id = t.target
+LEFT JOIN public."user" u ON u.id = visible_target.id AND NOT public.block_hides(\$1, u.id)
 LEFT JOIN public.user_contact c ON c.subject_id = u.id AND c.viewer_id = \$1
 ORDER BY t.created_at DESC, t.id DESC, t.chunk_index, t.effect_index
 ''',
-          variables: [Variable.withString(owner), ...variables],
+          variables: [
+            Variable.withString(owner),
+            Variable.withString(kConstellationContext),
+            ...variables,
+          ],
         )
         .get();
     final items = <String, AgentActivity>{};
