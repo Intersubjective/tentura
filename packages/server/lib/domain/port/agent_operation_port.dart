@@ -37,6 +37,10 @@ final class AgentOperationAcquired extends AgentOperationClaim {
 
   final int fence;
   final Set<int> completedChunks;
+
+  /// The first chunk index no earlier lease of this operation committed.
+  int get nextChunk =>
+      completedChunks.fold(0, (next, index) => index < next ? next : index + 1);
 }
 
 final class AgentOperationInProgress extends AgentOperationClaim {
@@ -254,6 +258,12 @@ abstract interface class AgentOperationPort {
     required Future<List<AgentOperationEffect>> Function() mutate,
     required Future<void> Function() settleBudget,
   });
+
+  /// Extends a live claim's lease from inside the domain transaction doing
+  /// its work, so a long write keeps its claim; the operation row then stays
+  /// locked until that transaction ends. Take it after the tool's domain
+  /// locks. Throws [AgentOperationStaleFence] once the claim is lost.
+  Future<void> renewLease(AgentOperationKey key, int fence);
 
   /// Committed effects in input order, including chunks from a previous lease.
   Future<List<AgentOperationEffect>> effects(AgentOperationKey key);

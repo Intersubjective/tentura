@@ -761,6 +761,9 @@
               "questions"
             ]
           },
+          "message_id": {
+            "type": "string"
+          },
           "cursor": {
             "type": "string"
           },
@@ -777,6 +780,194 @@
       },
       "outputSchema": {
         "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "authorId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": "object"
+                },
+                "createdAt": {
+                  "type": "string"
+                },
+                "authorTitle": {
+                  "type": "object"
+                },
+                "poll": {
+                  "type": "object"
+                },
+                "baton": {
+                  "type": "object"
+                },
+                "replyTo": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "messageId": {
+                      "type": "string"
+                    },
+                    "authorId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "excerpt": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "mentions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "mentionSpans": {
+                  "type": "array"
+                },
+                "quotedFact": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "factCardId": {
+                      "type": "string"
+                    },
+                    "seq": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "linkedFactCardId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "linkedPollingId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "promotedRequestId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "linkedItem": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "integer"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "title": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "attachments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "integer"
+                      },
+                      "mime": {
+                        "type": "string"
+                      },
+                      "sizeBytes": {
+                        "type": "integer"
+                      },
+                      "fileName": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "editedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reactions": {
+                  "type": "object"
+                },
+                "myReaction": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "event": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "semanticMarker": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "systemMessageKind": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "payload": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "required": [
           "items",
           "nextCursor"
@@ -2881,8 +3072,7 @@
                 }
               },
               "required": [
-                "rowIndex",
-                "id"
+                "rowIndex"
               ]
             }
           },
@@ -5061,7 +5251,10 @@
             "enum": [
               "author",
               "helper",
-              "forwarded"
+              "forwarded",
+              "steward",
+              "offered",
+              "context"
             ]
           },
           "cursor": {

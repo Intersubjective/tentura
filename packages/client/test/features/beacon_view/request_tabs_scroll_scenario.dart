@@ -1,17 +1,28 @@
 import 'dart:async';
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get_it/get_it.dart';
 import 'package:mockito/mockito.dart';
+import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/attention/attention_actor_profiles_case.dart';
+import 'package:tentura/domain/entity/author_invite.dart';
+import 'package:tentura/domain/entity/beacon_participant.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
+import 'package:tentura/domain/entity/coordination_response_type.dart';
+import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/room_message.dart';
+import 'package:tentura/domain/use_case/author_invite_case.dart';
 import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
+import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
 import 'package:tentura/features/beacon_threads/domain/room_host.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/thread_host_cubit.dart';
@@ -25,11 +36,21 @@ import 'package:tentura/features/beacon_view/ui/screen/beacon_view_screen.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_now_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_surface.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_surface.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_showcase_surface.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_surface_tabs.dart';
+import 'package:tentura/features/beacon_view/ui/widget/closed_request_banner.dart';
+import 'package:tentura/features/beacon_view/ui/widget/beacon_my_invite_banner.dart';
+import 'package:tentura/features/beacon_view/ui/widget/request_access_reason_banner.dart';
+import 'package:tentura/features/closure/domain/entity/closure_result.dart';
+import 'package:tentura/features/closure/domain/entity/closure_role.dart';
+import 'package:tentura/features/closure/domain/entity/closure_state.dart';
+import 'package:tentura/features/closure/domain/use_case/closure_case.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/util/snack_bar_clearance.dart';
 import 'package:tentura/ui/widget/basic_chat_body.dart';
 
+import '../../support/first_load_gate_finders.dart';
 import '../../support/phone_surface.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
@@ -37,9 +58,14 @@ import '../beacon_threads/room_cubit_fakes.dart';
 import '../beacon_threads/support/compact_composer.dart';
 import '../beacon_threads/support/room_send_harness.dart';
 
+import '../inbox/author_invite_test_support.dart';
 import 'beacon_detail_header_finders.dart';
+import 'beacon_view_case_test_support.dart'
+    show FakeBeaconViewClosureRepository;
 import 'beacon_view_screen_harness.dart';
+import 'request_discussion_wire.dart';
 import 'request_phone_fixtures.dart';
+import 'request_reading_finders.dart' as reading;
 
 const _childCount = 22;
 String _childId(int index) => 'child-$index';
@@ -595,7 +621,7 @@ Future<SeededRequestRoom> seedRequestRoom(
         author: author,
       ),
   ];
-  registerRoomCubitProfileCubit(kBeaconViewHarnessAuthorId);
+  registerRoomCubitProfileCubit(repo.userId);
   final cubits = <RoomCubit>[];
   addTearDown(() async {
     // The room lease already closed the rooms of a Chat that was left.
@@ -794,5 +820,519 @@ void requestComposerPhoneScenario() {
         expectCompactBar(tester);
       },
     );
+  });
+}
+
+final _tabs = find.byType(BeaconSurfaceTabs);
+final _strip = find.descendant(
+  of: _tabs,
+  matching: find.byType(TenturaUnderlineTabs),
+);
+
+void expectWholeMessage(WidgetTester tester, String id) {
+  final tile = reading.messageTile(id);
+  expect(tile, findsOneWidget);
+  final viewport = tester.getRect(roomViewport);
+  expect(viewport.bottom, lessThanOrEqualTo(tester.getTopLeft(roomBar).dy));
+  expect(
+    viewport.expandToInclude(tester.getRect(tile)),
+    viewport,
+    reason: 'Message $id must fit entirely inside the visible message list',
+  );
+}
+
+void _expectChat(WidgetTester tester, Size size) {
+  final strip = tester.widget<TenturaUnderlineTabs>(_strip);
+  expect(strip.tabIds![strip.selectedIndex], TestIds.beaconTabRoom);
+  final screen = Offset.zero & size;
+  for (final finder in [_tabs, roomBar, roomInput]) {
+    final rect = tester.getRect(finder);
+    expect(rect.isEmpty, isFalse);
+    expect(screen.expandToInclude(rect), screen);
+  }
+  expect(roomInput.hitTestable(), findsOneWidget);
+}
+
+void _measureFirstOpen(WidgetTester tester, Size size, Locale locale) {
+  final context = tester.element(roomInput);
+  expect(Localizations.localeOf(context), locale);
+  expect(MediaQuery.sizeOf(context), size);
+  expect(MediaQuery.viewInsetsOf(context).bottom, 0);
+  expect(MediaQuery.paddingOf(context), EdgeInsets.zero);
+  expect(inputField(tester).controller!.text, isEmpty);
+  for (final type in [
+    ClosedRequestBanner,
+    BeaconMyInviteBanner,
+    RequestAccessReasonBanner,
+    MaterialBanner,
+  ]) {
+    expect(find.byType(type), findsNothing);
+  }
+  final viewport = tester.getRect(roomViewport);
+  final tabs = tester.getRect(_tabs);
+  final bar = tester.getRect(roomBar);
+  debugPrint(
+    'Request $locale $size viewport=$viewport tabs=$tabs top=${tabs.top} composer=$bar fraction=${viewport.height / size.height}',
+  );
+  expect(viewport.top, greaterThanOrEqualTo(tabs.bottom));
+  expect(viewport.bottom, lessThanOrEqualTo(bar.top));
+  if (size == kPhoneSurface) {
+    expect(
+      viewport.height,
+      greaterThanOrEqualTo(.70 * size.height),
+      reason:
+          'The visible message list alone occupies 70% of the app on first open',
+    );
+  }
+}
+
+Future<void> _touchHistory(
+  WidgetTester tester,
+  String oldest,
+  String newest,
+) async {
+  final top = tester.getTopLeft(_tabs).dy;
+  for (final target in [oldest, newest]) {
+    final direction = target == oldest ? 1.0 : -1.0;
+    for (var n = 0; n < 32; n++) {
+      final position = tester.state<ScrollableState>(roomViewport).position;
+      if ((target == oldest ? position.extentBefore : position.extentAfter) <
+          .5) {
+        break;
+      }
+      await tester.drag(
+        roomViewport,
+        Offset(0, direction * tester.getSize(roomViewport).height * .8),
+      );
+      await _settleBriefly(tester);
+      expect(tester.getTopLeft(_tabs).dy, closeTo(top, .5));
+    }
+    expectWholeMessage(tester, target);
+    final y = tester.getTopLeft(_tabs).dy;
+    debugPrint('Request reached $target tabs.top=$y initial=$top');
+    expect(y, closeTo(top, .5));
+  }
+}
+
+void _expectAccessibleControls(WidgetTester tester) {
+  final strip = tester.widget<TenturaUnderlineTabs>(_strip);
+  final ids = strip.tabIds!;
+  expect(
+    ids,
+    containsAll([
+      TestIds.beaconTabNow,
+      TestIds.beaconTabRoom,
+      TestIds.beaconTabPeople,
+    ]),
+  );
+  for (final control in [
+    for (final id in ids) find.byKey(ValueKey(id)),
+    roomInput,
+    roomSend,
+  ]) {
+    expect(control.hitTestable(), findsOneWidget, reason: '$control');
+    final size = tester.getSize(control);
+    expect(
+      size.shortestSide,
+      greaterThanOrEqualTo(kMinInteractiveDimension),
+      reason: '$control: $size',
+    );
+    expect(
+      tester.getSemantics(control).label.trim(),
+      isNotEmpty,
+      reason: '$control',
+    );
+  }
+}
+
+void requestPhoneSpaceScenario(Size size) {
+  group('Request first open at $size', () {
+    tearDown(unregisterBeaconViewHarnessGetIt);
+    for (final locale in [const Locale('ru'), const Locale('en')]) {
+      testWidgets(
+        '$locale photo Discussion gives messages the available height and pins navigation during touch scroll',
+        (tester) async {
+          if (size == kPhoneSurface) await usePhoneSurface(tester);
+          await withPhotoDiscussion(tester, size, locale, (wire) async {
+            _measureFirstOpen(tester, size, locale);
+            _expectChat(tester, size);
+            expect(reading.toolbarTitle(challengeTitle), findsOneWidget);
+            expectWholeMessage(tester, wire.newest);
+            expect(
+              find.textContaining('Идея проекта 24', findRichText: true),
+              findsWidgets,
+            );
+            await _touchHistory(tester, wire.oldest, wire.newest);
+          });
+        },
+      );
+    }
+    testWidgets('Discussion controls have labelled 48 px touch targets', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await withPhotoDiscussion(tester, size, const Locale('ru'), (
+          wire,
+        ) async {
+          _expectAccessibleControls(tester);
+        });
+      } finally {
+        semantics.dispose();
+      }
+    });
+    testWidgets(
+      'both the Overview tab and the photo Request title open its content',
+      (tester) async {
+        await withPhotoDiscussion(tester, size, const Locale('ru'), (
+          wire,
+        ) async {
+          for (final target in [
+            reading.overviewTab,
+            reading.toolbarTitle(challengeTitle),
+          ]) {
+            expect(reading.discussion, findsOneWidget);
+            await tester.tap(target);
+            await reading.settleReading(tester);
+            reading.expectOverviewStart(tester);
+            await tester.tap(reading.discussionTab);
+            await reading.settleReading(tester);
+          }
+        });
+      },
+    );
+  });
+}
+
+// Overview also reads a personal result when the helper returns after close.
+class _FinalizedWithoutPersonalResult extends FakeBeaconViewClosureRepository {
+  @override
+  Future<ClosureResult?> fetchResultForViewer(String beaconId) async => null;
+
+  @override
+  Future<ClosureState> fetchState(String beaconId) async => ClosureState(
+    epoch: 1,
+    status: 1,
+    role: ClosureRole.voter,
+    members: const [],
+    closesAt: kBeaconViewHarnessNow,
+  );
+}
+
+void requestPhoneContentScenario() {
+  group('Russian Request on a 375×667 phone', () {
+    setUpAll(loadBundledBodyFont);
+    tearDown(unregisterBeaconViewHarnessGetIt);
+    const ru = Locale('ru');
+    for (final photos in [0, 1, 3]) {
+      for (final count in [0, 1, 24]) {
+        for (final plan in [false, if (photos == 1 && count == 24) true]) {
+          testWidgets(
+            '$photos photos and $count messages, Plan=$plan: pinned tabs, visible composer and Discussion content',
+            (tester) async {
+              await usePhoneSurface(tester);
+              final room = await seedRequestRoom(tester, messageCount: count);
+              final author = beaconViewHarnessAuthorState();
+              await pumpBeaconViewHarness(
+                tester,
+                size: kPhoneSurface,
+                locale: ru,
+                beaconState: author.copyWith(
+                  beacon: author.beacon.copyWith(
+                    title: challengeTitle,
+                    images: [
+                      for (var i = 0; i < photos; i++)
+                        kRequestPhoto.copyWith(id: 'Irequestphoto$i'),
+                    ],
+                  ),
+                ),
+                threadsState: beaconViewHarnessThreadsState(),
+                plan: plan ? kBeaconViewHarnessOneStepPlan : null,
+                viewTab: kBeaconViewTabThreads,
+                host: room.host,
+                roomRepo: room.repo,
+              );
+              await _settleBriefly(tester);
+              expect(
+                find.byKey(TestIds.key(TestIds.beaconTabPlan)),
+                plan ? findsOneWidget : findsNothing,
+              );
+              _expectChat(tester, kPhoneSurface);
+              final top = tester.getTopLeft(_tabs).dy;
+              if (count == 0) {
+                final empty = find.byKey(const Key('beaconRoomEmptyState'));
+                expect(empty, findsOneWidget);
+                expect(
+                  tester.getCenter(empty).dy,
+                  inInclusiveRange(
+                    tester.getBottomLeft(_tabs).dy,
+                    tester.getTopLeft(roomBar).dy,
+                  ),
+                );
+              } else {
+                expectLatestMessageAboveComposer(tester, room);
+              }
+              if (count > 1) {
+                _measureFirstOpen(tester, kPhoneSurface, ru);
+                await _touchHistory(
+                  tester,
+                  room.repo.messages.first.id,
+                  room.repo.messages.last.id,
+                );
+              } else {
+                await tester.drag(reading.discussion, const Offset(0, 120));
+                await _settleBriefly(tester);
+              }
+              expect(tester.getTopLeft(_tabs).dy, closeTo(top, .5));
+              expect(tester.takeException(), isNull);
+            },
+          );
+        }
+      }
+    }
+    testWidgets(
+      'double text size keeps every tab label, the composer and the latest message fully visible',
+      (tester) async {
+        await usePhoneSurface(tester);
+        final room = await openPhotoDiscussion(
+          tester,
+          textScaler: const TextScaler.linear(2),
+        );
+        _expectChat(tester, kPhoneSurface);
+        expectLatestMessageAboveComposer(tester, room);
+        final tabs = tester.getRect(_tabs);
+        for (final label in tester.widget<TenturaUnderlineTabs>(_strip).tabs) {
+          final text = find.descendant(of: _tabs, matching: find.text(label));
+          expect(text, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(text);
+          expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+          expect(
+            tabs.expandToInclude(tester.getRect(text)),
+            tabs,
+            reason: label,
+          );
+        }
+        await _touchHistory(
+          tester,
+          room.repo.messages.first.id,
+          room.repo.messages.last.id,
+        );
+        _expectChat(tester, kPhoneSurface);
+        expect(tester.takeException(), isNull);
+      },
+    );
+    testWidgets(
+      'sending my own message clears the draft and keeps the reply above the composer',
+      (tester) async {
+        await usePhoneSurface(tester);
+        await withPhotoDiscussion(tester, kPhoneSurface, ru, (wire) async {
+          final top = tester.getTopLeft(_tabs).dy;
+          const body = 'Готовлю презентацию';
+          await tester.enterText(roomInput, body);
+          await pumpSendFrames(tester);
+          await tester.tap(roomSend);
+          await _settleBriefly(tester);
+          expect(
+            wire.requestsFor('RoomMessageCreate').single.variables['body'],
+            body,
+          );
+          expect(reading.draftText(tester), isEmpty);
+          expect(find.textContaining(body, findRichText: true), findsOneWidget);
+          expectWholeMessage(tester, wire.newest);
+          expect(tester.getTopLeft(_tabs).dy, closeTo(top, .5));
+        });
+      },
+    );
+    for (final status in [
+      BeaconStatus.open,
+      BeaconStatus.enoughHelp,
+      BeaconStatus.closed,
+    ]) {
+      final slow = status == BeaconStatus.enoughHelp;
+      testWidgets(
+        'admitted helper opens ${status.name} Discussion ${slow ? 'after a delayed first read' : 'immediately'} and retains access across tabs',
+        (tester) async {
+          await usePhoneSurface(tester);
+          if (status == BeaconStatus.closed) {
+            GetIt.I.registerSingleton<ClosureCase>(
+              ClosureCase(_FinalizedWithoutPersonalResult()),
+            );
+            addTearDown(() => GetIt.I.unregister<ClosureCase>());
+          }
+          const helper = Profile(id: 'Uhelper000001', displayName: 'Мария');
+          final base = beaconViewHarnessAuthorState();
+          final state = base.copyWith(
+            beacon: base.beacon.copyWith(
+              title: challengeTitle,
+              images: const [kRequestPhoto],
+              status: status,
+              accessLevel: BeaconAccessLevel.member,
+            ),
+            myProfile: helper,
+            isHelpOffered: true,
+            offersRead: BeaconContextSlice.loaded,
+            helpOffers: [
+              TimelineHelpOffer(
+                user: helper,
+                message: 'Помогу',
+                createdAt: kBeaconViewHarnessNow,
+                updatedAt: kBeaconViewHarnessNow,
+                coordinationResponse: CoordinationResponseType.useful,
+                admissionAction: HelpOfferAdmissionAction.accept,
+                roomAccess: RoomAccessBits.admitted,
+              ),
+            ],
+            roomParticipants: [
+              ...base.roomParticipants,
+              BeaconParticipant(
+                id: 'p-helper',
+                beaconId: kBeaconViewHarnessBeaconId,
+                userId: helper.id,
+                role: BeaconParticipantRoleBits.helper,
+                status: BeaconParticipantStatusBits.committed,
+                roomAccess: RoomAccessBits.admitted,
+                createdAt: kBeaconViewHarnessNow,
+                updatedAt: kBeaconViewHarnessNow,
+              ),
+            ],
+          );
+          final gate = slow ? Completer<void>() : null;
+          final repo = FakeBeaconThreadsRepository(userId: helper.id)
+            ..participants = state.roomParticipants
+            ..fetchMessagesCompleter = gate;
+          final room = await seedRequestRoom(
+            tester,
+            messageCount: 24,
+            repository: repo,
+          );
+          try {
+            await pumpBeaconViewHarness(
+              tester,
+              size: kPhoneSurface,
+              locale: ru,
+              beaconState: state,
+              threadsState: beaconViewHarnessThreadsState(
+                authorId: helper.id,
+                threads: [
+                  RequestThread(
+                    threadId: RequestThread.generalId,
+                    kind: RequestThreadKind.general,
+                    lastSeenAt: repo.messages.last.createdAt,
+                  ),
+                ],
+              ),
+              viewTab: kBeaconViewTabThreads,
+              host: room.host,
+              roomRepo: repo,
+            );
+            if (slow) {
+              await tester.pump(const Duration(milliseconds: 250));
+              expect(firstLoadGateOverlayCount(), 1);
+              expect(roomInput, findsNothing);
+              expect(reading.messageTile(repo.messages.last.id), findsNothing);
+            }
+          } finally {
+            gate?.complete();
+          }
+          await _settleBriefly(tester);
+          final top = tester.getTopLeft(_tabs).dy;
+          void expectAccess() {
+            expectLatestMessageAboveComposer(tester, room);
+            if (status == BeaconStatus.closed) {
+              expect(inputField(tester).enabled, isFalse);
+              expect(
+                find.text(lookupL10n(ru).beaconRoomMessageReadOnlyHint),
+                findsOneWidget,
+              );
+            } else {
+              _expectChat(tester, kPhoneSurface);
+              expect(inputField(tester).enabled, isTrue);
+            }
+          }
+
+          expectAccess();
+          if (status != BeaconStatus.closed) {
+            _measureFirstOpen(tester, kPhoneSurface, ru);
+          }
+          await tester.tap(reading.overviewTab, kind: PointerDeviceKind.mouse);
+          await _settleBriefly(tester);
+          expect(reading.overview, findsOneWidget);
+          expect(tester.getTopLeft(_tabs).dy, closeTo(top, .5));
+          await tester.tap(
+            reading.discussionTab,
+            kind: PointerDeviceKind.mouse,
+          );
+          await _settleBriefly(tester);
+          expectAccess();
+          expect(tester.getTopLeft(_tabs).dy, closeTo(top, .5));
+        },
+      );
+    }
+    for (final invited in [false, true]) {
+      testWidgets(
+        invited
+            ? 'a pending invite offers a decision but no access to Discussion'
+            : 'an observer following a Discussion link only has the public showcase',
+        (tester) async {
+          await usePhoneSurface(tester);
+          final author = beaconViewHarnessAuthorState();
+          const note = 'Нужна помощь с презентацией';
+          final viewer = invited ? 'invitee' : 'outsider';
+          await pumpBeaconViewHarness(
+            tester,
+            size: kPhoneSurface,
+            locale: ru,
+            afterGetItRegistered: invited
+                ? () async {
+                    final invites = FakeAuthorInvitePort()
+                      ..pending = [
+                        PendingAuthorInvite(
+                          id: 'Iinvite',
+                          beaconId: kBeaconViewHarnessBeaconId,
+                          beaconTitle: challengeTitle,
+                          inviterId: author.myProfile.id,
+                          createdAt: kBeaconViewHarnessNow,
+                          note: note,
+                        ),
+                      ];
+                    await GetIt.I.unregister<AuthorInviteCase>();
+                    await GetIt.I.unregister<AttentionActorProfilesCase>();
+                    GetIt.I
+                      ..registerSingleton<AuthorInviteCase>(
+                        buildAuthorInviteCase(invites),
+                      )
+                      ..registerSingleton<AttentionActorProfilesCase>(
+                        buildActorProfiles([author.myProfile]),
+                      );
+                  }
+                : null,
+            beaconState: author.copyWith(
+              beacon: author.beacon.copyWith(
+                title: challengeTitle,
+                accessLevel: BeaconAccessLevel.observer,
+              ),
+              myProfile: Profile(id: viewer, displayName: viewer),
+              roomParticipants: const [],
+            ),
+            threadsState: beaconViewHarnessThreadsState(authorId: viewer),
+            viewTab: kBeaconViewTabThreads,
+          );
+          await _settleBriefly(tester);
+          expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+          expect(find.text(challengeTitle), findsWidgets);
+          expect(_tabs, findsNothing);
+          expect(reading.discussion, findsNothing);
+          expect(roomInput, findsNothing);
+          expect(roomSend, findsNothing);
+          for (final decision in [
+            find.text(note),
+            find.byKey(BeaconMyInviteBanner.acceptKey),
+            find.byKey(BeaconMyInviteBanner.declineKey),
+          ]) {
+            expect(decision, invited ? findsOneWidget : findsNothing);
+          }
+        },
+      );
+    }
   });
 }

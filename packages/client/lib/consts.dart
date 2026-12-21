@@ -237,8 +237,12 @@ const kQaIntegrationTestMode = bool.fromEnvironment(
 const kQaWebDriverSemantics = bool.fromEnvironment('QA_WEBDRIVER_SEMANTICS');
 
 /// Share URL for invitation codes — `/invite/I…` on the public origin.
+///
+/// An unconfigured build (no `SERVER_NAME`) falls back to a localhost origin so
+/// the link is never a bare relative path that cannot be opened or scanned.
 Uri inviteShareUri(String invitationId) {
-  return Uri.parse(kServerName).replace(path: '/invite/$invitationId');
+  final origin = kServerName.isEmpty ? 'http://localhost' : kServerName;
+  return Uri.parse(origin).replace(path: '/invite/$invitationId');
 }
 
 /// Resolves a server-relative link (e.g. `/invite/<code>?r=<id>`) against the

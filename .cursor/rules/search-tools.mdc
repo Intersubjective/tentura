@@ -1,5 +1,5 @@
 ---
-description: Token-minimizing exploration ladder (Serena MCP, then Grep/Glob); use when exploring the codebase or answering how/where questions. The 1-line ladder also lives in AGENTS.md.
+description: Token-minimizing exploration ladder (known path, then Grep/Glob); use when exploring the codebase or answering how/where questions. The 1-line ladder also lives in AGENTS.md.
 alwaysApply: false
 ---
 
@@ -13,27 +13,11 @@ If you already have an exact file path (stack trace, test failure, explicit refe
 
 Do **not** do broad searches in this case.
 
-## 2) Semantic exploration (\"how does X work\", \"where is Y\") → Serena MCP
+## 2) Everything else → Grep/Glob, then Read
 
-When you need LSP-accurate navigation, blast radius, or file structure, use the **Serena** MCP server (`serena` in `.cursor/mcp.json`). It is a **shared HTTP** server (`http://127.0.0.1:24601/mcp`, systemd unit `serena-tentura.service`) — do **not** spawn stdio Serena; every new agent/client must connect to that URL. Read each tool's schema from the MCP descriptors before calling.
+Use `Grep`/`Glob` for symbols, references and structure, then `Read` only the file(s) and line ranges you are about to modify. For "how does X work" questions that need meaning rather than a string match, `scripts/ollama_explore.py` is the semantic helper.
 
-- **`get_symbols_overview`** — top-level symbols in a file (prefer over reading whole files)
-- **`find_symbol`** — locate a class/function/variable by name
-- **`find_declaration`** — go to definition
-- **`find_referencing_symbols`** — who references a symbol (impact / blast radius)
-- **`find_implementations`** — implementations of an interface/abstract symbol
-- **`search_for_pattern`** — regex search across the project
-- **`find_file`** — locate files by name/path fragment
-
-Project `tentura` is already active on the shared server. Only call **`activate_project`** if Serena reports no active project.
-
-Use `Read` only for the specific file(s) and line ranges you are about to modify.
-
-## 3) Grep/Glob fallback only
-
-Use `Grep`/`Glob` **only** when:
-- Serena MCP is unavailable or the language server is not ready, or
-- you have an exact string/symbol and need a precise match quickly.
+**Serena MCP is switched off (2026-12-20).** Measured over three days, Alloy workers called it 0 times in 317 Claude sessions and 272 Cursor transcripts and once in 80 Codex logs, while the shared server held about 7 GB of RAM and indexed only the main checkout (worktree and pipeline-slot runs would have seen stale code). `serena-tentura.service` is stopped and disabled and the `serena` entries are removed from `.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml` and `.claude/settings.json`. The `.serena/` folder (project config and memories) is kept. To bring it back: restore those four entries (`type: http`, `http://127.0.0.1:24601/mcp`), `systemctl --user enable --now serena-tentura.service`, and restore the `mem_guard.py` restart rule if memory pressure returns.
 
 ## Generated Dart files — avoid reading/editing
 

@@ -85,16 +85,18 @@ Future<void> main() => McpPgFixture.register('request_search', (fixture) {
       String description = '',
       int status = _open,
       bool published = true,
+      String? parent,
     }) async {
       final id = generateId('B');
       await harness.oauth.query(
         '''
-INSERT INTO public.beacon
-  (id, user_id, title, description, kind, status, is_discoverable, published_at)
+INSERT INTO public.beacon (id, user_id, title, description, kind, status,
+  is_discoverable, published_at, parent_beacon_id)
 VALUES (@id, @author, @title, @description, 0, @status, false,
-  CASE WHEN @published THEN now() ELSE NULL END)
+  CASE WHEN @published THEN now() ELSE NULL END, @parent)
 ''',
         {
+          'parent': parent,
           'id': id,
           'author': author,
           'title': title,
@@ -687,6 +689,82 @@ VALUES (@id, @sender, @viewer)
           _expectInvalidParams(await call(args));
         });
       }
+    });
+
+    // Every Request the viewer can open by ID must also be findable by its
+    // title, whatever grants the read access (m0319 beacon_can_read_content).
+    group('every readable Request is findable', () {
+      // The viewer opens [id] with tentura_request_get, as a precondition:
+      // search must not be stricter than reading by ID.
+      Future<void> expectReadableById(String id) async {
+        final response = await callPeopleReadTool(
+          harness,
+          token,
+          'tentura_request_get',
+          {'request_id': id},
+        );
+        expect(_errorOf(response), isNull, reason: response.body);
+        expect(_resultOf(response), isNotNull, reason: response.body);
+      }
+
+      Future<void> expectFound(String id, String query) async {
+        await expectReadableById(id);
+        expect(await ids({'query': query}), [id]);
+        expect(await allIds({'query': query}), [id]);
+      }
+
+      test('a steward finds the Request they steward by title', () async {
+        final stewarded = await request(otherAuthor, 'Mend the orchard gate');
+        await request(stranger, 'Mend the orchard wall');
+        await harness.oauth.query(
+          'INSERT INTO public.beacon_steward (beacon_id, user_id) '
+          'VALUES (@id, @viewer)',
+          {'id': stewarded, 'viewer': viewer},
+        );
+
+        await expectFound(stewarded, 'orchard');
+      });
+
+      test(
+        'a pending helper offer makes the Request findable by title',
+        () async {
+          final offered = await request(otherAuthor, 'Sort the seed library');
+          await request(stranger, 'Sort the seed bank');
+          // The offer goes through the app path; the share that let the
+          // viewer see the Request is then retired directly (no domain path
+          // cancels a share once its recipient has an active offer), so the
+          // pending offer is the viewer's only relation.
+          await forward(offered);
+          await getIt<HelpOfferCase>().offerHelp(
+            beaconId: offered,
+            userId: viewer,
+            message: 'I can label packets.',
+          );
+          await harness.oauth.query(
+            'UPDATE public.beacon_forward_edge SET cancelled_at = now() '
+            'WHERE beacon_id = @id AND recipient_id = @viewer',
+            {'id': offered, 'viewer': viewer},
+          );
+
+          await expectFound(offered, 'seed');
+        },
+      );
+
+      test(
+        'a child Request readable through its parent is findable by title',
+        () async {
+          final parent = await request(otherAuthor, 'Community allotment');
+          await admit(parent);
+          final child = await request(
+            otherAuthor,
+            'Water the pumpkin beds',
+            parent: parent,
+          );
+          await request(stranger, 'Water the pumpkin patch');
+
+          await expectFound(child, 'pumpkin');
+        },
+      );
     });
   });
 });

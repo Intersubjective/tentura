@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/consts.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/account_credential_entity.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
@@ -13,10 +15,12 @@ import 'package:tentura_server/domain/port/meritrank_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/port/vote_user_friendship_lookup_port.dart';
 import 'package:tentura_server/domain/port/witness_window_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/closure_expiry_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/email_auth_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
+import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'package:tentura_server/domain/util/email_auth_util.dart';
 
@@ -277,6 +281,102 @@ final class QaIntegrationController extends BaseController {
     );
   }
 
+  /// First-circle fixture (B14): a fresh organizer who owns the published
+  /// activity Request of the first-circle eval scenario and whose assistant
+  /// holds an agent grant on [resource], with the scenario's 25 synthetic
+  /// people. Nothing is created for the people: the assistant does that.
+  Future<Response> firstCircleFixture(
+    Request request, {
+    required BeaconCase beacons,
+    required QaAgentGrantFixtureCase grants,
+    required Uri resource,
+  }) async {
+    if (!isQaRequestAllowed(request, env)) {
+      return Response.notFound(null);
+    }
+
+    final body = await readJsonObject(request);
+    if (body == null) {
+      return invalidJsonBodyResponse();
+    }
+
+    final runId = (body['runId'] as String? ?? '').trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9_-]{3,64}$').hasMatch(runId)) {
+      return Response.badRequest(body: 'runId must match [a-z0-9_-]{3,64}');
+    }
+    final organizerEmail = _normalizeQaEmail(
+      'it-first-circle-$runId@test.tentura.local',
+    );
+    if (organizerEmail == null) {
+      return Response.badRequest(body: 'invalid QA email');
+    }
+    final scenario = File(_firstCircleScenarioPath);
+    if (!scenario.existsSync()) {
+      return Response.internalServerError(
+        body: 'Run the server from packages/server: $_firstCircleScenarioPath',
+      );
+    }
+    final fixture = switch (jsonDecode(await scenario.readAsString())) {
+      {
+        'activity': {'title': final String title, 'body': final String post},
+        'run_key': final String runKey,
+        'people': final List<Object?> people,
+      } =>
+        (title: title, post: post, runKey: runKey, people: people),
+      _ => throw const FormatException('Invalid first-circle scenario'),
+    };
+
+    final organizer = await _ensureQaUser(organizerEmail);
+    _realtimeSocketGate.registerBootstrappedUser(organizer.id);
+    final activity = await beacons.create(
+      userId: organizer.id,
+      title: fixture.title,
+      description: fixture.post,
+    );
+    final token = await grants.issue(
+      userId: organizer.id,
+      resource: resource,
+      scopes: _firstCircleScopes,
+      policy: (
+        confirmMode: AgentConfirmMode.negativeOnly,
+        admissionMode: AgentAdmissionMode.off,
+        dailyOutwardBudget: kDefaultAgentDailyOutwardBudget,
+      ),
+      termsVersion: env.agentTermsVersion,
+    );
+    if (token == null) {
+      return Response(503, body: 'Agent client registration is full');
+    }
+
+    return Response.ok(
+      jsonEncode({
+        'organizerEmail': organizerEmail,
+        'organizerUserId': organizer.id,
+        'mcpToken': token,
+        'requestId': activity.id,
+        'requestTitle': fixture.title,
+        'runKey': '${fixture.runKey}-$runId',
+        'postBody': fixture.post,
+        'people': [
+          for (final person in fixture.people)
+            if (person case {
+              'item_key': final String itemKey,
+              'name': final String name,
+              'email': final String email,
+              'selected': final bool selected,
+            })
+              {
+                'item_key': itemKey,
+                'name': name,
+                'email': email,
+                'selected': selected,
+              },
+        ],
+      }),
+      headers: _jsonNoStore,
+    );
+  }
+
   Future<Response> realtimeSocket(Request request) async {
     if (!isQaRequestAllowed(request, env)) {
       return Response.notFound(null);
@@ -391,6 +491,16 @@ final class QaIntegrationController extends BaseController {
     }
     return normalized;
   }
+
+  static const _firstCircleScenarioPath =
+      'tool/agent_eval_fixtures/first-circle.json';
+  static const _firstCircleScopes = [
+    'tentura.read',
+    'discussions.read',
+    'people.write',
+    'field.write',
+    'requests.write',
+  ];
 
   Map<String, String> get _jsonNoStore => {
     kHeaderContentType: kContentApplicationJson,

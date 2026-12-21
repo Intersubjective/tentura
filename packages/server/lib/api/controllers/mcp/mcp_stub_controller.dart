@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
+import 'mcp_invites_prepare.dart';
 import 'mcp_onboarding_resume.dart';
 import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
@@ -297,10 +298,18 @@ final class McpStubController {
           await toolCall.checkBurst(principal.grantId);
           final tool = registry.toolFor(target, agent);
           if (tool == null) return _error(id, -32602, 'Unknown tool');
-          final scopes =
-              target == mcpRequestShareName && submitted?['preapprove'] == true
-              ? [...tool.requiredScopes, 'admission.write']
-              : tool.requiredScopes;
+          final scopes = switch (target) {
+            mcpRequestShareName when submitted?['preapprove'] == true => [
+              ...tool.requiredScopes,
+              'admission.write',
+            ],
+            // Naming a Request queues its share, as tentura_request_share does.
+            mcpInvitesPrepareName when submitted?['request_id'] != null => [
+              ...tool.requiredScopes,
+              'requests.write',
+            ],
+            _ => tool.requiredScopes,
+          };
           if (!permits(principal, scopes)) {
             return _insufficientScope(scopes);
           }
@@ -366,13 +375,16 @@ final class McpStubController {
           ],
         };
       case 'prompts/get':
-        final prompt = registry.prompts[target];
-        if (prompt == null) return _error(id, -32602, 'Unknown prompt');
+        if (!registry.prompts.containsKey(target)) {
+          return _error(id, -32602, 'Unknown prompt');
+        }
+        final text = registry.promptText(target, params['arguments']);
+        if (text == null) return _error(id, -32602, 'Invalid prompt arguments');
         result = {
           'messages': [
             {
               'role': 'user',
-              'content': {'type': 'text', 'text': prompt.text},
+              'content': {'type': 'text', 'text': text},
             },
           ],
         };

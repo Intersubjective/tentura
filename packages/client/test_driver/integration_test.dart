@@ -15,6 +15,7 @@ Future<void> main() => integrationDriver(
     if (!const {
       'type-field-query',
       'type-discussion-draft',
+      'request-phone-viewport',
       'activate-field-rule',
       'start-field-pan',
       'finish-field-pan',
@@ -28,6 +29,24 @@ Future<void> main() => integrationDriver(
       WebDriverSpec.W3c,
       uri: Uri.parse(Platform.environment['DRIVER_SESSION_URI']!),
     );
+    if (step == 'request-phone-viewport') {
+      // flutter drive does not always forward the app's debugPrint output.
+      stdout.writeln(
+        'Request Android soft keyboard: NOT RUN '
+        '(REQUIRE_ANDROID_IME unset; desktop Chrome emulation only). '
+        'Viewport: ${args?['width']}x${args?['height']}',
+      );
+      await browser.postRequest('goog/cdp/execute', {
+        'cmd': 'Emulation.setDeviceMetricsOverride',
+        'params': {
+          'width': args!['width'],
+          'height': args['height'],
+          'deviceScaleFactor': 1,
+          'mobile': false,
+        },
+      });
+      return true;
+    }
     if (step == 'start-field-pan' || step == 'finish-field-pan') {
       final x = args?['x'];
       final y = args?['y'];

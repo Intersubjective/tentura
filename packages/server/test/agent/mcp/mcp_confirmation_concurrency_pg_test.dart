@@ -1,6 +1,8 @@
 @Tags(['pg', 'multi-connection'])
 library;
 
+import 'dart:async';
+
 import 'package:test/test.dart';
 
 import 'mcp_confirmation_pg_fixture.dart';
@@ -15,17 +17,21 @@ Future<void> main() => ConfirmationPgFixture.register('race', (fixture) {
       await harness.expectPending(grant, id, 'confirm_id');
       expect(await harness.effects(), isEmpty);
 
-      final secondClient = harness.newProbe(harness.oauth);
-      final responses = await Future.wait([
-        harness.call(grant, id: id, confirm: true, rpcId: 'retry-one'),
-        harness.call(
-          grant,
-          id: id,
-          confirm: true,
-          via: secondClient,
-          rpcId: 'retry-two',
-        ),
-      ]);
+      // Hold the winner in flight until the other confirmation returns.
+      // After completion a matching retry legitimately replays the result.
+      final release = Completer<void>();
+      final calls = [
+        for (final rpcId in ['retry-one', 'retry-two'])
+          harness.call(
+            grant,
+            id: id,
+            confirm: true,
+            via: harness.newProbe(harness.oauth, beforeEffect: release.future),
+            rpcId: rpcId,
+          ),
+      ];
+      await Future.any(calls).whenComplete(release.complete);
+      final responses = await Future.wait(calls);
       final results = [
         confirmationResult(responses[0], rpcId: 'retry-one'),
         confirmationResult(responses[1], rpcId: 'retry-two'),

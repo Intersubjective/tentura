@@ -1,3 +1,4 @@
+import 'agent_operation_port.dart';
 import 'owner_graph_transaction_port.dart';
 
 typedef OnboardingPoint = ({double x, double y});
@@ -41,10 +42,14 @@ final class OnboardingRunBusy extends OnboardingRunClaim {
 final class OnboardingRunClaimed extends OnboardingRunClaim {
   const OnboardingRunClaimed(
     super.revision, {
+    required this.fence,
     required this.items,
     this.postId,
     this.postDigest,
   });
+
+  /// This claim's lease fence: a later claim takes a greater one.
+  final int fence;
 
   /// By item digest; a new item starts as [onboardingNewItem].
   final Map<String, OnboardingItemRecord> items;
@@ -73,7 +78,8 @@ typedef OnboardingOwnerView = ({
 typedef OnboardingSettled = ({int revision, Map<String, int> changedRevisions});
 
 abstract interface class OnboardingRunRepositoryPort {
-  /// Takes the run's lease and adds the missing item rows.
+  /// Takes the run's lease under the next fence and adds the missing item
+  /// rows.
   Future<OnboardingRunClaim> claim(
     OwnerGraphScope scope, {
     required String ownerId,
@@ -83,10 +89,13 @@ abstract interface class OnboardingRunRepositoryPort {
     required Duration lease,
   });
 
+  /// Extends the lease while [fence] still holds it, even past its expiry.
+  /// Throws [AgentOperationStaleFence] once another call claimed the run.
   Future<void> renew(
     OwnerGraphScope scope, {
     required String ownerId,
     required String runDigest,
+    required int fence,
     required DateTime until,
   });
 
@@ -125,10 +134,12 @@ abstract interface class OnboardingRunRepositoryPort {
     required Map<String, String> reportDigests,
   });
 
+  /// Releases the lease only while [fence] still holds it.
   Future<void> release(
     OwnerGraphScope scope, {
     required String ownerId,
     required String runDigest,
+    required int fence,
   });
 
   Future<OnboardingOwnerView> readOwnerView(

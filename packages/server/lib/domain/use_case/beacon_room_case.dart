@@ -1781,11 +1781,13 @@ class BeaconRoomCase extends UseCaseBase {
 
   /// Read history without opening a Post, creating Questions or marking seen.
   /// Null means unavailable; an accessible but unopened Questions scope is empty.
+  /// A [messageId] narrows the page to that one message of the same scope.
   Future<List<Map<String, Object?>>?> readDiscussion({
     required String beaconId,
     required String userId,
     required RoomHistoryScope scope,
     RoomMessageCursor? before,
+    String? messageId,
     int limit = 50,
   }) async {
     final String? lobbyId;
@@ -1814,6 +1816,7 @@ class BeaconRoomCase extends UseCaseBase {
       viewerUserId: userId,
       threadItemId: lobbyId,
       before: before,
+      messageId: messageId,
       limit: limit,
     );
   }

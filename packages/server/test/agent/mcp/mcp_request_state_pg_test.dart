@@ -40,25 +40,22 @@ const _paged = ['requirements', 'media', 'obligations', 'links'];
 const _sections = [..._paged, 'timing', 'permissions'];
 
 Future<void> main() async {
-  // The CI pg shards run in a container without Docker; like the other
-  // isolated-Hasura suites, this one is skipped where Docker is unreachable.
+  // The CI pg shards run in a container without Docker. Only the checks
+  // against the isolated Hasura engine skip there; the rest need PostgreSQL.
   final dockerReachable = await IsolatedHasuraSession.isDockerAvailable();
   await _suite(dockerReachable ? null : 'Docker not available');
 }
 
-Future<void> _suite(String? dockerSkip) =>
+Future<void> _suite(String? hasuraSkip) =>
     McpPgFixture.register('request_state', (fixture) {
   group('Request state', () {
-    if (dockerSkip != null) {
-      test('Docker unavailable', () {}, skip: dockerSkip);
-      return;
-    }
     // BeaconFetchById reads beacon_by_pk through Hasura. An isolated engine on
     // this suite's disposable database serves the UI projection each principal
     // sees, with the repository metadata and real user-session JWTs.
     late IsolatedHasuraSession hasura;
     late AuthCase hasuraAuth;
     setUpAll(() async {
+      if (hasuraSkip != null) return;
       final keys = loadJwtKeysForHasuraPgTests();
       final base = fixture().oauth.target.databaseEnv;
       hasuraAuth = AuthCase(
@@ -84,7 +81,9 @@ Future<void> _suite(String? dockerSkip) =>
       );
       await hasura.applyRepoMetadata();
     });
-    tearDownAll(() => hasura.stop());
+    tearDownAll(() async {
+      if (hasuraSkip == null) await hasura.stop();
+    });
 
     late McpPgFixture harness;
     late PeopleReadPgFixture people;
@@ -282,7 +281,7 @@ VALUES (@id, @member, @role, @access)
             ],
           },
         });
-      });
+      }, skip: hasuraSkip);
     }
 
     test(
@@ -432,7 +431,7 @@ WHERE id = @id
         expect(projection['deadline_date'], deadline ? '2031-02-01' : isNull);
         expect(projection['start_at'], deadline ? isNull : isNotNull);
       }
-    });
+    }, skip: hasuraSkip);
 
     test(
       'media returns opaque image references and metadata without URLs',
@@ -499,6 +498,7 @@ WHERE id = @id
           );
         }
       },
+      skip: hasuraSkip,
     );
 
     test(
@@ -676,7 +676,7 @@ WHERE id = @id
         }),
       );
       expect(_invalid(await call(access, expand: _sections)), unavailable);
-    });
+    }, skip: hasuraSkip);
 
     test('revoking a share denies both fresh and resumed reads', () async {
       final viewer = await people.createUser('Recipient of a personal share');
@@ -709,7 +709,7 @@ WHERE id = @id
         ),
         unavailable,
       );
-    });
+    }, skip: hasuraSkip);
 
     test(
       'full expansion uses the same SQL count for one and twenty links',

@@ -46,11 +46,16 @@ final class McpRegistry {
     Map<String, McpPrincipalTool> principalTools = const {},
     Map<String, McpResource> resources = const {},
     Map<String, McpPrompt> prompts = const {},
+    Map<String, Map<String, String>> promptTranslations = const {},
   }) : tools = Map.unmodifiable(SplayTreeMap.of(tools)),
        _agentTools = Map.unmodifiable(agentTools),
        _principalTools = Map.unmodifiable(principalTools),
        resources = Map.unmodifiable(resources),
-       prompts = Map.unmodifiable(prompts);
+       prompts = Map.unmodifiable(prompts),
+       _promptTranslations = Map.unmodifiable({
+         for (final entry in promptTranslations.entries)
+           entry.key: Map<String, String>.unmodifiable(entry.value),
+       });
 
   const McpRegistry.empty()
     : instructions = null,
@@ -58,7 +63,8 @@ final class McpRegistry {
       _agentTools = const {},
       _principalTools = const {},
       resources = const {},
-      prompts = const {};
+      prompts = const {},
+      _promptTranslations = const {};
 
   final String? instructions;
   final Map<String, McpTool> tools;
@@ -66,6 +72,22 @@ final class McpRegistry {
   final Map<String, McpPrincipalTool> _principalTools;
   final Map<String, McpResource> resources;
   final Map<String, McpPrompt> prompts;
+  final Map<String, Map<String, String>> _promptTranslations;
+
+  String? promptText(Object? name, Object? arguments) {
+    final prompt = prompts[name];
+    if (prompt == null) return null;
+    final translations = _promptTranslations[name];
+    if (translations == null) return prompt.text;
+    if (arguments == null) return prompt.text;
+    if (arguments is! Map<String, Object?>) return null;
+    if (!arguments.containsKey('lang')) return prompt.text;
+    return switch (arguments['lang']) {
+      'en' => prompt.text,
+      final String lang => translations[lang],
+      _ => null,
+    };
+  }
 
   /// Developer discovery must not resolve or invent a puppet. Principal
   /// tools have descriptors available before an account is bound to them.

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tentura/consts.dart';
 import 'package:tentura/data/repository/attention_repository.dart';
 import 'package:tentura/domain/entity/beacon_participant.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
@@ -398,6 +399,7 @@ Future<void> withRequestOfferWire(
   Future<void> Function(BeaconViewCubit cubit, FakeUiEffectPort effects)
   check, {
   RoomMessage? discussionMessage,
+  void Function(TestRealtimeSyncPort)? discussionOnOpen,
   Locale locale = const Locale('en'),
   Size size = kBeaconViewHarnessCompact,
   Brightness brightness = Brightness.light,
@@ -424,7 +426,8 @@ Future<void> withRequestOfferWire(
           ),
       ],
     );
-    final discussionRepo = wire.baton
+    discussionOnOpen?.call(realtime.port);
+    final discussionRepo = wire.baton || discussionOnOpen != null
         ? BeaconThreadsRepository(remote, realtime.port)
         : null;
     final attention = buildAttentionCase(
@@ -479,7 +482,9 @@ Future<void> withRequestOfferWire(
                     initialUnreadAnchorAt: initialUnreadAnchorAt,
                     capabilities: capabilities,
                     beaconRoomCase: roomCubitMakeCase(
-                      discussionRepo != null
+                      discussionOnOpen != null
+                          ? discussionRepo!
+                          : discussionRepo != null
                           ? _WireMessageRoomRepository(
                               userId: wire.viewer.id,
                               wire: discussionRepo,
@@ -502,6 +507,9 @@ Future<void> withRequestOfferWire(
         beaconViewCubit: cubit,
         threadsState: beaconViewHarnessThreadsState(authorId: wire.viewer.id),
         host: host,
+        roomRepo: discussionOnOpen == null ? null : discussionRepo,
+        viewTab: discussionOnOpen == null ? null : kBeaconViewTabThreads,
+        useViewInsets: discussionOnOpen != null,
         uiEffects: effects,
         appBuilder: (_, child) => BlocProvider<PresenceCubit>.value(
           value: RoomBodyHarnessPresenceCubit(),
@@ -509,6 +517,17 @@ Future<void> withRequestOfferWire(
         ),
       );
       await tester.pumpAndSettle();
+      if (discussionOnOpen != null) {
+        await pumpUntilRequestWireReady(tester, () {
+          final state = host.roomCubit?.state;
+          expect(
+            state?.loadError,
+            isNull,
+            reason: 'Loading the photo Discussion',
+          );
+          return state?.firstLoadDone ?? false;
+        }, reason: 'First snapshot of the photo Discussion');
+      }
       await check(cubit, effects);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -521,6 +540,7 @@ Future<void> withRequestOfferWire(
       }
     }
   },
+  useSeedAuth: discussionOnOpen != null,
   errorFor: wire.errorFor,
   responseFor: wire.respond,
 );
