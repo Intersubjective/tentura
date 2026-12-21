@@ -188,6 +188,7 @@ class ConstellationAppBarRow extends StatelessWidget {
               color: theme.colorScheme.primary,
               semanticLabel: l10n.constellationCreateHere,
             ),
+            requestFocus: true,
             popUpAnimationStyle: AnimationStyle.noAnimation,
             itemBuilder: (_) => constellationCreateMenuItems(
               l10n,

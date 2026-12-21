@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import 'package:tentura/design_system/components/tentura_modal_keyboard.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -13,6 +14,8 @@ class AdaptiveContextOverlay extends StatelessWidget {
   const AdaptiveContextOverlay({
     required this.child,
     this.compactDetents = false,
+    this.modalKeyboard = false,
+    this.focusOnOpen = false,
     this.compactPeekFraction,
     this.mapStackHeight,
     this.onDismiss,
@@ -22,6 +25,12 @@ class AdaptiveContextOverlay extends StatelessWidget {
   });
 
   final Widget child;
+
+  /// Treat the overlay as a modal surface for keyboard traversal.
+  final bool modalKeyboard;
+
+  /// Enter the panel immediately when it opens from a focused control.
+  final bool focusOnOpen;
 
   /// When true on compact widths, the child is a peek/expanded bottom sheet
   /// sized against [mapStackHeight] instead of a fixed screen fraction.
@@ -42,6 +51,9 @@ class AdaptiveContextOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    Widget panel(Widget content) => modalKeyboard
+        ? TenturaModalKeyboard.inline(focusOnOpen: focusOnOpen, child: content)
+        : content;
 
     if (context.windowClass == WindowClass.compact) {
       if (compactDetents && mapStackHeight != null) {
@@ -49,13 +61,15 @@ class AdaptiveContextOverlay extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: _CompactDetentSheet(
-            mapStackHeight: mapStackHeight!,
-            peekFraction: compactPeekFraction,
-            onDismiss: onDismiss,
-            onExtentChanged: onCompactExtentChanged,
-            onDetentExpandedChanged: onCompactDetentExpandedChanged,
-            child: child,
+          child: panel(
+            _CompactDetentSheet(
+              mapStackHeight: mapStackHeight!,
+              peekFraction: compactPeekFraction,
+              onDismiss: onDismiss,
+              onExtentChanged: onCompactExtentChanged,
+              onDetentExpandedChanged: onCompactDetentExpandedChanged,
+              child: child,
+            ),
           ),
         );
       }
@@ -63,17 +77,19 @@ class AdaptiveContextOverlay extends StatelessWidget {
         left: tt.screenHPadding,
         right: tt.screenHPadding,
         bottom: 0,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(bottom: tt.rowGap),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.sizeOf(context).height *
-                    tt.graphPersonContextCompactMaxHeightFraction,
+        child: panel(
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: tt.rowGap),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight:
+                      MediaQuery.sizeOf(context).height *
+                      tt.graphPersonContextCompactMaxHeightFraction,
+                ),
+                child: child,
               ),
-              child: child,
             ),
           ),
         ),
@@ -85,9 +101,11 @@ class AdaptiveContextOverlay extends StatelessWidget {
       right: tt.screenHPadding,
       bottom: tt.rowGap,
       width: tt.graphPersonContextWidth,
-      child: SafeArea(
-        left: false,
-        child: child,
+      child: panel(
+        SafeArea(
+          left: false,
+          child: child,
+        ),
       ),
     );
   }
