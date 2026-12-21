@@ -676,7 +676,17 @@ _Timing? _readTiming(Map<String, Object?> args) {
     final parsed = _instantPattern.hasMatch(value)
         ? DateTime.tryParse(value)
         : null;
-    if (parsed == null) throw const FormatException('Invalid Request timing');
+    // DateTime.tryParse rolls an impossible day (2027-02-30) into the next
+    // month: the day must exist in its month.
+    final month = int.tryParse(value.substring(5, 7));
+    final dayOfMonth = int.tryParse(value.substring(8, 10));
+    if (parsed == null ||
+        month == null ||
+        dayOfMonth == null ||
+        DateTime.utc(int.parse(value.substring(0, 4)), month, dayOfMonth).day !=
+            dayOfMonth) {
+      throw const FormatException('Invalid Request timing');
+    }
     return parsed.toUtc();
   }
 

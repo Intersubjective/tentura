@@ -540,11 +540,16 @@ GROUP BY 1, 2
           for (final key in ['a', 'c']) {
             final id = items[key]!['person_id']! as String;
             expect(logged['phantom:$id'], 1, reason: 'phantom $key logged');
-            final code = (await codes(id)).single;
+            // The audit references the link by its person, never by the code.
             expect(
-              logged['invitation:$code'],
+              logged['invitation:$id'],
               1,
               reason: 'invitation $key logged',
+            );
+            expect(
+              logged.keys,
+              isNot(contains('invitation:${(await codes(id)).single}')),
+              reason: 'the redeemable code is not audited',
             );
           }
           expect(

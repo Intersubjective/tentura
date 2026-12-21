@@ -51,6 +51,7 @@
     "invalid_handle",
     "invalid_tie_endpoints",
     "tie_unavailable",
+    "tie_exists",
     "conflict",
     "layout_write_failed",
     "not_on_field",
@@ -929,7 +930,8 @@
         "operation_id_reused",
         "operation_in_progress",
         "invalid_tie_endpoints",
-        "tie_unavailable"
+        "tie_unavailable",
+        "tie_exists"
       ]
     },
     "tentura_unblock": {

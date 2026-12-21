@@ -359,26 +359,33 @@ final class AgentOnboardingResume {
       performed |= await _commit(run, item, OnboardingStep.invite, (
         scope,
       ) async {
-        // Preparing a link sends nothing, but it is the run's one outward
-        // effect: each new link is charged to the grant's daily budget.
-        final outcome = await _budget.runOutward(
-          principal: run.call.principal,
-          now: clock.now(),
-          units: 1,
-          forward: false,
-          perform: () async {
-            final invite = (await _people.phantomInviteEnsureBatch(
-              ownerId: run.owner,
-              ids: [id],
-            )).single;
-            return (value: invite, performed: invite.created ? 1 : 0);
-          },
-          refuse: (retry) => throw AgentChunkRefused(
-            OnboardingCode.rateLimited,
-            retryAfterSeconds: retry,
-          ),
-        );
-        final invite = outcome.value;
+        // A live link is returned as it is. Preparing a new one sends nothing,
+        // but it is the run's one outward effect: it is charged to the
+        // grant's daily budget.
+        final live = (await _people.phantomInviteEnsureBatch(
+          ownerId: run.owner,
+          ids: [id],
+          createMissing: false,
+        )).single;
+        final invite = live.code != null
+            ? live
+            : (await _budget.runOutward(
+                principal: run.call.principal,
+                now: clock.now(),
+                units: 1,
+                forward: false,
+                perform: () async {
+                  final invite = (await _people.phantomInviteEnsureBatch(
+                    ownerId: run.owner,
+                    ids: [id],
+                  )).single;
+                  return (value: invite, performed: invite.created ? 1 : 0);
+                },
+                refuse: (retry) => throw AgentChunkRefused(
+                  OnboardingCode.rateLimited,
+                  retryAfterSeconds: retry,
+                ),
+              )).value;
         final code = invite.code;
         if (code == null) {
           return (
@@ -396,7 +403,7 @@ final class AgentOnboardingResume {
         );
         return (
           effects: [
-            _effect(AgentEffectKind.invitation, code, created: invite.created),
+            _effect(AgentEffectKind.invitation, id, created: invite.created),
           ],
           apply: () => item.update(invitationDigest: digest),
         );
@@ -452,10 +459,12 @@ final class AgentOnboardingResume {
             clientOpId: _uuid.v4(),
           );
         } on PeopleTagsException catch (error) {
-          if (error.peopleTagsCode != PeopleTagsExceptionCode.tagLimitReached) {
-            rethrow;
-          }
-          throw const AgentChunkRefused(OnboardingCode.tagLimitReached);
+          throw switch (error.peopleTagsCode) {
+            PeopleTagsExceptionCode.tagLimitReached ||
+            PeopleTagsExceptionCode.memberLimitReached =>
+              const AgentChunkRefused(OnboardingCode.tagLimitReached),
+            _ => error,
+          };
         }
         await _runs.recordItem(
           scope,
@@ -486,7 +495,7 @@ final class AgentOnboardingResume {
     for (final item in run.items) {
       final id = item.record.personId;
       final note = item.plan.note;
-      if (!item.active ||
+      if (!item.writable ||
           id == null ||
           note == null ||
           item.record.noteDigest != null) {
@@ -569,7 +578,7 @@ final class AgentOnboardingResume {
           return post.id;
         },
       );
-      final digest = run.digester(['post', body]);
+      final digest = run.digester(['post', body.trim()]);
       await _runs.recordPost(
         scope,
         ownerId: run.owner,
@@ -791,7 +800,7 @@ final class AgentOnboardingResume {
         reason: _Reason.postPublished,
       ),
       (:final body, published: false)
-          when run.digester(['post', body]) != run.postDigest =>
+          when run.digester(['post', body.trim()]) != run.postDigest =>
         OnboardingPostReport(
           status: 'conflict',
           postId: id,
@@ -922,6 +931,13 @@ final class _Item {
 
   bool get halted => unavailable || refusal != null;
   bool get active => !halted && !merged;
+
+  /// A full tag refuses only the tags; the person's other steps still run.
+  bool get writable =>
+      active ||
+      (!unavailable &&
+          !merged &&
+          refusal?.code == OnboardingCode.tagLimitReached);
 
   void update({
     String? personId,

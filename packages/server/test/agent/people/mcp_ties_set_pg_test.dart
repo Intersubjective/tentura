@@ -161,6 +161,25 @@ FROM public.phantom_tie WHERE author_id = @author
       );
     });
 
+    test(
+      'the same tie created again under a new operation is refused with a code and stored once',
+      () async {
+        await expectCreated(
+          await create(owner, phantom),
+          fromUser: owner,
+          toPhantom: phantom,
+        );
+        final again = await call({
+          'operation_id': 'create-tie-again',
+          field(['from', 'from_id', 'fromId']): owner,
+          field(['to', 'to_id', 'toId']): phantom,
+          'kind': 'know_each_other',
+        });
+        expectRefused(again);
+        expect(await ties(owner), hasLength(1));
+      },
+    );
+
     test('a caller can tie two phantoms they imported', () async {
       final imported = await getIt<PhantomCase>().importRows(
         ownerId: owner,

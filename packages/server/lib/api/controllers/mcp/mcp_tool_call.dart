@@ -402,6 +402,20 @@ final class McpToolCall {
           );
         }
         return outcome.value;
+      case AgentOperationDone() when name == mcpOnboardingResumeName:
+        // The stored result is only an audit summary. A finished run has no
+        // step left, so reconciling it reports the full state and writes
+        // nothing; a stale fence makes any unexpected write refuse.
+        try {
+          return _result(
+            await tool.invoke({
+              ...business,
+              'onboarding': (operation: key, fence: -1, firstChunk: 0),
+            }),
+          );
+        } on McpPrivateWriteRefusal catch (refusal) {
+          return _result(refusal.output, error: true);
+        }
       case AgentOperationDone(:final result):
         if (name == mcpInvitesPrepareName ||
             (name == mcpRequestShareName &&

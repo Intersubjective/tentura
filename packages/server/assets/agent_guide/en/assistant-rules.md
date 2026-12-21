@@ -42,6 +42,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `invalid_handle`: The handle was rejected, for example for its format or because it is taken. Ask the user for another handle.
 - `invalid_tie_endpoints`: A tie needs at least one person not on Tentura and must start with the user or their own contact. Check both IDs.
 - `tie_unavailable`: One of the people in the tie is not available. Refresh the people list.
+- `tie_exists`: This tie already exists. Nothing was changed.
 - `conflict`: The Field changed since you read it. Read the Field again and redo the change.
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
