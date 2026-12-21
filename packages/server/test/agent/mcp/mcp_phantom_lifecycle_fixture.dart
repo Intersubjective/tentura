@@ -19,7 +19,11 @@ import 'mcp_transport_fixture.dart';
 
 export '../grants/agent_grants_pg_fixture.dart';
 export 'mcp_knowledge_pg_fixture.dart'
-    show KnowledgeViewer, refusal, startKnowledgeHasura;
+    show
+        KnowledgeViewer,
+        knowledgeHasuraSkipReason,
+        refusal,
+        startKnowledgeHasura;
 export 'mcp_people_read_pg_fixture.dart'
     show
         JsonObject,

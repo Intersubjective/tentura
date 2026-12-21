@@ -181,7 +181,14 @@ Future<McpPgFixture> startWithAvatarStorage(
   return McpPgFixture(oauth, requestContext: const {});
 }
 
-/// Run UI reads as the same user on the suite's isolated database.
+/// `skip:` value for every test that calls [startKnowledgeHasura]: the CI pg
+/// shards have no Docker, so such a test is skipped there with this reason
+/// instead of failing, and runs wherever Docker is available.
+Future<String?> knowledgeHasuraSkipReason() =>
+    IsolatedHasuraSession.skipReasonWithoutDocker();
+
+/// Run UI reads as the same user on the suite's isolated database. Register
+/// the calling test with `skip: await knowledgeHasuraSkipReason()`.
 Future<
   Future<JsonObject> Function(KnowledgeViewer, String, {JsonObject variables})
 >
