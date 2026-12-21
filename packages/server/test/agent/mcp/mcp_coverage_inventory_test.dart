@@ -22,7 +22,75 @@ import 'mcp_coverage_fixture.dart';
 const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
-void main() {
+void main({bool auditLiveCoverage = false}) {
+  test(
+    'Community onboarding inventory records reproducible evidence and accounts for Intro navigation',
+    () async {
+      if (auditLiveCoverage) {
+        final audit = await Process.run('timeout', [
+          '--kill-after=5s',
+          '120s',
+          Platform.resolvedExecutable,
+          'run',
+          checker,
+        ]);
+        expect(audit.exitCode, 0, reason: '${audit.stdout}\n${audit.stderr}');
+        expect(audit.stdout, contains('problems: 0'));
+      }
+      const evidence = 'packages/server/test/agent/parity/b11_pg_test.dart';
+      const prompt = 'mcp.tentura_bring_network';
+      const guide = 'route.post.mcp';
+      const introId = 'screen.IntroScreen';
+      final rows = inventoryRows(readInventory());
+      final required = <String, InventoryJson>{};
+      for (final id in [prompt, guide, introId]) {
+        final matching = rows.where((row) => row['id'] == id);
+        expect(matching, hasLength(1), reason: 'Inventory must list $id');
+        required[id] = matching.single;
+      }
+      expect(required[prompt]!['status'], isIn(['full', 'partial']));
+      expect(names(required[guide]!, 'tools'), contains('tentura_guide'));
+      final intro = required[introId]!;
+      final onboarding = rows.where(
+        (row) => row['owner'] == 'B11' || required.containsKey(row['id']),
+      );
+      for (final row in onboarding) {
+        expect(
+          row['testPath'],
+          contains(evidence),
+          reason: 'Evidence for ${row['id']}',
+        );
+      }
+      if (intro['status'] == 'missing') {
+        expect(
+          intro['owner'],
+          allOf(isA<String>(), isNot(isEmpty), isNot('B11')),
+          reason: 'Outstanding UI work must have a follow-up owner',
+        );
+      }
+      if (intro['status'] == 'excluded') {
+        expect(
+          intro['exclusionReason'],
+          isA<String>().having(
+            (text) => text.trim(),
+            'explanation',
+            isNotEmpty,
+          ),
+        );
+      }
+      final section = RegExp(
+        r'^### B11[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+        multiLine: true,
+      ).firstMatch(coverageArtifact('md'));
+      expect(
+        section?.group(1),
+        contains(evidence),
+        reason: 'Published onboarding evidence',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   group('Post tools document access, preserve schemas and defer media', () {
     const evidence = 'packages/server/test/agent/parity/b06_pg_test.dart';
     const draft = 'tentura_post_draft';
@@ -185,7 +253,7 @@ void main() {
           'tentura_discussion_post':
               'abf1c9a7d574a2c1998de694b3f7377c1f6aad73e82f8f473b71ca3c8ba977d4',
           'tentura_discussion_read':
-              '3c2c1d11fe64cf8c289c57b2a8bf5330db2eecc406682ea5c281aeb8d0c55608',
+              'a45aefef4833c071a0464f16eea238918f71c73204c9e53d3b905e9c0ce3221b',
           'tentura_field_arrange':
               'e6a666ef516ac63c4cb0f38e74c6692b220265ce3196ed876d9f9232363463a7',
           'tentura_field_get':
@@ -213,7 +281,7 @@ void main() {
           'tentura_overview':
               '059332478615c1dc582b4f7a5cfb3b77a16a2962d619ea4f66d0657123dca246',
           'tentura_people_add':
-              '9a97ed79ec0260c5e62e67422e23c15cb42db13072e3982519c5854eb00d4822',
+              'b274ad701f9951c2b64d4009d153487976a230cee33256264d31e6c0d3f65e43',
           'tentura_people_context':
               '2b4c5b22167fb7926b319f7e62563cf1994c06a30e03d5d7575534a192f75e8f',
           'tentura_people_list':
@@ -221,7 +289,7 @@ void main() {
           'tentura_person_explain_reachability':
               'f76fc4d6d98680050219e973afa3937efb6a192eb4afe5b463353ce830b228d1',
           'tentura_person_get':
-              '3b0f5ac776a94599e2964073593423958e30253a808aadad0c9228d222f61c8b',
+              '2666b3ab6efe6f68768a12376d3945c2eb780f05cd10ebda1a2a03f915f7052f',
           'tentura_person_remove':
               'db3618effda09a6ce760ce7ecd78c905214d2bd9100c2f81bebca08db800b7a9',
           'tentura_person_tag_evidence':
@@ -245,7 +313,7 @@ void main() {
           'tentura_request_reopen':
               'c9ec02c66ce5f8d4600fb798c9fa453a78c63a5e7a1939f764872535787bfe3d',
           'tentura_request_search':
-              '12e2766b32f711eaaacc48108ed6198601a0d85794dcf6361d991660d4710176',
+              'dab7cb803d71acd2521c1d8caf611b17ac31966bcee9657a6ef2ca36bb808cd1',
           'tentura_request_share':
               'ffc0ca6e620da8ac49c5941b678554d70794cb7194abc5954ccb98575c36d111',
           'tentura_request_state':
@@ -752,7 +820,16 @@ void main() {
         },
         'outputSchema': {
           'type': 'object',
-          'required': ['id', 'displayName', 'ties', 'help_tags'],
+          'required': ['id', 'displayName'],
+          'oneOf': [
+            {
+              'required': ['ties', 'help_tags'],
+            },
+            {
+              'required': ['ownerDisplayName'],
+              'maxProperties': 3,
+            },
+          ],
         },
         'legacyCalls': [
           {'person_id': 'U0a1b2c3d4e5f'},
@@ -1032,7 +1109,11 @@ void main() {
           for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
             expect(row[field], contains(tool), reason: '$id $field');
           }
-          expect(row['testPath'], contains(b09), reason: id);
+          // PhantomUpdate is now exercised by the full lifecycle suite.
+          final evidence = id == 'gql.PhantomUpdate'
+              ? 'packages/server/test/agent/parity/n02_pg_test.dart'
+              : b09;
+          expect(row['testPath'], evidence, reason: id);
         }
       },
     );
@@ -1321,7 +1402,8 @@ void main() {
           final List<Object?> items => items.map(canonical).toList(),
           _ => value,
         };
-        // The 56 tools frozen before onboarding resume, and SHA-256 of their
+        // The 56 tools frozen before onboarding resume (with the reviewed
+        // shared-entry shape for person_get), and SHA-256 of their
         // sorted-key [inputSchema, outputSchema] pairs together.
         const earlier =
             'tentura_attention,tentura_attention_ack,tentura_block,'
@@ -1347,7 +1429,7 @@ void main() {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '8a9395a39d5d2292de0d6882b0498d0cff35b9f5e1030fad800d66741b947ea9';
+            '655460bcc568cb143a3158a0bcb520fb8930b8d0a1b99d632dc0fbac127b2b21';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {
@@ -1755,6 +1837,336 @@ void main() {
     },
     skip: shallowCiHistorySkip,
   );
+
+  group('Invitee journey evidence', () {
+    const b13 = 'packages/server/test/agent/parity/b13_pg_test.dart';
+    const browser =
+        'packages/client/integration_test/invitee_journey_web_test.dart';
+    const routes = [
+      'route.get.api-v2-invite-code-preview',
+      'route.post.api-v2-invite-code-preview',
+      'route.post.api-v2-invite-code-accept-as-existing',
+    ];
+    const screen = 'screen.AcceptInviteScreen';
+    const landing = 'packages/landing/test/invitee_journey_test.mjs';
+    const previewSchema =
+        'packages/server/lib/domain/entity/invite_preview_result.dart';
+    const acceptSchema =
+        'packages/server/lib/api/controllers/invite_accept_existing_controller.dart';
+
+    test(
+      'the invite preview, accept and Accept Invite rows record a status and cite the invitee journey evidence',
+      () {
+        final rows = {
+          for (final row in inventoryRows(readInventory())) row['id']: row,
+        };
+        for (final id in [...routes, screen]) {
+          final row = rows[id];
+          expect(row, isNotNull, reason: 'Missing $id in the action inventory');
+          expect(row!['owner'], 'B13', reason: id);
+          expect(
+            row['status'],
+            isIn(['full', 'partial', 'excluded']),
+            reason: '$id must leave missing',
+          );
+          if (row['status'] == 'excluded') {
+            expect(
+              row['exclusionReason'],
+              isA<String>().having((t) => t.trim(), 'reason', isNotEmpty),
+              reason: '$id needs a specific exclusion',
+            );
+          }
+          // A row cites one evidence file: the routes are proven over HTTP
+          // and Postgres, the screen in the browser.
+          expect(
+            row['testPath'],
+            id == screen ? browser : b13,
+            reason: id == screen
+                ? 'The Accept Invite screen is proven in the browser'
+                : id,
+          );
+        }
+      },
+    );
+
+    test('every evidence path the invitee journey rows cite exists', () {
+      final rows = {
+        for (final row in inventoryRows(readInventory())) row['id']: row,
+      };
+      for (final id in [...routes, screen]) {
+        final cited = RegExp(
+          r'packages/[\w./-]+\.(?:dart|mjs)',
+        ).allMatches('${rows[id]?['testPath'] ?? ''}').map((m) => m[0]!);
+        expect(cited, isNotEmpty, reason: id);
+        for (final path in cited) {
+          expect(
+            File('$repoRoot/$path').existsSync(),
+            isTrue,
+            reason: '$id cites $path, which does not exist',
+          );
+        }
+      }
+      for (final path in [b13, browser, landing]) {
+        expect(File('$repoRoot/$path').existsSync(), isTrue, reason: path);
+      }
+    });
+
+    test('the invite preview and accept rows name their response schema', () {
+      final rows = {
+        for (final row in inventoryRows(readInventory())) row['id']: row,
+      };
+      for (final (id, schema) in [
+        (routes[0], previewSchema),
+        (routes[1], previewSchema),
+        (routes[2], acceptSchema),
+      ]) {
+        expect(
+          rows[id]?['outputSchema'],
+          contains(schema),
+          reason: '$id must cite the response type the invitee receives',
+        );
+        expect(File('$repoRoot/$schema').existsSync(), isTrue, reason: schema);
+      }
+    });
+
+    for (final (lang, noAdmission, noAssistant) in [
+      (
+        'en',
+        RegExp(
+          r'\b(?:not|never|no)\b[^.]*\b(?:admit\w*|admission|offer\w* help)',
+          caseSensitive: false,
+        ),
+        RegExp(
+          r'\b(?:without|no|not need)\b[^.]*\b(?:assistant|AI)\b',
+          caseSensitive: false,
+        ),
+      ),
+      (
+        'ru',
+        RegExp(r'(?:^|\s)(?:не|никого)\s[^.]*(?:допус|предлож\S* помощ)'),
+        RegExp(r'(?:^|\s)(?:без|не нужен|не нужно)\s[^.]*(?:ассистент|ИИ)'),
+      ),
+    ]) {
+      test(
+        'the $lang agent guide explains what the recipient sees on redemption',
+        () {
+          final guide = File(
+            '$repoRoot/packages/server/assets/agent_guide/$lang/'
+            'people-not-on-tentura.md',
+          ).readAsStringSync();
+          expect(
+            guide,
+            matches(noAdmission),
+            reason:
+                'Accepting an invitation never admits the person to a '
+                'Request or offers help for them',
+          );
+          expect(
+            guide,
+            matches(noAssistant),
+            reason: 'The recipient accepts without any AI assistant',
+          );
+        },
+      );
+    }
+
+    test('the B13 section publishes the invitee journey evidence', () {
+      final section = RegExp(
+        r'^### B13[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+        multiLine: true,
+      ).firstMatch(coverageArtifact('md'))?.group(1);
+      expect(section, isNotNull, reason: 'No B13 section');
+      expect(section, matches(RegExp('Evidence:[^\\n]*${RegExp.escape(b13)}')));
+      expect(section, contains(browser));
+      for (final id in [...routes, screen]) {
+        expect(section, isNot(contains('`$id` missing')), reason: id);
+      }
+    });
+  });
+
+  group('First circle evidence', () {
+    const b14 = 'packages/server/test/agent/parity/b14_pg_test.dart';
+    const browser =
+        'packages/client/integration_test/first_circle_web_test.dart';
+
+    String? b14Section() => RegExp(
+      r'^### B14[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+      multiLine: true,
+    ).firstMatch(coverageArtifact('md'))?.group(1);
+
+    test('the B14 section cites the first-circle evidence, which exists', () {
+      final section = b14Section();
+      expect(section, isNotNull, reason: 'No B14 section');
+      expect(section, contains(b14));
+      expect(section, contains(browser));
+      final cited = RegExp(
+        r'packages/[\w./-]+\.(?:dart|mjs|json|jsonl)',
+      ).allMatches(section!).map((m) => m[0]!).toSet();
+      expect(cited, containsAll([b14, browser]));
+      for (final path in cited) {
+        expect(
+          File('$repoRoot/$path').existsSync(),
+          isTrue,
+          reason: 'B14 cites $path, which does not exist',
+        );
+      }
+    });
+
+    test(
+      'the B14 section records measured active minutes, runtime, waiting, tool calls and failures for the manual and assistant paths',
+      () {
+        final section = b14Section();
+        expect(section, isNotNull, reason: 'No B14 section');
+        const number = r'\d+(?:[.,]\d+)?';
+        for (final (label, pattern) in [
+          (
+            'active organizer minutes',
+            RegExp(
+              'active[^\\n]*minutes?[^\\n]*$number|$number[^\\n]*active[^\\n]*minutes?',
+              caseSensitive: false,
+            ),
+          ),
+          (
+            'assistant runtime',
+            RegExp('runtime[^\\n]*$number', caseSensitive: false),
+          ),
+          (
+            'waiting time',
+            RegExp('wait\\w*[^\\n]*$number', caseSensitive: false),
+          ),
+          (
+            'tool calls',
+            RegExp(
+              'tool calls?[^\\n]*$number|$number[^\\n]*tool calls?',
+              caseSensitive: false,
+            ),
+          ),
+          (
+            // A count or an explicit "none" next to the failures label, like
+            // the other measured values; prose mentioning failure is not one.
+            'observed failures',
+            RegExp(
+              'failures?\\b[^\\n]*?(?::|\\||=|-)\\s*(?:$number\\b|none\\b)|'
+              '\\b$number\\s+(?:observed\\s+)?failures?\\b',
+              caseSensitive: false,
+            ),
+          ),
+        ]) {
+          expect(section, matches(pattern), reason: 'B14 records $label');
+        }
+        // Each measure is recorded for each path: either on a line naming
+        // the path and the measure with a value, or in a Markdown table whose
+        // row names the path and whose column names the measure.
+        final value = RegExp(
+          '^\\s*(?:~|≈)?\\s*(?:$number\\b|none\\b|0\\b)',
+          caseSensitive: false,
+        );
+        final rows = [
+          for (final line in section!.split('\n'))
+            if (line.trim().startsWith('|'))
+              [
+                for (final cell in line.trim().split('|')) cell.trim(),
+              ].sublist(1),
+        ];
+        bool tableHas(String path, RegExp measure) {
+          for (var h = 0; h < rows.length; h++) {
+            final header = rows[h];
+            final column = header.indexWhere(measure.hasMatch);
+            if (column < 0) continue;
+            for (final row in rows.skip(h + 1)) {
+              if (row.isEmpty || !row.first.toLowerCase().contains(path)) {
+                continue;
+              }
+              if (column < row.length && value.hasMatch(row[column])) {
+                return true;
+              }
+            }
+          }
+          // Transposed: the measure names the row, the path the column.
+          for (var h = 0; h < rows.length; h++) {
+            final column = rows[h].indexWhere(
+              (c) => c.toLowerCase().contains(path),
+            );
+            if (column < 0) continue;
+            for (final row in rows.skip(h + 1)) {
+              if (row.isNotEmpty &&
+                  measure.hasMatch(row.first) &&
+                  column < row.length &&
+                  value.hasMatch(row[column])) {
+                return true;
+              }
+            }
+          }
+          return false;
+        }
+
+        bool lineHas(String path, RegExp measure) => section
+            .split('\n')
+            .any(
+              (line) =>
+                  line.toLowerCase().contains(path) &&
+                  measure.hasMatch(line) &&
+                  RegExp(
+                    '(?:$number|\\bnone\\b)',
+                    caseSensitive: false,
+                  ).hasMatch(line.replaceAll(measure, '')),
+            );
+
+        for (final path in ['manual', 'assistant']) {
+          for (final (label, measure) in [
+            (
+              'active organizer minutes',
+              RegExp(r'\bactive\b', caseSensitive: false),
+            ),
+            ('runtime', RegExp(r'\bruntime\b', caseSensitive: false)),
+            ('waiting time', RegExp(r'\bwait\w*', caseSensitive: false)),
+            ('tool calls', RegExp(r'\btool calls?\b', caseSensitive: false)),
+            ('failures', RegExp(r'\bfailures?\b', caseSensitive: false)),
+          ]) {
+            expect(
+              tableHas(path, measure) || lineHas(path, measure),
+              isTrue,
+              reason: 'B14 records $label for the $path path',
+            );
+          }
+        }
+      },
+    );
+
+    test('the B14 section makes no day-7 or day-30 outcome claim', () {
+      final section = b14Section();
+      expect(section, isNotNull, reason: 'No B14 section');
+      // The windows may be named only as measurement proposals: a line that
+      // mentions the day-7 or day-30 window carries no other figure (rate,
+      // count or ratio such as "4 of 5") and says it is a proposal or not
+      // yet observed.
+      final window = RegExp(
+        r'\b(?:day|дн\w*|ден\w*)[- ]?(?:7|30)\b|\b(?:7|30)[- ]?(?:days?|дн\w*|ден\w*)\b|\bd(?:7|30)\b',
+        caseSensitive: false,
+      );
+      final proposal = RegExp(
+        'propos|not (?:yet )?(?:measured|observed)|no (?:real )?observations?|'
+        'unmeasured|pending|предлож|не измер',
+        caseSensitive: false,
+      );
+      final claimWord = RegExp(
+        r'\b(?:achieved|reached|retained|observed (?:\d|that)|'
+        r'converted|out of|of \d)\b',
+        caseSensitive: false,
+      );
+      final offending = <String>[];
+      for (final line in section!.split('\n')) {
+        if (!window.hasMatch(line)) continue;
+        final rest = line.replaceAll(window, ' ');
+        if (RegExp(r'\d').hasMatch(rest) ||
+            claimWord.hasMatch(line) ||
+            !proposal.hasMatch(line)) {
+          offending.add(line.trim());
+        }
+      }
+      expect(offending, isEmpty, reason: 'retention outcome claimed');
+    });
+  });
 
   group('Coverage audit diagnostics', () {
     for (final (field, pick) in <(String, bool Function(InventoryJson))>[

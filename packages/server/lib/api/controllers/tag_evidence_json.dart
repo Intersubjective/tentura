@@ -6,7 +6,7 @@ import 'package:tentura_server/domain/util/sealed_payload.dart';
 Map<String, Object?> tagEvidenceEventJson(TagEvidenceEvent event) => {
   'kind': event.kind.value,
   'actorUserId': event.actorUserId,
-  'actorVisible': event.actorUserId != null,
+  'actorVisible': true,
   'occurredAt': _utcDay(event.occurredAt).toIso8601String(),
   'beacon': switch (event.beacon) {
     final b? => {'id': b.id, 'title': b.title},

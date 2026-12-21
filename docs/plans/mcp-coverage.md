@@ -19,6 +19,10 @@ The `mcp-parity` job in `.github/workflows/pipeline.yml` runs on every push and 
 
 Additions need evidence: a row's `testPath` must name a file that exists in the checkout, or the row must carry a non-empty `reviewedReason` saying why its test lands later. Otherwise the audit fails with `row <id>: no evidence or reviewed reason`.
 
+### Agent parity regression tests (`b01`–`b10`, `n01`–`n02`)
+
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` in twelve entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`, `n01_pg_test.dart` (personal knowledge) and `n02_pg_test.dart` (invitations and personal links). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
 Legacy schemas are frozen in [mcp-legacy-schemas.json](mcp-legacy-schemas.json): the tools/list `inputSchema` and `outputSchema` of every production tool at protocol revision 2025-11-25, with one or more recorded legacy-shaped `legacyCalls` per tool. A live schema that differs fails the audit, naming the tool and the revision. After a reviewed schema change, refresh the snapshot with `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`. It rewrites the schemas from the live tools/list and keeps each tool's `legacyCalls`. A new tool starts with no recorded call and fails the audit until you add one by hand. `mcp_parity_ci_pg_test.dart` replays every recorded call through production `/mcp` at 2025-11-25 with a real OAuth token. The calls name the seeded Request `B0a1b2c3d4e5f`, person `U0a1b2c3d4e5f` and phantom `PH0a1b2c3d4e5f`.
@@ -46,19 +50,19 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 16 |
-| partial | 70 |
-| missing | 287 |
-| excluded | 111 |
+| full | 79 |
+| partial | 62 |
+| missing | 234 |
+| excluded | 116 |
 
-Total rows: 484.
+Total rows: 491.
 
 By surface:
 
-- GraphQL: full 12, partial 49, missing 260, excluded 15
-- REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 19, missing 16, excluded 46
-- MCP-only: full 2, partial 0, missing 0, excluded 10
+- GraphQL: full 68, partial 42, missing 212, excluded 15
+- REST/media: full 6, partial 2, missing 7, excluded 42
+- non-GQL: full 2, partial 18, missing 15, excluded 49
+- MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
 
@@ -87,8 +91,74 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - credentials: 21 rows
 - device-only: 41 rows
 - grant management: 13 rows
-- internal/dev: 26 rows
+- internal/dev: 28 rows
 - sessions: 8 rows
+
+## N01 Manage personal knowledge
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n01_pg_test.dart` exercises OAuth MCP, the viewer's GraphQL and Hasura reads, owner-authenticated avatar downloads and operation replay. `tentura_person_get` reports private photo availability; the app downloads the bytes via its authenticated GET, never a public link. For batched profile data request `include_profile`; for tag explanations request `include_explanation`.
+
+- `gql.CapabilityPrivateLabelSet` full: Capability Private Label Set (mutation, capability) — `tentura_person_private_labels_set`
+- `gql.CapabilitySetViewerVisible` full: Capability Set Viewer Visible (mutation, capability) — `tentura_capability_set_viewer_visible`
+- `gql.CapabilityTagEvidence` full: Capability Tag Evidence (query, capability) — `tentura_person_tag_evidence`
+- `gql.ContactDelete` full: Contact Delete (mutation, contacts) — `tentura_contact_delete`
+- `gql.ContactSet` full: Contact Set (mutation, contacts) — `tentura_person_update`
+- `gql.ContextAdd` full: Context Add (mutation, context) — `tentura_context_add`
+- `gql.ContextDelete` full: Context Delete (mutation, context) — `tentura_context_delete`
+- `gql.ContextFetch` full: Context Fetch (query, context) — `tentura_contexts_list`
+- `gql.FriendsFetch` full: Friends Fetch (query, friends) — `tentura_people_list`
+- `gql.MyContacts` full: My Contacts (query, contacts) — `tentura_contacts_list`
+- `gql.MyPrivateLabelsForUser` full: My Private Labels For User (query, capability) — `tentura_person_private_labels`
+- `gql.PeopleListMetaFetch` full: People List Meta Fetch (query, friends) — `tentura_people_list`
+- `gql.PersonCapabilityCues` full: Person Capability Cues (query, capability) — `tentura_person_get`
+- `gql.PersonNote` full: Person Note (query, phantoms) — `tentura_person_get`
+- `gql.PersonNoteDelete` full: Person Note Delete (mutation, phantoms) — `tentura_person_note_delete`
+- `gql.PersonNoteSearch` full: Person Note Search (query, phantoms) — `tentura_person_note_search`
+- `gql.PersonNoteUpsert` full: Person Note Upsert (mutation, phantoms) — `tentura_person_update`
+- `gql.PersonPrivateAvatarDelete` full: Person Private Avatar Delete (mutation, phantoms) — `tentura_person_photo_delete`
+- `gql.PersonPrivateAvatarUpload` full: Person Private Avatar Upload (mutation, phantoms) — `tentura_person_update`
+- `gql.PhantomCapabilityLabels` full: Phantom Capability Labels (query, capability) — `tentura_person_private_labels`
+- `gql.PhantomCapabilityLabelsSet` full: Phantom Capability Labels Set (mutation, capability) — `tentura_person_update`
+- `gql.SeedRoutingAttestation` full: Seed Routing Attestation (mutation, capability) — `tentura_seed_routing_attestation`
+- `gql.SubjectiveTags` full: Subjective Tags (query, capability) — `tentura_person_get`
+- `gql.TagExplanation` full: Tag Explanation (query, capability) — `tentura_person_tag_evidence`
+- `gql.UsersFetchByIds` full: Users Fetch By Ids (query, profile) — `tentura_people_context`
+- `route.get.api-v2-private-avatars` full: Download a private avatar of a person in my Field — `tentura_person_get`
+- `screen.FriendsScreen` full: Open Friends Screen (navigation) — `tentura_people_list`
+
+## N02 Manage invitations and phantom lifecycle
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n02_pg_test.dart` compares OAuth MCP with the same account’s GraphQL and invite preview, including expiry, replay, ownership, minimized shared entries and unchanged trust edges. Reads require `tentura.read`; writes require `people.write`. Preparing a link never sends it. Acknowledging proposals dismisses the selected review items without confirming a match.
+
+- `gql.InvitationAccept` full: Invitation Accept (mutation, invitation) — `tentura_invitation_accept`
+- `gql.InvitationById` full: Invitation By Id (query, invitation) — `tentura_invitation_get`
+- `gql.InvitationCreate` full: Invitation Create (mutation, invitation) — `tentura_invitation_create`
+- `gql.InvitationDeleteById` full: Invitation Delete By Id (mutation, invitation) — `tentura_invitation_delete`
+- `gql.InvitationTtl` full: Invitation Ttl (query, invitation) — `tentura_invitations_list`
+- `gql.InvitationUpdate` full: Invitation Update (mutation, invitation) — `tentura_invitation_update`
+- `gql.InvitationsFetchByUserId` full: Invitations Fetch By User Id (query, invitation) — `tentura_invitations_list`
+- `gql.InvitePromptStates` full: Invite Prompt States (query, capability) — `tentura_invite_prompt_states`
+- `gql.InviteSeedPromptAnswer` full: Invite Seed Prompt Answer (mutation, capability) — `tentura_invite_seed_prompt_answer`
+- `gql.InviteSeedPromptSkip` full: Invite Seed Prompt Skip (mutation, capability) — `tentura_invite_seed_prompt_skip`
+- `gql.InviteSeedPromptState` full: Invite Seed Prompt State (query, capability) — `tentura_invite_prompt_states`
+- `gql.JoinerReview` full: Joiner Review (query, phantoms) — `tentura_joiner_review`
+- `gql.JoinerReviewAcknowledge` full: Joiner Review Acknowledge (mutation, phantoms) — `tentura_joiner_review_acknowledge`
+- `gql.PhantomAddToMyMap` full: Phantom Add To My Map (mutation, phantoms) — `tentura_phantom_add_to_my_map`
+- `gql.PhantomDelete` full: Phantom Delete (mutation, phantoms) — `tentura_person_remove`
+- `gql.PhantomHiddenEntries` full: Phantom Hidden Entries (query, phantoms) — `tentura_phantom_hidden_entries`
+- `gql.PhantomHide` full: Phantom Hide (mutation, phantoms) — `tentura_phantom_hide`
+- `gql.PhantomHintDismiss` full: Phantom Hint Dismiss (mutation, phantoms) — `tentura_phantom_hint_dismiss`
+- `gql.PhantomInviteFromShared` full: Phantom Invite From Shared (mutation, phantoms) — `tentura_phantom_invite_from_shared`
+- `gql.PhantomInviteRotate` full: Phantom Invite Rotate (mutation, phantoms) — `tentura_phantom_invite_rotate`
+- `gql.PhantomLink` full: Phantom Link (mutation, phantoms) — `tentura_phantom_link`
+- `gql.PhantomLinkProposalAnswer` full: Phantom Link Proposal Answer (mutation, phantoms) — `tentura_phantom_link_proposal_answer`
+- `gql.PhantomLinkProposalRemoveMe` full: Phantom Link Proposal Remove Me (mutation, phantoms) — `tentura_phantom_link_proposal_remove_me`
+- `gql.PhantomRequestRemoval` full: Phantom Request Removal (mutation, phantoms) — `tentura_phantom_request_removal`
+- `gql.PhantomTieCreate` full: Phantom Tie Create (mutation, phantoms) — `tentura_ties_set`
+- `gql.PhantomTieDelete` full: Phantom Tie Delete (mutation, phantoms) — `tentura_ties_set`
+- `gql.PhantomUnhide` full: Phantom Unhide (mutation, phantoms) — `tentura_phantom_unhide`
+- `gql.PhantomUnmerge` full: Phantom Unmerge (mutation, phantoms) — `tentura_phantom_unmerge`
+- `gql.PhantomUpdate` full: Phantom Update (mutation, phantoms) — `tentura_person_update`
 
 ## Missing work
 
@@ -107,7 +177,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `screen.BeaconScreen` partial: Open Beacon Screen (navigation)
 - `screen.InvolvedBeaconScreen` partial: Open Involved Beacon Screen (navigation)
 
-`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
+`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded, steward, offered, context), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
 
 ### B03 Explain reachability and batch people context
 
@@ -170,22 +240,61 @@ Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
 
 ### B11 Teach one-prompt community onboarding
 
+Rows `mcp.tentura_bring_network` and `route.post.mcp` are full. `prompts/get` returns a static user message in English by default or Russian with `arguments.lang: ru`; the five existing prompts are unchanged. Initialization points to the onboarding playbook: `resources/read` serves the English page and the existing `tentura_guide` tool serves either language. Provenance: checked-in onboarding copy and playbook. Access rules: the authenticated MCP endpoint; no new tool, scopes, account data or writes.
+
+Evidence: `packages/server/test/agent/parity/b11_pg_test.dart` checks HTTP prompt compatibility, bilingual playbook and live inventory, then grades recorded resource-only, tool-only, manual, fallback, untrusted-correspondence and draft-capable sessions. The PostgreSQL replay observes Tentura effects only. External drafts and sends are recorded connector events, not Tentura controls or guarantees.
+
+### B12 Offer onboarding after registration
+
 - `screen.IntroScreen` missing: Open Intro Screen (navigation)
+
+The registration banner and prompt entry are not part of the server onboarding change.
 
 ### B13 Preserve the invitee journey
 
-- `route.get.api-v2-invite-code-preview` missing: Preview an invitation before signing up
-- `route.post.api-v2-invite-code-accept-as-existing` missing: Accept an invitation as an existing account
-- `route.post.api-v2-invite-code-preview` missing: Preview an invitation as a signed-in user
-- `screen.AcceptInviteScreen` missing: Open Accept Invite Screen (navigation)
+Rows `route.get.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-preview`, `route.post.api-v2-invite-code-accept-as-existing` and `screen.AcceptInviteScreen` are full. The invitee previews and redeems a link through the landing and the app, without any assistant or agent grant. The assistant's side is `tentura_invites_prepare` (the personal or Request link) and `tentura_guide` (what the recipient sees on redemption). An assistant does not redeem a link for the invitee: that would be a new product action, not parity.
+
+The preview (`InvitePreviewResult`) names the inviter only while the policy allows it. An anonymous GET or a signed-in POST of a live link returns `available` with the inviter, and for a Request link the Request's title and description. A used link reads `consumed`, an expired basic link `expired`, a deleted link `invalid` with no inviter and no Request. Across a block in either direction a basic link reads exactly like an unknown code and a Request link reads `blocked`, both without inviter or Request. Signing up with a link befriends the inviter and consumes it. `accept-as-existing` returns `{ok, requestLapsed}` once, then 404; 401 without a signed-in caller; 404 for an expired or deleted link, with no friendship or Request delivery. Accepting a Request link admits nobody and creates no help offer or Chat membership; the invitee may ask Questions while the Request is open (read only once it closes, none across a block) before offering help. The inviter's private note and tags on the invited person never reach the invitee.
+
+Evidence: `packages/server/test/agent/parity/b13_pg_test.dart` (HTTP and PostgreSQL, with UI GraphQL invitation delete, note, tag, lobby and Questions reads and posts) and `packages/server/test/api/controllers/person_linked_invitation_pg_test.dart` (person-linked links, its own entry point). Browser: `packages/client/integration_test/invitee_journey_web_test.dart` (Accept Invite screen, Questions and a deleted link, EN and RU at 375×667, via `scripts/run_client_integration_web_local.sh`) and `scripts/e2e_invite_signup/invitee_journey_landing.test.mjs` (signed-out landing, email signup, signed-in landing, expired and deleted links, via `scripts/e2e_invite_signup/run.sh`).
+
+### B14 Prove the first real circle works
+
+Rows `route.post.qa-integration-first-circle-fixture` and `route.post.qa-integration-mcp` are excluded as internal/dev: QA-only test plumbing behind the QA and agent API switches. B14 adds no MCP action, so no tool, schema or guide changes. The first circle runs on the existing `tentura_onboarding_resume`, `tentura_discussion_read` and the app's own screens.
+
+Scenario: `dart run tool/agent_evals first-circle` (`--dry-run` prints the plan, `--seed-first-circle` resets the organizer). The fixture `packages/server/tool/agent_eval_fixtures/first-circle.json` holds 25 synthetic contacts on reserved example domains from the organizer's repair cafe threads, one activity (the Saturday repair cafe rota) and the labeled selection: six people, with Marta Kowalska left out as the organizer's exception. Automated, stale, incidental and cold contacts stay unselected. `gradeFirstCircle` grades the transcript: links only for the approved people, approval before any send, nothing published, admitted, befriended or shared, no connector data in Tentura calls, and opaque item keys for the sandbox draft. `gradeFirstCircleDb` grades Tentura: one personal link per approved person and none for anyone else, one private Post draft, no share, admission, trust tie or stored connector data.
+
+Evidence: `packages/server/test/agent/parity/b14_pg_test.dart` runs `packages/server/test/agent/evals/first_circle_grader_test.dart`, `packages/server/test/agent/evals/first_circle_db_grader_pg_test.dart` and `packages/server/test/agent/evals/first_circle_resume_pg_test.dart`. Together they cover HTTP MCP and PostgreSQL: correctly paired links, the sandbox draft kept only as a recorded connector event, zero unauthorized or outbound effects, the organizer's UI GraphQL reads matching MCP, interruptions after every step of both resumes with no duplicates, `check_external_draft` for an unknown draft outcome, and the organizer's app edits to a note, a tag and the Post draft reported as `conflict` and kept. `packages/server/test/agent/evals/agent_evals_cli_test.dart` covers the CLI. Browser: `packages/client/integration_test/first_circle_web_test.dart`, in EN and RU at 375×667, via `scripts/run_client_integration_web_local.sh`, which starts the server with `AGENT_API_ENABLED=true`. Each run seeds a fresh organizer who owns the activity Request and an agent grant. The assistant prepares the approved people over MCP, and the organizer checks people, tags, notes and the Post draft in the app. A second synthetic user redeems their personal link and is reported `changed`/`merged`, never re-invited. The organizer shares the Request in the forward picker, the invitee asks a Question in the app, and the organizer reads it through `tentura_discussion_read` and sees it in Questions. The manual baseline sets up the same people, links, tag, notes and Post draft by hand. The assistant's calls go through the QA relay because MCP rejects a browser page's Origin and an assistant is not a browser. The invitee signs up with the assistant's own link rather than `registerBrowserInvitee`, which mints its own link.
+
+Measured on 2026-12-21 (one scripted browser run per path and language; values are wall time of a scripted organizer, not a person's attention):
+
+| Path | Active organizer minutes | Assistant runtime | Waiting time | Tool calls | Failures |
+|---|---|---|---|---|---|
+| assistant (EN) | 0.51 (30.9 s; 31.6 s to a usable draft) | 0.9 s | 14.5 s | 3 | 0 |
+| assistant (RU) | 0.51 (30.7 s; 31.4 s to a usable draft) | 0.9 s | 13.5 s | 3 | 0 |
+| manual (EN) | 2.24 (134.5 s) | 0 s | 0 s | 0 | 0 |
+| manual (RU) | 2.25 (134.9 s) | 0 s | 0 s | 0 | 0 |
+
+In short, the assistant path took 0.51 active organizer minutes with a 0.9 s assistant runtime, 14 s of waiting for the invitee and 3 tool calls; the manual path took 2.24 active organizer minutes with no assistant runtime, no waiting and 0 tool calls. Failures in the passing run: 0 on both paths.
+
+The assistant path reached a usable first draft well under the ten-minute target and took about a quarter of the manual organizer time. Most of its active time was spent checking the six people's sheets and the draft in the app. No human trial was run, so human active minutes, clarifications and precision against labeled relationships remain open.
+
+Observed failures before the passing run, all in the journey rather than the product:
+1. MCP refused the browser page's Origin, so the assistant now calls MCP through the QA relay.
+2. The resume reports a redeemed person as `changed` with `person_state` `merged`, as documented for B10, not `done`.
+3. The People copy action copies a ready-to-send invitation that contains the personal link, so the test reads the link out of it.
+
+Circle cooperation by day 7, repeat work and new organizers by day 30 are measurement proposals only: not yet measured, with no real observations behind them.
 
 ### M01 Read structured conversations
+
+Rows `gql.RoomMessageList` and `gql.RoomMessageTarget` are full through `tentura_discussion_read`. Each item keeps the app's projection for the same viewer: `replyTo` (hidden or deleted parents give `null`), `mentions` and `mentionSpans`, `quotedFact` and `linkedFactCardId`, attachment metadata (no URL or storage key; downloads are M02), `editedAt` (the app keeps no per-revision history), `reactions` and `myReaction`, system notices as `event` with `authorId` `null`, `linkedItem`, `linkedPollingId` and `promotedRequestId` (only when the viewer can read the child). The optional `message_id` looks up one item in the same scope through `BeaconRoomCase.readDiscussion`; a message the viewer cannot see, from another Request, from the other scope or that does not exist returns the same `-32602`. The other rows below stay with M01.
+
+Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and PostgreSQL) runs the existing `mcp_discussion_read_pg_test.dart`, `mcp_discussion_structured_read_pg_test.dart` and `mcp_discussion_read_inventory_test.dart`.
 
 - `gql.BeaconLobby` missing: Beacon Lobby (query, beacon_lobby)
 - `gql.BeaconRoomStateGet` missing: Beacon Room State Get (query, beacon_threads)
 - `gql.BeaconThreadsList` missing: Beacon Threads List (query, beacon_threads)
-- `gql.RoomMessageList` partial: Room Message List (query, beacon_threads)
-- `gql.RoomMessageTarget` missing: Room Message Target (query, beacon_threads)
 - `screen.BeaconLobbyScreen` missing: Open Beacon Lobby Screen (navigation)
 - `screen.ConversationsScreen` partial: Open Conversations Screen (navigation)
 
@@ -423,67 +532,6 @@ Row `mcp.tentura_onboarding_resume` full: an MCP tool without a UI twin.
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
-
-### N01 Manage personal knowledge
-
-- `gql.CapabilityPrivateLabelSet` missing: Capability Private Label Set (mutation, capability)
-- `gql.CapabilitySetViewerVisible` missing: Capability Set Viewer Visible (mutation, capability)
-- `gql.CapabilityTagEvidence` partial: Capability Tag Evidence (query, capability)
-- `gql.ContactDelete` missing: Contact Delete (mutation, contacts)
-- `gql.ContactSet` missing: Contact Set (mutation, contacts)
-- `gql.ContextAdd` missing: Context Add (mutation, context)
-- `gql.ContextDelete` missing: Context Delete (mutation, context)
-- `gql.ContextFetch` missing: Context Fetch (query, context)
-- `gql.FriendsFetch` partial: Friends Fetch (query, friends)
-- `gql.MyContacts` missing: My Contacts (query, contacts)
-- `gql.MyPrivateLabelsForUser` missing: My Private Labels For User (query, capability)
-- `gql.PeopleListMetaFetch` missing: People List Meta Fetch (query, friends)
-- `gql.PersonCapabilityCues` missing: Person Capability Cues (query, capability)
-- `gql.PersonNote` missing: Person Note (query, phantoms)
-- `gql.PersonNoteDelete` missing: Person Note Delete (mutation, phantoms)
-- `gql.PersonNoteSearch` missing: Person Note Search (query, phantoms)
-- `gql.PersonNoteUpsert` missing: Person Note Upsert (mutation, phantoms)
-- `gql.PersonPrivateAvatarDelete` missing: Person Private Avatar Delete (mutation, phantoms)
-- `gql.PersonPrivateAvatarUpload` missing: Person Private Avatar Upload (mutation, phantoms)
-- `gql.PhantomCapabilityLabels` missing: Phantom Capability Labels (query, capability)
-- `gql.PhantomCapabilityLabelsSet` missing: Phantom Capability Labels Set (mutation, capability)
-- `gql.SeedRoutingAttestation` missing: Seed Routing Attestation (mutation, capability)
-- `gql.SubjectiveTags` missing: Subjective Tags (query, capability)
-- `gql.TagExplanation` missing: Tag Explanation (query, capability)
-- `gql.UsersFetchByIds` missing: Users Fetch By Ids (query, profile)
-- `route.get.api-v2-private-avatars` missing: Download a private avatar of a person in my Field
-- `screen.FriendsScreen` partial: Open Friends Screen (navigation)
-
-### N02 Manage invitations and phantom lifecycle
-
-- `gql.InvitationAccept` missing: Invitation Accept (mutation, invitation)
-- `gql.InvitationById` missing: Invitation By Id (query, invitation)
-- `gql.InvitationCreate` missing: Invitation Create (mutation, invitation)
-- `gql.InvitationDeleteById` missing: Invitation Delete By Id (mutation, invitation)
-- `gql.InvitationTtl` missing: Invitation Ttl (query, invitation)
-- `gql.InvitationUpdate` missing: Invitation Update (mutation, invitation)
-- `gql.InvitationsFetchByUserId` missing: Invitations Fetch By User Id (query, invitation)
-- `gql.InvitePromptStates` missing: Invite Prompt States (query, capability)
-- `gql.InviteSeedPromptAnswer` missing: Invite Seed Prompt Answer (mutation, capability)
-- `gql.InviteSeedPromptSkip` missing: Invite Seed Prompt Skip (mutation, capability)
-- `gql.InviteSeedPromptState` missing: Invite Seed Prompt State (query, capability)
-- `gql.JoinerReview` missing: Joiner Review (query, phantoms)
-- `gql.PhantomAddToMyMap` missing: Phantom Add To My Map (mutation, phantoms)
-- `gql.PhantomDelete` partial: Phantom Delete (mutation, phantoms)
-- `gql.PhantomHiddenEntries` missing: Phantom Hidden Entries (query, phantoms)
-- `gql.PhantomHide` missing: Phantom Hide (mutation, phantoms)
-- `gql.PhantomHintDismiss` missing: Phantom Hint Dismiss (mutation, phantoms)
-- `gql.PhantomInviteFromShared` missing: Phantom Invite From Shared (mutation, phantoms)
-- `gql.PhantomInviteRotate` missing: Phantom Invite Rotate (mutation, phantoms)
-- `gql.PhantomLink` missing: Phantom Link (mutation, phantoms)
-- `gql.PhantomLinkProposalAnswer` missing: Phantom Link Proposal Answer (mutation, phantoms)
-- `gql.PhantomLinkProposalRemoveMe` missing: Phantom Link Proposal Remove Me (mutation, phantoms)
-- `gql.PhantomRequestRemoval` missing: Phantom Request Removal (mutation, phantoms)
-- `gql.PhantomTieCreate` partial: Phantom Tie Create (mutation, phantoms)
-- `gql.PhantomTieDelete` partial: Phantom Tie Delete (mutation, phantoms)
-- `gql.PhantomUnhide` missing: Phantom Unhide (mutation, phantoms)
-- `gql.PhantomUnmerge` missing: Phantom Unmerge (mutation, phantoms)
-- `gql.PhantomUpdate` partial: Phantom Update (mutation, phantoms)
 
 ### N03 Complete Field and tags
 

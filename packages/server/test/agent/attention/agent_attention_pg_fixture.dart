@@ -14,6 +14,7 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/pg_wait.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../mcp/mcp_pg_fixture.dart';
 
@@ -206,6 +207,30 @@ VALUES (@request, @owner, @peer)
     });
   }
 
+  Future<({String id, DateTime createdAt})> recordPrivateFieldMerge() async {
+    final phantom = await PeopleReadPgFixture(api).createPhantom(owner, 'Pat');
+    final merge = const Uuid().v4();
+    await getIt<TenturaDb>().withMutatingUser(
+      owner,
+      () => getIt<AttentionDispatchRepository>().recordPersonMerged(
+        ownerId: owner,
+        phantomId: phantom,
+        mergeId: merge,
+        displayName: 'Pat',
+      ),
+    );
+    final row = await api.oauth.query(
+      '''
+SELECT id, created_at FROM public.notification_outbox
+WHERE account_id = @owner AND presentation_key = 'person_link_merged'
+  AND target_entity_id = @phantom
+''',
+      {'owner': owner, 'phantom': phantom},
+    );
+    final [id, createdAt] = row.single.toList();
+    return (id: id! as String, createdAt: createdAt! as DateTime);
+  }
+
   Future<void> postMention() async {
     await getIt<BeaconRoomCase>().createMessage(
       beaconId: request,
@@ -245,3 +270,53 @@ List<String> ids(JsonObject page) => [
 // Real events, unlike backdated fixtures, must first clear the safety lag.
 Future<void> clearLag() =>
     Future<void>.delayed(const Duration(milliseconds: 5100));
+
+JsonObject singleChange(JsonObject page, String kind, {String? context}) {
+  final matches = changes(page).where((row) => row['kind'] == kind);
+  expect(
+    matches,
+    hasLength(1),
+    reason:
+        'Expected one $kind in ${changes(page)}'
+        '${context == null ? '' : '\n$context'}',
+  );
+  final id = matches.single['id'];
+  expect(id, isA<String>().having((s) => s, 'event ID', isNotEmpty));
+  expect(ids(page).where((other) => other == id), hasLength(1));
+  return matches.single;
+}
+
+// Exercise the same fresh check-in and receipt assertions with and without
+// concurrent database activity, without altering the server's safety window.
+Future<JsonObject> expectPrivateFieldMerge(
+  AttentionFixture f,
+  ({String id, DateTime createdAt}) receipt, {
+  Future<JsonObject> Function()? readPage,
+}) async {
+  // Elapsed time alone is insufficient: an open transaction can hold the
+  // cutoff back. Read fresh windows until one can actually cover the receipt.
+  final nextPage = readPage ?? f.page;
+  final wait = Stopwatch()..start();
+  var page = await nextPage();
+  var cutoff = upper(page);
+  while (cutoff.isBefore(receipt.createdAt) &&
+      wait.elapsed < kStableStateWait) {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    page = await nextPage();
+    cutoff = upper(page);
+  }
+  final context =
+      'Receipt ${receipt.id} created at ${receipt.createdAt}; '
+      'window upper: $cutoff';
+  expect(
+    cutoff.isBefore(receipt.createdAt),
+    isFalse,
+    reason:
+        'The delivery window does not cover the receipt. '
+        '$context; changes: ${changes(page)}',
+  );
+  final change = singleChange(page, 'phantomMerged', context: context);
+  expect(change['id'], receipt.id);
+  expect(change['surface'], 'fieldPersonLinks');
+  return page;
+}

@@ -424,3 +424,30 @@ void desktopRequestTitleScenario() {
     },
   );
 }
+
+/// The same tile, not merely the scroll offset, must return after a tab switch.
+Future<void> expectMiddleMessageRestored(WidgetTester tester) async {
+  final position = readingPosition(tester, discussion);
+  expect(position.maxScrollExtent, greaterThan(0));
+  await tester.drag(discussion, Offset(0, position.maxScrollExtent / 2));
+  await settleReading(tester);
+  expect(position.extentBefore, greaterThan(0));
+  expect(position.extentAfter, greaterThan(0));
+  final anchor = visibleAnchor(tester);
+  await _tap(tester, overviewTab);
+  expect(overview, findsOneWidget);
+  await _tap(tester, discussionTab);
+  expectReadingAnchor(tester, anchor);
+  final restored =
+      tester.getTopLeft(messageTile(anchor.id)).dy -
+      tester
+          .getTopLeft(
+            find
+                .descendant(of: discussion, matching: find.byType(Scrollable))
+                .first,
+          )
+          .dy;
+  debugPrint(
+    'Request restored message=${anchor.id} before=${anchor.dy} after=$restored',
+  );
+}

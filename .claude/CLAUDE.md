@@ -4,7 +4,7 @@ Follow [`AGENTS.md`](../AGENTS.md) (always-on index + invariants) and the scoped
 
 ## Search & exploration
 
-Use the token-minimizing ladder in [`.cursor/rules/search-tools.mdc`](../.cursor/rules/search-tools.mdc): known path → `Read`; semantic/structure/symbols/refs → Serena MCP; then Grep/Glob.
+Use the token-minimizing ladder in [`.cursor/rules/search-tools.mdc`](../.cursor/rules/search-tools.mdc): known path → `Read`; then Grep/Glob (Serena MCP is switched off since 2026-12-20, nobody used it).
 
 ## Architecture work
 
@@ -28,4 +28,4 @@ so the app never sees fresh rows). CI stays unwrapped.
 
 ## Claude-specific tooling
 
-- **Serena MCP:** call `activate_project` with `tentura` if no project is active; use `list_memories` / `read_memory` / `write_memory` for durable cross-session notes.
+- **Serena MCP:** off since 2026-12-20 (`serena-tentura.service` stopped and disabled, no MCP entries). Durable notes live in `.serena/memories/` files; read them directly.

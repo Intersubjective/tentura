@@ -137,6 +137,7 @@ Phantom _mapPhantom(
   return Phantom(
     id: row.id,
     ownerId: row.ownerId,
+    pendingLinkUserId: row.pendingLinkUserId,
     removalRequested: row.removalRequested,
     removalRequests: [
       if (row.removalRequests case final requests?)
@@ -147,6 +148,8 @@ Phantom _mapPhantom(
           ),
     ],
     displayName: row.displayName,
+    emails: row.emails?.toList(growable: false) ?? const [],
+    phones: row.phones?.toList(growable: false) ?? const [],
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,
     privateAvatarObjectKey: row.hasPrivateAvatar

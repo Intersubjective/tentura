@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../tentura_theme.dart';
 import '../tentura_tokens.dart';
+import 'tentura_modal_keyboard.dart';
 
 /// Confirm/cancel dialog with the filled confirm action last by default.
 class TenturaConfirmDialog extends StatelessWidget {
@@ -56,7 +57,8 @@ class TenturaConfirmDialog extends StatelessWidget {
     bool emphasizeCancel = false,
     bool adaptive = true,
     bool useRootNavigator = false,
-  }) {
+  }) async {
+    final opener = FocusManager.instance.primaryFocus;
     final dialog = TenturaConfirmDialog(
       title: title,
       content: content,
@@ -71,11 +73,18 @@ class TenturaConfirmDialog extends StatelessWidget {
     final showDialogRoute = dialog._useAdaptive
         ? showAdaptiveDialog<bool>
         : showDialog<bool>;
-    return showDialogRoute(
+    final result = await showDialogRoute(
       context: context,
       useRootNavigator: useRootNavigator,
-      builder: (_) => dialog,
+      requestFocus: true,
+      builder: (_) => TenturaModalKeyboard(escapeCancels: true, child: dialog),
     );
+    // A caller can disable its opener while awaiting the decision. Restore
+    // focus after the caller has rebuilt with that control enabled again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      restoreTenturaModalFocus(opener);
+    });
+    return result;
   }
 
   @override
@@ -101,10 +110,10 @@ class TenturaConfirmDialog extends StatelessWidget {
     final buttons = keepEmphasized
         ? [
             TextButton(key: confirmKey, onPressed: confirm, child: confirmText),
-            FilledButton(onPressed: cancel, child: cancelText),
+            FilledButton(autofocus: true, onPressed: cancel, child: cancelText),
           ]
         : [
-            TextButton(onPressed: cancel, child: cancelText),
+            TextButton(autofocus: true, onPressed: cancel, child: cancelText),
             FilledButton(
               key: confirmKey,
               style: destructive

@@ -1037,6 +1037,8 @@
       }
     }
   },
+  "confirmMapInvite": "Accept the invitation and you'll be on {name}'s map.",
+  "@confirmMapInvite": {"description": "Confirmation for an existing account before accepting a map invite.", "placeholders": {"name": {"type": "String"}}},
   "confirmFriendAccept": "Accept friend invitation?",
   "@confirmFriendAccept": {
     "context": "FriendAcceptInvitationDialog"
@@ -2346,6 +2348,39 @@
       "url": { "type": "String" }
     }
   },
+  "assistantOnboardingTitle": "Bring your network to Tentura",
+  "@assistantOnboardingTitle": {"description": "Title of the post-registration offer and of its Settings entry"},
+  "assistantOnboardingExplanation": "Connect an AI assistant and it can suggest people to invite and prepare personal invitations for you to review.",
+  "assistantOnboardingShowSteps": "Show steps",
+  "assistantOnboardingLater": "Later",
+  "assistantOnboardingChoose": "Choose your assistant",
+  "assistantOnboardingClaude": "Claude",
+  "assistantOnboardingClaudeCode": "Claude Code",
+  "assistantOnboardingUnlisted": "My assistant isn't listed",
+  "assistantOnboardingClaudeSteps": "1. Open Settings, then Connectors, and choose Add custom connector.\n2. Paste this connector URL: {url}\n3. Sign in to Tentura and approve access.",
+  "@assistantOnboardingClaudeSteps": {
+    "placeholders": {
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingClaudeCodeSteps": "1. In a terminal, run: claude mcp add --transport http {server} {url}\n2. In Claude Code, run /mcp and sign in to Tentura.\n3. Approve access.",
+  "@assistantOnboardingClaudeCodeSteps": {
+    "placeholders": {
+      "server": { "type": "String" },
+      "url": { "type": "String" }
+    }
+  },
+  "assistantOnboardingUnlistedGuidance": "Copy the prompt below and use manual setup instead.",
+  "assistantOnboardingConnected": "Already connected: {name}",
+  "@assistantOnboardingConnected": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "assistantOnboardingPrompt": "Help me bring people into Tentura for something we're already doing. Use my existing communications to suggest a first group and prepare personal invitations without sending them. Help me organize the people I invite and get the work started.",
+  "@assistantOnboardingPrompt": {"description": "Approved prompt the person pastes into their assistant"},
+  "assistantOnboardingCopy": "Copy prompt",
+  "assistantOnboardingManual": "Set up manually",
   "assistantGrantUnnamed": "Unnamed assistant",
   "assistantGrantVerified": "Verified",
   "assistantGrantUnverified": "Unverified",
@@ -2807,6 +2842,19 @@
   "actionWatch": "Follow this request",
   "@actionWatch": {
     "context": "InboxItemTile"
+  },
+  "actionWatchExplanation": "Keep up with updates without offering help",
+  "@actionWatchExplanation": {
+    "context": "BeaconOverflowMenu"
+  },
+  "followForwarderDisclosure": "The person who forwarded this Request will see “{status}”.",
+  "@followForwarderDisclosure": {
+    "context": "BeaconViewScreen",
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
   },
   "inboxProvenanceCollapse": "Collapse",
   "@inboxProvenanceCollapse": {
@@ -11115,7 +11163,7 @@
   "personNoteTooLong": "Use 4,000 characters or fewer.",
   "personNoteRetry": "Try again",
   "forwardPickMyPlaceholders": "Pick from my placeholders",
-  "forwardNoPlaceholders": "You have no placeholders to choose from.",
+  "forwardNoPlaceholders": "You have no saved people to choose from.",
   "personAttachRequest": "Attach a request",
   "personNoForwardableRequests": "You have no requests available to forward.",
   "placeholderForwardName": "{name} (not on Tentura yet)",
@@ -11128,6 +11176,7 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "personPanelNewLinkWarning": "The old invite link will stop working.",
   "sharedPlaceholderAttribution": "{count, plural, =0{Added by {owners}} one{Added by {owners} and {count} other} other{Added by {owners} and {count} others}}",
   "@sharedPlaceholderAttribution": {
     "placeholders": {
@@ -11170,15 +11219,21 @@
       "count": {"type": "int"}
     }
   },
+  "joinerReviewInviteAccepted": "Invitation accepted. You're on {name}'s map.",
+  "@joinerReviewInviteAccepted": {"description": "Confirmation next to the map matches review, after accepting an existing-account map invite.", "placeholders": {"name": {"type": "String"}}},
   "joinerReviewQuestion": "Is this you?",
   "joinerReviewOpen": "Review map matches",
   "joinerReviewConfirm": "That's me",
   "joinerReviewReject": "Not me",
   "joinerReviewContinue": "Continue",
   "joinerReviewRemove": "Remove me from everyone's maps",
+  "joinerReviewRemoveEffect": "This will unlink your profile from entries on other people’s maps and decline all pending matches.",
+  "joinerReviewRemovalSent": "Removal request sent.",
   "personPanelLinkExisting": "This is someone already on Tentura…",
   "personLinkMerged": "{name} was linked to a Tentura account",
   "@personLinkMerged": {"placeholders": {"name": {"type": "String"}}},
+  "personLinkMergedWithAccount": "{name} is now {accountName}",
+  "@personLinkMergedWithAccount": {"description": "Owner notice after a private map entry links to an account whose name the owner can see.", "placeholders": {"name": {"type": "String"}, "accountName": {"type": "String"}}},
   "personLinkUnlink": "Unlink",
   "personLinkUnlinkConfirmation": "This removes the link between the person and the account.",
   "personLinkUnlinkTitle": "Unlink this person?",
@@ -12084,6 +12139,8 @@
   "@peopleTagsDelete": {
     "description": "Tag row menu"
   },
+  "peopleTagsDeleteConfirm": "This tag will be removed from {count, plural, one{{count} member} other{{count} members}}.",
+  "@peopleTagsDeleteConfirm": {"placeholders": {"count": {"type": "int"}}},
   "peopleTagsDeleted": "Tag deleted",
   "@peopleTagsDeleted": {
     "description": "Undo snackbar text after deleting a tag"

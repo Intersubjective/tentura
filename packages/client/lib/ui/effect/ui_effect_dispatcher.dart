@@ -42,8 +42,16 @@ void dispatchUiEffect(
         case NavigateReplaceTarget.authLogin:
           unawaited(navigator.resetToLogin());
       }
-    case ShowMessage(:final message):
+    case ShowMessage(:final message, :final onUndo):
       void show() {
+        if (onUndo != null) {
+          showUndoSnackBar(
+            context,
+            text: message.toL10n(localeName),
+            onUndo: onUndo,
+          );
+          return;
+        }
         switch (message) {
           case final LocalizableUndoMessage m:
             showUndoSnackBar(

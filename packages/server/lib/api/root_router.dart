@@ -16,6 +16,10 @@ import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
+import 'package:tentura_server/data/repository/agent_context_repository.dart';
+import 'package:tentura_server/domain/use_case/capability_case.dart';
+import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
+import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart'
     show BeaconRepository;
@@ -52,6 +56,7 @@ import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
@@ -83,6 +88,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
@@ -123,6 +129,8 @@ import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
+import 'controllers/mcp/mcp_invitation_writes.dart';
+import 'controllers/mcp/mcp_knowledge_writes.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
@@ -147,6 +155,7 @@ import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
 import 'http/oauth_google_sign_in.dart';
+import 'http/qa_request_gate.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
 
@@ -578,6 +587,7 @@ class RootRouter {
       GetIt.I<PersonNoteCase>(),
       GetIt.I<PeopleTagsCase>(),
     );
+    late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
       posts: GetIt.I<PostCase>(),
       postCandidates: peopleReadRepository.postCandidates,
@@ -590,7 +600,15 @@ class RootRouter {
       limits: GetIt.I<EffectiveLimitsService>(),
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
-      votesToward: peopleReadRepository.votesToward,
+      profiles: peopleReadRepository.profiles,
+      history: GetIt.I<PeopleListMetaCase>(),
+      labels: GetIt.I<CapabilityCase>(),
+      phantoms: GetIt.I<PhantomCase>(),
+      merges: GetIt.I<PhantomMergeCase>(),
+      seeds: GetIt.I<InviteSeedAttestationCase>(),
+      invitations: peopleReadRepository.invitations,
+      invitationTTL: _env.invitationTTL,
+      memberships: userContexts.list,
       forwards: GetIt.I<ForwardCase>(),
       forwardCandidates: GetIt.I<ForwardCandidatesCase>(),
       forwardContext: GetIt.I<ForwardCandidateContextCase>(),
@@ -647,6 +665,21 @@ class RootRouter {
             ),
             publicOrigin,
           ),
+          ...mcpInvitationWrites(
+            invitations: GetIt.I<InvitationCase>(),
+            people: GetIt.I<PhantomCase>(),
+            merges: GetIt.I<PhantomMergeCase>(),
+            seeds: GetIt.I<InviteSeedAttestationCase>(),
+          ),
+          ...mcpKnowledgeWrites(
+            contacts: GetIt.I<ContactCase>(),
+            notes: GetIt.I<PersonNoteCase>(),
+            avatars: GetIt.I<PrivateAvatarRepositoryPort>(),
+            capabilities: GetIt.I<CapabilityCase>(),
+            seeds: GetIt.I<InviteSeedAttestationCase>(),
+            visible: peopleReadRepository.isVisible,
+            setMembership: userContexts.setMembership,
+          ),
           mcpPersonUpdateName: mcpPersonUpdate(
             AgentPersonUpdate(
               GetIt.I<OwnerGraphTransactionPort>(),
@@ -657,6 +690,7 @@ class RootRouter {
             ),
             operations,
             GetIt.I.maybeGet<GuardedFetcher>() ?? GuardedFetcher(),
+            peopleReadRepository.isVisible,
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
@@ -713,6 +747,7 @@ class RootRouter {
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
+        people: GetIt.I<PhantomCase>(),
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,
@@ -764,6 +799,32 @@ class RootRouter {
             },
           );
         }
+      }
+
+      if (_env.isQaAuthEnabled) {
+        router
+          ..post(
+            '/_qa/integration/first-circle-fixture',
+            (Request request) => _qaIntegrationController.firstCircleFixture(
+              request,
+              beacons: GetIt.I<BeaconCase>(),
+              grants: QaAgentGrantFixtureCase(
+                GetIt.I<AgentAuthRepositoryPort>(),
+                GetIt.I<MutatingUnitOfWorkPort>(),
+              ),
+              resource: _mcpResource,
+            ),
+          )
+          // A QA browser test plays the user's assistant, which is not a
+          // browser: relay its call to the real MCP endpoint without the
+          // page's Origin, which MCP rejects. The QA token rides in the
+          // `_qa_token` query; Authorization carries the agent's bearer.
+          ..post(
+            '/_qa/integration/mcp',
+            (Request request) => isQaRequestAllowed(request, _env)
+                ? mcp.post(request.change(headers: {'origin': null}))
+                : Response.notFound(null),
+          );
       }
 
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;

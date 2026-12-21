@@ -133,20 +133,27 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
     } on PostNotOpenException {
       throw _requestUnavailable;
     }
-    final created = switch (replay) {
-      AgentOperationDone(
-        result: AgentOperationResult(
-          fields: {'created_ids': final List<Object?> ids},
-        ),
-      ) =>
-        ids.toSet(),
-      _ => {
-        for (final row in invites)
-          if (row.created) row.phantomId,
-      },
+    // A replay reports the first call's new links and Request shares.
+    final (created, shared) = switch (replay) {
+      AgentOperationDone(:final result) => (
+        _recordedIds(result, 'created_ids'),
+        _recordedIds(result, 'shared_ids'),
+      ),
+      _ => (
+        {
+          for (final row in invites)
+            if (row.created) row.phantomId,
+        },
+        {
+          for (final row in invites)
+            if (row.shareQueued) row.phantomId,
+        },
+      ),
     };
+    // Each new link and each newly queued Request share is one outward unit.
+    final performed = created.length + shared.length;
     final output = encodeMcpReadOutput({
-      'performed_count': created.length,
+      'performed_count': performed,
       'results': [
         for (final row in invites)
           {
@@ -190,23 +197,31 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
         output: output,
         audit: AgentOperationResult({
           'created_ids': created.toList(),
-          'performed_count': created.length,
+          'shared_ids': shared.toList(),
+          'performed_count': performed,
         }),
-        units: created.length,
+        units: performed,
         effects: [
           for (final row in invites)
-            AgentOperationEffect(
-              kind: AgentEffectKind.phantom,
-              entityId: row.phantomId,
-              outcome: row.created
-                  ? AgentEffectOutcome.created
-                  : AgentEffectOutcome.skipped,
-            ),
+            if (row.reason != PhantomInviteSkip.notFound)
+              AgentOperationEffect(
+                kind: AgentEffectKind.phantom,
+                entityId: row.phantomId,
+                outcome: row.created
+                    ? AgentEffectOutcome.created
+                    : AgentEffectOutcome.skipped,
+              ),
         ],
       ),
     };
   },
 );
+
+Set<Object?> _recordedIds(AgentOperationResult result, String field) =>
+    switch (result.fields[field]) {
+      final List<Object?> ids => ids.toSet(),
+      _ => const {},
+    };
 
 String inviteLink(Uri origin, String code, String? request) => origin
     .resolve('/invite/$code')

@@ -39,9 +39,10 @@ enum NavigateReplaceTarget {
 }
 
 final class ShowMessage extends UiEffect {
-  const ShowMessage(this.message);
+  const ShowMessage(this.message, {this.onUndo});
 
   final LocalizableMessage message;
+  final void Function()? onUndo;
 }
 
 final class ShowError extends UiEffect {

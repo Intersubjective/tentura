@@ -184,6 +184,7 @@ class UserRepositoryMock implements UserRepositoryPort {
   Future<InviteAcceptance> acceptRequestInvite({
     required String invitationId,
     required String userId,
+    bool previewedLapsed = false,
   }) {
     throw UnimplementedError();
   }

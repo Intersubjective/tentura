@@ -120,6 +120,8 @@ McpPrincipalTool mcpTiesSet(
       });
     } on IdNotFoundException {
       throw const McpPrivateWriteRefusal({'code': 'tie_unavailable'});
+    } on IdDuplicateException {
+      throw const McpPrivateWriteRefusal({'code': 'tie_exists'});
     }
   },
 );

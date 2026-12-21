@@ -31,7 +31,8 @@ const _surface = AttentionSurface.fieldPersonLinksWire;
 const _owner = 'Uviewer000001';
 const _phantom = 'PHperson00001';
 const _merge = 'PMmerge000001';
-const _message = 'Morgan was linked to a Tentura account';
+const _privateName = 'Morgan';
+const _accountName = 'Morgan Lee';
 
 void main() {
   testWidgets(
@@ -63,10 +64,7 @@ void main() {
         loadOnCreate: false,
       );
       final messenger = GlobalKey<ScaffoldMessengerState>();
-      final snack = find.descendant(
-        of: find.byType(SnackBar),
-        matching: find.text(_message),
-      );
+      final snack = find.byType(SnackBar);
 
       try {
         await tester.pumpWidget(
@@ -116,6 +114,16 @@ void main() {
         // snackbar, so the duplicate check runs even on the failing baseline.
         await tester.pump(const Duration(milliseconds: 300));
         expect(snack, findsOneWidget);
+        final namedNotice = find
+            .descendant(
+              of: snack,
+              matching: find.textContaining(
+                RegExp('Morgan[”"»]? is now [“"«]?Morgan Lee'),
+                findRichText: true,
+              ),
+            )
+            .evaluate()
+            .length;
         messenger.currentState!.removeCurrentSnackBar();
         await tester.pump();
         await deliver('Nreplay000001');
@@ -131,6 +139,12 @@ void main() {
           1,
           reason:
               'the snack must be present at the first frame after feed delivery',
+        );
+        expect(
+          namedNotice,
+          1,
+          reason:
+              'the notice names both the private entry and the linked account',
         );
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -234,7 +248,7 @@ final class _AttentionResponses implements RemoteRequestClient {
     'category': 'connections',
     'kind': 'coordinationChanged',
     'priority': 'normal',
-    'title': _message,
+    'title': '',
     'body': '',
     'actionUrl': '/#/',
     'createdAt': '2026-11-01T08:00:00.000Z',
@@ -247,7 +261,8 @@ final class _AttentionResponses implements RemoteRequestClient {
     'presentationPayloadJson': jsonEncode({
       'targetEntityId': _phantom,
       'mergeId': _merge,
-      'displayName': 'Morgan',
+      'displayName': _privateName,
+      'linkedDisplayName': _accountName,
     }),
     'requiresAction': false,
     'surface': _surface,

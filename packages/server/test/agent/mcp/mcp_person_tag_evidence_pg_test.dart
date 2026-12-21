@@ -8,11 +8,16 @@ import 'package:test/test.dart';
 import 'package:tentura_server/api/controllers/graphql/input/_input_types.dart';
 import 'package:tentura_server/api/controllers/graphql/schema.dart'
     show graphqlSchema;
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/entity/jwt_entity.dart';
+import 'package:tentura_server/domain/port/capability_tag_evidence_port.dart';
+import 'package:tentura_server/domain/port/witness_window_port.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../../support/pg_test_public_keys.dart';
 import '../../support/tag_evidence_cursor_expectations.dart';
+import '../grants/agent_grants_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
@@ -134,6 +139,163 @@ query {
       return result['capabilityTagEvidence']! as JsonObject;
     }
 
+    for (final blocked in [true, false]) {
+      final hidden = blocked ? 'blocked' : 'outside mutual visibility';
+
+      Future<void> flood() async {
+        final source = blocked ? actor : await data.createUser('Hidden mover');
+        if (blocked) await block(source);
+        for (var i = 0; i <= CapabilityTagEvidencePort.pageSize; i++) {
+          await add(
+            1,
+            source,
+            beacon: request,
+            at: DateTime.now().toUtc().subtract(Duration(minutes: i + 1)),
+          );
+        }
+      }
+
+      test(
+        'hidden forwards from a source $hidden do not affect evidence items or pagination',
+        () async {
+          await add(1, viewer, beacon: request);
+          final jwt = await harness.humanJwt(user: viewer);
+          Future<JsonObject> graph() async =>
+              (await harness.graphqlSuccess(jwt, '''
+{ capabilityTagEvidence(targetId: "$subject", slug: "$_tag") {
+  events { kind actorUserId actorVisible occurredAt beacon { id title } beaconVisible role tier }
+  nextCursor
+} }
+''', 'capabilityTagEvidence'))!
+                  as JsonObject;
+
+          // The MCP title has an untrusted-text envelope. Preserve *all*
+          // other fields, including extra keys, for strict page equality.
+          JsonObject unpack(JsonObject result) => {
+            ...result,
+            'events': [
+              for (final event in jsonRows(result['events']))
+                {
+                  ...event,
+                  if (event['beacon'] case final JsonObject beacon)
+                    'beacon': {
+                      ...beacon,
+                      if (beacon['title'] case final JsonObject title)
+                        'title': title['text'],
+                    },
+                },
+            ],
+          };
+          final baseline = await graph();
+          final event = jsonRows(baseline['events']).single;
+          expect(event['actorUserId'], viewer);
+          expect(event['beacon'], {'id': request, 'title': _title});
+          expect(baseline['nextCursor'], isNull);
+          final first = await page();
+          expect(unpack(first), baseline);
+          await flood();
+          final after = await page();
+          final app = await graph();
+          expect(
+            after['nextCursor'],
+            isNull,
+            reason: 'One visible event fits on the first page',
+          );
+          expect(unpack(after), app);
+          expect(
+            after,
+            first,
+            reason:
+                'Only authorized sources may fill a page or generate a cursor',
+          );
+          expect(app, baseline);
+        },
+      );
+
+      test(
+        'capability details match subjective tags, explanation and cues with a source $hidden',
+        () async {
+          final witness = await data.createUser('Garden witness');
+          await getIt<WitnessWindowPort>().storeWindow(
+            egoId: viewer,
+            normalizedContext: '',
+            weights: [
+              WitnessWeight(witnessUserId: witness, m: 1, admitted: true),
+            ],
+          );
+          await add(1, viewer, beacon: request);
+          final jwt = await harness.humanJwt(user: viewer);
+          Future<JsonObject> graph() async {
+            final json = await harness.graphqlBody(jwt, '''
+{
+  subjectiveTags(targetId: "$subject") { subjectUserId tagSlug tier explanationKey }
+  tagExplanation(targetId: "$subject", slug: "$_tag")
+  personCapabilityCues(subjectUserId: "$subject") {
+    privateLabels forwardReasonsByMe { slug count lastSeenAt }
+    commitRoles { slug beaconId beaconTitle createdAt }
+    closeAckByMe { slug beaconId beaconTitle createdAt }
+    closeAckAboutMe { slug beaconId beaconTitle createdAt }
+    viewerVisible { slug hasManualLabel }
+  }
+}
+''');
+            expect(json['errors'], isNull, reason: '$json');
+            return json['data']! as JsonObject;
+          }
+
+          final responses = <JsonObject>[];
+          Future<JsonObject> details() async {
+            final person = readToolOutput(
+              await callPeopleReadTool(harness, token, personGetTool, {
+                'person_id': subject,
+              }),
+            );
+            // Opt in so callers using the legacy two-key page keep its shape.
+            final explained = readToolOutput(
+              await callPeopleReadTool(harness, token, _tool, {
+                'person_id': subject,
+                'tag': _tag,
+                'include_explanation': true,
+              }),
+            );
+            responses.add({'dossier': person, 'evidence': explained});
+            return {
+              'subjectiveTags': [
+                for (final tag in jsonRows(person['help_tags']))
+                  {
+                    'subjectUserId': person['id'],
+                    'tagSlug': tag['tag'],
+                    'tier': tag['tier'],
+                    'explanationKey': tag['explanation'],
+                  },
+              ],
+              'tagExplanation': explained['tagExplanation'],
+              'personCapabilityCues': person['capabilityCues'],
+            };
+          }
+
+          final app = await graph();
+          expect(app['subjectiveTags'], [containsPair('tagSlug', _tag)]);
+          expect(app['tagExplanation'], 'ownRouting');
+          expect(
+            app['personCapabilityCues'],
+            containsPair('forwardReasonsByMe', [containsPair('count', 1)]),
+          );
+          final first = await details();
+          await flood();
+          final updated = await graph();
+          final second = await details();
+          expect(updated, app);
+          expect([first, second], [app, updated]);
+          expect(
+            responses.last,
+            responses.first,
+            reason: 'No hidden source may affect a count, total or cursor',
+          );
+        },
+      );
+    }
+
     test(
       'Confirmation attribution shows only mature named confirmations with the UTC day',
       () async {
@@ -220,7 +382,7 @@ query {
           ? 'blocked by the viewer'
           : 'outside mutual visibility';
       test(
-        'keeps the confirmation but anonymizes a confirmer $hidden',
+        'omits a confirmation from a source $hidden',
         () async {
           final confirmer = blocked
               ? actor
@@ -228,13 +390,9 @@ query {
           await add(3, confirmer, beacon: request);
           if (blocked) await block(confirmer);
           final result = await page();
-          expect(result['events'], hasLength(1));
-          final event = jsonRows(result['events']).single;
-          expect(event['kind'], 'outcome_confirmation');
-          expect(event, containsPair('actorUserId', null));
-          expect(event['beaconVisible'], isTrue);
-          expect(event['beacon'], containsPair('id', request));
-          expect(jsonEncode(event), contains('someone in your network'));
+          expect(result['events'], isEmpty);
+          expect(result['nextCursor'], isNull);
+          expect(jsonEncode(result), isNot(contains(request)));
           expect(jsonEncode(result), isNot(contains(confirmer)));
           expect(
             jsonEncode(result),

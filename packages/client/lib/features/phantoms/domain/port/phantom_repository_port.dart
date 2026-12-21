@@ -48,6 +48,9 @@ abstract interface class PhantomRepositoryPort {
   Future<void> hintDismiss({required String phantomId, required String userId});
 
   Future<JoinerReview> fetchJoinerReview();
+
+  /// Records on the account that [review] was shown; proposals stay pending.
+  Future<void> acknowledgeJoinerReview(JoinerReview review);
   Future<void> answerLinkProposal({required String id, required bool confirm});
   Future<void> removeFromMaps();
 

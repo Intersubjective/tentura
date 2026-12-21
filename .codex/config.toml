@@ -1,6 +1,3 @@
-[mcp_servers.serena]
-url = "http://127.0.0.1:24601/mcp"
-
 [agents]
 max_threads = 4
 max_depth = 1

@@ -109,9 +109,13 @@ final class InviteAcceptedMessage extends LocalizableMessage {
 }
 
 final class InviteMapConfirmationMessage extends LocalizableMessage {
-  const InviteMapConfirmationMessage(this.inviterName);
+  const InviteMapConfirmationMessage(
+    this.inviterName, {
+    required this.inviterId,
+  });
 
   final String inviterName;
+  final String inviterId;
 
   @override
   String get toEn => "You're on $inviterName's map.";

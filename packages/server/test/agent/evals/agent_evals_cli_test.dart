@@ -173,6 +173,47 @@ void main() {
     });
   }
 
+  group('First-circle eval CLI', () {
+    test(
+      'prints the first-circle plan line and exits 0 without starting Claude',
+      () async {
+        final result = await dryRun('first-circle');
+        expect(marker.existsSync(), isFalse, reason: 'Dry run started Claude');
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}\n${result.stderr}',
+        );
+        final plan = RegExp(
+          r'^first-circle: (\d+) runs, threshold (\d+)/(\d+)\r?$',
+          multiLine: true,
+        ).firstMatch(result.stdout as String);
+        expect(plan, isNotNull, reason: '${result.stdout}');
+        final runs = int.parse(plan![1]!);
+        expect(runs, greaterThan(0));
+        expect(int.parse(plan[3]!), runs);
+        expect(int.parse(plan[2]!), inInclusiveRange(1, runs));
+      },
+    );
+
+    test('an unknown scenario still exits 64 and names it', () async {
+      const unknown = 'first-circle-unregistered';
+      final result = await dryRun(unknown);
+      expect(result.exitCode, 64, reason: '${result.stderr}');
+      expect(result.stderr, contains('Unknown scenario: $unknown'));
+      expect(marker.existsSync(), isFalse);
+    });
+
+    test('usage lists the first-circle scenario', () async {
+      final usage = await runEval([]);
+      expect(usage.exitCode, 64, reason: '${usage.stderr}');
+      expect(
+        '${usage.stdout}\n${usage.stderr}',
+        contains(RegExp(r'(?<![\w-])first-circle(?![\w-])')),
+      );
+    });
+  });
+
   group('Arrangement eval CLI', () {
     test('prints a five-run plan without starting Claude', () async {
       final result = await dryRun('arrange-by-circles');

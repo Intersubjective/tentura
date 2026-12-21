@@ -44,10 +44,12 @@ final class PersonMergedNotice extends PersonLinkNotice {
     required super.phantomId,
     required this.mergeId,
     this.displayName,
+    this.linkedDisplayName,
   });
 
   final String mergeId;
   final String? displayName;
+  final String? linkedDisplayName;
 }
 
 final class PersonJoinedNotice extends PersonLinkNotice {

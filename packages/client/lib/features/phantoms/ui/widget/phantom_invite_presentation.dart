@@ -55,38 +55,66 @@ Future<String?> pickPlaceholderForwardItem(
   required String empty,
   required List<({String id, String name})> items,
   Widget? input,
-}) => showTenturaAdaptiveSheet<String>(
-  context: context,
-  builder: (context) {
-    final tt = context.tt;
-    return Padding(
-      padding: tt.cardPadding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          SizedBox(height: tt.rowGap),
-          if (items.isEmpty)
-            Text(empty)
-          else ...[
-            ?input,
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return ListTile(
-                    title: Text(item.name),
-                    onTap: () => Navigator.of(context).pop(item.id),
-                  );
-                },
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  },
-);
+  String? searchHint,
+}) {
+  var query = '';
+  return showTenturaAdaptiveSheet<String>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) {
+        final tt = context.tt;
+        final filtered = query.isEmpty
+            ? items
+            : items
+                  .where((item) => item.name.toLowerCase().contains(query))
+                  .toList();
+        return Padding(
+          padding: searchHint == null
+              ? tt.cardPadding
+              : tt.cardPadding.add(
+                  EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              SizedBox(height: tt.rowGap),
+              if (items.isEmpty)
+                Text(empty)
+              else ...[
+                ?input,
+                if (searchHint != null) ...[
+                  TenturaSearchField(
+                    hintText: searchHint,
+                    onChanged: (value) =>
+                        setState(() => query = value.trim().toLowerCase()),
+                  ),
+                  SizedBox(height: tt.rowGap),
+                ],
+                if (filtered.isEmpty)
+                  Text(L10n.of(context)!.constellationFieldSearchEmpty)
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final item = filtered[index];
+                        return ListTile(
+                          title: Text(item.name),
+                          onTap: () => Navigator.of(context).pop(item.id),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}

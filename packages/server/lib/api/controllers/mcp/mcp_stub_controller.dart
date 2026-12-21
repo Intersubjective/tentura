@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/oauth_secret.dart';
 
 import '../../http/cookies.dart';
 import '../oauth/oauth_discovery_controller.dart';
+import 'mcp_invites_prepare.dart';
 import 'mcp_onboarding_resume.dart';
 import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
@@ -252,7 +253,12 @@ final class McpStubController {
                 in registry.describeTools(oauthAgent).entries)
               if (oauthAgent == null ||
                   permits(oauthAgent.principal, tool.requiredScopes))
-                _describeTool(name, tool, requiresActor: developer != null),
+                _describeTool(
+                  name,
+                  tool,
+                  requiresActor: developer != null,
+                  modern: revision == _currentVersion,
+                ),
             if (developer != null)
               for (final MapEntry(key: name, value: tool)
                   in developer.tools.entries)
@@ -292,10 +298,18 @@ final class McpStubController {
           await toolCall.checkBurst(principal.grantId);
           final tool = registry.toolFor(target, agent);
           if (tool == null) return _error(id, -32602, 'Unknown tool');
-          final scopes =
-              target == mcpRequestShareName && submitted?['preapprove'] == true
-              ? [...tool.requiredScopes, 'admission.write']
-              : tool.requiredScopes;
+          final scopes = switch (target) {
+            mcpRequestShareName when submitted?['preapprove'] == true => [
+              ...tool.requiredScopes,
+              'admission.write',
+            ],
+            // Naming a Request queues its share, as tentura_request_share does.
+            mcpInvitesPrepareName when submitted?['request_id'] != null => [
+              ...tool.requiredScopes,
+              'requests.write',
+            ],
+            _ => tool.requiredScopes,
+          };
           if (!permits(principal, scopes)) {
             return _insufficientScope(scopes);
           }
@@ -361,13 +375,16 @@ final class McpStubController {
           ],
         };
       case 'prompts/get':
-        final prompt = registry.prompts[target];
-        if (prompt == null) return _error(id, -32602, 'Unknown prompt');
+        if (!registry.prompts.containsKey(target)) {
+          return _error(id, -32602, 'Unknown prompt');
+        }
+        final text = registry.promptText(target, params['arguments']);
+        if (text == null) return _error(id, -32602, 'Invalid prompt arguments');
         result = {
           'messages': [
             {
               'role': 'user',
-              'content': {'type': 'text', 'text': prompt.text},
+              'content': {'type': 'text', 'text': text},
             },
           ],
         };
@@ -452,6 +469,7 @@ final class McpStubController {
     String name,
     McpToolDescription tool, {
     bool requiresActor = false,
+    bool modern = false,
   }) => {
     'name': name,
     'title': tool.title,
@@ -463,9 +481,7 @@ final class McpStubController {
         ? 'outward'
         : 'private',
     'scopes': tool.requiredScopes,
-    'inputSchema': requiresActor
-        ? _withActor(tool.inputSchema)
-        : tool.inputSchema,
+    'inputSchema': _inputSchema(name, tool.inputSchema, modern, requiresActor),
     'outputSchema': tool.outputSchema,
     if (tool.requiredScopes.isNotEmpty)
       'securitySchemes': [
@@ -478,19 +494,39 @@ final class McpStubController {
     },
   };
 
-  static Map<String, Object?> _withActor(Map<String, Object?> schema) => {
-    ...schema,
-    'properties': {
-      if (schema['properties'] case final Map<String, Object?> properties)
-        ...properties,
-      'act_as': {'type': 'string', 'description': 'Dev puppet user id'},
-    },
-    'required': [
-      if (schema['required'] case final List<Object?> required)
-        ...required.where((name) => name != 'act_as'),
-      'act_as',
-    ],
-  };
+  // Advertise optional expansions only on the current revision. Old clients
+  // keep their frozen schema and get the original projection by default.
+  static Map<String, Object?> _inputSchema(
+    String name,
+    Map<String, Object?> schema,
+    bool modern,
+    bool requiresActor,
+  ) {
+    final expansion = modern
+        ? switch (name) {
+            'tentura_people_context' => 'include_profile',
+            'tentura_person_tag_evidence' => 'include_explanation',
+            _ => null,
+          }
+        : null;
+    if (!requiresActor && expansion == null) return schema;
+    return {
+      ...schema,
+      'properties': {
+        if (schema['properties'] case final Map<String, Object?> properties)
+          ...properties,
+        ?expansion: {'type': 'boolean'},
+        if (requiresActor)
+          'act_as': {'type': 'string', 'description': 'Dev puppet user id'},
+      },
+      if (requiresActor)
+        'required': [
+          if (schema['required'] case final List<Object?> required)
+            ...required.where((name) => name != 'act_as'),
+          'act_as',
+        ],
+    };
+  }
 
   // Only a test harness supplies these: they have no HTTP input. The clock
   // moves the replay window; the hook can interrupt an onboarding run.
@@ -503,7 +539,9 @@ final class McpStubController {
     Future<T> hooked() => failAfter is FutureOr<bool> Function(String)
         ? runZoned(body, zoneValues: {mcpOnboardingFailAfterKey: failAfter})
         : body();
-    return now is DateTime Function() ? withClock(Clock(now), hooked) : hooked();
+    return now is DateTime Function()
+        ? withClock(Clock(now), hooked)
+        : hooked();
   }
 
   // Shelf context is set by the server or an in-process fixture.

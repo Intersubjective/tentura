@@ -17,6 +17,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 
 import '../bloc/settings_cubit.dart';
+import '../sheet/assistant_onboarding.dart';
 import '../widget/email_discoverability_control.dart';
 import '../widget/language_switch_button.dart';
 import '../widget/noisy_wall_tile.dart';
@@ -249,6 +250,12 @@ class _SettingsCommandList extends StatelessWidget {
                               settingsCubit.dismissAssistantConnectionHint(),
                             ),
                           ),
+                        TenturaMenuTile(
+                          icon: Icons.group_add_outlined,
+                          title: l10n.assistantOnboardingTitle,
+                          onTap: () =>
+                              unawaited(showAssistantOnboardingSheet(context)),
+                        ),
                         TenturaMenuTile(
                           icon: Icons.notifications_outlined,
                           title: l10n.notificationSettings,

@@ -186,7 +186,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
   int _overviewEpoch = 0;
 
   bool _didApplyThreadsResolution = false;
-  String? _bannerMessage;
 
   /// Latched on first successful non-empty [ThreadsState]; reset on beacon id change.
   bool _hadThreadRowsAtLeastOnce = false;
@@ -245,7 +244,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     if (_previewAsOutsider == value) return;
     setState(() {
       _previewAsOutsider = value;
-      _bannerMessage = null;
       if (value) _selectedSurface = BeaconSurface.now;
     });
   }
@@ -433,7 +431,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         _selectedSurface = BeaconSurface.room;
         _roomScrollMessageId = messageId;
         _roomScrollCoordinationItemId = coordinationItemId;
-        _bannerMessage = null;
         _peopleTabAttentionActive = false;
         _focusThreadId = null;
         _focusUserId = null;
@@ -663,7 +660,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         _peopleTabAttentionActive = false;
       }
       _selectedSurface = surface;
-      _bannerMessage = null;
       _focusThreadId = null;
       _focusUserId = null;
     });
@@ -676,7 +672,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
     setState(() {
       _selectedSurface = BeaconSurface.people;
       _peopleTabAttentionActive = true;
-      _bannerMessage = null;
       _focusThreadId = null;
       _focusUserId = null;
     });
@@ -712,7 +707,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
       _selectedSurface = BeaconSurface.room;
       _focusThreadId = RequestThread.generalId;
       _focusUserId = null;
-      _bannerMessage = null;
       _peopleTabAttentionActive = false;
     });
     unawaited(_syncSurfaceQuery(BeaconSurface.room));
@@ -734,7 +728,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         _selectedSurface = BeaconSurface.room;
         _focusThreadId = null;
         _focusUserId = null;
-        _bannerMessage = null;
         _peopleTabAttentionActive = false;
       });
       final messageId = e.sourceMessageId?.trim();
@@ -753,7 +746,6 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
         _selectedSurface = BeaconSurface.people;
         _focusUserId = userId;
         _focusThreadId = null;
-        _bannerMessage = null;
         _peopleTabAttentionActive = false;
       });
       unawaited(_syncSurfaceQuery(BeaconSurface.people));
@@ -1367,16 +1359,14 @@ class _BeaconViewScreenState extends State<BeaconViewScreen> {
                                   ),
                                 ],
                               ),
-                            if (_bannerMessage != null)
-                              MaterialBanner(
-                                content: Text(_bannerMessage!),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        setState(() => _bannerMessage = null),
-                                    child: Text(l10n.beaconViewBannerDismiss),
-                                  ),
-                                ],
+                            if (state.showFollowDisclosure)
+                              TenturaNotice.bar(
+                                message: l10n.followForwarderDisclosure(
+                                  l10n.forwardReactionWatching,
+                                ),
+                                actionLabel: l10n.beaconViewBannerDismiss,
+                                onAction:
+                                    beaconViewCubit.dismissFollowDisclosure,
                               ),
                             Expanded(child: frameBody),
                           ],

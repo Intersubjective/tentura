@@ -299,7 +299,10 @@ final class ConstellationFieldSnapshotReader {
       linkHints: linkHints,
       phantoms: phantoms,
       foreignPhantoms: foreignPhantoms,
-      ownTieIds: {for (final entry in ties) if (entry.isOwn) entry.tie.id},
+      ownTieIds: {
+        for (final entry in ties)
+          if (entry.isOwn) entry.tie.id,
+      },
       ties: [
         for (final (:isOwn, :tie) in ties)
           if (isOwn ||
@@ -360,7 +363,8 @@ SELECT vu.object AS id, 'contact' AS row_type, NULL::text AS display_name,
        NULL::timestamptz AS tie_created_at, false AS removal_requested,
        NULL::text AS owner_id, NULL::text AS owner_display_name,
        NULL::timestamptz AS foreign_created_at, NULL::text[] AS removal_askers,
-       NULL::text AS pending_link_user_id
+       NULL::text AS pending_link_user_id,
+       NULL::text[] AS emails, NULL::text[] AS phones
 FROM public.vote_user vu
 INNER JOIN public."user" u ON u.id = vu.object
 WHERE vu.subject = $1
@@ -396,18 +400,24 @@ SELECT p.id, 'phantom', p.display_name, p.emoji, p.created_at::text,
          SELECT l.user_id FROM public.phantom_link_proposal l
          WHERE l.owner_id = p.owner_id AND l.phantom_id = p.id
            AND l.state = 'pending'
-       )
+       ),
+       ARRAY(SELECT c.value FROM public.phantom_contact_point c
+             WHERE c.phantom_id = p.id AND c.kind = 'email' AND c.value IS NOT NULL
+             ORDER BY c.ordinal),
+       ARRAY(SELECT c.value FROM public.phantom_contact_point c
+             WHERE c.phantom_id = p.id AND c.kind = 'phone' AND c.value IS NOT NULL
+             ORDER BY c.ordinal)
 FROM public.phantom p
 WHERE p.owner_id = $1 AND p.merged_at IS NULL AND p.merged_user_id IS NULL
 UNION ALL
 SELECT p.id, 'foreign_phantom', p.display_name, NULL, NULL, NULL, NULL, NULL,
        NULL, NULL, NULL, NULL, false, p.owner_id, u.display_name, p.created_at, NULL,
-       NULL
+       NULL, NULL, NULL
 FROM foreign_phantoms p
 JOIN public."user" u ON u.id = p.owner_id
 UNION ALL
 SELECT id, 'tie', NULL, NULL, NULL, NULL, NULL, NULL,
-       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL, NULL
+       kind, from_id, to_id, created_at, false, author_id, NULL, NULL, NULL, NULL, NULL, NULL
 '''
           'FROM (${phantomTieRowsSql(forField: true)}) AS ties\n'
           '''
@@ -442,6 +452,12 @@ ORDER BY tie_created_at NULLS FIRST, foreign_created_at DESC NULLS LAST, id
             id: id,
             displayName: row.read<String>('display_name'),
             emoji: row.readNullable<String>('emoji'),
+            emails: List<String>.unmodifiable(
+              row.read<List<Object?>>('emails'),
+            ),
+            phones: List<String>.unmodifiable(
+              row.read<List<Object?>>('phones'),
+            ),
             ownTagIds: List<String>.unmodifiable(
               row.read<List<Object?>>('own_tag_ids'),
             ),

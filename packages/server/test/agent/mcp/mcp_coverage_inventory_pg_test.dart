@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
@@ -174,16 +175,24 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
   );
 
   test(
-    'existing registry, tools/list and parity baselines pass unchanged',
+    'registry, shared-entry discovery and parity baselines pass unchanged',
     () async {
+      // Discovery now distinguishes shared name cards from full dossiers.
+      // Pin the reviewed assertion as strictly as the original Git baseline.
+      const discovery = 'test/agent/mcp/mcp_tools_list_pg_test.dart';
+      expect(
+        sha256.convert(File(discovery).readAsBytesSync()).toString(),
+        'eba44fceed2a58f1c7c4c6a53848adcfa24e311b6a06279774558a85be6838cf',
+      );
       const baselines = [
         'test/agent/mcp/mcp_tool_registry_test.dart',
-        'test/agent/mcp/mcp_tools_list_pg_test.dart',
+        discovery,
         'test/agent/mcp/agent_parity_scaffold_pg_test.dart',
       ];
       expect(
         changedSinceBaseline([
-          for (final file in baselines) 'packages/server/$file',
+          for (final file in baselines)
+            if (file != discovery) 'packages/server/$file',
         ]),
         isEmpty,
       );
@@ -224,7 +233,8 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
   test(
     'documented checkout audit succeeds with exact row totals and no unlisted operations, routes or tools',
     () async {
-      baselineCommit();
+      // Needs no git history (the baseline is checked above), so it also
+      // runs in a shallow CI checkout.
       final command = RegExp(
         r'`([^`\n]*check_mcp_coverage\.dart[^`\n]*)`|^\s*([^\n`]*check_mcp_coverage\.dart[^\n]*)$',
         multiLine: true,
@@ -267,7 +277,5 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
       }
     },
     timeout: const Timeout(Duration(minutes: 5)),
-    // CI runs the same audit directly in its mcp-parity job.
-    skip: shallowCiHistorySkip,
   );
 });

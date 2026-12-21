@@ -249,6 +249,7 @@ Future<FakeUiEffectPort> pumpConstellationBody(
   GraphPersonContextCubit? graphPersonContext,
   bool arrangeV2Enabled = false,
   bool stabilizeFieldChrome = true,
+  Map<ShortcutActivator, Intent>? shortcuts,
 }) async {
   final resolvedScaler = textScaler ?? TextScaler.linear(textScale);
   await tester.binding.setSurfaceSize(size);
@@ -266,6 +267,7 @@ Future<FakeUiEffectPort> pumpConstellationBody(
   );
   await tester.pumpPeopleTagsWidget(
     MaterialApp(
+      shortcuts: shortcuts,
       scaffoldMessengerKey: snackbarKey,
       locale: locale,
       theme: theme ?? TenturaTheme.light(),

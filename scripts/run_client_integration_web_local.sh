@@ -184,8 +184,10 @@ trap 'cleanup_server; cleanup_step' EXIT
 if ! run_step curl -sf -m 3 http://127.0.0.1:2080/health >/dev/null 2>&1; then
   log "starting tentura-server (log: $SERVER_LOG)"
   # Hasura reads the local dev database. Use the same target from .env for
-  # the API, rather than a test database inherited from the caller.
+  # the API, rather than a test database inherited from the caller. The agent
+  # API (MCP and OAuth) is on: browser journeys play the user's assistant.
   nohup env -u POSTGRES_HOST -u POSTGRES_PORT -u POSTGRES_DBNAME \
+    AGENT_API_ENABLED=true \
     "$ROOT/scripts/run-server-local.sh" >"$SERVER_LOG" 2>&1 &
   STARTED_SERVER=$!
   for _ in $(seq 1 60); do

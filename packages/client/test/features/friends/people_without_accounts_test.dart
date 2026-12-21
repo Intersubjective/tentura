@@ -120,6 +120,186 @@ final _notInvited = RegExp(
 );
 
 void main() {
+  group('Invitation status for a person without an account', () {
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      final l10n = lookupL10n(locale);
+      testWidgets(
+        'compact Add person offers 44 px controls and copying updates the People row (${locale.languageCode})',
+        (tester) async {
+          final clipboard = _recordClipboard(tester);
+          await _withPeopleScreen(tester, (screen) async {
+            screen
+              ..storePersonalLinkWrites = true
+              ..personalInvite = null;
+            final profile = _RequestProfileCubit(
+              Profile(id: screen.viewer, displayName: 'Viewer'),
+            );
+            addTearDown(profile.close);
+            await screen.pump(
+              locale: locale,
+              child: BlocProvider<ProfileCubit>.value(
+                value: profile,
+                child: const FriendsScreen(),
+              ),
+            );
+            final open = find.byTooltip(l10n.personCreateEntry);
+            expect(open.hitTestable(), findsOneWidget);
+            await tester.tap(open.hitTestable());
+            await settlePersonSheet(tester);
+            final sheet = find.byType(TenturaSheetDismissGuard);
+            final draft = find.widgetWithText(TextField, l10n.personCreateName);
+            await tester.ensureVisible(draft);
+            await tester.enterText(draft, 'Anna K.');
+            // Measure with the soft keyboard dismissed, as when reviewing the
+            // draft and then the invitation.
+            FocusManager.instance.primaryFocus?.unfocus();
+            await settlePersonSheet(tester);
+
+            Future<void> checkTarget(String label, Finder finder) async {
+              final control = _inside(sheet, finder);
+              expect(control, findsOneWidget, reason: label);
+              await tester.ensureVisible(control);
+              await settlePersonSheet(tester);
+              expect(control.hitTestable(), findsOneWidget, reason: label);
+              expect(
+                tester.getSize(control).height,
+                greaterThanOrEqualTo(44),
+                reason: '$label must be at least 44 logical pixels tall',
+              );
+            }
+
+            await checkTarget(
+              l10n.buttonClose,
+              find.byTooltip(l10n.buttonClose),
+            );
+            await checkTarget(
+              _neighbours.name,
+              find.widgetWithText(FilterChip, _neighbours.name),
+            );
+            await checkTarget(
+              l10n.peopleTagsNewTag,
+              find.widgetWithText(ActionChip, l10n.peopleTagsNewTag),
+            );
+            await checkTarget(
+              l10n.personCreateNote,
+              find.widgetWithText(TextButton, l10n.personCreateNote),
+            );
+            await checkTarget(
+              l10n.personCreateImportContacts,
+              find.widgetWithText(TextButton, l10n.personCreateImportContacts),
+            );
+            final save = find.widgetWithText(
+              FilledButton,
+              l10n.personCreateAddToMap,
+            );
+            await checkTarget(l10n.personCreateAddToMap, save);
+            await tester.tap(save.hitTestable());
+            final copy = find.widgetWithText(
+              OutlinedButton,
+              l10n.personCopyLink,
+            );
+            await _pumpUntil(
+              tester,
+              () => copy.hitTestable().evaluate().isNotEmpty,
+            );
+            expect(
+              screen.calls('PhantomCreate').single.variables['name'],
+              'Anna K.',
+            );
+            expect(screen.calls('PhantomInviteEnsure'), isEmpty);
+            await checkTarget(
+              l10n.personCreateSendInvite,
+              find.widgetWithText(FilledButton, l10n.personCreateSendInvite),
+            );
+            await checkTarget(
+              l10n.personCreateNotNow,
+              find.widgetWithText(TextButton, l10n.personCreateNotNow),
+            );
+            await checkTarget(l10n.personCopyLink, copy);
+
+            await tester.tap(copy.hitTestable());
+            final done = find.widgetWithText(
+              FilledButton,
+              l10n.personCreateDone,
+            );
+            await _pumpUntil(
+              tester,
+              () => done.hitTestable().evaluate().isNotEmpty,
+            );
+            expect(
+              clipboard.single,
+              contains(inviteShareUri(_annaInvite).toString()),
+            );
+            expect(
+              screen.calls('PhantomInviteEnsure').single.variables['id'],
+              _annaId,
+            );
+            await checkTarget(l10n.personCreateDone, done);
+            await tester.tap(done.hitTestable());
+            await settlePersonSheet(tester);
+
+            // The same People view is still open; no navigation or refresh.
+            final section = find.byType(PeopleWithoutAccounts);
+            final name = _inside(section, find.text('Anna K.'));
+            await _pumpUntil(tester, () => name.evaluate().isNotEmpty);
+            expect(name, findsOneWidget);
+            final row = find.ancestor(
+              of: name,
+              matching: find.byType(TenturaListRow),
+            );
+            expect(tester.takeException(), isNull);
+            final sentToday = _inside(
+              row,
+              find.text(l10n.personPanelInviteAge(0)),
+            );
+            await _pumpUntil(tester, () => sentToday.evaluate().isNotEmpty);
+            expect(sentToday, findsOneWidget);
+            expect(
+              _inside(row, find.text(l10n.personInviteNotSent)),
+              findsNothing,
+            );
+          });
+        },
+      );
+
+      testWidgets(
+        'opening an uninvited person explicitly shows that no invitation was sent (${locale.languageCode})',
+        (tester) async {
+          await _withPeopleScreen(
+            tester,
+            (screen) async {
+              screen.people = [_anna(screen.now)];
+              await screen.pump(locale: locale, settle: false);
+              final name = _inside(
+                find.byType(PeopleWithoutAccounts),
+                find.text('Anna K.'),
+              );
+              await _pumpUntil(
+                tester,
+                () => name.hitTestable().evaluate().isNotEmpty,
+              );
+              await tester.tap(name.hitTestable());
+              await settlePersonSheet(tester);
+              final panel = find.byType(PhantomContextPanel);
+              expect(_inside(panel, find.text('Anna K.')), findsOneWidget);
+              expect(screen.calls('PhantomInviteEnsure'), isEmpty);
+              expect(tester.takeException(), isNull);
+              expect(
+                _inside(
+                  panel,
+                  find.textContaining(_notInvited, findRichText: true),
+                ),
+                findsOneWidget,
+              );
+            },
+            withPersonNotes: true,
+            preloadField: false,
+          );
+        },
+      );
+    }
+  });
+
   group('Add person from People and the Field', () {
     for (final (language, title, action, oldBody, body) in [
       (
@@ -1206,6 +1386,13 @@ void main() {
             expect(action, findsOneWidget);
             await tester.ensureVisible(action);
             await tester.tap(action);
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.descendant(
+                of: find.bySubtype<AlertDialog>(),
+                matching: find.byType(FilledButton),
+              ),
+            );
           } else {
             await tester.tap(
               find.widgetWithText(Tab, screen.l10n.friendsTitle),
@@ -2429,6 +2616,15 @@ class _PeopleWire {
           },
         };
       case 'PhantomCreate':
+        if (storePersonalLinkWrites) {
+          people = [
+            constellationPhantomWire(
+              _annaId,
+              call.variables['name']! as String,
+              now: now,
+            ),
+          ];
+        }
         return {'phantomCreate': _annaId};
       case 'PhantomDelete':
         people = [];

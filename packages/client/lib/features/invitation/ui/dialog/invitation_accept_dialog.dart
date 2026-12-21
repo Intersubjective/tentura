@@ -15,6 +15,7 @@ class InvitationAcceptDialog extends StatelessWidget {
     InvitePreviewBeacon? beacon,
     bool signup = false,
     bool readOnly = false,
+    bool mapInvite = false,
   }) => showAdaptiveDialog<bool>(
     context: context,
     builder: (_) => InvitationAcceptDialog(
@@ -22,6 +23,7 @@ class InvitationAcceptDialog extends StatelessWidget {
       beacon: beacon,
       signup: signup,
       readOnly: readOnly,
+      mapInvite: mapInvite,
     ),
   );
 
@@ -30,6 +32,7 @@ class InvitationAcceptDialog extends StatelessWidget {
     this.beacon,
     this.signup = false,
     this.readOnly = false,
+    this.mapInvite = false,
     super.key,
   });
 
@@ -37,6 +40,7 @@ class InvitationAcceptDialog extends StatelessWidget {
   final InvitePreviewBeacon? beacon;
   final bool signup;
   final bool readOnly;
+  final bool mapInvite;
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +50,13 @@ class InvitationAcceptDialog extends StatelessWidget {
     final beaconTitle = beacon?.title ?? '';
     final beaconSnippet = beacon?.snippet;
     final lapsed = beacon?.lapsed ?? false;
+    final confirmsMap = beacon == null && mapInvite && !signup && !readOnly;
     return AlertDialog.adaptive(
-      scrollable: lapsed,
+      scrollable: lapsed || confirmsMap,
       title: Text(switch (beacon) {
+        null when confirmsMap => l10n.confirmMapInvite(
+          profile.shownName,
+        ),
         null => l10n.confirmFriendAccept,
         InvitePreviewBeacon(lapsed: true) => l10n.inviteLapsedTitle,
         InvitePreviewBeacon(isPost: true) => l10n.inviteAcceptPostTitle,

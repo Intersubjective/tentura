@@ -164,9 +164,17 @@ final class PhantomCase {
   Future<String> inviteFromShared({
     required String viewerId,
     required String id,
+  }) async => (await prepareSharedInvite(viewerId: viewerId, id: id)).code;
+
+  Future<({String id, String code})> prepareSharedInvite({
+    required String viewerId,
+    required String id,
   }) => _withSharedSource(viewerId, id, (scope, name) async {
     final copyId = await _copyToMap(scope, viewerId, id, name);
-    return saveInvite(ownerId: viewerId, id: copyId, rotate: false);
+    return (
+      id: copyId,
+      code: await saveInvite(ownerId: viewerId, id: copyId, rotate: false),
+    );
   });
 
   Future<bool> requestRemoval({required String viewerId, required String id}) =>
@@ -222,19 +230,31 @@ final class PhantomCase {
     String viewerId,
     String id,
     Future<T> Function(OwnerGraphScope, String) action,
+  ) => withSharedOwners(viewerId, id, (scope, owner) async {
+    final name = await _repository.readSharedName(
+      scope,
+      viewerId: viewerId,
+      sourceOwnerId: owner,
+      id: id,
+    );
+    if (name == null) throw const IdNotFoundException();
+    return action(scope, name);
+  });
+
+  /// Enclose a shared action and its operation receipt in one transaction.
+  /// The action still checks visibility under both locks in _withSharedSource.
+  Future<T> withSharedOwners<T>(
+    String viewerId,
+    String id,
+    Future<T> Function(OwnerGraphScope, String) action,
   ) async {
     final owner = await _repository.findForeignOwner(viewerId, id);
     if (owner == null) throw const IdNotFoundException();
-    return _ownerGraph.run({viewerId, owner}, viewerId, (scope) async {
-      final name = await _repository.readSharedName(
-        scope,
-        viewerId: viewerId,
-        sourceOwnerId: owner,
-        id: id,
-      );
-      if (name == null) throw const IdNotFoundException();
-      return action(scope, name);
-    });
+    return _ownerGraph.run(
+      {viewerId, owner},
+      viewerId,
+      (scope) => action(scope, owner),
+    );
   }
 
   /// Reusing a client operation ID with the same rows resumes after the last
@@ -498,6 +518,9 @@ final class PhantomCase {
             plan[i] = NewPerson.saved(id, onTentura: true);
           }
           tags[id] = row.tagIds;
+          // Each saved person can take a while; keep the claim alive so the
+          // completion below still holds it.
+          await operations.renewLease(key, claim.fence);
         }
         if (outcome case NewPerson(:final id) || ExistingPerson(:final id)) {
           final digest = selection[i].keyDigest;
@@ -965,6 +988,7 @@ final class PhantomCase {
               code,
               created: created.contains(invite.phantomId),
               share: invite.share,
+              shareQueued: unshared.contains(invite.phantomId),
             )
           else
             invite,

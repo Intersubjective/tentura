@@ -462,7 +462,7 @@ Future<void> main() {
         );
 
         test(
-          'tentura.read requires help_tags alongside the person dossier fields',
+          'tentura.read requires help_tags for dossiers and only names and ID for shared entries',
           () async {
             final harness = fixture();
             final token = (await harness.issue(
@@ -476,10 +476,16 @@ Future<void> main() {
             final tools = listedMcpTools(await listMcpTools(probe, token));
             final tool = tools.singleWhere((t) => t['name'] == personGetTool);
             final schema = tool['outputSchema']! as JsonObject;
-            expect(
-              schema['required'],
-              containsAll(['id', 'displayName', 'ties', 'help_tags']),
-            );
+            expect(schema['required'], ['id', 'displayName']);
+            expect(schema['oneOf'], [
+              {
+                'required': ['ties', 'help_tags'],
+              },
+              {
+                'required': ['ownerDisplayName'],
+                'maxProperties': 3,
+              },
+            ]);
           },
         );
 

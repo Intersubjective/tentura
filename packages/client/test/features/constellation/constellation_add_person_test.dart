@@ -29,18 +29,22 @@ import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart'
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_app_bar.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_body.dart';
+import 'package:tentura/features/constellation/ui/widget/constellation_composer_sheet.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_create_entry.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_no_contacts.dart';
 import 'package:tentura/features/constellation/ui/widget/constellation_text_view.dart';
 import 'package:tentura/features/graph/domain/entity/edge_details.dart';
 import 'package:tentura/features/graph/domain/entity/node_details.dart';
+import 'package:tentura/features/home/ui/widget/home_rail_layout.dart';
 import 'package:tentura/features/people_tags/data/repository/people_tags_repository.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
+import 'package:tentura/ui/navigation/home_tab.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/constellation/constellation_geometry.dart';
 
@@ -50,9 +54,11 @@ import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/fake_clock_port.dart';
 import '../../support/fake_wake_up_port.dart';
+import '../../support/keyboard_focus.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/web_default_shortcuts.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import '../../support/typography_expectations.dart';
@@ -105,6 +111,324 @@ Finder get _message => _editableNamed(
 void main() {
   setUpAll(loadBundledBodyFont);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Field Create here menu keeps Tab inside and opens each action by keyboard',
+    (tester) async {
+      await _withField(
+        tester,
+        (field) async {
+          final l10n = lookupL10n(field.locale);
+          final labels = [
+            l10n.postCreateMenuPost,
+            l10n.postCreateMenuRequest,
+            l10n.personCreateAction,
+          ];
+          String? focusedItem() {
+            final focused = labels.where(
+              (label) => labelHasPrimaryFocus(find.text(label)),
+            );
+            return focused.length == 1 ? focused.single : null;
+          }
+
+          await _openCreateMenuWithKeyboard(tester, l10n);
+          final rail = find.byType(NavigationRail);
+          expect(rail, findsOneWidget);
+          await _key(tester, LogicalKeyboardKey.tab);
+          final first = labels.indexOf(focusedItem() ?? '');
+          expect(first, greaterThanOrEqualTo(0), reason: 'Tab enters the menu');
+          // A full lap includes a key after every action has held focus. Only
+          // checking the first visit could miss a leak to the Field toolbar.
+          for (final (shift, direction) in [(false, 1), (true, -1)]) {
+            for (var i = 1; i <= labels.length; i++) {
+              await _key(tester, LogicalKeyboardKey.tab, shift: shift);
+              expect(
+                ownsPrimaryFocus(rail),
+                isFalse,
+                reason: 'The left navigation must not receive menu traversal',
+              );
+              final index = (first + direction * i) % labels.length;
+              expect(
+                focusedItem(),
+                labels[index],
+                reason:
+                    '${shift ? 'Shift+Tab' : 'Tab'} $i must focus '
+                    '${labels[index]} inside the menu',
+              );
+            }
+          }
+          await _key(tester, LogicalKeyboardKey.escape);
+          for (final label in labels) {
+            expect(find.text(label), findsNothing);
+          }
+          expect(ownsPrimaryFocus(find.byKey(_appBarAdd)), isTrue);
+        },
+        webKeyboard: true,
+        homeRail: true,
+      );
+
+      // Fresh Field per action: selecting an item can change the Field's
+      // composer state or open a separate form.
+      for (final action in ConstellationCreateAction.values) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _withField(
+          tester,
+          (field) async {
+            final l10n = lookupL10n(field.locale);
+            final label = switch (action) {
+              ConstellationCreateAction.post => l10n.postCreateMenuPost,
+              ConstellationCreateAction.request => l10n.postCreateMenuRequest,
+              ConstellationCreateAction.person => l10n.personCreateAction,
+            };
+            await _openCreateMenuWithKeyboard(tester, l10n);
+            await _tabToControl(tester, find.text(label), label: true);
+            await _key(tester, LogicalKeyboardKey.enter);
+            await _expectKeyboardCreateAction(tester, l10n, action);
+          },
+          webKeyboard: true,
+          homeRail: true,
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await _withField(
+        tester,
+        (field) async {
+          final l10n = lookupL10n(field.locale);
+          await _openCreateMenuWithKeyboard(tester, l10n);
+          final post = find.text(l10n.postCreateMenuPost);
+          if (!labelHasPrimaryFocus(post)) {
+            await _key(tester, LogicalKeyboardKey.arrowDown);
+            expect(
+              labelHasPrimaryFocus(post),
+              isTrue,
+              reason: 'ArrowDown enters the menu at Post',
+            );
+          }
+          await _key(tester, LogicalKeyboardKey.arrowDown);
+          expect(
+            labelHasPrimaryFocus(find.text(l10n.postCreateMenuRequest)),
+            isTrue,
+            reason: 'ArrowDown moves focus from Post to Request',
+          );
+          await _key(tester, LogicalKeyboardKey.enter);
+          await _expectKeyboardCreateAction(
+            tester,
+            l10n,
+            ConstellationCreateAction.request,
+          );
+        },
+        webKeyboard: true,
+        homeRail: true,
+      );
+    },
+  );
+
+  testWidgets(
+    'Field person panel takes and traps focus, then Escape returns it to the marker',
+    (
+      tester,
+    ) async {
+      await _withField(
+        tester,
+        (field) async {
+          final l10n = lookupL10n(field.locale);
+          final marker = find.bySemanticsIdentifier(
+            'constellation.mapNode:${FieldPhantomNode.graphIdFor(_newPerson)}',
+          );
+          expect(marker, findsOneWidget);
+          await _tabToControl(tester, marker);
+          final opener = FocusManager.instance.primaryFocus;
+          await _key(tester, LogicalKeyboardKey.enter);
+          final panel = find.byType(PhantomContextPanel);
+          expect(
+            _inPrivatePanel(find.text('Анна')).hitTestable(),
+            findsOneWidget,
+          );
+          final focusedOnOpen = ownsPrimaryFocus(panel);
+
+          // Exercise Escape with no intervening Tab, then reopen for both laps.
+          await _key(tester, LogicalKeyboardKey.escape);
+          expect(panel, findsNothing);
+          expect(FocusManager.instance.primaryFocus, same(opener));
+          await _key(tester, LogicalKeyboardKey.enter);
+          expect(panel, findsOneWidget);
+
+          await _expectPersonPanelTraversal(tester, panel, l10n);
+          expect(
+            focusedOnOpen,
+            isTrue,
+            reason: 'Opening takes focus from the marker',
+          );
+          await _key(tester, LogicalKeyboardKey.escape);
+          expect(panel, findsNothing);
+          expect(FocusManager.instance.primaryFocus, same(opener));
+          expect(tester.takeException(), isNull);
+        },
+        withPlaceholder: true,
+        webKeyboard: true,
+      );
+    },
+  );
+
+  testWidgets(
+    'Field person removal confirmation traps focus and Escape keeps the person',
+    (tester) async {
+      await _withField(
+        tester,
+        (field) async {
+          final l10n = lookupL10n(field.locale);
+          final marker = find.bySemanticsIdentifier(
+            'constellation.mapNode:${FieldPhantomNode.graphIdFor(_newPerson)}',
+          );
+          await _tabToControl(tester, marker);
+          await _key(tester, LogicalKeyboardKey.enter);
+          final remove = _inPrivatePanel(find.text(l10n.personPanelRemove));
+          await _tabToControl(tester, remove, label: true);
+          final opener = FocusManager.instance.primaryFocus;
+          await _key(tester, LogicalKeyboardKey.enter);
+
+          final title = find.text(l10n.personPanelRemoveTitle);
+          final dialog = find.ancestor(
+            of: title,
+            matching: find.byType(Dialog),
+          );
+          Finder action(String label) => find.descendant(
+            of: dialog,
+            matching: find.text(label),
+          );
+          final cancel = action(l10n.buttonCancel);
+          final confirm = action(l10n.buttonRemove);
+          expect(title.hitTestable(), findsOneWidget);
+          expect(find.text(l10n.personPanelRemoveBody('Анна')), findsOneWidget);
+          expect(cancel.hitTestable(), findsOneWidget);
+          expect(confirm.hitTestable(), findsOneWidget);
+          int? focusedAction() {
+            final onCancel = labelHasPrimaryFocus(cancel);
+            final onConfirm = labelHasPrimaryFocus(confirm);
+            return onCancel == onConfirm ? null : (onCancel ? 0 : 1);
+          }
+
+          Future<void> escapeWithoutRemoving() async {
+            await _key(tester, LogicalKeyboardKey.escape);
+            expect(title, findsNothing, reason: 'Escape cancels map removal');
+            expect(FocusManager.instance.primaryFocus, same(opener));
+            expect(
+              _inPrivatePanel(find.text('Анна')).hitTestable(),
+              findsOneWidget,
+            );
+            expect(marker, findsOneWidget);
+            expect(
+              field.sent.where((call) => call.operationName == 'PhantomDelete'),
+              isEmpty,
+            );
+          }
+
+          final initial = focusedAction();
+          await escapeWithoutRemoving();
+          expect(
+            initial,
+            isNotNull,
+            reason: 'Opening focuses a confirmation action',
+          );
+          await _key(tester, LogicalKeyboardKey.enter);
+          expect(title.hitTestable(), findsOneWidget);
+          final first = focusedAction();
+          expect(first, isNotNull);
+          for (final shift in [false, true]) {
+            await _key(tester, LogicalKeyboardKey.tab, shift: shift);
+            expect(
+              focusedAction(),
+              1 - first!,
+              reason: 'Focus moves to the other action',
+            );
+            await _key(tester, LogicalKeyboardKey.tab, shift: shift);
+            expect(
+              focusedAction(),
+              first,
+              reason: 'Focus wraps without leaving the dialog',
+            );
+          }
+          await escapeWithoutRemoving();
+        },
+        withPlaceholder: true,
+        webKeyboard: true,
+      );
+    },
+  );
+
+  testWidgets(
+    'Editable person dialog cycles through its actions and restores its opener after Escape',
+    (tester) async {
+      await _withField(
+        tester,
+        (field) async {
+          final l10n = lookupL10n(field.locale);
+          GetIt.I.registerSingleton<ConstellationFieldStoreCase>(field.store);
+          const opener = Key('open-editable-person');
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: field.locale,
+              theme: TenturaTheme.light(),
+              shortcuts: webDefaultShortcuts,
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => Column(
+                    children: [
+                      TextButton(
+                        key: opener,
+                        onPressed: () => unawaited(
+                          showPhantomContextSheet(
+                            context,
+                            id: _newPerson,
+                            displayName: 'Анна',
+                          ),
+                        ),
+                        child: const Text('Open person'),
+                      ),
+                      TextButton(
+                        onPressed: () {},
+                        child: const Text('Other action'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final trigger = find.byKey(opener);
+          await _tabToControl(tester, trigger);
+          final owner = FocusManager.instance.primaryFocus;
+          await _key(tester, LogicalKeyboardKey.enter);
+          final panel = find.byType(PhantomContextPanel);
+          expect(find.byType(Dialog), findsOneWidget);
+          expect(
+            _inPrivatePanel(find.text('Анна')).hitTestable(),
+            findsOneWidget,
+          );
+          final focusedOnOpen = ownsPrimaryFocus(panel);
+          await _key(tester, LogicalKeyboardKey.escape);
+          expect(panel, findsNothing);
+          expect(FocusManager.instance.primaryFocus, same(owner));
+          await _key(tester, LogicalKeyboardKey.enter);
+          await _expectPersonPanelTraversal(tester, panel, l10n);
+          expect(
+            focusedOnOpen,
+            isTrue,
+            reason: 'Opening focuses the person dialog',
+          );
+          await _key(tester, LogicalKeyboardKey.escape);
+          expect(panel, findsNothing);
+          expect(FocusManager.instance.primaryFocus, same(owner));
+        },
+        withPlaceholder: true,
+        webKeyboard: true,
+      );
+    },
+  );
 
   group('Field empty-state actions for adding and inviting people', () {
     for (final (language, title, action) in [
@@ -1770,6 +2094,145 @@ const _tags = {'Gardening': 'tag-gardening', 'Neighbours': 'tag-neighbours'};
 String _createdPersonId(int index) =>
     index == 0 ? _newPerson : 'PH${index.toString().padLeft(12, '0')}';
 
+Future<void> _key(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  bool shift = false,
+}) async {
+  if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+  try {
+    await tester.sendKeyEvent(key);
+  } finally {
+    if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tabToControl(
+  WidgetTester tester,
+  Finder control, {
+  bool label = false,
+}) async {
+  expect(control, findsOneWidget);
+  bool focused() =>
+      label ? labelHasPrimaryFocus(control) : ownsPrimaryFocus(control);
+  for (var i = 0; i < 30 && !focused(); i++) {
+    await _key(tester, LogicalKeyboardKey.tab);
+  }
+  expect(focused(), isTrue, reason: 'Tab must reach $control');
+}
+
+Future<void> _expectPersonPanelTraversal(
+  WidgetTester tester,
+  Finder panel,
+  L10n l10n,
+) async {
+  final labels = [l10n.renameContactMenuItem, l10n.profileEditLabels];
+  Finder action(String text) =>
+      find.descendant(of: panel, matching: find.text(text));
+  for (final label in labels) {
+    expect(action(label), findsOneWidget);
+  }
+  expect(
+    ownsPrimaryFocus(panel),
+    isTrue,
+    reason: 'Opening moves focus into the person panel',
+  );
+  final first = FocusManager.instance.primaryFocus;
+  for (final backwards in [false, true]) {
+    final visited = <String>[];
+    for (var i = 0; i < 30; i++) {
+      await _key(tester, LogicalKeyboardKey.tab, shift: backwards);
+      expect(
+        ownsPrimaryFocus(panel),
+        isTrue,
+        reason:
+            '${backwards ? 'Shift+Tab' : 'Tab'} must stay inside the person panel',
+      );
+      for (final label in labels) {
+        if (labelHasPrimaryFocus(action(label))) visited.add(label);
+      }
+      if (identical(FocusManager.instance.primaryFocus, first)) break;
+    }
+    expect(
+      FocusManager.instance.primaryFocus,
+      same(first),
+      reason: 'Traversal must wrap to the first stop',
+    );
+    expect(visited, unorderedEquals(labels));
+  }
+}
+
+Future<void> _openCreateMenuWithKeyboard(WidgetTester tester, L10n l10n) async {
+  await _tabToControl(tester, find.byKey(_appBarAdd));
+  await _key(tester, LogicalKeyboardKey.enter);
+  for (final label in [
+    l10n.postCreateMenuPost,
+    l10n.postCreateMenuRequest,
+    l10n.personCreateAction,
+  ]) {
+    expect(find.text(label).hitTestable(), findsOneWidget);
+  }
+}
+
+Future<void> _expectKeyboardCreateAction(
+  WidgetTester tester,
+  L10n l10n,
+  ConstellationCreateAction action,
+) async {
+  expect(find.text(l10n.personCreateAction), findsNothing);
+  if (action == ConstellationCreateAction.person) {
+    expect(find.text(l10n.personCreateTitle).hitTestable(), findsOneWidget);
+    expect(_editableNamed(l10n.personCreateName), findsOneWidget);
+  } else {
+    final sheet = find.byType(ConstellationComposerSheet);
+    expect(sheet, findsOneWidget);
+    final create = find.descendant(
+      of: sheet,
+      matching: find.text(l10n.constellationComposerCreate),
+    );
+    expect(create.hitTestable(), findsOneWidget);
+    final navigation = _CreateFormNavigation();
+    GetIt.I.registerSingleton<AppNavigator>(navigation);
+    await _tabToControl(tester, create, label: true);
+    await _key(tester, LogicalKeyboardKey.enter);
+    expect(navigation.openedForms, [action]);
+  }
+  expect(tester.takeException(), isNull);
+}
+
+// The app navigator port is the boundary between the Field's recipient
+// composer and the full form. Record its destination, not method symbols.
+class _CreateFormNavigation extends _NavigationRecorder {
+  final openedForms = <ConstellationCreateAction>[];
+
+  @override
+  Future<void> createBeacon({
+    String draftId = '',
+    String editId = '',
+    String initialTab = '',
+    String forwardToUserId = '',
+    String parentBeaconId = '',
+    String sourceMessageId = '',
+    String forkSourceId = '',
+    String forkPlanTimes = '',
+    List<String> forkFactIds = const [],
+    Set<String> initialRecipientIds = const {},
+    Map<String, String> initialNotes = const {},
+    void Function(Set<String>, Map<String, String>)? onRecipientsChanged,
+    VoidCallback? onPublished,
+  }) async => openedForms.add(ConstellationCreateAction.request);
+
+  @override
+  Future<void> createPost({
+    String draftId = '',
+    String forwardToUserId = '',
+    Set<String> initialRecipientIds = const {},
+    void Function(Set<String>, Map<String, String>)? onRecipientsChanged,
+    VoidCallback? onPublished,
+  }) async => openedForms.add(ConstellationCreateAction.post);
+}
+
 Future<void> _withField(
   WidgetTester tester,
   Future<void> Function(_FieldHarness) body, {
@@ -1780,6 +2243,8 @@ Future<void> _withField(
   Offset? initialCameraCentre,
   int peopleAtViewportCentre = 0,
   bool withPlaceholder = false,
+  bool webKeyboard = false,
+  bool homeRail = false,
   Size desktopSize = const Size(1200, 900),
 }) async {
   final sent = <WireSent>[];
@@ -1824,6 +2289,8 @@ Future<void> _withField(
         tester,
         enabled: enabled,
         listWithoutMap: listWithoutMap,
+        webKeyboard: webKeyboard,
+        homeRail: homeRail,
         desktopSize: desktopSize,
       );
       if (initialCameraCentre != null) {
@@ -1863,6 +2330,7 @@ class _FieldHarness {
   final ConstellationRepository repository;
   final presentation = ConstellationPresentationFrameHolder();
   late ConstellationCubit cubit;
+  late ConstellationFieldStoreCase store;
   late FakeClockPort _clock;
   late FakeWakeUpPort _wakeUp;
   late TestRealtimeSyncPort _realtime;
@@ -1877,6 +2345,8 @@ class _FieldHarness {
     WidgetTester tester, {
     required bool? enabled,
     bool listWithoutMap = false,
+    bool webKeyboard = false,
+    bool homeRail = false,
     Size desktopSize = const Size(1200, 900),
   }) async {
     final sync = buildTestRealtimeSync();
@@ -1905,6 +2375,7 @@ class _FieldHarness {
             logger: logger,
             phantomsEnabled: enabled,
           );
+    this.store = store;
     final fieldCubit = ConstellationCubit(
       case_: store,
       viewer: _viewer,
@@ -1936,25 +2407,46 @@ class _FieldHarness {
       cubit,
       size: phone ? kPhoneSurface : desktopSize,
       locale: locale,
+      shortcuts: webKeyboard
+          ? const {
+              ...webDefaultShortcuts,
+              // In the browser the app gives the arrows to scrolling, not
+              // directional focus. The menu must handle its own arrows.
+              SingleActivator(LogicalKeyboardKey.arrowDown): ScrollIntent(
+                direction: AxisDirection.down,
+              ),
+            }
+          : null,
       presentationFrameHolder: presentation,
-      wrapBody: (body) => BlocProvider<ConstellationComposerCubit>.value(
-        value: composer,
-        child: Scaffold(
-          body: Column(
-            children: [
-              ConstellationAppBarRow(
-                legendExpanded: false,
-                onToggleLegend: () {},
-              ),
-              Expanded(
-                // The normal body keeps its Map laid out behind the List.
-                // Mount the production List alone to exercise an absent viewport.
-                child: listWithoutMap ? const ConstellationTextView() : body,
-              ),
-            ],
+      wrapBody: (body) {
+        final page = BlocProvider<ConstellationComposerCubit>.value(
+          value: composer,
+          child: Scaffold(
+            body: Column(
+              children: [
+                ConstellationAppBarRow(
+                  legendExpanded: false,
+                  onToggleLegend: () {},
+                ),
+                Expanded(
+                  // The normal body keeps its Map laid out behind the List.
+                  // Mount the production List alone to exercise an absent viewport.
+                  child: listWithoutMap ? const ConstellationTextView() : body,
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+        if (!homeRail) return page;
+        return Scaffold(
+          body: HomeRailLayout(
+            selectedTabIndex: HomeTabSpec.forTab(HomeTab.constellation).index,
+            onTabSelected: (_) {},
+            badged: false,
+            child: page,
+          ),
+        );
+      },
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

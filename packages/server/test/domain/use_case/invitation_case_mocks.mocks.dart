@@ -610,11 +610,13 @@ class MockUserRepositoryPort extends _i1.Mock
   _i6.Future<_i14.InviteAcceptance> acceptRequestInvite({
     required String? invitationId,
     required String? userId,
+    bool? previewedLapsed = false,
   }) =>
       (super.noSuchMethod(
             Invocation.method(#acceptRequestInvite, [], {
               #invitationId: invitationId,
               #userId: userId,
+              #previewedLapsed: previewedLapsed,
             }),
             returnValue: _i6.Future<_i14.InviteAcceptance>.value(
               _i14.InviteAcceptance.accepted,

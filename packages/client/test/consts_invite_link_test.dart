@@ -11,6 +11,15 @@ void main() {
     }
   });
 
+  test('inviteShareUri is an absolute http(s) link with a host even when '
+      'SERVER_NAME is not configured', () {
+    final uri = inviteShareUri('Iabc123');
+    expect(uri.scheme, anyOf('http', 'https'));
+    expect(uri.host, isNotEmpty);
+    expect(uri.path, '/invite/Iabc123');
+    expect(uri.toString(), matches(RegExp(r'^https?://\S+$')));
+  });
+
   test('serverAbsoluteUri puts a server-relative invite link on the origin', () {
     final uri = serverAbsoluteUri(
       '/invite/Iabc123?r=Bxyz',

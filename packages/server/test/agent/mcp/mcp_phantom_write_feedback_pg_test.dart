@@ -62,6 +62,12 @@ Future<void> main() async {
       if (confirm) 'confirm': true,
     });
 
+    // Naming a Request queues its share, which needs requests.write too.
+    Future<void> allowRequestShares() async => token = await people.token(
+      owner,
+      scopes: [...tokenScopes, 'requests.write'],
+    );
+
     Future<bool> pendingShare(String person, String request) async =>
         (await harness.oauth.query(
           '''
@@ -76,6 +82,7 @@ WHERE sender_id = @owner AND phantom_id = @person
       'an invite for a new recipient with my own Request carries the Request '
       'in the link or queues its share',
       () async {
+        await allowRequestShares();
         final person = await people.createPhantom(owner, 'Sam');
         const title = 'Plant trees in the park';
         final request = await people.createRequest(owner, title);
@@ -126,6 +133,7 @@ WHERE sender_id = @owner AND phantom_id = @person
       'an invite with a Request the caller cannot share is refused, '
       'naming the Request',
       () async {
+        await allowRequestShares();
         final person = await people.createPhantom(owner, 'Sam');
         // Well-formed, but no such Request exists.
         final request = generateId('B');
