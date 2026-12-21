@@ -131,6 +131,8 @@ ORDER BY page.activity_at DESC, page.id DESC
     required String viewerId,
     required String context,
     required List<String> words,
+    int offset = 0,
+    int limit = 20,
   }) => _database.withConnectionScope(
     () async {
       // As in the Field snapshot reader, fill visibility before READ ONLY, then
@@ -151,8 +153,9 @@ ORDER BY page.activity_at DESC, page.id DESC
           Variable.withString(context),
           Variable(TypedValue(Type.textArray, words)),
         ];
-        final people = await _database.customSelect(
-          '''
+        final people = await _database
+            .customSelect(
+              '''
 WITH $fieldPopulationCtesSql, profiles AS (
   SELECT u.id, u.display_name, contact.contact_name,
     CASE WHEN u.id = \$1 OR u.id IN (SELECT id FROM visible UNION SELECT id FROM bond UNION SELECT id FROM temporary)
@@ -165,10 +168,15 @@ WITH $fieldPopulationCtesSql, profiles AS (
 SELECT id, display_name, handle FROM profiles
 WHERE ${_matches("concat_ws(' ', display_name, handle, contact_name)")}
 ORDER BY lower(display_name), id
-LIMIT 20
+LIMIT \$4 OFFSET \$5
 ''',
-          variables: variables,
-        ).get();
+              variables: [
+                ...variables,
+                Variable.withInt(limit),
+                Variable.withInt(offset),
+              ],
+            )
+            .get();
         final statuses = constellationFieldBeaconStatuses(
           showClosed: true,
         ).toList()..sort();
@@ -211,12 +219,14 @@ WITH visible AS MATERIALIZED (
 SELECT id, author_id, kind, title, status, root_excerpt,
        activity_at::text AS activity_at, expires_at::text AS expires_at,
        public.field_item_hidden(\$1, kind, id) AS hidden
-FROM ranked WHERE rank <= 20
+FROM ranked WHERE rank > \$5 AND rank <= \$6
 ORDER BY kind, rank
 ''',
               variables: [
                 ...variables,
                 Variable(TypedValue(Type.integerArray, statuses)),
+                Variable.withInt(offset),
+                Variable.withInt(offset + limit),
               ],
             )
             .get();

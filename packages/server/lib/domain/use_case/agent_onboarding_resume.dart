@@ -76,6 +76,24 @@ final class AgentOnboardingResume {
   final AgentBudgetPort _budget;
   final AgentOperationPort _operations;
 
+  /// Rebuild the full response from the checkpoint and the owner's current
+  /// view. The operation audit deliberately contains neither links nor notes.
+  Future<OnboardingReport> replay(OnboardingPlan plan, String owner) async {
+    final run = _Progress(plan, owner, _digester(owner));
+    final snapshot = await _runs.readSnapshot(
+      owner,
+      run.digest,
+      run.itemDigests,
+    );
+    run.restore(snapshot);
+    return _reportPage(run, await _reports(run), (
+      revision: snapshot.revision,
+      changedRevisions: {
+        for (final item in run.items) item.digest: item.record.changedRevision,
+      },
+    ));
+  }
+
   Future<OnboardingReport> resume(OnboardingPlan plan, OnboardingCall call) {
     final owner = call.principal.userId;
     final run = _Run(plan, call, _digester(owner));
@@ -84,7 +102,7 @@ final class AgentOnboardingResume {
         scope,
         ownerId: owner,
         runDigest: run.digest,
-        itemDigests: [for (final item in run.items) item.digest],
+        itemDigests: run.itemDigests,
         now: clock.now(),
         lease: lease,
       );
@@ -136,13 +154,9 @@ final class AgentOnboardingResume {
 
   Future<OnboardingReport> _resume(_Run run, OnboardingRunClaimed claim) async {
     final owner = run.owner;
-    for (final item in run.items) {
-      item.record = claim.items[item.digest] ?? onboardingNewItem;
-    }
     run
       ..fence = claim.fence
-      ..postId = claim.postId
-      ..postDigest = claim.postDigest;
+      ..restore(claim.snapshot);
 
     // Who the plan names, as the owner may currently see them.
     final before = await _runs.readOwnerView(owner, run.personIds);
@@ -189,10 +203,7 @@ final class AgentOnboardingResume {
     await _step(run, OnboardingStep.post, _draftPost);
     await _step(run, OnboardingStep.arrange, _arrange);
 
-    final after = await _runs.readOwnerView(owner, run.personIds);
-    final reports = {
-      for (final item in run.items) item.digest: _report(run, item, after),
-    };
+    final reports = await _reports(run);
     final settled = await _fenced(
       run,
       (scope) => _runs.settle(
@@ -205,6 +216,21 @@ final class AgentOnboardingResume {
         },
       ),
     );
+    return _reportPage(run, reports, settled);
+  }
+
+  Future<Map<String, OnboardingItemReport>> _reports(_Progress run) async {
+    final view = await _runs.readOwnerView(run.owner, run.personIds);
+    return {
+      for (final item in run.items) item.digest: _report(run, item, view),
+    };
+  }
+
+  Future<OnboardingReport> _reportPage(
+    _Progress run,
+    Map<String, OnboardingItemReport> reports,
+    OnboardingSettled settled,
+  ) async {
     final since = run.plan.since;
     final changed = [
       for (final item in run.items)
@@ -518,8 +544,13 @@ final class AgentOnboardingResume {
             : own.contains(note)
             ? own
             : '$own\n\n$note';
-        if (body != own && !await _notes.upsert(run.owner, subject, body)) {
-          throw IdNotFoundException(id: id);
+        try {
+          if (body != own && !await _notes.upsert(run.owner, subject, body)) {
+            throw IdNotFoundException(id: id);
+          }
+        } on PayloadTooLargeException {
+          // The requested note fits alone but may not fit after appending.
+          throw const AgentChunkRefused(OnboardingCode.capReached);
         }
         final digest = run.digester(['note', body]);
         await _runs.recordItem(
@@ -652,7 +683,7 @@ final class AgentOnboardingResume {
   }
 
   OnboardingItemReport _report(
-    _Run run,
+    _Progress run,
     _Item item,
     OnboardingOwnerView view,
   ) {
@@ -781,7 +812,7 @@ final class AgentOnboardingResume {
     );
   }
 
-  Future<OnboardingPostReport?> _postReport(_Run run) async {
+  Future<OnboardingPostReport?> _postReport(_Progress run) async {
     if (run.plan.postBody == null) return null;
     final id = run.postId;
     if (id == null) {
@@ -881,29 +912,40 @@ abstract final class _Reason {
       'You changed the Post draft since the run wrote it.';
 }
 
-final class _Run {
-  _Run(this.plan, this.call, this.digester)
-    : owner = call.principal.userId,
-      chunks = call.firstChunk,
-      digest = digester(['run', plan.runKey]),
+/// Only an active run has the operation and lease needed by write steps.
+final class _Run extends _Progress {
+  _Run(OnboardingPlan plan, this.call, String Function(List<Object?>) digester)
+    : chunks = call.firstChunk,
+      super(plan, call.principal.userId, digester);
+
+  final OnboardingCall call;
+  late final int fence;
+  int chunks;
+}
+
+class _Progress {
+  _Progress(this.plan, this.owner, this.digester)
+    : digest = digester(['run', plan.runKey]),
       items = [
         for (final item in plan.items)
           _Item(item, digester(['item', plan.runKey, item.itemKey])),
       ];
 
   final OnboardingPlan plan;
-  final OnboardingCall call;
   final String Function(List<Object?>) digester;
   final String owner;
   final String digest;
   final List<_Item> items;
+  Iterable<String> get itemDigests => items.map((item) => item.digest);
 
-  /// The lease fence of this call's claim of the run.
-  late final int fence;
+  void restore(OnboardingRunSnapshot snapshot) {
+    for (final item in items) {
+      item.record = snapshot.items[item.digest] ?? onboardingNewItem;
+    }
+    postId = snapshot.postId;
+    postDigest = snapshot.postDigest;
+  }
 
-  /// A retry of the same operation continues after its committed chunks, so
-  /// none of its steps is mistaken for one already done.
-  int chunks;
   String? postId;
   String? postDigest;
   bool postPerformed = false;

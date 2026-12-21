@@ -19,6 +19,7 @@ const _discussionFields = {
 const _freeTextFields = {
   'roleLabel',
   'displayName',
+  'fileName',
   'authorTitle',
   'senderName',
   'ownerName',

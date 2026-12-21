@@ -18,6 +18,8 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
+import 'package:tentura_server/domain/entity/field_search_result.dart';
+import 'package:tentura_server/domain/entity/person_field_items_page.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
@@ -44,6 +46,10 @@ import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidate_context_case.dart';
 import 'package:tentura_server/domain/use_case/forward_candidates_case.dart';
+import 'package:tentura_server/domain/use_case/field_visibility_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_field_requests_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
@@ -59,6 +65,7 @@ import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
+part 'mcp_field_reads.dart';
 part 'mcp_participant_reads.dart';
 part 'mcp_invitation_reads.dart';
 
@@ -73,6 +80,11 @@ typedef _PageRequest = ({
 final class McpPeopleReads {
   McpPeopleReads({
     required this._field,
+    required this._visibility,
+    required this._fieldRequests,
+    required this._magnets,
+    required this._snapshots,
+    required this._searchField,
     required this._posts,
     required this._postCandidates,
     required this._tags,
@@ -106,6 +118,18 @@ final class McpPeopleReads {
        _tagEvidenceCursor = TagEvidenceCursorCodec(secret);
 
   final ConstellationFieldCase _field;
+  final FieldVisibilityCase _visibility;
+  final ConstellationFieldRequestsCase _fieldRequests;
+  final ConstellationTagMagnetCase _magnets;
+  final ConstellationLayoutSnapshotCase _snapshots;
+  final Future<FieldSearchResult> Function({
+    required String viewerId,
+    required String context,
+    required List<String> words,
+    required int offset,
+    required int limit,
+  })
+  _searchField;
   final PostCase _posts;
   final Future<Map<String, String>> Function(String) _postCandidates;
   final PeopleTagsCase _tags;
@@ -127,7 +151,7 @@ final class McpPeopleReads {
   final PhantomMergeCase _merges;
   final InviteSeedAttestationCase _seeds;
   final Duration _invitationTTL;
-  final Future<List<PendingInvitation>> Function(
+  final Future<List<OwnerInvitation>> Function(
     String,
     DateTime, {
     required int limit,
@@ -166,6 +190,7 @@ final class McpPeopleReads {
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
     ..._invitationReads,
+    ..._fieldReads,
     'tentura_overview': _readTool(
       'Read my account overview',
       (agent, _) => _overview(agent),
@@ -230,9 +255,15 @@ final class McpPeopleReads {
       (agent, args) async {
         final query = _stringArgument(args, 'query');
         if (query == null) throw const FormatException('Expected query');
+        final request = _pageRequest(agent, args, 'mcp-notes:$query');
         final page = _page(
-          _pageRequest(agent, args, 'mcp-notes:$query'),
-          await _notes.search(agent.user.id, query),
+          request,
+          await _notes.search(
+            agent.user.id,
+            query,
+            after: request.after,
+            limit: request.limit + 1,
+          ),
           (subject) => subject.id,
         );
         return {
@@ -1296,13 +1327,18 @@ final class McpPeopleReads {
       for (final peer in snapshot.peers) peer.id: peer.displayName,
       owner.id: owner.displayName,
     };
+    final hidden = {
+      for (final item in await _visibility.hiddenItems(viewerId: owner.id))
+        item.targetId,
+    };
     final nodes = [
       for (final peer in snapshot.fieldUsers(owner.id))
-        (
-          target: ConstellationAnchorTarget.person(peer.id),
-          label: _authored(peer.displayName ?? '', peer.id, peer.displayName),
-          tagIds: peer.ownTagIds,
-        ),
+        if (!hidden.contains(peer.id))
+          (
+            target: ConstellationAnchorTarget.person(peer.id),
+            label: _authored(peer.displayName ?? '', peer.id, peer.displayName),
+            tagIds: peer.ownTagIds,
+          ),
       for (final phantom in snapshot.phantoms)
         (
           target: ConstellationAnchorPhantomTarget(phantom.id),
@@ -1310,15 +1346,16 @@ final class McpPeopleReads {
           tagIds: phantom.ownTagIds,
         ),
       for (final request in snapshot.fieldRequests.values)
-        (
-          target: ConstellationAnchorTarget.beacon(request.id),
-          label: _authored(
-            request.title,
-            request.authorId,
-            names[request.authorId],
+        if (!hidden.contains(request.id))
+          (
+            target: ConstellationAnchorTarget.beacon(request.id),
+            label: _authored(
+              request.title,
+              request.authorId,
+              names[request.authorId],
+            ),
+            tagIds: const <String>[],
           ),
-          tagIds: const <String>[],
-        ),
     ];
     final (:items, :nextCursor) = _page(
       pageRequest,
@@ -1570,6 +1607,9 @@ final class McpPeopleReads {
           {
             'id': tag.id,
             'name': _authored(tag.name, owner.id, owner.displayName),
+            'color': tag.color,
+            'glyph': _authored(tag.glyph, owner.id, owner.displayName),
+            'ord': tag.ord,
             'memberIds': [
               for (final m in members[tag.id] ?? const <PersonTagMember>[])
                 m.personId,
@@ -1589,9 +1629,10 @@ final class McpPeopleReads {
     _Json arguments,
     String cursorDomain, {
     String prefix = '',
+    int maximum = _maxLimit,
   }) {
-    final limit = arguments['${prefix}limit'] ?? 50;
-    if (limit is! int || limit < 1 || limit > _maxLimit) {
+    final limit = arguments['${prefix}limit'] ?? min(50, maximum);
+    if (limit is! int || limit < 1 || limit > maximum) {
       throw const FormatException('Invalid limit');
     }
     final cursor = _stringArgument(arguments, '${prefix}cursor');
@@ -1832,7 +1873,7 @@ const _discussionItemSchema = {
         'kind': {'type': 'integer'},
         'mime': {'type': 'string'},
         'sizeBytes': {'type': 'integer'},
-        'fileName': {'type': 'string'},
+        'fileName': _untrustedText,
       },
     },
   },

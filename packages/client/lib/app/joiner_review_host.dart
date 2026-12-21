@@ -188,14 +188,14 @@ class _JoinerReviewHostState extends State<JoinerReviewHost> {
       }
       if (review.isEmpty) return;
       if (!openPending) {
-        // Older clients recorded a closed review on the device only. Move that
-        // record to the account once, when it covers every pending proposal,
-        // and never read it again.
+        // Neither the legacy seen flag nor saved proposal IDs identify the
+        // owners shown. Migrate only reviews made up of known proposals.
         final shown = await _dismissals?.read(accountId);
         if (!isCurrent()) return;
         var acknowledged = review.acknowledged;
         if (shown != null) {
           if (!acknowledged &&
+              review.owners.isEmpty &&
               review.pendingProposals.every(
                 (proposal) => shown.contains(proposal.id),
               )) {

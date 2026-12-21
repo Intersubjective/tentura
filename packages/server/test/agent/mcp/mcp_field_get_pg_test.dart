@@ -16,6 +16,10 @@ import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
+// Live evidence for parity entrypoints, populated only after a successful
+// HTTP tools/call and validation of the returned content.
+final successful = <String>{};
+
 Future<void> main() => McpPgFixture.register('field_get', (fixture) {
   group('Field snapshot', () {
     late McpPgFixture harness;
@@ -97,6 +101,7 @@ Future<void> main() => McpPgFixture.register('field_get', (fixture) {
           );
           expect(node['label'], readText(labels[node['id']]!));
         }
+        successful.add(fieldGetTool);
       },
     );
 

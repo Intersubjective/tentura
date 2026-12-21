@@ -1,6 +1,7 @@
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
@@ -23,6 +24,13 @@ enum _Action {
     'scope': {
       'enum': ['discussion', 'questions'],
     },
+  }),
+  createPoll('poll_create', {
+    'question': _string,
+    'variants': {'type': 'array', 'items': _string, 'minItems': 2},
+    'poll_type': {'type': 'string', 'enum': BeaconRoomCase.pollTypes},
+    'is_anonymous': _bool,
+    'allow_revote': _bool,
   }),
   vote('poll_vote', {
     'polling_id': _string,
@@ -61,13 +69,14 @@ enum _Action {
 /// The outward dispatcher commits these writes with the operation result.
 McpPrincipalTool mcpDiscussionAct(
   BeaconRoomCase room,
+  BeaconRoomRepositoryPort messages,
   PollingCase polling,
   RoomBatonCase batons,
   RoomBatonRepositoryPort batonRecords,
 ) => (
   title:
-      'React, vote, respond to a baton, mark a discussion read, set the next '
-      'step or mark a message done',
+      'React, create a poll, vote, respond to a baton, mark a discussion read, '
+      'set the next step or mark a message done',
   requiredScopes: const ['discussions.write'],
   readOnlyHint: false,
   openWorldHint: true,
@@ -87,6 +96,8 @@ McpPrincipalTool mcpDiscussionAct(
   outputSchema: const {
     'type': 'object',
     'properties': {
+      'polling_id': _string,
+      'message_id': _string,
       'performed_count': {'type': 'integer'},
       'seen_at': {'type': 'string', 'format': 'date-time'},
       'current_line': {'type': 'string'},
@@ -132,6 +143,35 @@ McpPrincipalTool mcpDiscussionAct(
             scope: scope,
           );
         case (
+          _Action.createPoll,
+          {
+            'question': final String question,
+            'variants': final List<Object?> variants,
+          },
+        ):
+          final options = variants.whereType<String>().toList();
+          if (options.length != variants.length) throw _invalid;
+          final type = _optional<String>(args, 'poll_type');
+          final anonymous = _optional<bool>(args, 'is_anonymous');
+          final revote = _optional<bool>(args, 'allow_revote');
+          final message = await messages.withAgentMessageWrite(
+            grantId: agent.principal.grantId,
+            target: (id: request, isEdit: false),
+            write: () => room.createPoll(
+              beaconId: request,
+              userId: user,
+              question: question,
+              variants: options,
+              pollType: type,
+              isAnonymous: anonymous,
+              allowRevote: revote,
+            ),
+          );
+          return {
+            'polling_id': message['linkedPollingId'],
+            'message_id': message['id'],
+          };
+        case (
               _Action.vote,
               {
                 'polling_id': final String id,
@@ -140,18 +180,17 @@ McpPrincipalTool mcpDiscussionAct(
             )
             when id.isNotEmpty:
           final ids = variants.whereType<String>().toList();
-          final score = args['score'];
+          final score = _optional<int>(args, 'score');
           if (ids.isEmpty ||
               ids.length != variants.length ||
-              ids.any((id) => id.isEmpty) ||
-              (args.containsKey('score') && score is! int)) {
+              ids.any((id) => id.isEmpty)) {
             throw _invalid;
           }
           await polling.vote(
             authorId: user,
             pollingId: id,
             variantIds: ids,
-            score: score is int ? score : null,
+            score: score,
             discussionId: request,
           );
         case (
@@ -233,6 +272,10 @@ McpPrincipalTool mcpDiscussionAct(
         'current_line': conflict.currentLine,
         'current_line_revision': conflict.currentRevision,
       });
+    } on InvalidPollException {
+      throw _invalid;
+    } on PollDuplicateVariantException {
+      throw _invalid;
     } on PollVoteRejected {
       throw _invalid;
     } on RateLimitedException catch (error) {
@@ -246,3 +289,10 @@ McpPrincipalTool mcpDiscussionAct(
     return {'performed_count': 1};
   },
 );
+
+T? _optional<T extends Object>(Map<String, Object?> args, String key) {
+  if (!args.containsKey(key)) return null;
+  final value = args[key];
+  if (value is! T) throw _invalid;
+  return value;
+}

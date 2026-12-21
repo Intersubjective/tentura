@@ -186,13 +186,13 @@ SET next_attempt_at = clock_timestamp(), attempts = 0,
   }
 
   @override
-  Future<void> remove({
+  Future<bool> remove({
     required String ownerId,
     required PersonSubject subject,
   }) => DbSpanDatabase.withoutStatementLogging(
     () => _ownerGraph.run({ownerId}, ownerId, (_) async {
-      // The row trigger retires the object. An already absent row is success.
-      await _database.customUpdate(
+      // The row trigger retires the object.
+      final count = await _database.customUpdate(
         r'''
 DELETE FROM public.person_private_avatar
 WHERE owner_id = $1
@@ -206,6 +206,7 @@ WHERE owner_id = $1
         ],
         updateKind: UpdateKind.delete,
       );
+      return count != 0;
     }),
   );
 

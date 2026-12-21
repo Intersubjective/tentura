@@ -75,6 +75,10 @@ class RealTreeShardsTest(unittest.TestCase):
         self.assertIn("--balance client", text)
         self.assertIn("--balance pg --reserve-last multi-connection", text)
 
+    def test_multi_connection_selection_exercises_pinned_pool_cleanup(self):
+        files = run_select(REPO / "packages/server", "test", "--tag", "multi-connection")
+        self.assertIn("test/data/database/pinned_pool_session_race_pg_test.dart", files)
+
     def test_multi_connection_selection_includes_post_first_response(self):
         files = run_select(REPO / "packages/server", "test", "--tag", "multi-connection")
         self.assertIn("test/domain/use_case/post_first_response_pg_test.dart", files)

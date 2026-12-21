@@ -392,6 +392,16 @@ final class BeaconFactCardAlreadyPinnedException extends ExceptionBase {
   };
 }
 
+final class PollVoteRejected implements Exception {
+  const PollVoteRejected(this.message);
+
+  final String message;
+}
+
+final class InvalidPollException extends BeaconCreateException {
+  const InvalidPollException({required super.description});
+}
+
 /// Two poll options are equal after trim / case / whitespace normalisation.
 final class PollDuplicateVariantException extends ExceptionBase {
   const PollDuplicateVariantException({String? description})

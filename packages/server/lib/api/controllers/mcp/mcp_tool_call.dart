@@ -334,6 +334,20 @@ final class McpToolCall {
         return _result(output);
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
+        AgentOperationResult audit(Map<String, Object?> output) {
+          if (invitation?.bearerId != true) {
+            return AgentOperationResult.fromToolOutput(output);
+          }
+          // An ordinary invitation ID is itself a bearer code. Only creation
+          // needs a lookup key; other calls already supply the ID on replay.
+          return AgentOperationResult({
+            if (invitation == InvitationWrite.create)
+              'invitation_digest': sha256
+                  .convert(utf8.encode('$owner:${output['id']}'))
+                  .toString(),
+          });
+        }
+
         final preparesInvites = name == mcpInvitesPrepareName;
         final shares = name == mcpRequestShareName;
         Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() async {
@@ -346,7 +360,7 @@ final class McpToolCall {
               operations.complete(
                 key,
                 fence,
-                batch?.audit ?? AgentOperationResult.fromToolOutput(output),
+                batch?.audit ?? audit(output),
                 effects: batch?.effects ?? const [],
               );
 
@@ -489,16 +503,10 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone() when name == mcpOnboardingResumeName:
-        // The stored result is only an audit summary. A finished run has no
-        // step left, so reconciling it reports the full state and writes
-        // nothing; a stale fence makes any unexpected write refuse.
+        // A completed operation can still have pending items. Only a new
+        // operation may work on them; a replay reads the current report.
         try {
-          return _result(
-            await tool.invoke({
-              ...business,
-              'onboarding': (operation: key, fence: -1, firstChunk: 0),
-            }),
-          );
+          return _result(await tool.invoke({...business, 'onboarding': claim}));
         } on McpPrivateWriteRefusal catch (refusal) {
           return _result(refusal.output, error: true);
         }
@@ -511,9 +519,10 @@ final class McpToolCall {
           return _result(refusal.output, error: true);
         }
       case AgentOperationDone(:final result):
-        if (invitation?.personalLink == true) {
+        if (invitation != null &&
+            (invitation.personalLink || invitation.bearerId)) {
           try {
-            return _result(await tool.invoke({'replay': claim}));
+            return _result(await tool.invoke({...business, 'replay': claim}));
           } on McpPrivateWriteRefusal catch (refusal) {
             return _result(refusal.output, error: true);
           }

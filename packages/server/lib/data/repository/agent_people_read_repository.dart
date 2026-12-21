@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/entity/person_tag.dart';
 
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
@@ -12,7 +15,46 @@ final class AgentPeopleReadRepository {
 
   final TenturaDb _db;
 
-  Future<List<PendingInvitation>> invitations(
+  /// Use the owner's last delete result, never a caller-supplied snapshot.
+  Future<PersonTagSnapshot?> deletedTag(String ownerId, String tagId) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT result::text AS snapshot FROM public.person_tag_op_log
+WHERE owner_id = $1 AND result->'tag'->>'id' = $2
+ORDER BY created_at DESC, client_op_id DESC LIMIT 1
+''',
+          variables: [Variable.withString(ownerId), Variable.withString(tagId)],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : PersonTagSnapshot.fromJson(
+            jsonDecode(row.read<String>('snapshot')),
+            stored: true,
+          );
+  }
+
+  /// Replay only the original issuer's creation, never a new invitation
+  /// to someone with the same addressee name.
+  Future<String?> invitationByDigest(String ownerId, String digest) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT id FROM public.invitation
+WHERE user_id = $1 AND phantom_id IS NULL AND beacon_id IS NULL
+  AND encode(sha256(convert_to(user_id || ':' || id, 'UTF8')), 'hex') = $2
+''',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(digest),
+          ],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
+  Future<List<OwnerInvitation>> invitations(
     String ownerId,
     DateTime cutoff, {
     required int limit,
@@ -20,12 +62,13 @@ final class AgentPeopleReadRepository {
     String? after,
   }) async {
     final query = _db.select(_db.invitations)
-      ..where((t) => t.userId.equals(ownerId) & t.invitedId.isNull());
+      ..where((t) => t.userId.equals(ownerId));
     if (id != null) {
-      query.where((t) => t.id.equals(id));
+      query.where((t) => t.id.equals(id) & t.invitedId.isNull());
     } else {
       query.where(
         (t) =>
+            t.invitedId.isNotNull() |
             t.phantomId.isNotNull() |
             t.createdAt.isBiggerOrEqualValue(PgDateTime(cutoff)),
       );
@@ -41,6 +84,8 @@ final class AgentPeopleReadRepository {
             name: row.addresseeName,
             created: row.createdAt.dateTime.toUtc(),
             phantomId: row.phantomId,
+            invitedId: row.invitedId,
+            acceptedAt: row.acceptedAt?.dateTime.toUtc(),
           ),
         )
         .get();

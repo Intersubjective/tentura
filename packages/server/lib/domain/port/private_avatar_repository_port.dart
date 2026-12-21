@@ -17,7 +17,8 @@ abstract interface class PrivateAvatarRepositoryPort {
     PrivateAvatarPublication? publication,
   });
 
-  Future<void> remove({
+  /// Whether this call removed an existing private photo.
+  Future<bool> remove({
     required String ownerId,
     required PersonSubject subject,
   });

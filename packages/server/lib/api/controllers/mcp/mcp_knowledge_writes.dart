@@ -122,8 +122,12 @@ Map<String, McpPrincipalTool> mcpKnowledgeWrites({
         final subject = id.startsWith('PH')
             ? PersonSubject.phantom(id)
             : PersonSubject.user(id);
-        if (edit.labels &&
-            (subject.userId == null || !await visible(owner, id))) {
+        // Phantom deletes are scoped to the owner's own rows. For accounts,
+        // a private record can outlive the person's visibility in the Field.
+        if (edit.labels && subject.userId == null) throw _unavailable;
+        if (subject.userId != null &&
+            (edit.labels || edit == _Edit.note || edit == _Edit.photo) &&
+            !await visible(owner, id)) {
           throw _unavailable;
         }
         try {
@@ -137,9 +141,11 @@ Map<String, McpPrincipalTool> mcpKnowledgeWrites({
                 throw _unavailable;
               }
             case _Edit.note:
-              await notes.delete(owner, subject);
+              if (!await notes.delete(owner, subject)) throw _unavailable;
             case _Edit.photo:
-              await avatars.remove(ownerId: owner, subject: subject);
+              if (!await avatars.remove(ownerId: owner, subject: subject)) {
+                throw _unavailable;
+              }
             case _Edit.label:
               await capabilities.upsertPrivateLabel(
                 observerId: owner,

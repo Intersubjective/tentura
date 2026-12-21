@@ -179,7 +179,9 @@ queries; there is no client-supplied subject watch or open-screen registry.
 ### Actor semantics and duplicate control
 
 `TenturaDb.withMutatingUser` sets `tentura.mutating_user_id` for attribution.
-SQL always retains that account in `user_ids` and adds it as `actor_user_id`.
+SQL retains that account in `user_ids` and normally adds it as `actor_user_id`.
+`room_poll` omits `actor_user_id`: even a non-anonymous poll has readers who
+may see counts but not voter identities. Keep voter visibility in the room read.
 During compatibility rollout only, `REALTIME_ACTOR_ECHO_ENABLED=false` makes the
 WebSocket router filter the actor's sessions. The final mode is `true`: all of an
 actor account's sessions converge through the same server hint as other affected

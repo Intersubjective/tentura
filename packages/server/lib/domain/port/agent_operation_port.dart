@@ -171,7 +171,8 @@ final class AgentOperationEffect {
 }
 
 /// The durable result is an audit summary, not arbitrary tool output.
-/// Keep only IDs, counts, bounded row indexes, revisions, and canonical read receipt or expiry timestamps.
+/// Keep only IDs, counts, bounded row indexes, revisions, canonical read
+/// receipt or expiry timestamps, and one-way invitation fingerprints.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -202,6 +203,11 @@ final class AgentOperationResult {
         value.length <= kContactImportMaxRows &&
         value.every((i) => i is int && i >= 0 && i < kContactImportMaxRows)) {
       return List<Object?>.unmodifiable(value);
+    }
+    if (field == 'invitation_digest' &&
+        value is String &&
+        RegExp(r'^[0-9a-f]{64}$').hasMatch(value)) {
+      return value;
     }
     if (field == 'revision' && value is String) {
       final revision = int.tryParse(value);

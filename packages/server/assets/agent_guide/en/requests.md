@@ -42,6 +42,15 @@ Reading never marks anything as seen. Only `tentura_discussion_act` with `action
 
 To see how far other members have read the Discussion, call `tentura_discussion_watermarks` (`discussions.read`) with `request_id`. Each item is one member's watermark: `userId` and `lastSeenAt`, the time up to which they have seen it. Only Discussion members can read them, and reading them marks nothing seen.
 
+## Discussion polls
+
+With `discussions.write`, use `tentura_discussion_act` with `request_id` and a new `operation_id` for each approved action. Reuse that ID only to retry the same action. You must have access to the discussion. Closing the Request stops creation and voting, not reading results.
+
+- `action: poll_create`: send a `question` and `variants` (at least two distinct, nonblank answers). Choose `poll_type`: `single` (default), `multiple` or `range`. Both `is_anonymous` and `allow_revote` default to true. Keep the returned `polling_id` and `message_id`.
+- `action: poll_vote`: send `polling_id` and `variant_ids` from this poll. Pick one for `single`, one or more for `multiple`, or include an integer `score` from 0 to 5 for `range` only. If revision is allowed, vote again to replace a single choice, toggle multiple choices or update a score.
+
+Read `poll` via `tentura_discussion_read` with `scope: discussion`. Check `myVariantIds`, `totalVotes`, each option's `votesCount` and range `avgScore`. Only the author and people who voted can see `voterIds`, and only on non-anonymous polls.
+
 ## Addressed Posts
 
 For a conversation rather than a request for help, use a Post. With `tentura.read`, check `tentura_post_list` and read `tentura_post_get` by `post_id`. Only the author sees a draft. With `requests.write`, save `body` via `tentura_post_draft`; include `post_id` to edit. Optional `forward_policy` is 0 (closed) or 1 (open); `lifetime_hours` is 1–72. Attach files to the draft as described in Files and images.

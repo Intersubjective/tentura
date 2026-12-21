@@ -28,33 +28,31 @@ const OnboardingItemRecord onboardingNewItem = (
   changedRevision: 0,
 );
 
+typedef OnboardingRunSnapshot = ({
+  int revision,
+  String? postId,
+  String? postDigest,
+  Map<String, OnboardingItemRecord> items,
+});
+
 sealed class OnboardingRunClaim {
-  const OnboardingRunClaim(this.revision);
-  final int revision;
+  const OnboardingRunClaim();
 }
 
 /// Another call is still writing this run.
 final class OnboardingRunBusy extends OnboardingRunClaim {
-  const OnboardingRunBusy(super.revision, this.retryAfterSeconds);
+  const OnboardingRunBusy(this.revision, this.retryAfterSeconds);
+  final int revision;
   final int retryAfterSeconds;
 }
 
 final class OnboardingRunClaimed extends OnboardingRunClaim {
-  const OnboardingRunClaimed(
-    super.revision, {
-    required this.fence,
-    required this.items,
-    this.postId,
-    this.postDigest,
-  });
+  const OnboardingRunClaimed(this.snapshot, this.fence);
+
+  final OnboardingRunSnapshot snapshot;
 
   /// This claim's lease fence: a later claim takes a greater one.
   final int fence;
-
-  /// By item digest; a new item starts as [onboardingNewItem].
-  final Map<String, OnboardingItemRecord> items;
-  final String? postId;
-  final String? postDigest;
 }
 
 typedef OnboardingPhantomView = ({
@@ -78,6 +76,13 @@ typedef OnboardingOwnerView = ({
 typedef OnboardingSettled = ({int revision, Map<String, int> changedRevisions});
 
 abstract interface class OnboardingRunRepositoryPort {
+  /// Reads the checkpoint without taking a lease or creating missing items.
+  Future<OnboardingRunSnapshot> readSnapshot(
+    String ownerId,
+    String runDigest,
+    Iterable<String> itemDigests,
+  );
+
   /// Takes the run's lease under the next fence and adds the missing item
   /// rows.
   Future<OnboardingRunClaim> claim(

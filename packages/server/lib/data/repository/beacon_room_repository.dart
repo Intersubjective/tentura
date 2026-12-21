@@ -5,7 +5,6 @@ import 'dart:math' show min;
 import 'package:injectable/injectable.dart';
 import 'package:drift_postgres/drift_postgres.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
-import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/app/sentry/sentry_db_span.dart';
 import 'package:tentura_server/consts/beacon_participant_status_bits.dart';
@@ -1297,6 +1296,7 @@ ORDER BY tier, user_id
         _ => null,
       };
 
+  @override
   Future<BeaconRoomMessageRecord> insertRoomMessage({
     required String beaconId,
     required String authorId,
@@ -1411,7 +1411,10 @@ RETURNING *
       }
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
-    final grant = _grantForWrite(clientMessageId, isEdit: false);
+    final grant = _grantForWrite(
+      linkedPollingId == null ? clientMessageId : beaconId,
+      isEdit: false,
+    );
     return (await _db.managers.beaconRoomMessages.createReturning(
       (o) => o(
         id: id,
@@ -1436,6 +1439,7 @@ RETURNING *
   }
 
   /// Creates a poll room message and returns the enriched row map for the GraphQL response.
+  @override
   Future<Map<String, Object?>> insertAndEnrichPollMessage({
     required String beaconId,
     required String authorId,
@@ -2710,6 +2714,7 @@ ORDER BY seen.last_seen_at DESC
               .getSingleOrNull())
           ?.toRecord();
 
+  @override
   Future<BeaconRoomMessageRecord?> getRoomMessageByLinkedPollingId(
     String pollingId,
   ) async =>

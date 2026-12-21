@@ -553,6 +553,46 @@ void main() {
     }
 
     testWidgets(
+      'a namesake with a different email can be imported from the checklist',
+      (tester) async {
+        const name = 'Анна Волкова';
+        const address = 'second@example.test';
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _withField(
+          tester,
+          _ContactPicker(_vCard(const [_Card(name, email: address)])),
+          (flow) async {
+            await flow.openPicker(label: l10n.personCreateImportContacts);
+            expect(_contactLabel(name), findsOneWidget);
+            expect(
+              _mark(l10n.contactImportOnMap),
+              findsNothing,
+              reason: 'Only the display name matches the person on the map',
+            );
+            await flow.tick(name);
+            await flow.submit(label: l10n.contactImportAction);
+            expect(
+              flow.rows.single,
+              allOf(
+                containsPair('name', name),
+                containsPair('emails', [address]),
+              ),
+            );
+          },
+          respond: (call) => call.field == 'constellationField'
+              ? _fieldAfterContactImport(
+                  name,
+                  emails: const ['first@example.test'],
+                )
+              : null,
+          locale: locale,
+          phoneSurface: true,
+        );
+      },
+    );
+
+    testWidgets(
       'folded file duplicates count once and have their own row label',
       (
         tester,

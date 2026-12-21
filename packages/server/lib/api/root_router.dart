@@ -16,6 +16,7 @@ import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
+import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
@@ -37,6 +38,7 @@ import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
+import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
@@ -85,6 +87,12 @@ import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/invitation_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_authorize_case.dart';
 import 'package:tentura_server/domain/use_case/oauth_token_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_anchor_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_new_people_case.dart';
+import 'package:tentura_server/domain/use_case/field_visibility_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_field_requests_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
+import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -141,6 +149,7 @@ import 'controllers/mcp/mcp_request_writes.dart';
 import 'controllers/mcp/mcp_stub_controller.dart';
 import 'controllers/mcp/mcp_tags_apply.dart';
 import 'controllers/mcp/mcp_field_arrange.dart';
+import 'controllers/mcp/mcp_field_edits.dart';
 import 'controllers/mcp/mcp_ties_set.dart';
 import 'controllers/mcp/mcp_tool_call.dart';
 import 'controllers/mcp/mcp_trust_writes.dart';
@@ -592,6 +601,11 @@ class RootRouter {
     );
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
+      searchField: FieldSearchReader(GetIt.I<TenturaDb>()).read,
+      visibility: GetIt.I<FieldVisibilityCase>(),
+      fieldRequests: GetIt.I<ConstellationFieldRequestsCase>(),
+      magnets: GetIt.I<ConstellationTagMagnetCase>(),
+      snapshots: GetIt.I<ConstellationLayoutSnapshotCase>(),
       posts: GetIt.I<PostCase>(),
       postCandidates: peopleReadRepository.postCandidates,
       field: GetIt.I<ConstellationFieldCase>(),
@@ -669,6 +683,7 @@ class RootRouter {
             publicOrigin,
           ),
           ...mcpInvitationWrites(
+            invitationByDigest: peopleReadRepository.invitationByDigest,
             invitations: GetIt.I<InvitationCase>(),
             people: GetIt.I<PhantomCase>(),
             merges: GetIt.I<PhantomMergeCase>(),
@@ -717,6 +732,7 @@ class RootRouter {
           ),
           mcpDiscussionActName: mcpDiscussionAct(
             GetIt.I<BeaconRoomCase>(),
+            GetIt.I<BeaconRoomRepositoryPort>(),
             GetIt.I<PollingCase>(),
             GetIt.I<RoomBatonCase>(),
             GetIt.I<RoomBatonRepositoryPort>(),
@@ -734,6 +750,17 @@ class RootRouter {
           ),
           mcpPersonRemoveName: mcpPersonRemove(GetIt.I<PhantomCase>()),
           mcpTiesSetName: mcpTiesSet(GetIt.I<PhantomTieCase>(), operations),
+          ...mcpFieldEdits(
+            operations: operations,
+            ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
+            anchors: GetIt.I<ConstellationAnchorCase>(),
+            snapshots: GetIt.I<ConstellationLayoutSnapshotCase>(),
+            magnets: GetIt.I<ConstellationTagMagnetCase>(),
+            newcomers: GetIt.I<ConstellationNewPeopleCase>(),
+            visibility: GetIt.I<FieldVisibilityCase>(),
+            tags: GetIt.I<PeopleTagsCase>(),
+            deletedTag: peopleReadRepository.deletedTag,
+          ),
           ...mcpFieldWrites(GetIt.I<FieldArrangeCase>(), operations),
           mcpTagsApplyName: mcpTagsApply(
             AgentTagsApply(

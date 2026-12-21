@@ -65,6 +65,30 @@ SELECT $1, $2, unnest($3::text[]) ON CONFLICT DO NOTHING
 ''',
       variables: [...key, Variable(itemDigests.toList(), PgTypes.textArray)],
     );
+    return OnboardingRunClaimed(await _snapshot(run, key, itemDigests), fence);
+  }
+
+  @override
+  Future<OnboardingRunSnapshot> readSnapshot(
+    String ownerId,
+    String runDigest,
+    Iterable<String> itemDigests,
+  ) async {
+    final key = _key(ownerId, runDigest);
+    final run = await _db
+        .customSelect(
+          'SELECT revision, post_id, post_digest FROM public.agent_onboarding_run WHERE $_run',
+          variables: key,
+        )
+        .getSingle();
+    return _snapshot(run, key, itemDigests);
+  }
+
+  Future<OnboardingRunSnapshot> _snapshot(
+    QueryRow run,
+    List<Variable<Object>> key,
+    Iterable<String> itemDigests,
+  ) async {
     final rows = await _db
         .customSelect(
           '''
@@ -80,9 +104,8 @@ WHERE $_run AND item_digest = ANY(\$3::text[])
           ],
         )
         .get();
-    return OnboardingRunClaimed(
-      revision,
-      fence: fence,
+    return (
+      revision: run.read<int>('revision'),
       postId: run.readNullable<String>('post_id'),
       postDigest: run.readNullable<String>('post_digest'),
       items: {

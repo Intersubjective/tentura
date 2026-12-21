@@ -22,6 +22,64 @@ import 'mcp_coverage_fixture.dart';
 const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
+// Check reviewed additions separately so both historical digests still pin
+// every original property and the exact required fields.
+const _pollString = {'type': 'string', 'minLength': 1};
+
+Object? _historicalInput(String name, InventoryJson tool) {
+  final input = tool['inputSchema'];
+  if (name != 'tentura_discussion_act') return input;
+  if (input
+      case final InventoryJson schema &&
+          {'properties': final InventoryJson properties}) {
+    final original = {...properties};
+    expect(original.remove('question'), _pollString);
+    expect(original.remove('variants'), {
+      'type': 'array',
+      'items': _pollString,
+      'minItems': 2,
+    });
+    expect(original.remove('poll_type'), {
+      'type': 'string',
+      'enum': ['single', 'multiple', 'range'],
+    });
+    expect(original.remove('is_anonymous'), {'type': 'boolean'});
+    expect(original.remove('allow_revote'), {'type': 'boolean'});
+    if (original['action']
+        case final InventoryJson action &&
+            {'enum': final List<Object?> values}) {
+      final actions = [...values];
+      expect(actions.remove('poll_create'), isTrue);
+      original['action'] = {...action, 'enum': actions};
+      return {...schema, 'properties': original};
+    }
+  }
+  fail('Expected the discussion action input schema');
+}
+
+Object? _historicalOutput(String name, InventoryJson tool) {
+  final output = tool['outputSchema'];
+  if (name != 'tentura_field_restore' && name != 'tentura_discussion_act') {
+    return output;
+  }
+  if (output
+      case final InventoryJson outputMap &&
+          {'properties': final InventoryJson properties}) {
+    final original = {...properties};
+    if (name == 'tentura_discussion_act') {
+      expect(original.remove('polling_id'), _pollString);
+      expect(original.remove('message_id'), _pollString);
+    } else {
+      expect(original.remove('skipped'), {
+        'type': 'array',
+        'items': {'type': 'object'},
+      });
+    }
+    return {...outputMap, 'properties': original};
+  }
+  fail('Expected the $name output schema');
+}
+
 void main({bool auditLiveCoverage = false}) {
   test(
     'Community onboarding inventory records reproducible evidence and accounts for Intro navigation',
@@ -252,8 +310,9 @@ void main({bool auditLiveCoverage = false}) {
               '747ef93aa6cca1879a9be64a2f761274acf3115517988d5ccaa15a18666b80c9',
           'tentura_discussion_post':
               'ac531cfe447942acd2b6e3b5035118d340058d8147a4f53c3c5cb7896fde134a',
+          // Attachment filenames use the same untrusted-text envelope as body.
           'tentura_discussion_read':
-              'a45aefef4833c071a0464f16eea238918f71c73204c9e53d3b905e9c0ce3221b',
+              'b5f4662a29139cdda5c48f01d63708765d432a5f43df9dcd4e726736e832eeb4',
           'tentura_field_arrange':
               'e6a666ef516ac63c4cb0f38e74c6692b220265ce3196ed876d9f9232363463a7',
           'tentura_field_get':
@@ -336,7 +395,10 @@ void main({bool auditLiveCoverage = false}) {
         for (final MapEntry(key: name, value: expected) in legacy.entries) {
           final tool = registry[name]! as InventoryJson;
           final encoded = jsonEncode(
-            canonical([tool['inputSchema'], tool['outputSchema']]),
+            canonical([
+              _historicalInput(name, tool),
+              _historicalOutput(name, tool),
+            ]),
           );
           expect(
             sha256.convert(utf8.encode(encoded)).toString(),
@@ -1109,10 +1171,10 @@ void main({bool auditLiveCoverage = false}) {
           for (final field in ['liveHandler', 'inputSchema', 'outputSchema']) {
             expect(row[field], contains(tool), reason: '$id $field');
           }
-          // PhantomUpdate is now exercised by the full lifecycle suite.
+          // These actions now have dedicated lifecycle and Field suites.
           final evidence = id == 'gql.PhantomUpdate'
               ? 'packages/server/test/agent/parity/n02_pg_test.dart'
-              : b09;
+              : 'packages/server/test/agent/parity/n03_pg_test.dart';
           expect(row['testPath'], evidence, reason: id);
         }
       },
@@ -1403,8 +1465,9 @@ void main({bool auditLiveCoverage = false}) {
           _ => value,
         };
         // The 56 tools frozen before onboarding resume (with the reviewed
-        // shared-entry shape for person_get and the reviewed additive
-        // conversation-action fields of discussion_post and discussion_act),
+        // person_get shared entry, the discussion_read filename envelope and the
+        // additive conversation-action fields of discussion_post and
+        // discussion_act),
         // and SHA-256 of their
         // sorted-key [inputSchema, outputSchema] pairs together.
         const earlier =
@@ -1431,14 +1494,14 @@ void main({bool auditLiveCoverage = false}) {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '0bb1cd4a9bd766ba2a22d3a0e47e5397a392f5dd4a092090695382c760c3ec6d';
+            '4436114cfea911fab62c4665dfc747646dc33faeaae0e0c6820262413db82cc6';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {
           for (final name in tools)
             name: canonical([
-              (registry[name]! as InventoryJson)['inputSchema'],
-              (registry[name]! as InventoryJson)['outputSchema'],
+              _historicalInput(name, registry[name]! as InventoryJson),
+              _historicalOutput(name, registry[name]! as InventoryJson),
             ]),
         };
         expect(

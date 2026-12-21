@@ -134,7 +134,7 @@ abstract class BeaconRoomRepositoryPort {
   });
 
   /// Attribute only the targeted room write: the client send key for an
-  /// insert, or the persisted message ID for an edit.
+  /// insert, the room ID for a poll, or the persisted message ID for an edit.
   Future<T> withAgentMessageWrite<T>({
     required String grantId,
     required ({String id, bool isEdit}) target,

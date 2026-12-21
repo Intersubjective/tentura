@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/polling_act_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -26,6 +27,13 @@ class PollingActRepository implements PollingActRepositoryPort {
     required bool allowRevote,
     int? score,
   }) => _database.withTransaction(() async {
+    // Check the whole selection before replacing or toggling any vote.
+    final matched = await _database.managers.pollingVariants
+        .filter((v) => v.pollingId.id.equals(pollingId) & v.id.isIn(variantIds))
+        .count();
+    if (matched != variantIds.length) {
+      throw const PollVoteRejected('Expected distinct variants of this poll');
+    }
     switch (pollType) {
       case 'single':
         await _handleSingle(

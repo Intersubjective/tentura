@@ -313,13 +313,27 @@ final class FieldArrangeCase {
   Future<T> restore<T>({
     required String viewerId,
     required String snapshotId,
-    required Future<T> Function(String snapshotId) complete,
+    required Future<T> Function(String snapshotId, List<String> skipped)
+    complete,
+    bool favourite = false,
   }) => _owner.runRepeatableRead(viewerId, viewerId, (_) async {
-    await _snapshots.restore(
+    final saved = await _snapshots.restore(
       viewerId: viewerId,
       snapshotId: snapshotId,
       clientOpId: _uuid.v4(),
     );
-    return complete(snapshotId);
+    if (favourite) {
+      await _snapshots.restoreFavourite(
+        viewerId: viewerId,
+        snapshotId: snapshotId,
+        clientOpId: _uuid.v4(),
+      );
+    }
+    final ids = {for (final anchor in saved.anchors) anchor.targetId};
+    final live = await _anchors.layoutAnchors(viewerId, ids);
+    return complete(
+      snapshotId,
+      ids.where((id) => !live.pins.containsKey(id)).toList(),
+    );
   });
 }

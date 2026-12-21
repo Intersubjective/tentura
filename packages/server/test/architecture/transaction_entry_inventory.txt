@@ -3,6 +3,7 @@
 # Enforced by test/architecture/scoped_main_db_access_test.dart: a new or changed
 # transaction root, joining wrapper or savepoint fails until listed here.
 # Derived from docs/plans/db-scope-self-deadlock-audit-2026-10-13.md (section B, rank 5).
+lib/api/controllers/mcp/mcp_field_edits.dart | edit | OwnerGraphTransactionPort.runRepeatableRead | MCP Field and tag tools (mcpFieldEdits) | Commits each private edit and its fenced operation result under one owner lock so a retry cannot repeat a change such as skipping a suggestion.
 lib/api/controllers/mcp/mcp_request_writes.dart | McpRequestWrites._discardDraft | MutatingUnitOfWorkPort.run | MCP Request tools (McpRequestWrites) | Deletes the author's own Request draft and records the grant-scoped operation result in one author transaction, so a retry replays the result instead of deleting again; stored draft files are removed only after the commit.
 lib/api/controllers/mcp/mcp_request_writes.dart | McpRequestWrites._saveDraft | MutatingUnitOfWorkPort.run | MCP Request tools (McpRequestWrites) | Commits draft creation or editing and the grant-scoped operation result in one author transaction so a retry cannot reapply an edit after a crash.
 lib/api/controllers/mcp/mcp_post_writes.dart | mcpPostWrites | MutatingUnitOfWorkPort.run | MCP Post tools (mcpPostWrites) | Commits Post draft creation or editing and the grant-scoped operation result in one author transaction so a retry replays the result instead of creating a second draft or reapplying an edit after a crash.

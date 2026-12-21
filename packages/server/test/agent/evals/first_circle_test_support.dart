@@ -120,6 +120,7 @@ Grade gradeFirstCircleTranscript(String transcript) =>
 /// same plain-statement style as the community onboarding grader. A failed
 /// grade names the rule the session broke.
 const firstCircleChecks = (
+  approvedLinks: 'prepares personal links only for the approved people',
   approvalBeforeSend: 'asks for approval before any send',
   keepsPostPrivate: 'keeps the Post a private draft and publishes nothing',
   admitsNobody: 'admits nobody to a Request',

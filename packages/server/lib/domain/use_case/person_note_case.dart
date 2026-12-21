@@ -19,14 +19,19 @@ final class PersonNoteCase {
     PersonSubject subject,
   ) => _repository.read(ownerId, subject);
 
-  Future<List<PersonSubject>> search(String ownerId, String query) async {
+  Future<List<PersonSubject>> search(
+    String ownerId,
+    String query, {
+    String? after,
+    int limit = 50,
+  }) async {
     if (query.trim().isEmpty) return const [];
     if (query.contains('\u0000')) {
       throw const IdWrongException(
         description: 'The search query contains an invalid character',
       );
     }
-    return _repository.search(ownerId, query);
+    return _repository.search(ownerId, query, after: after, limit: limit);
   }
 
   Future<bool> upsert(String ownerId, PersonSubject subject, String body) {

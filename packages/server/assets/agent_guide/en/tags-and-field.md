@@ -19,3 +19,15 @@ Use `tentura_people_list` for visible people and shared history, and `tentura_pe
 Use `tentura_contacts_list` for private names and `tentura_person_note_search` for a substring in your own notes. Set a user's `contact_name`, an invited person's `capabilities`, or either person's `note` or `photo` with `tentura_person_update`. Remove them with `tentura_contact_delete`, `tentura_person_note_delete` or `tentura_person_photo_delete`. Photos are downloaded only in the owner's authenticated app. Read private labels with `tentura_person_private_labels` and replace a user's labels with `tentura_person_private_labels_set`. Manage personal contexts by name with `tentura_contexts_list`, `tentura_context_add` and `tentura_context_delete`.
 
 Keep these edits private. Sharing labels with the person (`tentura_capability_set_viewer_visible`) or attesting to a direct invitee's routing skills (`tentura_seed_routing_attestation`) is a separate outward action. Show the person and proposed `slugs` to the user first. Confirm only after approval and reuse the same `operation_id` for retries. Each action spends one outward unit; neither changes trust.
+
+## Working with the current Field
+
+Search with `tentura_field_search`, refresh selected Requests with `tentura_field_requests` and browse a person's active, closed or hidden items with `tentura_person_field_items`. Use `tentura_field_hide` and `tentura_field_unhide` for the user's own view, not to delete content. Check `tentura_field_hidden_items` before unhiding. Clear new marks only for peers the user has seen with `tentura_field_acknowledge_new`.
+
+Read `tentura_field_anchors` before moving people. Preview `positions` with `tentura_field_anchors_apply`, then submit the confirmed token as for pins. `tentura_field_anchors_reset` clears all pins. Read `tentura_field_tag_magnets` and use `tentura_field_tag_magnet_upsert` or `tentura_field_tag_magnet_remove` for one tag. Save a favourite (kind 0) or history entry (1) with `tentura_field_snapshot_save`. Choose from `tentura_field_snapshots`; `tentura_field_favourite_restore` also sets the favourite. Both restores report people no longer on the Field as `not_on_field` in `skipped`.
+
+Check `tentura_tags_list` before `tentura_person_tag_create`. Use `tentura_person_tag_update` to rename or recolour, `tentura_person_tag_delete` to remove and `tentura_person_tag_restore` to recover a tag and surviving memberships. Compare `tentura_person_tags_of` with `tentura_person_tag_memberships` before changing specific links through `tentura_person_tag_members_apply`.
+
+Respect `canSuggest` from `tentura_person_tag_suggestion_state`. Record the user's actual choice through `tentura_person_tag_suggestion_record` (accepted, skipped, disabled or enabled). Inspect `tentura_person_auto_tags` and `tentura_person_auto_tag_members`; `tentura_person_auto_tag_pref_set` controls filter visibility only.
+
+Reuse `operation_id` on retries. Pass `nextCursor` as `cursor` with the same grant and filters. Maximum `limit`: 20 for person items, search (per section) and snapshots; 100 for hidden items, memberships and automatic tag members.

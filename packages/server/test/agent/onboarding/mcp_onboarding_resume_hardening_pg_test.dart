@@ -164,6 +164,170 @@ Future<void> main() => registerGrantTests(
               )).single.first!
               as int;
 
+      // A completed operation can have pending items. Verify the replay
+      // starts from a done operation, not a released or expired lease.
+      Future<int> completedFence(JsonObject args) async {
+        final row = (await api.oauth.query(
+          'SELECT state, fence FROM public.agent_operation '
+          'WHERE grant_id = @grant::uuid AND tool = @tool AND operation_id = @op',
+          {'grant': grant, 'tool': _resume, 'op': args['operation_id']},
+        )).single;
+        expect(row.first, 'done');
+        return row.last! as int;
+      }
+
+      test(
+        'replaying a completed operation returns the pending invitation without a stale fence',
+        () async {
+          final jwt = await api.humanJwt();
+          Future<void> setBudget(int units) async {
+            await api.expectMutationSuccess(
+              jwt,
+              updateGrant(
+                grant,
+                _scopes,
+                version: await api.grantVersion(jwt, grant),
+                budget: units,
+              ),
+              'agentGrantUpdate',
+            );
+          }
+
+          await setBudget(1);
+          final used = await resume({
+            'operation_id': 'prepare-first',
+            'run_key': 'first-link',
+            'items': [
+              {'item_key': 'host', 'name': 'Samira Okafor', 'invite': true},
+            ],
+          });
+          expect(byKey(used)['host']!['link'], isNotEmpty);
+          expect(await budgetUnits(), 1);
+          const args = {
+            'operation_id': 'prepare-at-cap',
+            'run_key': 'at-cap',
+            'items': [
+              {'item_key': 'helper', 'name': 'Riley Novak', 'invite': true},
+            ],
+          };
+          final first = byKey(await resume(args))['helper']!;
+          expect(first['code'], 'rate_limited');
+          expect(first['status'], 'pending');
+          expect(first['person_id'], isNotEmpty);
+          final fence = await completedFence(args);
+          // Make a link possible again: only a fresh operation may create it.
+          await setBudget(2);
+          final before = await counts();
+          final response = await call(args);
+          final result = requireResult(response);
+          final report = result['structuredContent']! as JsonObject;
+          expect(report['code'], isNot('stale_fence'), reason: response.body);
+          expect(result['isError'], isNot(true), reason: response.body);
+          expect(await completedFence(args), fence);
+          final replay = byKey(report)['helper']!;
+          expect(replay['person_id'], first['person_id']);
+          expect(replay['status'], 'pending');
+          expect(replay['link'], isNull);
+          expect(await counts(), before);
+          expect(await budgetUnits(), 1);
+          final fresh = await resume({...args, 'operation_id': 'after-cap'});
+          expect(byKey(fresh)['helper']!['link'], isNotEmpty);
+          expect(await budgetUnits(), 2);
+        },
+      );
+
+      test(
+        'replay leaves a deferred Field arrangement for a fresh operation',
+        () async {
+          const args = {
+            'operation_id': 'arrange-group',
+            'run_key': 'group',
+            'arrange': true,
+            'items': [
+              {
+                'item_key': 'helper',
+                'name': 'Riley Novak',
+                'tags': ['Helpers'],
+              },
+            ],
+          };
+          final first = byKey(await resume(args))['helper']!;
+          expect(first['performed'], contains('arrange'));
+          // Recreate the checkpoint left by a Field conflict: person and tags
+          // committed, operation complete, no successful placement recorded.
+          await api.oauth.writer.executeWithOwnerScopes(
+            [grantOwner],
+            Sql.named(
+              'UPDATE public.agent_onboarding_item '
+              'SET arranged = false, anchor_x = NULL, anchor_y = NULL '
+              'WHERE owner_id = @owner AND person_id = @person',
+            ),
+            parameters: {'owner': grantOwner, 'person': first['person_id']},
+          );
+          Future<List<Object?>> history() => column(
+            'SELECT id FROM public.constellation_layout_snapshot '
+            'WHERE viewer_id = @owner ORDER BY id',
+          );
+          final before = await history();
+          final fence = await completedFence(args);
+          final replay = byKey(await resume(args))['helper']!;
+          expect(await completedFence(args), fence);
+          expect(
+            await history(),
+            before,
+            reason: 'Replay must not change Field history',
+          );
+          expect(replay['performed'], isNot(contains('arrange')));
+          expect(replay['status'], 'pending');
+          final fresh = await resume({
+            ...args,
+            'operation_id': 'retry-arrange',
+          });
+          expect(byKey(fresh)['helper']!['performed'], contains('arrange'));
+        },
+      );
+
+      test(
+        'an oversized note append preserves the original and saves later notes',
+        () async {
+          final original = 'a' * 4000;
+          final seed = await resume({
+            'operation_id': 'original-note',
+            'run_key': 'original',
+            'items': [
+              {'item_key': 'first', 'name': 'Riley Novak', 'note': original},
+            ],
+          });
+          final id = byKey(seed)['first']!['person_id'];
+          expect(id, isNotEmpty);
+          Future<List<Object?>> notes() => column(
+            'SELECT body FROM public.person_note WHERE owner_id = @owner',
+          );
+          expect(await notes(), [original]);
+          final items = byKey(
+            await resume({
+              'operation_id': 'append-notes',
+              'run_key': 'append',
+              'items': [
+                {'item_key': 'first', 'person_id': id, 'note': 'More'},
+                {
+                  'item_key': 'second',
+                  'name': 'Samira Okafor',
+                  'note': 'New note',
+                },
+              ],
+            }),
+          );
+          // A size limit is a refusal, not an edit by the owner (conflict).
+          expect(items['first']!['status'], 'pending');
+          expect(items['first']!['code'], 'cap_reached');
+          expect(items['first']!['performed'], isNot(contains('note')));
+          expect(items['second']!['status'], 'done');
+          expect(items['second']!['performed'], contains('note'));
+          expect(await notes(), unorderedEquals([original, 'New note']));
+        },
+      );
+
       test(
         'a retry of a finished run with the same operation_id returns the full report and changes nothing',
         () async {
