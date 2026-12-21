@@ -338,3 +338,126 @@ for (const lang of ['en', 'ru']) {
     assert.ok(!(await shownText(page)).includes(title), 'a deleted link does not show the Request');
   });
 }
+
+const onboardingOffer = 'Bring your network to Tentura';
+
+// Keep this document-level check outside flutter drive: reloading its page
+// would unload the integration_test isolate. Use the same real mail and
+// landing journey as the invite tests above, not a seeded client flag.
+for (const kind of ['basic', 'Request']) {
+  test(`onboarding follows ${kind} invite context and stays dismissed on browser reload`,
+    { timeout: 50000 }, async (t) => {
+      const title = `QA onboarding after invite ${stamp}`;
+      const link = kind === 'Request' ? await requestLink(title) : null;
+      const code = link?.code ?? (await graphql(author, authorToken,
+        'mutation { invitationCreate(addresseeName: "Guest") { id } }',
+      )).invitationCreate.id;
+      const { context, page } = await phone('en');
+      t.after(() => context.close());
+      if (link) {
+        await openLanding(page, link, 'en');
+      } else {
+        await page.goto(`${origin}/invite/${code}?lang=en`);
+      }
+      if (link) {
+        await page.getByText(title, { exact: true }).waitFor();
+      } else {
+        // Basic signup redeems the personal invite on the landing; unlike a
+        // Request it has no detail screen in the app after the handoff.
+        await page.getByRole('heading', { name: `${authorName} invited you to Tentura`, exact: true }).waitFor();
+        assert.equal(await page.getByText(onboardingOffer, { exact: true }).count(), 0);
+      }
+      assert.doesNotMatch(await shownText(page), assistantWords);
+
+      const email = `onboarding-after-${kind.toLowerCase()}-${stamp}@test.tentura.local`;
+      await page.locator('#email-signin').fill(email);
+      await page.route(origin + emailStartPath, forwardEmailStart, { times: 1 });
+      const emailStarted = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === emailStartPath &&
+        response.request().method() === 'POST');
+      await page.locator('form').filter({ has: page.locator('#email-signin') })
+        .locator('button[type=submit]').click();
+      assert.equal((await emailStarted).ok(), true);
+      await page.goto(await capturedMagicLink(context, email));
+      const signedIn = page.waitForURL((url) => url.searchParams.get('new') === '1');
+      await page.locator('button[type=submit]').click();
+      await signedIn;
+      await page.locator('#display-name').fill('Onboarding Invitee');
+      await page.locator('input[value=no]').check();
+      await page.locator('.signup-form button[type=submit]').click();
+      await page.locator('.pager button.btn-primary').click();
+      await page.locator('.pager button.btn-primary').click();
+      if (!link) {
+        await page.getByText(/You joined by a personal invite.*already in your network/).waitFor();
+        assert.equal(await page.getByText(onboardingOffer, { exact: true }).count(), 0,
+          'the basic invite confirmation precedes onboarding');
+      }
+      assert.doesNotMatch(await shownText(page), assistantWords);
+      const bootErrors = [];
+      page.on('pageerror', (error) => bootErrors.push(error.message));
+      page.on('response', (response) => {
+        const path = new URL(response.url()).pathname;
+        if (response.status() >= 400 && /flutter|dart\.|app-assets/.test(path)) {
+          bootErrors.push(`${response.status()} ${path}`);
+        }
+      });
+      await page.locator('.pager a.btn-primary').click();
+      try {
+        await enableAppSemantics(page);
+      } catch (error) {
+        t.diagnostic(`App did not boot: ${bootErrors.join('; ') || 'no browser errors reported'}`);
+        throw error;
+      }
+
+      if (link) {
+        try {
+          await semanticLabel(page, title).first().waitFor();
+        } catch (error) {
+          t.diagnostic(`Request handoff reached ${new URL(page.url()).hash || 'the root'}`);
+          t.diagnostic((await page.locator('flutter-view').first().ariaSnapshot()).slice(0, 1500));
+          throw error;
+        }
+        await assert.rejects(
+          semanticLabel(page, onboardingOffer).first().waitFor({ state: 'visible', timeout: 1000 }),
+          { name: 'TimeoutError' },
+          'the Request is shown before any onboarding offer',
+        );
+        // Web Back can go back to the landing from a cold start; the app's
+        // own Back button returns to the Home tab under the Request.
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
+      }
+      await semanticLabel(page, 'Activity').first().waitFor();
+      await semanticLabel(page, onboardingOffer).first().waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: /^(Later|Not now)$/i }).click();
+      await semanticLabel(page, onboardingOffer).first().waitFor({ state: 'hidden' });
+
+      const oldDocument = await page.evaluate(() => performance.timeOrigin);
+      await page.reload();
+      await enableAppSemantics(page);
+      await semanticLabel(page, 'Activity').first().waitFor();
+      assert.ok(await page.evaluate(() => performance.timeOrigin) > oldDocument);
+      // Remain negative for a bounded window after Home is interactive,
+      // rather than checking once while the async banner is still loading.
+      await assert.rejects(
+        semanticLabel(page, onboardingOffer).first().waitFor({ state: 'visible', timeout: 2000 }),
+        { name: 'TimeoutError' },
+        'a new browser document still does not offer dismissed onboarding',
+      );
+    });
+}
+
+function semanticLabel(page, label) {
+  return page.locator('flt-semantics').filter({ hasText: label })
+    .or(page.locator(`flt-semantics[aria-label*=${JSON.stringify(label)}]`));
+}
+
+async function enableAppSemantics(page) {
+  await page.locator('flutter-view').first().waitFor({ state: 'attached', timeout: 12000 });
+  if (await page.locator('flt-semantics').count() === 0) {
+    // The placeholder is deliberately parked off-screen, so a pointer click
+    // cannot reach it; a dispatched click enables semantics like a screen reader.
+    await page.locator('flt-semantics-placeholder').first()
+      .dispatchEvent('click', {}, { timeout: 5000 });
+  }
+  await page.locator('flt-semantics').first().waitFor({ state: 'attached' });
+}

@@ -28,7 +28,6 @@ import 'package:tentura/consts.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/port/platform_repository_port.dart';
-import 'package:tentura/env.dart' show kRequestTimeout;
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/contacts/domain/use_case/contacts_case.dart';
 import 'package:tentura/features/credentials/data/repository/credentials_repository.dart';
@@ -285,12 +284,7 @@ class AccessApp {
       // Startup also fills the unrelated contact cache. Let it finish before
       // any test can unmount and close the database.
       final contacts = getIt<ContactsCase>();
-      if (contacts.nameOf(_contactId) == null) {
-        await contacts.changes
-            .firstWhere((_) => contacts.nameOf(_contactId) != null)
-            .timeout(const Duration(seconds: 5));
-      }
-      await contacts.refresh().timeout(const Duration(seconds: 5));
+      if (server.signedIn) await _waitForContacts(contacts);
       await getIt<SettingsCubit>().setIntroEnabled(false);
       getIt.pushNewScope(
         init: (scope) => scope.registerSingleton<CredentialsRepository>(
@@ -299,7 +293,10 @@ class AccessApp {
       );
       _router = getIt<RootRouter>();
     });
-    expect(GetIt.I<AuthCubit>().state.currentAccountId, _accountId);
+    expect(
+      GetIt.I<AuthCubit>().state.currentAccountId,
+      server.signedIn ? _accountId : '',
+    );
     final router = _router!;
     await tester.pumpWidget(
       MaterialApp.router(
@@ -325,6 +322,65 @@ class AccessApp {
         ),
       ),
     );
+    await settleAccessScreen(tester);
+  }
+
+  Future<void> signInExisting() async {
+    server.signedIn = false;
+    await start(path: kPathSignIn);
+    final auth = GetIt.I<AuthCubit>();
+    expect(auth.state.currentAccountId, isEmpty);
+    await tester.runAsync(
+      () => http.runWithClient(() async {
+        await auth
+            .recoverAndSignIn(base64UrlEncode(List.filled(kSeedLength, 7)))
+            .timeout(const Duration(seconds: 10));
+        expect(auth.state.currentAccountId, _accountId);
+        await _waitForContacts(GetIt.I<ContactsCase>());
+      }, () => MockClient((request) async => server.respond(request))),
+    );
+    expect(server.mutations, contains('signIn'));
+    expect(server.mutations, isNot(contains('signUp')));
+    await router.replaceAll([const HomeRoute()]);
+    await settleAccessScreen(tester);
+  }
+
+  static Future<void> _waitForContacts(ContactsCase contacts) async {
+    if (contacts.nameOf(_contactId) == null) {
+      await contacts.changes
+          .firstWhere((_) => contacts.nameOf(_contactId) != null)
+          .timeout(const Duration(seconds: 5));
+    }
+    await contacts.refresh().timeout(const Duration(seconds: 5));
+  }
+
+  /// Submit registration through the real cubit and Ferry GraphQL transport.
+  Future<void> registerWithoutInvite() async {
+    await tester.runAsync(
+      () => http.runWithClient(
+        () async {
+          await GetIt.I<AuthCubit>()
+              .signUp(
+                displayName: 'Mira New Member',
+                invitationCode: '',
+                discoverability: false,
+              )
+              .timeout(const Duration(seconds: 10));
+          expect(GetIt.I<AuthCubit>().state.currentAccountId, _accountId);
+          await _waitForContacts(GetIt.I<ContactsCase>());
+          final profile = GetIt.I<ProfileCubit>();
+          if (profile.state.profile.id != _accountId) {
+            await profile.stream
+                .firstWhere((s) => s.profile.id == _accountId)
+                .timeout(const Duration(seconds: 5));
+          }
+        },
+        () => MockClient((request) async => server.respond(request)),
+      ),
+    );
+    expect(server.mutations, contains('signUp'));
+    expect(GetIt.I<AuthCubit>().state.currentAccountId, _accountId);
+    await router.replaceAll([const HomeRoute()]);
     await settleAccessScreen(tester);
   }
 
@@ -432,6 +488,8 @@ class GrantServer {
   final undoRequests = <Map<String, dynamic>>[];
   bool rejectUndo = false;
   bool agentApiAvailable = true;
+  bool signedIn = true;
+  final mutations = <String>[];
   bool returnNullEmailExplainerDismissal = false;
   int nullEmailExplainerReplies = 0;
   int notificationSends = 0;
@@ -459,11 +517,16 @@ class GrantServer {
   http.Response respond(http.Request request) {
     final path = request.url.path;
     if (path.endsWith('/session/access-token')) {
-      return _json({
-        'subject': _accountId,
-        'access_token': 'test-token',
-        'expires_in': 3600,
-      });
+      if (!signedIn) {
+        return http.Response(
+          '{}',
+          401,
+          headers: {
+            'content-type': 'application/json',
+          },
+        );
+      }
+      return _json(_session);
     }
     if (request.body.isEmpty) return _json({});
 
@@ -475,6 +538,9 @@ class GrantServer {
     final variables = (payload['variables'] as Map<String, dynamic>?) ?? {};
     final fields = operation.selectionSet.selections.whereType<FieldNode>();
     for (final field in fields) {
+      if (operation.type == OperationType.mutation) {
+        mutations.add(field.name.value);
+      }
       switch (field.name.value) {
         case 'agentOperations':
           expect(operation.type, OperationType.query);
@@ -572,6 +638,13 @@ class GrantServer {
   Object? _resolve(String path, FieldNode field, Map<String, dynamic> vars) {
     final name = field.name.value;
     switch (name) {
+      case 'signUp':
+        expect(signedIn, isFalse, reason: 'registration starts signed out');
+        signedIn = true;
+        return {'subject': _accountId, 'requestLapsed': false};
+      case 'signIn':
+        signedIn = true;
+        return _session;
       case 'myAgentGrants':
         expect(path, kPathGraphQLEndpointV2);
         reads++;
@@ -707,6 +780,12 @@ class GrantServer {
         },
         _ => throw StateError('Unexpected grant argument: ${node.runtimeType}'),
       };
+
+  static const _session = <String, Object?>{
+    'subject': _accountId,
+    'access_token': 'test-token',
+    'expires_in': 3600,
+  };
 
   static http.Response _json(Map<String, Object?> payload) => http.Response(
     jsonEncode(payload),

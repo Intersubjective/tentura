@@ -75,8 +75,12 @@ Future<Map<String, dynamic>> _post(
 }
 
 /// The invite preview the signed-out landing reads (no credentials).
-Future<Map<String, dynamic>> _anonymousPreview(String code, String request) async {
-  final path = '/api/v2/invite/$code/preview?r=$request';
+Future<Map<String, dynamic>> _anonymousPreview(
+  String code,
+  String? request,
+) async {
+  final query = request == null ? '' : '?r=$request';
+  final path = '/api/v2/invite/$code/preview$query';
   final response = await web.window
       .fetch(
         Uri.base.resolve(path).toString().toJS,
@@ -247,6 +251,65 @@ Future<void> _expectQuestionsOpen(WidgetTester tester, String question) async {
   );
 }
 
+/// Register a synthetic invitee using the real local API. The Request link
+/// follows the landing's public preview and same-tab handoff contract.
+Future<String?> registerBrowserInvitee(
+  WidgetTester tester, {
+  required String locale,
+  required bool requestInvite,
+  required String requestTitle,
+}) async {
+  final fixture = await bootstrapFixture(
+    runId: uniqueRunId('invitee-signup-$locale'),
+  );
+  await logout(tester);
+  await loginAs(tester, fixture.authorEmail);
+  final (:code, :request, :title) = await (() async {
+    if (requestInvite) {
+      final link = await _requestLink(fixture, requestTitle);
+      return (code: link.code, request: link.request, title: link.title);
+    }
+    await _nameSignedInAccount(_inviterName);
+    final created = await postGraphQlAsUser(
+      email: fixture.authorEmail,
+      restoreEmail: fixture.authorEmail,
+      request: GInvitationCreateReq((b) => b.vars..addresseeName = 'Guest'),
+    );
+    return (
+      code:
+          ((created['data'] as Map)['invitationCreate'] as Map)['id'] as String,
+      request: null,
+      title: null,
+    );
+  })();
+  await logout(tester);
+  final preview = await _anonymousPreview(code, request);
+  expect(preview['codeStatus'], 'available');
+  if (request != null) {
+    expect((preview['beacon'] as Map)['title'], title);
+    _landingHandoff(preview);
+  } else {
+    expect(preview['beacon'], isNull);
+    expect((preview['inviter'] as Map)['displayName'], _inviterName);
+  }
+  await _useLocale(tester, locale);
+  final email = 'it-invitee-${uniqueRunId(locale)}@test.tentura.local';
+  final query = request == null ? '' : '?r=$request';
+  final signedUp = await _post(
+    '/api/v2/auth/email/test-login$query',
+    {'email': email, 'inviteCode': code},
+  );
+  expect(signedUp['isNewAccount'], isTrue);
+  expect(signedUp['requestLapsed'], anyOf(isNull, isFalse));
+  await GetIt.I<AuthCase>().tryBootstrapSession();
+  await pumpUntil(
+    tester,
+    () => GetIt.I<AuthCubit>().state.currentAccountId.isNotEmpty,
+    label: 'the new invitee is signed in',
+  );
+  return title;
+}
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -274,8 +337,7 @@ void main() {
         expect((preview['beacon'] as Map)['title'], link.title);
         _landingHandoff(preview);
         await _useLocale(tester, locale);
-        final email =
-            'it-invitee-${uniqueRunId(locale)}@test.tentura.local';
+        final email = 'it-invitee-${uniqueRunId(locale)}@test.tentura.local';
         final signedUp = await _post(
           '/api/v2/auth/email/test-login?r=${link.request}',
           {'email': email, 'inviteCode': link.code},
@@ -289,7 +351,10 @@ void main() {
           label: 'the new account is signed in',
         );
         await pumpUntilVisible(tester, find.text(link.title));
-        await _expectQuestionsOpen(tester, 'Which colour is the hall? ($locale)');
+        await _expectQuestionsOpen(
+          tester,
+          'Which colour is the hall? ($locale)',
+        );
         await _expectNoAgentGrant(email);
       },
     );

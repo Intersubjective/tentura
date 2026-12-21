@@ -6,6 +6,7 @@ import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/app/router/unknown_hash_route_notice.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
+import 'package:tentura/features/settings/ui/sheet/assistant_onboarding.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
@@ -196,10 +197,25 @@ class _HomeShellState extends State<_HomeShell> {
             l10n: widget.l10n,
             useSideNav: widget.useSideNav,
             tabsRouter: tabsRouter,
-            content: RepositoryProvider.value(
-              key: _pages,
-              value: _chrome.slot,
-              child: content,
+            content: Column(
+              children: [
+                assistantOnboardingBanner(
+                  hidden:
+                      (tabsRouter
+                              .stackRouterOfIndex(tabsRouter.activeIndex)
+                              ?.stackData
+                              .length ??
+                          1) >
+                      1,
+                ),
+                Expanded(
+                  child: RepositoryProvider.value(
+                    key: _pages,
+                    value: _chrome.slot,
+                    child: content,
+                  ),
+                ),
+              ],
             ),
           ),
         );
