@@ -283,19 +283,20 @@ http.Client _createGraphqlHttpClient() {
 /// Routes each request to Hasura v1 or Tentura v2 by **operation name** only.
 ///
 /// Operations implemented on Tentura V2 (`/api/v2/graphql`) **must** be
-/// listed in [_tenturaDirectOperationNames] so the client calls V2 directly
-/// instead of going through Hasura (which would proxy to V2 via remote schema,
-/// adding latency and coupling V2 availability to Hasura).
+/// listed in `_V2RoutingLink._tenturaDirectOperationNames` so the client calls
+/// V2 directly instead of going through Hasura (which would proxy to V2 via
+/// remote schema, adding latency and coupling V2 availability to Hasura).
 ///
 /// When adding a new V2 query or mutation on the server:
 /// 1. Add the operation name (as in the client `.graphql` file) to
-///    [_tenturaDirectOperationNames].
+///    `_V2RoutingLink._tenturaDirectOperationNames`.
 /// 2. Ensure the client operation selects only fields/types V2 exposes (same
 ///    names as in Hasura-introspected `schema.graphql` where applicable).
 /// 3. File uploads use multipart on V2; the server `GraphqlController`
 ///    accepts both JSON and multipart — no extra client routing is needed.
 ///
-/// Operations not listed here use [hasuraLink] (Hasura `/api/v1/graphql`).
+/// Operations not listed here use `_V2RoutingLink.hasuraLink` (Hasura
+/// `/api/v1/graphql`).
 bool isTenturaDirectOperation(String? operationName) =>
     operationName != null &&
     _V2RoutingLink._tenturaDirectOperationNames.contains(operationName);
@@ -420,6 +421,7 @@ class _V2RoutingLink extends Link {
     'PhantomInviteRotate',
     'PhantomLink',
     'JoinerReview',
+    'JoinerReviewAcknowledge',
     'PhantomLinkProposalAnswer',
     'PhantomLinkProposalRemoveMe',
     'PhantomTieCreate',

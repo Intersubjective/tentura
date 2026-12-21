@@ -484,6 +484,12 @@ class _ConstellationViewportOverlayState
                 (constellationBareAtScale(scale) ||
                     _detail == ConstellationDetailLevel.overview);
 
+            // Fit-all can land just below district zoom in a short map even
+            // when nearby people have room for names. Let fitted placement
+            // check that room without changing the free-zoom overview.
+            final fittedPeopleLabels =
+                fitted != null && scale >= kConstellationBareDetailScale;
+
             final configuredOrder = widget.cubit.orderedNodeIdsForPaint();
             final order = controller.orderedRenderNodeIds(
               snapshot,
@@ -615,7 +621,7 @@ class _ConstellationViewportOverlayState
                   : 0;
 
               final labelCandidate =
-                  !bare &&
+                  (!bare || (fittedPeopleLabels && node is FieldPersonNode)) &&
                   constellationLabelCandidateForDetail(
                     detail: _detail,
                     priority: priority,

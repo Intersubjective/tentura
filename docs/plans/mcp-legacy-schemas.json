@@ -177,6 +177,54 @@
         }
       ]
     },
+    "tentura_capability_set_viewer_visible": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": "string"
+          },
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id",
+          "slugs"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-capability-set-viewer-visible",
+          "person_id": "U0a1b2c3d4e5f",
+          "slugs": [
+            "design"
+          ]
+        }
+      ]
+    },
     "tentura_connect": {
       "inputSchema": {
         "type": "object",
@@ -212,6 +260,44 @@
         {
           "person_id": "U0a1b2c3d4e5f",
           "operation_id": "legacy-connect"
+        }
+      ]
+    },
+    "tentura_contact_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-contact-delete",
+          "person_id": "U0a1b2c3d4e5f"
         }
       ]
     },
@@ -304,6 +390,133 @@
             "legacy-call@example.com"
           ]
         }
+      ]
+    },
+    "tentura_contacts_list": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "contacts",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_context_add": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "operation_id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "context_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-context-add",
+          "name": "Reading"
+        }
+      ]
+    },
+    "tentura_context_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "operation_id",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "context_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "context_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-context-delete",
+          "name": "Reading"
+        }
+      ]
+    },
+    "tentura_contexts_list": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "contexts",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
       ]
     },
     "tentura_disconnect": {
@@ -968,6 +1181,327 @@
         }
       ]
     },
+    "tentura_invitation_accept": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invitation_accept",
+          "id": "0123456789abcdef0123456789abcdef"
+        }
+      ]
+    },
+    "tentura_invitation_create": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "addressee_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "addressee_name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invitation_create",
+          "addressee_name": "Anna"
+        }
+      ]
+    },
+    "tentura_invitation_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invitation_delete",
+          "id": "0123456789abcdef0123456789abcdef"
+        }
+      ]
+    },
+    "tentura_invitation_get": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "id",
+          "addressee_name",
+          "created_at",
+          "expires_at"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "id": "0123456789abcdef0123456789abcdef"
+        }
+      ]
+    },
+    "tentura_invitation_update": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "addressee_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "id",
+          "addressee_name"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invitation_update",
+          "id": "0123456789abcdef0123456789abcdef",
+          "addressee_name": "Anna"
+        }
+      ]
+    },
+    "tentura_invitations_list": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "invitations",
+          "ttl_hours",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_invite_prompt_states": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "subject_ids": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "subject_ids"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "prompts"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "subject_ids": [
+            "U0a1b2c3d4e5f"
+          ]
+        }
+      ]
+    },
+    "tentura_invite_seed_prompt_answer": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "subject_id": {
+            "type": "string"
+          },
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "operation_id",
+          "subject_id",
+          "slugs"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invite_seed_prompt_answer",
+          "subject_id": "U0a1b2c3d4e5f",
+          "slugs": [
+            "translation"
+          ]
+        }
+      ]
+    },
+    "tentura_invite_seed_prompt_skip": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "subject_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "subject_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_invite_seed_prompt_skip",
+          "subject_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_invites_prepare": {
       "inputSchema": {
         "type": "object",
@@ -1049,6 +1583,89 @@
           "person_ids": [
             "U0a1b2c3d4e5f"
           ]
+        }
+      ]
+    },
+    "tentura_joiner_review": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "owners_cursor": {
+            "type": "string"
+          },
+          "owners_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "acknowledged",
+          "pendingProposals",
+          "owners",
+          "count"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_joiner_review_acknowledge": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "proposal_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          },
+          "owner_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "operation_id",
+          "proposal_ids",
+          "owner_ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_joiner_review_acknowledge",
+          "proposal_ids": [],
+          "owner_ids": []
         }
       ]
     },
@@ -1911,14 +2528,204 @@
         "type": "object",
         "required": [
           "id",
-          "displayName",
-          "ties",
-          "help_tags"
+          "displayName"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "ties",
+              "help_tags"
+            ]
+          },
+          {
+            "required": [
+              "ownerDisplayName"
+            ],
+            "maxProperties": 3
+          }
         ]
       },
       "legacyCalls": [
         {
           "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_person_note_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-person-note-delete",
+          "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_person_note_search": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "person_ids",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "query": "legacy"
+        }
+      ]
+    },
+    "tentura_person_photo_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-person-photo-delete",
+          "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_person_private_labels": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "slugs"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "person_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_person_private_labels_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "person_id": {
+            "type": "string"
+          },
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id",
+          "slugs"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-person-private-labels-set",
+          "person_id": "U0a1b2c3d4e5f",
+          "slugs": [
+            "design"
+          ]
         }
       ]
     },
@@ -2079,6 +2886,459 @@
           "operation_id": "legacy-person-update",
           "person_id": "U0a1b2c3d4e5f",
           "note": "Legacy-shaped call"
+        }
+      ]
+    },
+    "tentura_phantom_add_to_my_map": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_add_to_my_map",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_hidden_entries": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": [
+          "entries",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
+    "tentura_phantom_hide": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_hide",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_hint_dismiss": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "phantom_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_hint_dismiss",
+          "phantom_id": "PH0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_invite_from_shared": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_invite_from_shared",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_invite_rotate": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_invite_rotate",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_link": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "phantom_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_link",
+          "phantom_id": "PH0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_link_proposal_answer": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "decline"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "id",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_link_proposal_answer",
+          "id": "0123456789abcdef0123456789abcdef",
+          "answer": "decline"
+        }
+      ]
+    },
+    "tentura_phantom_link_proposal_remove_me": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_link_proposal_remove_me"
+        }
+      ]
+    },
+    "tentura_phantom_request_removal": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_request_removal",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_unhide": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_unhide",
+          "phantom_id": "PH0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_phantom_unmerge": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "phantom_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "phantom_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-tentura_phantom_unmerge",
+          "phantom_id": "PH0a1b2c3d4e5f"
         }
       ]
     },
@@ -3020,6 +4280,54 @@
       },
       "legacyCalls": [
         {}
+      ]
+    },
+    "tentura_seed_routing_attestation": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "person_id": {
+            "type": "string"
+          },
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "operation_id",
+          "person_id",
+          "slugs"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-seed-routing-attestation",
+          "person_id": "U0a1b2c3d4e5f",
+          "slugs": [
+            "design"
+          ]
+        }
       ]
     },
     "tentura_share_cancel": {

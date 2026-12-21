@@ -4,6 +4,7 @@ import 'package:tentura/app/sentry/report_user_facing_error.dart';
 import 'package:tentura/consts.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
+import 'package:tentura/domain/exception/generic_exception.dart';
 import 'package:tentura/features/emoji/ui/widget/emoji_picker_button.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
 import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
@@ -223,10 +224,14 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         if (_inviteStep == null) {
           _saveError = switch (error) {
             PhantomCapReachedException() => l10n.contactImportCapReached,
+            ConnectionUplinkException() when !widget.create.hasStarted =>
+              l10n.connectivityOfflineBanner,
             PhantomWriteRefusedException() => l10n.errorGenericAction,
             _ => l10n.personCreateCheckField,
           };
-          reportUserFacingError(error, stackTrace: trace);
+          if (error is! PhantomCapReachedException) {
+            reportUserFacingError(error, stackTrace: trace);
+          }
         } else {
           showSnackBar(
             context,
@@ -366,40 +371,48 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
         ],
       ),
       SizedBox(height: tt.rowGap),
-      Text(
-        l10n.constellationTagsSection,
-        style: textTheme.titleSmall,
-      ),
       FutureBuilder<void>(
         future: _tagsLoaded,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return Text(l10n.errorGenericAction);
           }
-          return Wrap(
-            spacing: tt.rowGap,
+          final tags = widget.create.tags;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ActionChip(
-                label: Text(l10n.peopleTagsNewTag),
-                onPressed:
-                    canEdit && snapshot.connectionState == ConnectionState.done
-                    ? _newTag
-                    : null,
-              ),
-              for (final tag in widget.create.tags)
-                FilterChip(
-                  label: Text(tag.name),
-                  selected: _tagIds.contains(tag.id),
-                  onSelected: canEdit
-                      ? (selected) => setState(() {
-                          if (selected) {
-                            _tagIds.add(tag.id);
-                          } else {
-                            _tagIds.remove(tag.id);
-                          }
-                        })
-                      : null,
+              if (tags.isNotEmpty)
+                Text(
+                  l10n.constellationTagsSection,
+                  style: textTheme.titleSmall,
                 ),
+              Wrap(
+                spacing: tt.rowGap,
+                children: [
+                  ActionChip(
+                    label: Text(l10n.peopleTagsNewTag),
+                    onPressed:
+                        canEdit &&
+                            snapshot.connectionState == ConnectionState.done
+                        ? _newTag
+                        : null,
+                  ),
+                  for (final tag in tags)
+                    FilterChip(
+                      label: Text(tag.name),
+                      selected: _tagIds.contains(tag.id),
+                      onSelected: canEdit
+                          ? (selected) => setState(() {
+                              if (selected) {
+                                _tagIds.add(tag.id);
+                              } else {
+                                _tagIds.remove(tag.id);
+                              }
+                            })
+                          : null,
+                    ),
+                ],
+              ),
             ],
           );
         },

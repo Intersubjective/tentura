@@ -16,6 +16,10 @@ import 'package:tentura_server/data/repository/agent_budget_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
+import 'package:tentura_server/data/repository/agent_context_repository.dart';
+import 'package:tentura_server/domain/use_case/capability_case.dart';
+import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
+import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
 import 'package:tentura_server/data/repository/agent_private_text_repository.dart';
 import 'package:tentura_server/data/repository/beacon_repository.dart'
     show BeaconRepository;
@@ -83,6 +87,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
@@ -123,6 +128,8 @@ import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
+import 'controllers/mcp/mcp_invitation_writes.dart';
+import 'controllers/mcp/mcp_knowledge_writes.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
 import 'controllers/mcp/mcp_post_writes.dart';
 import 'controllers/mcp/mcp_request_share.dart';
@@ -578,6 +585,7 @@ class RootRouter {
       GetIt.I<PersonNoteCase>(),
       GetIt.I<PeopleTagsCase>(),
     );
+    late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
       posts: GetIt.I<PostCase>(),
       postCandidates: peopleReadRepository.postCandidates,
@@ -590,7 +598,15 @@ class RootRouter {
       limits: GetIt.I<EffectiveLimitsService>(),
       attention: GetIt.I<AttentionQueryPort>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
-      votesToward: peopleReadRepository.votesToward,
+      profiles: peopleReadRepository.profiles,
+      history: GetIt.I<PeopleListMetaCase>(),
+      labels: GetIt.I<CapabilityCase>(),
+      phantoms: GetIt.I<PhantomCase>(),
+      merges: GetIt.I<PhantomMergeCase>(),
+      seeds: GetIt.I<InviteSeedAttestationCase>(),
+      invitations: peopleReadRepository.invitations,
+      invitationTTL: _env.invitationTTL,
+      memberships: userContexts.list,
       forwards: GetIt.I<ForwardCase>(),
       forwardCandidates: GetIt.I<ForwardCandidatesCase>(),
       forwardContext: GetIt.I<ForwardCandidateContextCase>(),
@@ -646,6 +662,21 @@ class RootRouter {
               operations: operations,
             ),
             publicOrigin,
+          ),
+          ...mcpInvitationWrites(
+            invitations: GetIt.I<InvitationCase>(),
+            people: GetIt.I<PhantomCase>(),
+            merges: GetIt.I<PhantomMergeCase>(),
+            seeds: GetIt.I<InviteSeedAttestationCase>(),
+          ),
+          ...mcpKnowledgeWrites(
+            contacts: GetIt.I<ContactCase>(),
+            notes: GetIt.I<PersonNoteCase>(),
+            avatars: GetIt.I<PrivateAvatarRepositoryPort>(),
+            capabilities: GetIt.I<CapabilityCase>(),
+            seeds: GetIt.I<InviteSeedAttestationCase>(),
+            visible: peopleReadRepository.isVisible,
+            setMembership: userContexts.setMembership,
           ),
           mcpPersonUpdateName: mcpPersonUpdate(
             AgentPersonUpdate(
@@ -713,6 +744,7 @@ class RootRouter {
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
+        people: GetIt.I<PhantomCase>(),
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,

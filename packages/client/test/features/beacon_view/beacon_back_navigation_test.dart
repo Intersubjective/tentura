@@ -45,7 +45,6 @@ class _LeaveHarnessNavigator extends FakeAppNavigator {
 RequestThread _semanticThread({required String id}) => RequestThread(
   threadId: id,
   kind: RequestThreadKind.ask,
-  unreadCount: 0,
   item: CoordinationItem(
     id: id,
     beaconId: kBeaconViewHarnessBeaconId,
@@ -54,7 +53,6 @@ RequestThread _semanticThread({required String id}) => RequestThread(
     creatorId: kBeaconViewHarnessAuthorId,
     createdAt: kBeaconViewHarnessNow,
     updatedAt: kBeaconViewHarnessNow,
-    published: true,
     targetPersonId: 'helper',
     title: 'Ask',
   ),
@@ -166,7 +164,6 @@ void main() {
         size: kBeaconViewHarnessCompact,
         beaconState: beaconViewHarnessAuthorState(),
         threadsState: beaconViewHarnessThreadsState(),
-        locale: const Locale('en'),
       );
       writeBeaconRoomComposerDraft(
         beaconId: kBeaconViewHarnessBeaconId,

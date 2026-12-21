@@ -484,7 +484,9 @@ Widget _beaconViewAppBarOverflowMenu({
           }
         : null,
     onWatch:
-        !state.isHelpOffered && state.inboxStatus == InboxItemStatus.needsMe
+        !state.isBeaconMine &&
+            !state.isHelpOffered &&
+            state.inboxStatus == InboxItemStatus.needsMe
         ? () => unawaited(cubit.moveToWatching())
         : null,
     onStopWatching:

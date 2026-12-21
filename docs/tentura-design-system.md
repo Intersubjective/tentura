@@ -363,6 +363,7 @@ Find the role you need, then use or extend the listed widget: a parameter, a slo
 | Bottom sheet / side sheet | `showTenturaAdaptiveSheet` + `TenturaSheetActions` footer, `TenturaSheetDismissGuard`, `TenturaSheetSnackBarHost`, `UnfocusSheetBody` | Not `showModalBottomSheet` |
 | Sheet header | `TenturaSheetHeader` (DS) | Accessible title, optional subtitle and leading widget, and a close action |
 | Sheet body | `TenturaSheetBody` (DS) | Keyboard inset, scrolling content, and footer placement |
+| Modal keyboard behavior | `TenturaModalKeyboard` (DS) | Shared by adaptive sheets, confirmations and inline person panels; the surface still owns layout. |
 | Confirmation | `TenturaConfirmDialog.show` (DS) | Replaces `BeaconCloseConfirmDialog`, `BeaconPublishDialog`, `ContextRemoveDialog`, `InvitationRemoveDialog`, `MyProfileDeleteDialog` and `FriendRemoveDialog`. `BeaconDeleteDialog` keeps only its blocked explanation. |
 | Search input | `TenturaSearchField` (DS) | Replaces `CapabilitySearchField` and `UpdatesFeedSearchField`. Includes Clear and filters on committed text; Field map/list keep their search geometry (D4). |
 | Text prompt | `TenturaTextPromptDialog.show<T>` (DS) | Owns validation, asynchronous actions and inline errors. Replaces the `RenameContactDialog`, `ContextAddDialog`, `InvitationAddresseeDialog` and `_InboxNoteDialog` widget classes; callers own the action. |

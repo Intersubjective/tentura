@@ -1,7 +1,7 @@
-import 'package:drift_postgres/drift_postgres.dart';
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/entity/user_contact_entity.dart';
+import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 
 import '../database/tentura_db.dart';
@@ -25,21 +25,21 @@ class UserContactRepository implements UserContactRepositoryPort {
     required String subjectId,
     required String contactName,
   }) async {
-    await _database
-        .into(_database.userContacts)
-        .insert(
-          UserContactsCompanion.insert(
-            viewerId: viewerId,
-            subjectId: subjectId,
-            contactName: contactName,
-          ),
-          onConflict: DoUpdate(
-            (_) => UserContactsCompanion(
-              contactName: Value(contactName),
-              updatedAt: Value(PgDateTime(DateTime.timestamp())),
-            ),
-          ),
-        );
+    final changed = await _database.customUpdate(
+      r'''
+INSERT INTO public.user_contact (viewer_id, subject_id, contact_name)
+SELECT $1, id, $3 FROM public."user" WHERE id = $2
+ON CONFLICT (viewer_id, subject_id) DO UPDATE
+SET contact_name = excluded.contact_name, updated_at = now()
+''',
+      variables: [
+        Variable.withString(viewerId),
+        Variable.withString(subjectId),
+        Variable.withString(contactName),
+      ],
+      updates: {_database.userContacts},
+    );
+    if (changed == 0) throw const IdNotFoundException();
   }
 
   @override

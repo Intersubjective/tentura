@@ -11,6 +11,7 @@ import 'package:tentura/domain/capability/forward_band_row.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/invitation_entity.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/features/constellation/domain/port/constellation_repository_port.dart';
 import 'package:tentura/features/forward/domain/entity/candidate_involvement.dart';
 import 'package:tentura/features/forward/domain/entity/forward_candidate.dart';
 import 'package:tentura/features/forward/domain/entity/forward_reach.dart';
@@ -19,6 +20,7 @@ import 'package:tentura/features/forward/ui/widget/forward_band_strip.dart';
 import 'package:tentura/features/forward/ui/widget/forward_recipient_picker.dart';
 import 'package:tentura/features/forward/ui/widget/per_recipient_note_input.dart';
 import 'package:tentura/features/invitation/data/repository/invitation_repository.dart';
+import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -27,16 +29,21 @@ import 'package:tentura/ui/widget/self_aware_profile_avatar.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/avatar_rating_paints.dart';
+import '../../support/constellation_composer_screen_harness.dart';
 import '../../support/phone_surface.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
 class _MockProfileCubit extends Mock implements ProfileCubit {
+  _MockProfileCubit([this.state = const ProfileState()]);
+
   @override
-  ProfileState get state => const ProfileState();
+  final ProfileState state;
 
   @override
   Stream<ProfileState> get stream => Stream<ProfileState>.value(state);
 }
+
+class _UnusedPhantomRepository extends Fake implements PhantomRepositoryPort {}
 
 class _FakeInvitationRepository extends Fake implements InvitationRepository {
   @override
@@ -128,6 +135,7 @@ Future<void> _pumpPickerSurface(
   required Locale locale,
   required Size surfaceSize,
   bool embedded = true,
+  ProfileState profile = const ProfileState(),
 }) async {
   await tester.binding.setSurfaceSize(surfaceSize);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -140,7 +148,7 @@ Future<void> _pumpPickerSurface(
       home: MultiBlocProvider(
         providers: [
           BlocProvider<ForwardCubit>.value(value: cubit),
-          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit()),
+          BlocProvider<ProfileCubit>.value(value: _MockProfileCubit(profile)),
         ],
         child: Scaffold(
           body: ForwardRecipientPicker(
@@ -183,6 +191,86 @@ void main() {
       await GetIt.I.unregister<UiEffectPort>();
     }
   });
+  testWidgets(
+    'the empty map recipient sheet explains there is nothing to choose at phone width',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = kPhoneSurface;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final field = ComposerHarnessRepository(); // No private entries.
+      GetIt.I
+        ..registerSingleton<ConstellationRepositoryPort>(field)
+        ..registerSingleton<PhantomRepositoryPort>(_UnusedPhantomRepository());
+      addTearDown(() async {
+        await GetIt.I.unregister<PhantomRepositoryPort>();
+        await GetIt.I.unregister<ConstellationRepositoryPort>();
+      });
+
+      const requestId = 'draft-1';
+      final cubit =
+          ForwardCubit(
+            beaconId: requestId,
+            debugSkipInitialLoad: true,
+            effects: FakeUiEffectPort(),
+          )..emit(
+            ForwardState(
+              beaconId: requestId,
+              beacon: Beacon.empty.copyWith(
+                id: requestId,
+                title: 'Help with the garden',
+                viewerCanForward: true,
+              ),
+              candidatesLoad: const ForwardCandidatesEmpty(),
+            ),
+          );
+      addTearDown(cubit.close);
+
+      for (final (index, language) in ['ru', 'en'].indexed) {
+        final locale = Locale(language);
+        final l10n = lookupL10n(locale);
+        await _pumpPickerSurface(
+          tester,
+          cubit: cubit,
+          locale: locale,
+          surfaceSize: kPhoneSurface,
+          embedded: false,
+          profile: const ProfileState(profile: Profile(id: 'Uviewer000001')),
+        );
+        final open = find.widgetWithText(
+          TextButton,
+          l10n.forwardPickMyPlaceholders,
+        );
+        expect(open.hitTestable(), findsOneWidget);
+        await tester.tap(open);
+        await tester.pumpAndSettle();
+        expect(field.fetches, index + 1);
+        final sheet = find.byType(BottomSheet);
+        expect(sheet, findsOneWidget);
+        expect(MediaQuery.sizeOf(tester.element(sheet)), kPhoneSurface);
+        final copy = l10n.forwardNoPlaceholders;
+        final empty = find.descendant(
+          of: sheet,
+          matching: find.text(copy, findRichText: true),
+        );
+        expect(empty.hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: sheet, matching: find.byType(ListTile)),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+        expect(copy.trim(), isNotEmpty);
+        if (language == 'en') {
+          expect(
+            copy,
+            isNot(matches(RegExp(r'\bplaceholders?\b', caseSensitive: false))),
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    },
+  );
+
   for (final language in ['en', 'ru']) {
     testWidgets(
       'stable recipient checkbox selects and enables send ($language)',

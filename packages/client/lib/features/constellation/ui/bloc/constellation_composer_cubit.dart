@@ -229,10 +229,15 @@ class ConstellationComposerCubit extends Cubit<ConstellationComposerState> {
     _push();
   }
 
-  /// Each tag contributes only the eligible people at pick time.
+  /// Each tag contributes only the eligible people at pick time, so a pick is
+  /// refused while eligibility is still loading (it would freeze nobody).
   void toggleTag(String tagId, Iterable<String> memberIds) {
     if (_cancelled || isClosed) return;
     final intent = state.intent;
+    if (_candidatesLoad is ForwardCandidatesLoading &&
+        !intent.tagMembers.containsKey(tagId)) {
+      return;
+    }
     _setIntent(
       intent.tagMembers.containsKey(tagId)
           ? intent.removeByTag(tagId)

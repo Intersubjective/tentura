@@ -43,6 +43,8 @@ Map<String, dynamic> constellationFieldToGqlMap(
         'id': phantom.id,
         'ownerId': viewerId,
         'displayName': phantom.displayName,
+        'emails': phantom.emails,
+        'phones': phantom.phones,
         'emoji': phantom.emoji,
         'hasPrivateAvatar': phantom.hasPrivateAvatar,
         'privateAvatarObjectKey': phantom.privateAvatarObjectKey,

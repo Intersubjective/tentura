@@ -100,11 +100,14 @@ query ConstellationFieldFetch(
       id
       ownerId
       removalRequested
+      pendingLinkUserId
       removalRequests {
         askerId
         askerDisplayName
       }
       displayName
+      emails
+      phones
       emoji
       hasPrivateAvatar
       privateAvatarObjectKey

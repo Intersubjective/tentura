@@ -54,18 +54,21 @@ Future<void> showContactImportSheet(
     preparePhoto: prepareContactAvatar,
     uploadPhoto: const PrivateAvatarRepository().upload,
   );
-  final onMap = namesOnMap().map(ContactImportRow.foldName).toSet();
+  final existingNames = namesOnMap();
   await showTenturaAdaptiveSheet<void>(
     context: context,
     limitCompactHeight: true,
     builder: (_) => BlocProvider(
       create: (_) {
-        final cubit = ContactImportCubit(import, contacts);
+        final cubit = ContactImportCubit(
+          import,
+          contacts,
+          namesOnMap: existingNames,
+        );
         unawaited(cubit.loadLimits());
         return cubit;
       },
       child: _ContactImportSheet(
-        onMap: onMap,
         activePersonIds: activePersonIds,
         onImported: onImported,
       ),
@@ -75,12 +78,10 @@ Future<void> showContactImportSheet(
 
 class _ContactImportSheet extends StatelessWidget {
   const _ContactImportSheet({
-    required this.onMap,
     required this.activePersonIds,
     required this.onImported,
   });
 
-  final Set<String> onMap;
   final Iterable<String>? Function() activePersonIds;
   final Future<void> Function() onImported;
 
@@ -100,7 +101,7 @@ class _ContactImportSheet extends StatelessWidget {
       final name = ContactImportRow.foldName(row.name);
       if (name.isNotEmpty && !namesInFile.add(name)) duplicates.add(index);
       mergedDuplicates += row.source.mergedDuplicates;
-      if (name.contains(state.query)) visible.add(index);
+      if (row.matches(state.query)) visible.add(index);
       if (row.selected) selectedCount++;
       if (row.outcome case PhantomImportCreated(:final id)) {
         // The Field may already include a replayed or recently saved row.
@@ -160,8 +161,10 @@ class _ContactImportSheet extends StatelessWidget {
                       children: [
                         SwitchListTile(
                           title: Text(l10n.contactImportUsePhoto),
-                          value: state.usePhoto,
-                          onChanged: state.canEdit ? cubit.setUsePhoto : null,
+                          value: state.hasPhotos && state.usePhoto,
+                          onChanged: state.canChangePhoto
+                              ? cubit.setUsePhoto
+                              : null,
                         ),
                         SwitchListTile(
                           title: Text(l10n.contactImportKeepDetails),
@@ -186,16 +189,15 @@ class _ContactImportSheet extends StatelessWidget {
                     itemBuilder: (context, position) {
                       final index = visible[position];
                       final row = state.rows[index];
+                      final onMap = cubit.isOnMap(row);
                       return _ContactRow(
                         key: ValueKey(index),
                         row: row,
                         duplicate:
                             row.source.mergedDuplicates > 0 ||
                             duplicates.contains(index),
-                        onMap:
-                            row.created ||
-                            onMap.contains(ContactImportRow.foldName(row.name)),
-                        onSelected: state.canEdit && !row.created
+                        onMap: onMap,
+                        onSelected: state.canEdit && !onMap
                             ? (value) =>
                                   cubit.select(index, selected: value ?? false)
                             : null,
@@ -255,6 +257,11 @@ class _ContactRow extends StatelessWidget {
     final tt = context.tt;
     final l10n = L10n.of(context)!;
     final statusStyle = Theme.of(context).textTheme.bodySmall;
+    final email = row.source.emails.firstOrNull;
+    final phone = row.source.phones.firstOrNull;
+    // Show nameless contacts by their details, but never turn a private
+    // address or number into a shared display name without user input.
+    final showName = row.name.isNotEmpty || row.selected;
     final outcomeMessage = switch (row.outcome) {
       // Nothing was checked for a person already on the map.
       PhantomImportCreated(alreadyExisted: true) => null,
@@ -277,13 +284,13 @@ class _ContactRow extends StatelessWidget {
           Checkbox(
             value: row.selected,
             onChanged: onSelected,
-            semanticLabel: row.name,
+            semanticLabel: row.name.isEmpty ? email ?? phone : row.name,
           ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (row.needsEditor)
+                if (row.needsEditor && showName)
                   TextFormField(
                     initialValue: row.name,
                     enabled: onEdited != null,
@@ -292,9 +299,11 @@ class _ContactRow extends StatelessWidget {
                     ),
                     onChanged: onEdited,
                   )
-                else
+                else if (showName)
                   Text(row.name),
-                if (!row.hasValidName)
+                if (email != null) Text(email, style: statusStyle),
+                if (phone != null) Text(phone, style: statusStyle),
+                if (showName && !row.hasValidName)
                   Text(
                     l10n.contactImportShortName(kTitleMinLength),
                     style: statusStyle,

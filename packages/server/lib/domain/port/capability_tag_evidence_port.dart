@@ -16,7 +16,7 @@ typedef TagEvidenceCursor = ({DateTime occurredAt, String id});
 /// Viewer-safe details only. An absent Request is distinct from a hidden one.
 typedef TagEvidenceEvent = ({
   TagEvidenceKind kind,
-  String? actorUserId,
+  String actorUserId,
   DateTime occurredAt,
   ({String id, String title})? beacon,
   bool beaconVisible,

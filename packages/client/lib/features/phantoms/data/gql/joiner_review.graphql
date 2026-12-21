@@ -9,5 +9,6 @@ query JoinerReview {
       id
       ownerTitle
     }
+    acknowledged
   }
 }

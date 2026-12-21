@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:tentura/app/di/phantom_actions.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
@@ -165,12 +166,14 @@ class _NoteEditorState extends State<_NoteEditor> {
                 minLines: 2,
                 maxLines: 4,
                 maxLength: kPersonNoteMaxLength,
+                maxLengthEnforcement: MaxLengthEnforcement.none,
                 decoration: InputDecoration(
                   isDense: true,
                   labelText: l10n.personNoteLabel,
                   hintText: l10n.personNoteAddHint,
                   floatingLabelBehavior: FloatingLabelBehavior.always,
                   errorText: tooLong ? l10n.personNoteTooLong : null,
+                  errorMaxLines: 3,
                 ),
                 onChanged: (_) {
                   setState(() {});

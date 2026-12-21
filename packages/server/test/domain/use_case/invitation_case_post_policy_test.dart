@@ -133,6 +133,7 @@ void main() {
       userRepo.acceptRequestInvite(
         invitationId: _invitationId,
         userId: _joinerId,
+        previewedLapsed: anyNamed('previewedLapsed'),
       ),
     ).called(1);
     verifyNothingBound();
@@ -143,6 +144,7 @@ void main() {
       userRepo.acceptRequestInvite(
         invitationId: _invitationId,
         userId: _joinerId,
+        previewedLapsed: anyNamed('previewedLapsed'),
       ),
     ).thenAnswer((_) async => result);
   }

@@ -656,8 +656,10 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.didChangeDependencies();
     if (!_minimapExpandedInitialized) {
       _minimapExpandedInitialized = true;
+      // A wide but short window cannot spare the expanded minimap's
+      // vertical band any more than a narrow phone can.
       _minimapExpanded.value =
-          windowClassForWidth(MediaQuery.sizeOf(context).width) !=
+          windowClassForWidth(MediaQuery.sizeOf(context).shortestSide) !=
           WindowClass.compact;
     }
     if (!_minimapChromeVisibleInitialized) {
@@ -1379,10 +1381,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
     Widget child, {
     required double mapStackHeight,
     bool itemPreview = false,
+    bool personPanel = false,
   }) {
     final useDetents = context.windowClass == WindowClass.compact;
     return AdaptiveContextOverlay(
       compactDetents: useDetents,
+      modalKeyboard: personPanel,
+      // A pointer-opened inline panel must not steal focus from an editor
+      // elsewhere on the page. Enter directly from a focused map marker.
+      focusOnOpen: FocusManager.instance.primaryFocus is _MapMarkerFocusNode,
       compactPeekFraction: itemPreview
           ? context.tt.fieldItemPreviewPeekFraction
           : null,
@@ -1418,6 +1425,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           onChanged: cubit.refreshAfterPhantomWrite,
           onClose: () => cubit.selectPhantom(null),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }
@@ -1440,6 +1448,15 @@ class _ConstellationBodyState extends State<ConstellationBody>
             linkCandidates: () => constellationLinkCandidates(cubit),
             onChanged: cubit.refreshAfterPhantomWrite,
             onClose: () => cubit.selectPhantom(null),
+            onUnlink: personWithoutAccount.pendingLinkUserId == null
+                ? null
+                : () => unawaited(
+                    unlinkConstellationPerson(
+                      context,
+                      cubit,
+                      personWithoutAccount.id,
+                    ),
+                  ),
             onSuggestTie: () => unawaited(
               suggestFieldTie(
                 context,
@@ -1450,6 +1467,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ),
           ),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }
@@ -1554,6 +1572,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
             ],
           ),
         ),
+        personPanel: true,
         mapStackHeight: mapStackHeight,
       );
     }

@@ -992,10 +992,12 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
   Future<InviteAcceptance> acceptRequestInvite({
     required String invitationId,
     required String userId,
+    bool previewedLapsed = false,
   }) => _acceptInvite(
     invitationId: invitationId,
     userId: userId,
     mode: _InviteAcceptanceMode.requestAdmission,
+    previewedLapsed: previewedLapsed,
   );
 
   @override
@@ -1031,6 +1033,7 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     required String userId,
     required _InviteAcceptanceMode mode,
     Future<void> Function()? onForwardCreated,
+    bool previewedLapsed = false,
   }) => _database.withJoinedTransaction(() async {
     final invitation = await _requirePendingInvitation(invitationId);
     final beaconId = invitation.beaconId;
@@ -1076,6 +1079,12 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
             _inviteBeacon(row),
             issuerId: invitation.userId,
           );
+    }
+
+    // The preview showed a lapsed Request that is live again: claim nothing,
+    // so the user re-confirms on the live Request.
+    if (previewedLapsed && requestId != null && !requestLapsed) {
+      return InviteAcceptance.notClaimed;
     }
 
     // Claim the row first, atomically — everything below is a side effect

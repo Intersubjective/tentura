@@ -872,7 +872,17 @@ select_multi_connection_pg_tests() {
   [[ "$PWD" -ef "$script_dir/../packages/server" &&
      "${#command_args[@]}" -ge 8 &&
      "${command_args[0]##*/}" == dart &&
-     "${command_args[*]:1:7}" == "test --tags multi-connection --exclude-tags mr -j 1" ]] || return 0
+     "${command_args[1]}" == test ]] || return 0
+  local i tags="" exclude_tags="" concurrency=""
+  for (( i = 2; i < 8; i += 2 )); do
+    case "${command_args[i]}" in
+      --tags) tags="${command_args[i+1]}" ;;
+      --exclude-tags) exclude_tags="${command_args[i+1]}" ;;
+      -j) concurrency="${command_args[i+1]}" ;;
+      *) return 0 ;;
+    esac
+  done
+  [[ "$tags" == multi-connection && "$exclude_tags" == mr && "$concurrency" == 1 ]] || return 0
   local -a directories=("${command_args[@]:8}")
   (( ${#directories[@]} )) || directories=(test)
   for directory in "${directories[@]}"; do

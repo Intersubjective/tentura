@@ -12,10 +12,13 @@ import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
+import 'mcp_invitation_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_knowledge_writes.dart';
 import 'mcp_onboarding_resume.dart';
 import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
@@ -78,6 +81,7 @@ final class McpToolCall {
     this._ownerGraph,
     this._exfiltration,
     this._requests,
+    this._people,
   }) : _mac = Hmac(
          sha256,
          Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
@@ -88,6 +92,7 @@ final class McpToolCall {
   final OwnerGraphTransactionPort? _ownerGraph;
   final AgentExfiltrationPolicy? _exfiltration;
   final McpRequestWrites? _requests;
+  final PhantomCase? _people;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -125,7 +130,11 @@ final class McpToolCall {
     required bool modern,
     bool exfiltrationConfirmId = false,
   }) async {
-    if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
+    final invitation = invitationWrites[name];
+    final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
+    final privateEdit = outwardEdit == false;
+    if (!privateEdit &&
+        (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
       final Map<String, Object?> output;
       try {
         output = await tool.invoke(arguments);
@@ -161,6 +170,9 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
+    if (outwardEdit != null && id == null && echoedId == null) {
+      throw const FormatException('Expected operation_id');
+    }
     final operationId = switch (id) {
       final String explicit => explicit,
       _ => echoedId ?? const Uuid().v4(),
@@ -173,6 +185,7 @@ final class McpToolCall {
     );
     late final operations = _openOperations();
     var business = agentBusinessArguments(arguments);
+    invitation?.validate(business);
     if (name == mcpOfferWithdrawName) {
       // Do not request approval for a withdrawal the caller cannot make.
       final reason = business['reason'];
@@ -250,10 +263,11 @@ final class McpToolCall {
     final canPromptForm =
         supportsForm && !(exfiltrationConfirmId && privateMatch != null);
     final requiresConfirmation =
+        outwardEdit == true ||
         privateMatch != null ||
         switch (principal.policy.confirmMode) {
           AgentConfirmMode.negativeOnly => tool.destructiveHint,
-          AgentConfirmMode.allOutward => true,
+          AgentConfirmMode.allOutward => !privateEdit || tool.destructiveHint,
           AgentConfirmMode.none => false,
         };
     final claim = await operations.claim(
@@ -301,6 +315,17 @@ final class McpToolCall {
           final prepared = preparesInvites
               ? await invokeMcpBatch(tool, business)
               : null;
+          // Private edits use the same claim, confirmation and owner lock,
+          // but never reserve an outward unit, even at the daily limit.
+          if (privateEdit) {
+            final output = await tool.invoke(business);
+            await operations.complete(
+              key,
+              fence,
+              AgentOperationResult.fromToolOutput(output),
+            );
+            return (value: _result(output), forwardAlertCount: null);
+          }
           return _budget.runOutward(
             principal: principal,
             now: clock.now(),
@@ -355,7 +380,53 @@ final class McpToolCall {
         // Owner-scoped mutations, budget and operation settle atomically.
         final AgentBudgetOutcome<Map<String, Object?>> outcome;
         try {
-          if (tool.openWorldHint && !preparesInvites && !shares) {
+          if (invitation?.anonymous == true) {
+            // These actions lock other owners and deliberately suppress the
+            // actor on their invalidations. Settle under that same identity.
+            Future<void> settle(String entity) async {
+              await _budget.runOutward<void>(
+                principal: principal,
+                now: clock.now(),
+                units: 1,
+                forward: false,
+                anonymous: true,
+                perform: () async {
+                  await operations.complete(
+                    key,
+                    fence,
+                    AgentOperationResult({'id': entity}),
+                  );
+                  return (value: null, performed: 1);
+                },
+                refuse: (retry) => throw McpPrivateWriteRefusal({
+                  'code': 'rate_limited',
+                  'retry_after_seconds': retry,
+                }),
+              );
+            }
+
+            return _result(
+              await tool.invoke({...business, 'beforeCommit': settle}),
+            );
+          }
+          if (invitation?.shared == true) {
+            final source = business['phantom_id'];
+            if (_people == null || source is! String) {
+              throw StateError('Missing shared entry');
+            }
+            try {
+              outcome = await _people.withSharedOwners(
+                owner,
+                source,
+                (_, _) => dispatch(),
+              );
+            } on IdNotFoundException {
+              throw const McpPrivateWriteRefusal({'code': 'not_found'});
+            }
+          } else if (tool.openWorldHint &&
+              !preparesInvites &&
+              !shares &&
+              (invitation == null || invitation == InvitationWrite.accept)) {
             outcome = await dispatch();
           } else {
             if (_ownerGraph == null) {
@@ -389,6 +460,13 @@ final class McpToolCall {
         }
         return outcome.value;
       case AgentOperationDone(:final result):
+        if (invitation?.personalLink == true) {
+          try {
+            return _result(await tool.invoke({'replay': claim}));
+          } on McpPrivateWriteRefusal catch (refusal) {
+            return _result(refusal.output, error: true);
+          }
+        }
         if (name == mcpInvitesPrepareName ||
             (name == mcpRequestShareName &&
                 result.fields.containsKey('pending_ids'))) {

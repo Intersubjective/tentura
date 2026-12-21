@@ -67,7 +67,10 @@
     "recipients_unavailable",
     "cap_reached",
     "tag_limit_reached",
-    "check_external_draft"
+    "check_external_draft",
+    "invalid_context",
+    "not_found",
+    "expired"
   ],
   "restrictions": [
     "scope",
@@ -158,6 +161,27 @@
         "request_not_found"
       ]
     },
+    "tentura_capability_set_viewer_visible": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    },
     "tentura_connect": {
       "kind": "outward",
       "scopes": [
@@ -178,7 +202,78 @@
         "person_unavailable"
       ]
     },
+    "tentura_contact_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
     "tentura_contacts_check": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_contacts_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_context_add": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "invalid_context"
+      ]
+    },
+    "tentura_context_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "invalid_context"
+      ]
+    },
+    "tentura_contexts_list": {
       "kind": "read",
       "scopes": [
         "tentura.read"
@@ -376,6 +471,154 @@
       ],
       "reasonCodes": []
     },
+    "tentura_invitation_accept": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found",
+        "expired"
+      ]
+    },
+    "tentura_invitation_create": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "conflict"
+      ]
+    },
+    "tentura_invitation_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "not_found"
+      ]
+    },
+    "tentura_invitation_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "not_found",
+        "expired"
+      ]
+    },
+    "tentura_invitation_update": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found",
+        "expired",
+        "conflict"
+      ]
+    },
+    "tentura_invitations_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_invite_prompt_states": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_invite_seed_prompt_answer": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found",
+        "conflict"
+      ]
+    },
+    "tentura_invite_seed_prompt_skip": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found"
+      ]
+    },
     "tentura_invites_prepare": {
       "kind": "outward",
       "scopes": [
@@ -394,6 +637,31 @@
         "operation_id_reused",
         "operation_in_progress",
         "rate_limited"
+      ]
+    },
+    "tentura_joiner_review": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_joiner_review_acknowledge": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found"
       ]
     },
     "tentura_member_remove": {
@@ -605,6 +873,79 @@
         "person_unavailable"
       ]
     },
+    "tentura_person_note_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_note_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_photo_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_private_labels": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_private_labels_set": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "person_unavailable"
+      ]
+    },
     "tentura_person_remove": {
       "kind": "destructive",
       "scopes": [
@@ -650,6 +991,302 @@
         "operation_in_progress",
         "person_unavailable",
         "stale_fence"
+      ]
+    },
+    "tentura_phantom_add_to_my_map": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found",
+        "cap_reached"
+      ]
+    },
+    "tentura_phantom_hidden_entries": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_phantom_hide": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found"
+      ]
+    },
+    "tentura_phantom_hint_dismiss": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "phantom_unavailable",
+        "phantom_joining"
+      ]
+    },
+    "tentura_phantom_invite_from_shared": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found",
+        "cap_reached"
+      ]
+    },
+    "tentura_phantom_invite_rotate": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "phantom_unavailable",
+        "phantom_joining"
+      ]
+    },
+    "tentura_phantom_link": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "phantom_unavailable",
+        "phantom_joining",
+        "conflict"
+      ]
+    },
+    "tentura_phantom_link_proposal_answer": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_phantom_link_proposal_remove_me": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited"
+      ]
+    },
+    "tentura_phantom_request_removal": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "not_found"
+      ]
+    },
+    "tentura_phantom_unhide": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "not_found"
+      ]
+    },
+    "tentura_phantom_unmerge": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "phantom_unavailable",
+        "phantom_joining",
+        "cap_reached"
+      ]
+    },
+    "tentura_post_draft": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable",
+        "invalid_lifetime"
+      ]
+    },
+    "tentura_post_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
+      ]
+    },
+    "tentura_post_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_post_publish": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "post_unavailable",
+        "invalid_post",
+        "invalid_recipients",
+        "invalid_note",
+        "recipients_unavailable"
+      ]
+    },
+    "tentura_post_recipients": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
       ]
     },
     "tentura_profile_update": {
@@ -750,16 +1387,6 @@
       ],
       "reasonCodes": []
     },
-    "tentura_request_state": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
     "tentura_request_publish": {
       "kind": "outward",
       "scopes": [
@@ -804,6 +1431,16 @@
         "request_not_found"
       ]
     },
+    "tentura_request_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_request_share": {
       "kind": "outward",
       "scopes": [
@@ -826,6 +1463,16 @@
         "request_unavailable",
         "preapproval_not_allowed"
       ]
+    },
+    "tentura_request_state": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     },
     "tentura_request_update": {
       "kind": "outward",
@@ -859,15 +1506,26 @@
       ],
       "reasonCodes": []
     },
-    "tentura_request_search": {
-      "kind": "read",
+    "tentura_seed_routing_attestation": {
+      "kind": "outward",
       "scopes": [
-        "tentura.read"
+        "people.write"
       ],
       "restrictions": [
-        "scope"
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
       ],
-      "reasonCodes": []
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "person_unavailable"
+      ]
     },
     "tentura_share_cancel": {
       "kind": "destructive",
@@ -950,81 +1608,6 @@
         "operation_in_progress",
         "rate_limited",
         "person_unavailable"
-      ]
-    },
-    "tentura_post_draft": {
-      "kind": "private",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "post_unavailable",
-        "invalid_lifetime"
-      ]
-    },
-    "tentura_post_publish": {
-      "kind": "outward",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "confirmation",
-        "outward_budget",
-        "replay",
-        "outward_text"
-      ],
-      "reasonCodes": [
-        "confirmation_required",
-        "confirmation_refused",
-        "operation_id_reused",
-        "operation_in_progress",
-        "rate_limited",
-        "post_unavailable",
-        "invalid_post",
-        "invalid_recipients",
-        "invalid_note",
-        "recipients_unavailable"
-      ]
-    },
-    "tentura_post_list": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
-    "tentura_post_get": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": [
-        "post_unavailable"
-      ]
-    },
-    "tentura_post_recipients": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": [
-        "post_unavailable"
       ]
     }
   },
@@ -3160,11 +3743,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation CapabilityPrivateLabelSet in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
       "outputSchema": "selection set of CapabilityPrivateLabelSet (capabilityPrivateLabelSet) in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CapabilitySetViewerVisible",
@@ -3177,11 +3768,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation CapabilitySetViewerVisible in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
       "outputSchema": "selection set of CapabilitySetViewerVisible (capabilitySetViewerVisible) in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_capability_set_viewer_visible"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/phantoms/phantom_capability_picker_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CapabilityTagEvidence",
@@ -3204,9 +3803,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_tag_evidence_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "gql.ClosureDone",
@@ -3711,11 +4310,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation ContactDelete in packages/client/lib/features/contacts/data/gql/contact_delete.graphql",
       "outputSchema": "selection set of ContactDelete (contactDelete) in packages/client/lib/features/contacts/data/gql/contact_delete.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contact_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContactSet",
@@ -3728,11 +4335,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation ContactSet in packages/client/lib/features/contacts/data/gql/contact_set.graphql",
       "outputSchema": "selection set of ContactSet (contactSet) in packages/client/lib/features/contacts/data/gql/contact_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_link_hints_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextAdd",
@@ -3745,11 +4360,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of mutation ContextAdd in packages/client/lib/features/context/data/gql/context_add.graphql",
       "outputSchema": "selection set of ContextAdd (insert_user_context_one) in packages/client/lib/features/context/data/gql/context_add.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_context_add"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/context/context_add_dialog_title_limit_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextDelete",
@@ -3762,11 +4385,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of mutation ContextDelete in packages/client/lib/features/context/data/gql/context_delete.graphql",
       "outputSchema": "selection set of ContextDelete (delete_user_context_by_pk) in packages/client/lib/features/context/data/gql/context_delete.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_context_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextFetch",
@@ -3779,11 +4410,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of query ContextFetch in packages/client/lib/features/context/data/gql/context_fetch.graphql",
       "outputSchema": "selection set of ContextFetch (user_context) in packages/client/lib/features/context/data/gql/context_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contexts_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CreateComplaint",
@@ -4310,9 +4949,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "gql.GraphEdgesBetween",
@@ -4532,15 +5171,23 @@
       "operation": "InvitationAccept",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.accept",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InvitationAccept in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql",
-      "outputSchema": "selection set of InvitationAccept (invitationAccept) in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.accept; MCP tentura_invitation_accept (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InvitationAccept in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql; tools/list inputSchema of tentura_invitation_accept",
+      "outputSchema": "selection set of InvitationAccept (invitationAccept) in packages/client/lib/features/invitation/data/gql/invitation_accept.graphql; tools/list outputSchema of tentura_invitation_accept",
+      "tools": [
+        "tentura_invitation_accept"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationById",
@@ -4549,15 +5196,23 @@
       "operation": "InvitationById",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invitation.dart#QueryInvitation.invitationById",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InvitationById in packages/client/lib/features/invitation/data/gql/invitation_fetch_by_id.graphql",
-      "outputSchema": "selection set of InvitationById (invitationById) in packages/client/lib/features/invitation/data/gql/invitation_fetch_by_id.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invitation.dart#QueryInvitation.invitationById; MCP tentura_invitation_get (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InvitationById in packages/client/lib/features/invitation/data/gql/invitation_fetch_by_id.graphql; tools/list inputSchema of tentura_invitation_get",
+      "outputSchema": "selection set of InvitationById (invitationById) in packages/client/lib/features/invitation/data/gql/invitation_fetch_by_id.graphql; tools/list outputSchema of tentura_invitation_get",
+      "tools": [
+        "tentura_invitation_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationCreate",
@@ -4566,15 +5221,23 @@
       "operation": "InvitationCreate",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.create",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InvitationCreate in packages/client/lib/features/invitation/data/gql/invitation_create.graphql",
-      "outputSchema": "selection set of InvitationCreate (invitationCreate) in packages/client/lib/features/invitation/data/gql/invitation_create.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.create; MCP tentura_invitation_create (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InvitationCreate in packages/client/lib/features/invitation/data/gql/invitation_create.graphql; tools/list inputSchema of tentura_invitation_create",
+      "outputSchema": "selection set of InvitationCreate (invitationCreate) in packages/client/lib/features/invitation/data/gql/invitation_create.graphql; tools/list outputSchema of tentura_invitation_create",
+      "tools": [
+        "tentura_invitation_create"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/client/test/domain/exception/archived_post_error_copy_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationDeleteById",
@@ -4583,15 +5246,23 @@
       "operation": "InvitationDeleteById",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.delete",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InvitationDeleteById in packages/client/lib/features/invitation/data/gql/invitation_delete_by_id.graphql",
-      "outputSchema": "selection set of InvitationDeleteById (invitationDelete) in packages/client/lib/features/invitation/data/gql/invitation_delete_by_id.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.delete; MCP tentura_invitation_delete (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InvitationDeleteById in packages/client/lib/features/invitation/data/gql/invitation_delete_by_id.graphql; tools/list inputSchema of tentura_invitation_delete",
+      "outputSchema": "selection set of InvitationDeleteById (invitationDelete) in packages/client/lib/features/invitation/data/gql/invitation_delete_by_id.graphql; tools/list outputSchema of tentura_invitation_delete",
+      "tools": [
+        "tentura_invitation_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/request_forward_to_person_invite_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationTtl",
@@ -4600,15 +5271,23 @@
       "operation": "InvitationTtl",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invitation.dart#QueryInvitation.invitationTtlHours",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InvitationTtl in packages/client/lib/features/invitation/data/gql/invitation_ttl.graphql",
-      "outputSchema": "selection set of InvitationTtl (invitationTtlHours) in packages/client/lib/features/invitation/data/gql/invitation_ttl.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invitation.dart#QueryInvitation.invitationTtlHours; MCP tentura_invitations_list (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InvitationTtl in packages/client/lib/features/invitation/data/gql/invitation_ttl.graphql; tools/list inputSchema of tentura_invitations_list",
+      "outputSchema": "selection set of InvitationTtl (invitationTtlHours) in packages/client/lib/features/invitation/data/gql/invitation_ttl.graphql; tools/list outputSchema of tentura_invitations_list",
+      "tools": [
+        "tentura_invitations_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/invitation_ttl_query_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationUpdate",
@@ -4617,15 +5296,23 @@
       "operation": "InvitationUpdate",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.update",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InvitationUpdate in packages/client/lib/features/invitation/data/gql/invitation_update.graphql",
-      "outputSchema": "selection set of InvitationUpdate (invitationUpdate) in packages/client/lib/features/invitation/data/gql/invitation_update.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_invitation.dart#MutationInvitation.update; MCP tentura_invitation_update (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InvitationUpdate in packages/client/lib/features/invitation/data/gql/invitation_update.graphql; tools/list inputSchema of tentura_invitation_update",
+      "outputSchema": "selection set of InvitationUpdate (invitationUpdate) in packages/client/lib/features/invitation/data/gql/invitation_update.graphql; tools/list outputSchema of tentura_invitation_update",
+      "tools": [
+        "tentura_invitation_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/phantom_invite_management_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationsFetchByUserId",
@@ -4634,15 +5321,23 @@
       "operation": "InvitationsFetchByUserId",
       "uiEntry": "packages/client/lib/features/invitation/data/repository/invitation_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `invitation` over packages/server/lib/data/database/table/invitations.dart#Invitations; Hasura `invitation` over packages/server/lib/data/database/table/invitations.dart#Invitations; Hasura `invitation_aggregate` over packages/server/lib/data/database/table/invitations.dart#Invitations",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query InvitationsFetchByUserId in packages/client/lib/features/invitation/data/gql/invitations_fetch_by_user_id.graphql",
-      "outputSchema": "selection set of InvitationsFetchByUserId (invitation, invitation, invitation_aggregate) in packages/client/lib/features/invitation/data/gql/invitations_fetch_by_user_id.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `invitation` over packages/server/lib/data/database/table/invitations.dart#Invitations; Hasura `invitation` over packages/server/lib/data/database/table/invitations.dart#Invitations; Hasura `invitation_aggregate` over packages/server/lib/data/database/table/invitations.dart#Invitations; MCP tentura_invitations_list (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InvitationsFetchByUserId in packages/client/lib/features/invitation/data/gql/invitations_fetch_by_user_id.graphql; tools/list inputSchema of tentura_invitations_list",
+      "outputSchema": "selection set of InvitationsFetchByUserId (invitation, invitation, invitation_aggregate) in packages/client/lib/features/invitation/data/gql/invitations_fetch_by_user_id.graphql; tools/list outputSchema of tentura_invitations_list",
+      "tools": [
+        "tentura_invitations_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/client/test/features/friends/friends_invites_segment_list_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteGenealogy",
@@ -4719,15 +5414,23 @@
       "operation": "InvitePromptStates",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.invitePromptStates",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InvitePromptStates in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql",
-      "outputSchema": "selection set of InvitePromptStates (invitePromptStates) in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.invitePromptStates; MCP tentura_invite_prompt_states (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InvitePromptStates in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql; tools/list inputSchema of tentura_invite_prompt_states",
+      "outputSchema": "selection set of InvitePromptStates (invitePromptStates) in packages/client/lib/features/capability/data/gql/invite_prompt_states.graphql; tools/list outputSchema of tentura_invite_prompt_states",
+      "tools": [
+        "tentura_invite_prompt_states"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteSeedPromptAnswer",
@@ -4736,15 +5439,23 @@
       "operation": "InviteSeedPromptAnswer",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptAnswer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql",
-      "outputSchema": "selection set of InviteSeedPromptAnswer (inviteSeedPromptAnswer) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptAnswer; MCP tentura_invite_seed_prompt_answer (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InviteSeedPromptAnswer in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list inputSchema of tentura_invite_seed_prompt_answer",
+      "outputSchema": "selection set of InviteSeedPromptAnswer (inviteSeedPromptAnswer) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_answer.graphql; tools/list outputSchema of tentura_invite_seed_prompt_answer",
+      "tools": [
+        "tentura_invite_seed_prompt_answer"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteSeedPromptSkip",
@@ -4753,15 +5464,23 @@
       "operation": "InviteSeedPromptSkip",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptSkip",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation InviteSeedPromptSkip in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql",
-      "outputSchema": "selection set of InviteSeedPromptSkip (inviteSeedPromptSkip) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.inviteSeedPromptSkip; MCP tentura_invite_seed_prompt_skip (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation InviteSeedPromptSkip in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql; tools/list inputSchema of tentura_invite_seed_prompt_skip",
+      "outputSchema": "selection set of InviteSeedPromptSkip (inviteSeedPromptSkip) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_skip.graphql; tools/list outputSchema of tentura_invite_seed_prompt_skip",
+      "tools": [
+        "tentura_invite_seed_prompt_skip"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InviteSeedPromptState",
@@ -4770,15 +5489,23 @@
       "operation": "InviteSeedPromptState",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.inviteSeedPromptState",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query InviteSeedPromptState in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql",
-      "outputSchema": "selection set of InviteSeedPromptState (inviteSeedPromptState) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_invite_seed_prompt.dart#QueryInviteSeedPrompt.inviteSeedPromptState; MCP tentura_invite_prompt_states (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InviteSeedPromptState in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql; tools/list inputSchema of tentura_invite_prompt_states",
+      "outputSchema": "selection set of InviteSeedPromptState (inviteSeedPromptState) in packages/client/lib/features/capability/data/gql/invite_seed_prompt_fetch.graphql; tools/list outputSchema of tentura_invite_prompt_states",
+      "tools": [
+        "tentura_invite_prompt_states"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/query_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.JoinerReview",
@@ -4787,15 +5514,48 @@
       "operation": "JoinerReview",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.joinerReview",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query JoinerReview in packages/client/lib/features/phantoms/data/gql/joiner_review.graphql",
-      "outputSchema": "selection set of JoinerReview (joinerReview) in packages/client/lib/features/phantoms/data/gql/joiner_review.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.joinerReview; MCP tentura_joiner_review (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query JoinerReview in packages/client/lib/features/phantoms/data/gql/joiner_review.graphql; tools/list inputSchema of tentura_joiner_review",
+      "outputSchema": "selection set of JoinerReview (joinerReview) in packages/client/lib/features/phantoms/data/gql/joiner_review.graphql; tools/list outputSchema of tentura_joiner_review",
+      "tools": [
+        "tentura_joiner_review"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
+    },
+    {
+      "id": "gql.JoinerReviewAcknowledge",
+      "action": "Joiner Review Acknowledge (mutation, phantoms)",
+      "surface": "GraphQL",
+      "operation": "JoinerReviewAcknowledge",
+      "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
+      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.acknowledge; MCP tentura_joiner_review_acknowledge (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation JoinerReviewAcknowledge in packages/client/lib/features/phantoms/data/gql/joiner_review_acknowledge.graphql; tools/list inputSchema of tentura_joiner_review_acknowledge",
+      "outputSchema": "selection set of JoinerReviewAcknowledge (joinerReviewAcknowledge) in packages/client/lib/features/phantoms/data/gql/joiner_review_acknowledge.graphql; tools/list outputSchema of tentura_joiner_review_acknowledge",
+      "tools": [
+        "tentura_joiner_review_acknowledge"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
+      "owner": "N02",
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.LikeBeaconById",
@@ -4936,11 +5696,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query MyContacts in packages/client/lib/features/contacts/data/gql/contacts_fetch_mine.graphql",
       "outputSchema": "selection set of MyContacts (myContacts) in packages/client/lib/features/contacts/data/gql/contacts_fetch_mine.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contacts_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/settings/email_discoverability_surfaces_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyEffectiveLimits",
@@ -5036,11 +5804,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query MyPrivateLabelsForUser in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
       "outputSchema": "selection set of MyPrivateLabelsForUser (myPrivateLabelsForUser) in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyRoutingTags",
@@ -5239,11 +6015,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PeopleListMetaFetch in packages/client/lib/features/friends/data/gql/people_list_meta_fetch.graphql",
       "outputSchema": "selection set of PeopleListMetaFetch (peopleListMeta) in packages/client/lib/features/friends/data/gql/people_list_meta_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_people_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/people_list_meta_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonAutoTagMembers",
@@ -5307,11 +6091,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonCapabilityCues in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
       "outputSchema": "selection set of PersonCapabilityCues (personCapabilityCues) in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/domain/capability/person_capability_cues_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonFieldItems",
@@ -5366,11 +6158,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonNote in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNote (personNote) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteDelete",
@@ -5383,11 +6183,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonNoteDelete in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteDelete (personNoteDelete) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_note_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteSearch",
@@ -5400,11 +6208,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonNoteSearch in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteSearch (personNoteSearch) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_note_search"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteUpsert",
@@ -5417,11 +6233,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonNoteUpsert in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteUpsert (personNoteUpsert) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonPrivateAvatarDelete",
@@ -5434,11 +6258,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonPrivateAvatarDelete in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
       "outputSchema": "selection set of PersonPrivateAvatarDelete (personPrivateAvatarDelete) in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_photo_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/private_avatar_upload_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonPrivateAvatarUpload",
@@ -5451,11 +6283,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonPrivateAvatarUpload in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
       "outputSchema": "selection set of PersonPrivateAvatarUpload (personPrivateAvatarUpload) in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonSharedContexts",
@@ -5716,15 +6556,23 @@
       "operation": "PhantomAddToMyMap",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomAddToMyMap in packages/client/lib/features/phantoms/data/gql/phantom_add_to_my_map.graphql",
-      "outputSchema": "selection set of PhantomAddToMyMap (phantomAddToMyMap) in packages/client/lib/features/phantoms/data/gql/phantom_add_to_my_map.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_add_to_my_map (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomAddToMyMap in packages/client/lib/features/phantoms/data/gql/phantom_add_to_my_map.graphql; tools/list inputSchema of tentura_phantom_add_to_my_map",
+      "outputSchema": "selection set of PhantomAddToMyMap (phantomAddToMyMap) in packages/client/lib/features/phantoms/data/gql/phantom_add_to_my_map.graphql; tools/list outputSchema of tentura_phantom_add_to_my_map",
+      "tools": [
+        "tentura_phantom_add_to_my_map"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/shared_map_placeholder_actions_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomCapabilityLabels",
@@ -5737,11 +6585,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PhantomCapabilityLabels in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabels (phantomCapabilityLabels) in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomCapabilityLabelsSet",
@@ -5754,11 +6610,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabelsSet (phantomCapabilityLabelsSet) in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomCreate",
@@ -5829,9 +6693,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/people/mcp_person_remove_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart"
     },
     {
       "id": "gql.PhantomForwardCancel",
@@ -5857,15 +6721,23 @@
       "operation": "PhantomHiddenEntries",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_phantom_hidden_entries.dart#QueryPhantomHiddenEntries.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PhantomHiddenEntries in packages/client/lib/features/phantoms/data/gql/phantom_hidden_entries.graphql",
-      "outputSchema": "selection set of PhantomHiddenEntries (phantomHiddenEntries) in packages/client/lib/features/phantoms/data/gql/phantom_hidden_entries.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_phantom_hidden_entries.dart#QueryPhantomHiddenEntries.all; MCP tentura_phantom_hidden_entries (packages/server/lib/api/controllers/mcp/mcp_invitation_reads.dart#_InvitationReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PhantomHiddenEntries in packages/client/lib/features/phantoms/data/gql/phantom_hidden_entries.graphql; tools/list inputSchema of tentura_phantom_hidden_entries",
+      "outputSchema": "selection set of PhantomHiddenEntries (phantomHiddenEntries) in packages/client/lib/features/phantoms/data/gql/phantom_hidden_entries.graphql; tools/list outputSchema of tentura_phantom_hidden_entries",
+      "tools": [
+        "tentura_phantom_hidden_entries"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/client/test/features/constellation/constellation_owner_link_actions_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomHide",
@@ -5874,15 +6746,23 @@
       "operation": "PhantomHide",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomHide in packages/client/lib/features/phantoms/data/gql/phantom_hide.graphql",
-      "outputSchema": "selection set of PhantomHide (phantomHide) in packages/client/lib/features/phantoms/data/gql/phantom_hide.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_hide (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomHide in packages/client/lib/features/phantoms/data/gql/phantom_hide.graphql; tools/list inputSchema of tentura_phantom_hide",
+      "outputSchema": "selection set of PhantomHide (phantomHide) in packages/client/lib/features/phantoms/data/gql/phantom_hide.graphql; tools/list outputSchema of tentura_phantom_hide",
+      "tools": [
+        "tentura_phantom_hide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_field_shared_ties_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomHintDismiss",
@@ -5891,15 +6771,23 @@
       "operation": "PhantomHintDismiss",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomHintDismiss in packages/client/lib/features/phantoms/data/gql/phantom_hint_dismiss.graphql",
-      "outputSchema": "selection set of PhantomHintDismiss (phantomHintDismiss) in packages/client/lib/features/phantoms/data/gql/phantom_hint_dismiss.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_hint_dismiss (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomHintDismiss in packages/client/lib/features/phantoms/data/gql/phantom_hint_dismiss.graphql; tools/list inputSchema of tentura_phantom_hint_dismiss",
+      "outputSchema": "selection set of PhantomHintDismiss (phantomHintDismiss) in packages/client/lib/features/phantoms/data/gql/phantom_hint_dismiss.graphql; tools/list outputSchema of tentura_phantom_hint_dismiss",
+      "tools": [
+        "tentura_phantom_hint_dismiss"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_link_hints_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomInviteEnsure",
@@ -5933,15 +6821,23 @@
       "operation": "PhantomInviteFromShared",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomInviteFromShared in packages/client/lib/features/phantoms/data/gql/phantom_invite_from_shared.graphql",
-      "outputSchema": "selection set of PhantomInviteFromShared (phantomInviteFromShared) in packages/client/lib/features/phantoms/data/gql/phantom_invite_from_shared.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_invite_from_shared (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomInviteFromShared in packages/client/lib/features/phantoms/data/gql/phantom_invite_from_shared.graphql; tools/list inputSchema of tentura_phantom_invite_from_shared",
+      "outputSchema": "selection set of PhantomInviteFromShared (phantomInviteFromShared) in packages/client/lib/features/phantoms/data/gql/phantom_invite_from_shared.graphql; tools/list outputSchema of tentura_phantom_invite_from_shared",
+      "tools": [
+        "tentura_phantom_invite_from_shared"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/shared_map_placeholder_actions_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomInviteRotate",
@@ -5950,15 +6846,23 @@
       "operation": "PhantomInviteRotate",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomInviteRotate in packages/client/lib/features/phantoms/data/gql/phantom_invite_rotate.graphql",
-      "outputSchema": "selection set of PhantomInviteRotate (phantomInviteRotate) in packages/client/lib/features/phantoms/data/gql/phantom_invite_rotate.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_invite_rotate (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomInviteRotate in packages/client/lib/features/phantoms/data/gql/phantom_invite_rotate.graphql; tools/list inputSchema of tentura_phantom_invite_rotate",
+      "outputSchema": "selection set of PhantomInviteRotate (phantomInviteRotate) in packages/client/lib/features/phantoms/data/gql/phantom_invite_rotate.graphql; tools/list outputSchema of tentura_phantom_invite_rotate",
+      "tools": [
+        "tentura_phantom_invite_rotate"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/phantom_invite_management_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomLink",
@@ -5967,15 +6871,23 @@
       "operation": "PhantomLink",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomLink in packages/client/lib/features/phantoms/data/gql/phantom_link.graphql",
-      "outputSchema": "selection set of PhantomLink (phantomLink) in packages/client/lib/features/phantoms/data/gql/phantom_link.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_link (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomLink in packages/client/lib/features/phantoms/data/gql/phantom_link.graphql; tools/list inputSchema of tentura_phantom_link",
+      "outputSchema": "selection set of PhantomLink (phantomLink) in packages/client/lib/features/phantoms/data/gql/phantom_link.graphql; tools/list outputSchema of tentura_phantom_link",
+      "tools": [
+        "tentura_phantom_link"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_field_phantoms_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomLinkProposalAnswer",
@@ -5984,15 +6896,23 @@
       "operation": "PhantomLinkProposalAnswer",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.answer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomLinkProposalAnswer in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_answer.graphql",
-      "outputSchema": "selection set of PhantomLinkProposalAnswer (phantomLinkProposalAnswer) in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_answer.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.answer; MCP tentura_phantom_link_proposal_answer (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomLinkProposalAnswer in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_answer.graphql; tools/list inputSchema of tentura_phantom_link_proposal_answer",
+      "outputSchema": "selection set of PhantomLinkProposalAnswer (phantomLinkProposalAnswer) in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_answer.graphql; tools/list outputSchema of tentura_phantom_link_proposal_answer",
+      "tools": [
+        "tentura_phantom_link_proposal_answer"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_field_shared_ties_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomLinkProposalRemoveMe",
@@ -6001,15 +6921,23 @@
       "operation": "PhantomLinkProposalRemoveMe",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.removeMe",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomLinkProposalRemoveMe in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_remove_me.graphql",
-      "outputSchema": "selection set of PhantomLinkProposalRemoveMe (phantomLinkProposalRemoveMe) in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_remove_me.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/phantom_link_proposal_fields.dart#PhantomLinkProposalFields.removeMe; MCP tentura_phantom_link_proposal_remove_me (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomLinkProposalRemoveMe in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_remove_me.graphql; tools/list inputSchema of tentura_phantom_link_proposal_remove_me",
+      "outputSchema": "selection set of PhantomLinkProposalRemoveMe (phantomLinkProposalRemoveMe) in packages/client/lib/features/phantoms/data/gql/phantom_link_proposal_remove_me.graphql; tools/list outputSchema of tentura_phantom_link_proposal_remove_me",
+      "tools": [
+        "tentura_phantom_link_proposal_remove_me"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomRequestRemoval",
@@ -6018,15 +6946,23 @@
       "operation": "PhantomRequestRemoval",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomRequestRemoval in packages/client/lib/features/phantoms/data/gql/phantom_request_removal.graphql",
-      "outputSchema": "selection set of PhantomRequestRemoval (phantomRequestRemoval) in packages/client/lib/features/phantoms/data/gql/phantom_request_removal.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_request_removal (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomRequestRemoval in packages/client/lib/features/phantoms/data/gql/phantom_request_removal.graphql; tools/list inputSchema of tentura_phantom_request_removal",
+      "outputSchema": "selection set of PhantomRequestRemoval (phantomRequestRemoval) in packages/client/lib/features/phantoms/data/gql/phantom_request_removal.graphql; tools/list outputSchema of tentura_phantom_request_removal",
+      "tools": [
+        "tentura_phantom_request_removal"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/shared_map_placeholder_actions_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomTieCreate",
@@ -6049,9 +6985,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/people/mcp_ties_set_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart"
     },
     {
       "id": "gql.PhantomTieDelete",
@@ -6074,9 +7010,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/people/mcp_ties_set_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart"
     },
     {
       "id": "gql.PhantomUnhide",
@@ -6085,15 +7021,23 @@
       "operation": "PhantomUnhide",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomUnhide in packages/client/lib/features/phantoms/data/gql/phantom_unhide.graphql",
-      "outputSchema": "selection set of PhantomUnhide (phantomUnhide) in packages/client/lib/features/phantoms/data/gql/phantom_unhide.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_unhide (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomUnhide in packages/client/lib/features/phantoms/data/gql/phantom_unhide.graphql; tools/list inputSchema of tentura_phantom_unhide",
+      "outputSchema": "selection set of PhantomUnhide (phantomUnhide) in packages/client/lib/features/phantoms/data/gql/phantom_unhide.graphql; tools/list outputSchema of tentura_phantom_unhide",
+      "tools": [
+        "tentura_phantom_unhide"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_field_shared_ties_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomUnmerge",
@@ -6102,15 +7046,23 @@
       "operation": "PhantomUnmerge",
       "uiEntry": "packages/client/lib/features/phantoms/data/repository/phantom_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PhantomUnmerge in packages/client/lib/features/phantoms/data/gql/phantom_unmerge.graphql",
-      "outputSchema": "selection set of PhantomUnmerge (phantomUnmerge) in packages/client/lib/features/phantoms/data/gql/phantom_unmerge.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_phantom.dart#MutationPhantom.all; MCP tentura_phantom_unmerge (packages/server/lib/api/controllers/mcp/mcp_invitation_writes.dart#InvitationWrite)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope people.write",
+      "inputSchema": "variables of mutation PhantomUnmerge in packages/client/lib/features/phantoms/data/gql/phantom_unmerge.graphql; tools/list inputSchema of tentura_phantom_unmerge",
+      "outputSchema": "selection set of PhantomUnmerge (phantomUnmerge) in packages/client/lib/features/phantoms/data/gql/phantom_unmerge.graphql; tools/list outputSchema of tentura_phantom_unmerge",
+      "tools": [
+        "tentura_phantom_unmerge"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/api/controllers/graphql/joiner_review_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomUpdate",
@@ -6133,9 +7085,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N02",
-      "testPath": "packages/server/test/agent/parity/b09_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n02_pg_test.dart"
     },
     {
       "id": "gql.PollingAct",
@@ -6856,11 +7808,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
       "outputSchema": "selection set of SeedRoutingAttestation (seedRoutingAttestation) in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_seed_routing_attestation"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.SetBeaconStatus",
@@ -6995,11 +7955,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query SubjectiveTags in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
       "outputSchema": "selection set of SubjectiveTags (subjectiveTags) in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.TagExplanation",
@@ -7012,11 +7980,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query TagExplanation in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
       "outputSchema": "selection set of TagExplanation (tagExplanation) in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_tag_evidence"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/query_capability_projection_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserAvailabilityPause",
@@ -7233,11 +8209,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of query UsersFetchByIds in packages/client/lib/features/profile/data/gql/users_fetch_by_ids.graphql",
       "outputSchema": "selection set of UsersFetchByIds (user) in packages/client/lib/features/profile/data/gql/users_fetch_by_ids.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/beacon_create/post_bud_invite_picker_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.health",
@@ -7373,11 +8357,19 @@
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to GET /api/v2/private-avatars",
       "outputSchema": "HTTP response of PrivateAvatarDownloadController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.api-v2-invite-code-preview",
@@ -8659,9 +9651,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "screen.GraphScreen",
@@ -9612,6 +10604,24 @@
       "status": "excluded",
       "exclusion": "device-only",
       "exclusionReason": "SharedPreferences in beacon_child_command_store.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "device.follow_disclosure_preferences.SharedPreferences.1",
+      "action": "Remember first presentation of the follow disclosure on this device",
+      "surface": "non-GQL",
+      "deviceCall": "SharedPreferences",
+      "uiEntry": "packages/client/lib/features/beacon_view/data/repository/follow_disclosure_preferences.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/beacon_view/data/repository/follow_disclosure_preferences.dart#FollowDisclosurePreferences",
+      "authorization": "local device user",
+      "inputSchema": "arguments of SharedPreferences",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "The first-run disclosure flag lives only in local preferences on this device, not on the server.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {

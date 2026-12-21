@@ -109,6 +109,39 @@ class TestCleanupLanes(unittest.TestCase):
                 files = [a for a in argv.read_text().split() if a.endswith(".dart")]
                 self.assertEqual(sorted(files), expected)
 
+    def test_scoped_multi_connection_run_selects_files_independent_of_flag_order(self):
+        server = self.repo.root / "packages/server"
+        agent = server / "test/agent"
+        agent.mkdir()
+        (agent / "concurrent_test.dart").write_text(
+            "@Tags(['pg', 'multi-connection'])\nlibrary;\n"
+        )
+        (agent / "ordinary_test.dart").write_text("@Tags(['pg'])\nlibrary;\n")
+        argv = self.repo.root / "dart-argv"
+        self.repo.write_command(
+            "dart", '#!/bin/sh\nprintf "%s\\n" "$@" > "$LANE_TEST_FIXTURES/dart-argv"\n'
+        )
+
+        worker, log = self.repo.start(
+            "scoped-multi-select", "bash", str(self.repo.root / WRAPPER),
+            "--no-lock", "--timeout", "8s", "--", "dart", "test",
+            "-j", "1", "--tags", "multi-connection", "--exclude-tags", "mr",
+            "test/agent", cwd=server,
+        )
+
+        self.assertEqual(worker.wait(timeout=12), 0, log.read_text())
+        args = argv.read_text().splitlines()
+        self.assertEqual(args[0], "test")
+        self.assertEqual(args[args.index("-j") + 1], "1")
+        self.assertEqual(args[args.index("--tags") + 1], "multi-connection")
+        self.assertIn("mr", args[args.index("--exclude-tags") + 1].split(" || "))
+        # Exclude both untagged suites in the directory and tagged suites outside it.
+        self.assertEqual(
+            [arg for arg in args if arg.startswith("test/")],
+            ["test/agent/concurrent_test.dart"],
+            f"Dart received these arguments: {args}",
+        )
+
     def test_ci_pool_one_pg_step_compiles_tagged_files_in_batches(self):
         # CI's step-1 command, verbatim: one compiler for the whole pg
         # inventory keeps every kernel and fills a RAM-backed TMPDIR.
