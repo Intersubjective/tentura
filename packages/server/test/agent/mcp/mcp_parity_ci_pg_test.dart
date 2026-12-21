@@ -505,8 +505,9 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
   );
 }, beforeStart: _installLegacyCallStorage);
 
-/// Seeds what [legacyCallPerson], [legacyCallRequest] and [legacyCallPhantom]
-/// name, for the fixture's browser user (the caller of every replayed call).
+/// Seeds what [legacyCallPerson], [legacyCallRequest], [legacyCallPhantom] and
+/// [legacyCallAttachment] name, for the fixture's browser user (the caller of
+/// every replayed call).
 const _legacyCallMessage = 'M0a1b2c3d4e5a';
 const _legacyCallFileKey = 'room_attachments/legacy-call-file';
 
