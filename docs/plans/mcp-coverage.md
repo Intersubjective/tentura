@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `n01_pg_test.dart` (personal knowledge) and `n02_pg_test.dart` (invitations and personal links) and `n03_pg_test.dart` (Field and tags). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -50,16 +50,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 114 |
-| partial | 51 |
-| missing | 210 |
+| full | 116 |
+| partial | 50 |
+| missing | 209 |
 | excluded | 116 |
 
 Total rows: 491.
 
 By surface:
 
-- GraphQL: full 99, partial 34, missing 189, excluded 15
+- GraphQL: full 101, partial 33, missing 188, excluded 15
 - REST/media: full 6, partial 2, missing 7, excluded 42
 - non-GQL: full 6, partial 15, missing 14, excluded 49
 - MCP-only: full 3, partial 0, missing 0, excluded 10
@@ -199,6 +199,15 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n03_pg_test.dart`
 - `screen.PeopleAutoTagScreen` full: Open People Auto Tag Screen (navigation) — `tentura_person_auto_tags`
 - `screen.PeopleTagScreen` full: Open People Tag Screen (navigation) — `tentura_tags_list`, `tentura_person_tag_memberships`
 - `screen.PeopleTagsScreen` full: Open People Tags Screen (navigation) — `tentura_tags_list`
+
+## C01 Complete Polls
+
+- `gql.RoomPollCreate` full: `tentura_discussion_act` → `poll_create` uses `BeaconRoomCase.createPoll` and returns `message_id` and `polling_id`.
+- `gql.PollingAct` full: `tentura_discussion_act` → `poll_vote` uses `PollingCase.vote` for voting and revision.
+
+Both require `discussions.write` and an accessible, writable discussion. `tentura_discussion_read` (`discussions.read`) returns the same viewer's poll results as the app. Realtime poll hints omit the actor; voter identities are available only in non-anonymous results to the poll author and voters.
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/c01_pg_test.dart` (HTTP MCP, PostgreSQL, app read-back and voting, realtime notifications, tools/list, inventory and guides).
 
 ## Missing work
 
@@ -508,11 +517,6 @@ Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and Pos
 - `gql.BeaconPromotionSource` missing: Beacon Promotion Source (query, beacon)
 - `gql.PostBudFromPost` missing: Post Bud From Post (mutation, beacon)
 - `gql.PostBudInviteCandidates` missing: Post Bud Invite Candidates (query, beacon)
-
-### C01 Complete Polls
-
-- `gql.PollingAct` partial: Polling Act (mutation, polling)
-- `gql.RoomPollCreate` missing: Room Poll Create (mutation, beacon_threads)
 
 ### C02 Complete Batons and Together
 

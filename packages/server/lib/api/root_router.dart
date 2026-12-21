@@ -38,6 +38,7 @@ import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
+import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
@@ -718,6 +719,7 @@ class RootRouter {
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
           mcpDiscussionActName: mcpDiscussionAct(
             GetIt.I<BeaconRoomCase>(),
+            GetIt.I<BeaconRoomRepositoryPort>(),
             GetIt.I<PollingCase>(),
             GetIt.I<RoomBatonCase>(),
             GetIt.I<RoomBatonRepositoryPort>(),

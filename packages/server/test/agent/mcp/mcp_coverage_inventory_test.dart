@@ -22,22 +22,62 @@ import 'mcp_coverage_fixture.dart';
 const _router = 'lib/api/root_router.dart';
 const _client = 'packages/client/lib';
 
-// Check the additive restore result separately so both historical digests
-// still pin every original property and the exact required fields.
+// Check reviewed additions separately so both historical digests still pin
+// every original property and the exact required fields.
+const _pollString = {'type': 'string', 'minLength': 1};
+
+Object? _historicalInput(String name, InventoryJson tool) {
+  final input = tool['inputSchema'];
+  if (name != 'tentura_discussion_act') return input;
+  if (input
+      case final InventoryJson schema &&
+          {'properties': final InventoryJson properties}) {
+    final original = {...properties};
+    expect(original.remove('question'), _pollString);
+    expect(original.remove('variants'), {
+      'type': 'array',
+      'items': _pollString,
+      'minItems': 2,
+    });
+    expect(original.remove('poll_type'), {
+      'type': 'string',
+      'enum': ['single', 'multiple', 'range'],
+    });
+    expect(original.remove('is_anonymous'), {'type': 'boolean'});
+    expect(original.remove('allow_revote'), {'type': 'boolean'});
+    if (original['action']
+        case final InventoryJson action &&
+            {'enum': final List<Object?> values}) {
+      final actions = [...values];
+      expect(actions.remove('poll_create'), isTrue);
+      original['action'] = {...action, 'enum': actions};
+      return {...schema, 'properties': original};
+    }
+  }
+  fail('Expected the discussion action input schema');
+}
+
 Object? _historicalOutput(String name, InventoryJson tool) {
   final output = tool['outputSchema'];
-  if (name != 'tentura_field_restore') return output;
+  if (name != 'tentura_field_restore' && name != 'tentura_discussion_act') {
+    return output;
+  }
   if (output
       case final InventoryJson outputMap &&
           {'properties': final InventoryJson properties}) {
     final original = {...properties};
-    expect(original.remove('skipped'), {
-      'type': 'array',
-      'items': {'type': 'object'},
-    });
+    if (name == 'tentura_discussion_act') {
+      expect(original.remove('polling_id'), _pollString);
+      expect(original.remove('message_id'), _pollString);
+    } else {
+      expect(original.remove('skipped'), {
+        'type': 'array',
+        'items': {'type': 'object'},
+      });
+    }
     return {...outputMap, 'properties': original};
   }
-  fail('Expected the Field restore output schema');
+  fail('Expected the $name output schema');
 }
 
 void main({bool auditLiveCoverage = false}) {
@@ -355,7 +395,10 @@ void main({bool auditLiveCoverage = false}) {
         for (final MapEntry(key: name, value: expected) in legacy.entries) {
           final tool = registry[name]! as InventoryJson;
           final encoded = jsonEncode(
-            canonical([tool['inputSchema'], _historicalOutput(name, tool)]),
+            canonical([
+              _historicalInput(name, tool),
+              _historicalOutput(name, tool),
+            ]),
           );
           expect(
             sha256.convert(utf8.encode(encoded)).toString(),
@@ -1455,7 +1498,7 @@ void main({bool auditLiveCoverage = false}) {
         final frozen = {
           for (final name in tools)
             name: canonical([
-              (registry[name]! as InventoryJson)['inputSchema'],
+              _historicalInput(name, registry[name]! as InventoryJson),
               _historicalOutput(name, registry[name]! as InventoryJson),
             ]),
         };

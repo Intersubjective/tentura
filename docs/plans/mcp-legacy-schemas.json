@@ -568,6 +568,7 @@
           "action": {
             "enum": [
               "react",
+              "poll_create",
               "poll_vote",
               "baton_respond",
               "baton_partner_respond",
@@ -583,6 +584,32 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 32
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 2
+          },
+          "poll_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "multiple",
+              "range"
+            ]
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "allow_revote": {
+            "type": "boolean"
           },
           "polling_id": {
             "type": "string",
@@ -638,6 +665,14 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "polling_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "performed_count": {
             "type": "integer"
           },

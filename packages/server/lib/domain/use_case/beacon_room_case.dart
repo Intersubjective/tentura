@@ -2579,6 +2579,8 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  static const pollTypes = ['single', 'multiple', 'range'];
+
   Future<Map<String, Object?>> createPoll({
     required String beaconId,
     required String userId,
@@ -2601,7 +2603,7 @@ class BeaconRoomCase extends UseCaseBase {
       );
       final trimmedQuestion = question.trim();
       if (trimmedQuestion.isEmpty) {
-        throw const BeaconCreateException(
+        throw const InvalidPollException(
           description: 'Poll question is required',
         );
       }
@@ -2610,7 +2612,7 @@ class BeaconRoomCase extends UseCaseBase {
           .where((v) => v.isNotEmpty)
           .toList();
       if (validVariants.length < 2) {
-        throw const BeaconCreateException(
+        throw const InvalidPollException(
           description: 'At least 2 poll variants required',
         );
       }
@@ -2622,8 +2624,8 @@ class BeaconRoomCase extends UseCaseBase {
         }
       }
       final resolvedPollType = pollType ?? 'single';
-      if (!const {'single', 'multiple', 'range'}.contains(resolvedPollType)) {
-        throw const BeaconCreateException(description: 'Invalid poll type');
+      if (!pollTypes.contains(resolvedPollType)) {
+        throw const InvalidPollException(description: 'Invalid poll type');
       }
       final pollingId = await _pollingRepository.createWithVariants(
         authorId: userId,

@@ -1,19 +1,14 @@
 import 'package:injectable/injectable.dart';
+import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/room_access_policy.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
-import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/discussion_product_policy_port.dart';
 import 'package:tentura_server/domain/port/polling_act_repository_port.dart';
 import 'package:tentura_server/domain/port/polling_repository_port.dart';
-import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/use_case/room_write_guard.dart';
 
 import '_use_case_base.dart';
-
-final class PollVoteRejected implements Exception {
-  const PollVoteRejected(this.message);
-
-  final String message;
-}
 
 @Singleton(order: 2)
 final class PollingCase extends UseCaseBase {
@@ -61,10 +56,9 @@ final class PollingCase extends UseCaseBase {
     String? discussionId,
   }) async {
     try {
+      await _guardRoomBackedPollMutation(pollingId, discussionId, authorId);
       final polling = await _pollingRepository.findById(pollingId);
       if (polling == null) throw PollVoteRejected('Poll not found: $pollingId');
-
-      await _guardRoomBackedPollMutation(pollingId, discussionId);
 
       final pollType = polling.pollType;
 
@@ -104,6 +98,7 @@ final class PollingCase extends UseCaseBase {
   Future<void> _guardRoomBackedPollMutation(
     String pollingId,
     String? discussionId,
+    String authorId,
   ) async {
     final message = await _roomRepository.getRoomMessageByLinkedPollingId(
       pollingId,
@@ -118,5 +113,20 @@ final class PollingCase extends UseCaseBase {
       throw const DiscussionScopeDisabledException();
     }
     await _hierarchyRepository.rejectIfRoomReadOnly(message.beaconId);
+    // roomViewerFacts already excludes invisible content, including blocked Posts.
+    final facts = await _roomRepository.roomViewerFacts(
+      [message.beaconId],
+      viewerUserId: authorId,
+    );
+    final viewer = facts[message.beaconId];
+    if (viewer == null ||
+        !await RoomAccessPolicy.canUseRoom(
+          isAuthor: () async => viewer.authorId == authorId,
+          isBlockedFromPost: () async => false,
+          isSteward: () async => viewer.isSteward,
+          roomAccess: () async => viewer.participantRoomAccess,
+        )) {
+      throw const UnauthorizedException(description: 'Room access required');
+    }
   }
 }

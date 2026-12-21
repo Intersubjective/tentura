@@ -7681,9 +7681,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "C01",
-      "testPath": "packages/server/test/agent/discussion/mcp_discussion_act_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c01_pg_test.dart"
     },
     {
       "id": "gql.PostBudFromPost",
@@ -8364,15 +8363,22 @@
       "operation": "RoomPollCreate",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomPollCreate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomPollCreate in packages/client/lib/features/beacon_threads/data/gql/room_poll_create.graphql",
-      "outputSchema": "selection set of RoomPollCreate (RoomPollCreate) in packages/client/lib/features/beacon_threads/data/gql/room_poll_create.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomPollCreate; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomPollCreate in packages/client/lib/features/beacon_threads/data/gql/room_poll_create.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomPollCreate (RoomPollCreate) in packages/client/lib/features/beacon_threads/data/gql/room_poll_create.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.SeedRoutingAttestation",
