@@ -37,6 +37,13 @@ final class McpPrivateWriteRefusal implements Exception {
   final Map<String, Object?> output;
 }
 
+/// A missing, hidden or blocked person is refused alike, so a refusal never
+/// tells whether an account exists.
+const mcpPersonUnavailable = McpPrivateWriteRefusal({
+  'code': 'person_unavailable',
+  'message': 'Person is unavailable',
+});
+
 /// Private tools claim the same lease and replay the same audit result.
 /// A write that completes the claim inside its domain transaction sets
 /// [completesInTransaction]; chunked writes complete after their final chunk.

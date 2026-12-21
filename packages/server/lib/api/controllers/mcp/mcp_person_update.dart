@@ -46,6 +46,7 @@ McpPrincipalTool mcpPersonUpdate(
   AgentPersonUpdate updates,
   AgentOperationPort operations,
   GuardedFetcher fetcher,
+  Future<bool> Function(String viewer, String person) isVisible,
 ) => (
   title: 'Update a person in my Field',
   requiredScopes: const ['people.write'],
@@ -83,6 +84,11 @@ McpPrincipalTool mcpPersonUpdate(
         arguments,
         (claim) async {
           try {
+            // A real account outside my Field is as unavailable as a missing
+            // one, so a refusal never reveals that the account exists.
+            if (edit is ContactEdit && !await isVisible(agent.user.id, id)) {
+              throw const IdNotFoundException();
+            }
             return await updates.commit(
               agent.user.id,
               edit,
@@ -104,7 +110,7 @@ McpPrincipalTool mcpPersonUpdate(
       throw McpPrivateWriteRefusal({'code': error.code});
     } on IdNotFoundException {
       // Another user's person and a missing ID are refused alike.
-      throw const McpPrivateWriteRefusal({'code': 'person_unavailable'});
+      throw mcpPersonUnavailable;
     } on ExceptionBase catch (error) {
       throw McpPrivateWriteRefusal({'code': '${error.code.codeNumber}'});
     }

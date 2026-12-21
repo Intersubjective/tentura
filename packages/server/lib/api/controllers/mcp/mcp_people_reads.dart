@@ -49,7 +49,7 @@ import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
-import 'mcp_tool_call.dart' show McpPrivateWriteRefusal;
+import 'mcp_tool_call.dart' show mcpPersonUnavailable;
 
 typedef _Json = Map<String, Object?>;
 typedef _PageRequest = ({
@@ -1046,7 +1046,7 @@ final class McpPeopleReads {
       context: kConstellationContext,
       onMap: snapshot.fieldUsers(viewer).any((peer) => peer.id == id),
     );
-    if (evidence == null) throw _personUnavailable;
+    if (evidence == null) throw mcpPersonUnavailable;
     return {
       'reachable': evidence.reachable,
       'reasons': [
@@ -1210,7 +1210,7 @@ final class McpPeopleReads {
         },
       };
     }
-    throw _personUnavailable;
+    throw mcpPersonUnavailable;
   }
 
   Future<_Json> _personTagEvidence(
@@ -1405,11 +1405,6 @@ List<_Json> _sharedRequests(List<SharedContext> shared) => [
       'title': _authored(request.title, null, null),
     },
 ];
-
-const _personUnavailable = McpPrivateWriteRefusal({
-  'code': 'person_unavailable',
-  'message': 'Person is unavailable',
-});
 
 String _requestId(_Json arguments) {
   final id = _stringArgument(arguments, 'request_id')?.trim();

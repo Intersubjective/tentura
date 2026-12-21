@@ -657,6 +657,7 @@ class RootRouter {
             ),
             operations,
             GetIt.I.maybeGet<GuardedFetcher>() ?? GuardedFetcher(),
+            peopleReadRepository.isVisible,
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,

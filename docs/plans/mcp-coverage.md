@@ -49,15 +49,15 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 | full | 21 |
 | partial | 70 |
 | missing | 283 |
-| excluded | 111 |
+| excluded | 113 |
 
-Total rows: 485.
+Total rows: 487.
 
 By surface:
 
 - GraphQL: full 12, partial 49, missing 260, excluded 15
 - REST/media: full 5, partial 2, missing 8, excluded 40
-- non-GQL: full 1, partial 19, missing 15, excluded 46
+- non-GQL: full 1, partial 19, missing 15, excluded 48
 - MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
