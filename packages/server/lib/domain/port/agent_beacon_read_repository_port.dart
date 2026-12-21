@@ -72,6 +72,22 @@ typedef AgentRequestImage = ({
 });
 
 abstract interface class AgentBeaconReadRepositoryPort {
+  /// Visible Hasura participant projections. Null means no access; an empty
+  /// list is an authorized page with no matching people.
+  Future<List<String>?> admittedHelpers({
+    required String viewerId,
+    required String beaconId,
+    required String? after,
+    required int limit,
+  });
+
+  Future<List<({String userId, int status})>?> helpOffers({
+    required String viewerId,
+    required String beaconId,
+    required String? after,
+    required int limit,
+  });
+
   /// A former addressee can still see their own participation, not the Post.
   Future<bool> hasLeftPost({required String viewerId, required String postId});
 

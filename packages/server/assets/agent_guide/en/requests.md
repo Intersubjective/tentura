@@ -65,3 +65,13 @@ To remove a file from a Post draft, pass `post_id` and `attachment_id` to `tentu
 To attach a file to a message you wrote in a discussion or a Post Chat, upload it with `tentura_discussion_attach` (`discussions.write`), naming `request_id` and `message_id`. Everyone who can read the message sees the file, so ask the user first; it counts as an outward action.
 
 To download a file you can see, pass its `attachment_id` to `tentura_attachment_read` (`tentura.read`). It returns the attachment and its content as `base64`, for attachments of messages you can read and of your own Post drafts. An attachment you cannot see, or can no longer see, is refused like an unknown ID.
+
+## Offers and admission
+
+With `tentura.read`, pass `request_id`. Use `tentura_help_offers` for visible IDs and statuses, `tentura_request_offers` for coordination and `tentura_my_help_offer` for your own offer. Check admitted helpers with `tentura_request_roster`, Discussion participants with `tentura_request_participants` and individual access with `tentura_participant_room_access` (`user_id`). Lists take `limit` and `cursor` from `nextCursor`. A hidden result is not proof of absence.
+
+Ask before each change. Use a fresh `operation_id` and reuse it only for the same decision. `tentura_offer_help` (`requests.write`, optional `message`) offers help but does not grant access. Only the author's agent can decide (`admission.write`, `request_id`, `user_id`). With admission off, stop. With known-only, never infer familiarity from an offer.
+
+- `tentura_offer_accept` admits the helper. For a pending backup, `standby: true` keeps the offer without admitting them. `tentura_offer_role_label_set` sets `role_label` (empty clears it).
+- `tentura_coordination_response_set` takes `response_type` (0 useful, 1 overlaps, 2 different skill needed, 3 coordination needed, 4 unsuitable). Set both `invite_to_room` and `remove_from_room` to false unless the author approves one change. Inviting can restore access after removal.
+- Give a `reason` of 1–500 characters to decline (`tentura_offer_decline`), remove from the Discussion (`tentura_member_remove`) or end a commitment (`tentura_commitment_release`). After Enough help, `tentura_offer_decline_remaining` takes the reason without `user_id` and returns `declined_count`. Review the affected offers first.

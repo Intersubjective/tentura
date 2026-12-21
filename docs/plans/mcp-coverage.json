@@ -200,6 +200,29 @@
         "person_unavailable"
       ]
     },
+    "tentura_commitment_release": {
+      "kind": "destructive",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
     "tentura_connect": {
       "kind": "outward",
       "scopes": [
@@ -300,6 +323,29 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_coordination_response_set": {
+      "kind": "destructive",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
     },
     "tentura_disconnect": {
       "kind": "destructive",
@@ -525,6 +571,18 @@
       ],
       "reasonCodes": []
     },
+    "tentura_help_offers": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
     "tentura_invitation_accept": {
       "kind": "outward",
       "scopes": [
@@ -741,6 +799,18 @@
         "admission_not_allowed"
       ]
     },
+    "tentura_my_help_offer": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
     "tentura_offer_accept": {
       "kind": "outward",
       "scopes": [
@@ -787,6 +857,29 @@
         "admission_not_allowed"
       ]
     },
+    "tentura_offer_decline_remaining": {
+      "kind": "destructive",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
     "tentura_offer_help": {
       "kind": "outward",
       "scopes": [
@@ -807,6 +900,29 @@
         "rate_limited",
         "request_unavailable",
         "request_not_found"
+      ]
+    },
+    "tentura_offer_role_label_set": {
+      "kind": "outward",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
       ]
     },
     "tentura_offer_withdraw": {
@@ -866,6 +982,18 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_participant_room_access": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
     },
     "tentura_people_add": {
       "kind": "private",
@@ -1618,6 +1746,30 @@
       ],
       "reasonCodes": []
     },
+    "tentura_request_offers": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_participants": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
     "tentura_request_publish": {
       "kind": "outward",
       "scopes": [
@@ -1660,6 +1812,18 @@
         "rate_limited",
         "request_unavailable",
         "request_not_found"
+      ]
+    },
+    "tentura_request_roster": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
       ]
     },
     "tentura_request_search": {
@@ -2439,15 +2603,22 @@
       "operation": "BeaconAdmittedHelpersRoster",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_by_pk` over packages/server/lib/data/database/table/beacons.dart#Beacons",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query BeaconAdmittedHelpersRoster in packages/client/lib/features/beacon/data/gql/beacon_admitted_helpers_roster.graphql",
-      "outputSchema": "selection set of BeaconAdmittedHelpersRoster (beacon_by_pk) in packages/client/lib/features/beacon/data/gql/beacon_admitted_helpers_roster.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/client/test/features/beacon_view/beacon_detail_header_wire_test.dart"
+      "liveHandler": "Hasura `beacon_by_pk` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_request_roster (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth tentura.read; admitted-helper visibility and visible users",
+      "inputSchema": "variables of query BeaconAdmittedHelpersRoster in packages/client/lib/features/beacon/data/gql/beacon_admitted_helpers_roster.graphql; tools/list inputSchema of tentura_request_roster",
+      "outputSchema": "selection set of BeaconAdmittedHelpersRoster (beacon_by_pk) in packages/client/lib/features/beacon/data/gql/beacon_admitted_helpers_roster.graphql; tools/list outputSchema of tentura_request_roster",
+      "tools": [
+        "tentura_request_roster"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconArchive",
@@ -3058,15 +3229,22 @@
       "operation": "BeaconHelpOfferKeepStandby",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.beaconHelpOfferKeepStandby",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconHelpOfferKeepStandby in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_keep_standby.graphql",
-      "outputSchema": "selection set of BeaconHelpOfferKeepStandby (beaconHelpOfferKeepStandby) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_keep_standby.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/client/test/features/beacon_view/request_offer_attention_panel_wire_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.beaconHelpOfferKeepStandby; MCP tentura_offer_accept (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only; standby=true for pending backups",
+      "inputSchema": "variables of mutation BeaconHelpOfferKeepStandby in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_keep_standby.graphql; tools/list inputSchema of tentura_offer_accept",
+      "outputSchema": "selection set of BeaconHelpOfferKeepStandby (beaconHelpOfferKeepStandby) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_keep_standby.graphql; tools/list outputSchema of tentura_offer_accept",
+      "tools": [
+        "tentura_offer_accept"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconHelpOfferRoleLabelSet",
@@ -3075,15 +3253,22 @@
       "operation": "BeaconHelpOfferRoleLabelSet",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_help_offer.dart#MutationHelpOffer.setRoleLabel",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconHelpOfferRoleLabelSet in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_role_label_set.graphql",
-      "outputSchema": "selection set of BeaconHelpOfferRoleLabelSet (beaconHelpOfferRoleLabelSet) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_role_label_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_help_offer.dart#MutationHelpOffer.setRoleLabel; MCP tentura_offer_role_label_set (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only",
+      "inputSchema": "variables of mutation BeaconHelpOfferRoleLabelSet in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_role_label_set.graphql; tools/list inputSchema of tentura_offer_role_label_set",
+      "outputSchema": "selection set of BeaconHelpOfferRoleLabelSet (beaconHelpOfferRoleLabelSet) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_role_label_set.graphql; tools/list outputSchema of tentura_offer_role_label_set",
+      "tools": [
+        "tentura_offer_role_label_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconHelpOffererForwardPath",
@@ -3375,15 +3560,22 @@
       "operation": "BeaconParticipantList",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconParticipantList",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconParticipantList in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_list.graphql",
-      "outputSchema": "selection set of BeaconParticipantList (BeaconParticipantList) in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_list.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/agent/dev/dev_participant_blocked_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconParticipantList; MCP tentura_request_participants (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; room members only",
+      "inputSchema": "variables of query BeaconParticipantList in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_list.graphql; tools/list inputSchema of tentura_request_participants",
+      "outputSchema": "selection set of BeaconParticipantList (BeaconParticipantList) in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_list.graphql; tools/list outputSchema of tentura_request_participants",
+      "tools": [
+        "tentura_request_participants"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconParticipantOfferHelp",
@@ -3392,15 +3584,22 @@
       "operation": "BeaconParticipantOfferHelp",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.participantOfferHelp",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconParticipantOfferHelp in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_offer_help.graphql",
-      "outputSchema": "selection set of BeaconParticipantOfferHelp (BeaconParticipantOfferHelp) in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_offer_help.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.participantOfferHelp; MCP tentura_offer_help (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; eligible caller",
+      "inputSchema": "variables of mutation BeaconParticipantOfferHelp in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_offer_help.graphql; tools/list inputSchema of tentura_offer_help",
+      "outputSchema": "selection set of BeaconParticipantOfferHelp (BeaconParticipantOfferHelp) in packages/client/lib/features/beacon_threads/data/gql/beacon_participant_offer_help.graphql; tools/list outputSchema of tentura_offer_help",
+      "tools": [
+        "tentura_offer_help"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPinById",
@@ -3604,15 +3803,22 @@
       "operation": "BeaconReleaseCommitment",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.releaseCommitment",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconReleaseCommitment in packages/client/lib/features/beacon_view/data/gql/beacon_release_commitment.graphql",
-      "outputSchema": "selection set of BeaconReleaseCommitment (releaseCommitment) in packages/client/lib/features/beacon_view/data/gql/beacon_release_commitment.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/domain/use_case/coordination_case_release_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.releaseCommitment; MCP tentura_commitment_release (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only; active commitment",
+      "inputSchema": "variables of mutation BeaconReleaseCommitment in packages/client/lib/features/beacon_view/data/gql/beacon_release_commitment.graphql; tools/list inputSchema of tentura_commitment_release",
+      "outputSchema": "selection set of BeaconReleaseCommitment (releaseCommitment) in packages/client/lib/features/beacon_view/data/gql/beacon_release_commitment.graphql; tools/list outputSchema of tentura_commitment_release",
+      "tools": [
+        "tentura_commitment_release"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconRemoveImage",
@@ -4733,15 +4939,22 @@
       "operation": "DeclineRemainingHelpOffers",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.declineRemainingHelpOffers",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation DeclineRemainingHelpOffers in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_decline_remaining.graphql",
-      "outputSchema": "selection set of DeclineRemainingHelpOffers (declineRemainingHelpOffers) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_decline_remaining.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/domain/use_case/coordination_case_commitment_events_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.declineRemainingHelpOffers; MCP tentura_offer_decline_remaining (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only after Enough help",
+      "inputSchema": "variables of mutation DeclineRemainingHelpOffers in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_decline_remaining.graphql; tools/list inputSchema of tentura_offer_decline_remaining",
+      "outputSchema": "selection set of DeclineRemainingHelpOffers (declineRemainingHelpOffers) in packages/client/lib/features/beacon_view/data/gql/beacon_help_offer_decline_remaining.graphql; tools/list outputSchema of tentura_offer_decline_remaining",
+      "tools": [
+        "tentura_offer_decline_remaining"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.DismissOfferAccepted",
@@ -5271,15 +5484,22 @@
       "operation": "HelpOffersFetch",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_help_offer` over packages/server/lib/data/database/table/beacon_help_offers.dart#BeaconHelpOffers",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query HelpOffersFetch in packages/client/lib/features/forward/data/gql/help_offers_fetch.graphql",
-      "outputSchema": "selection set of HelpOffersFetch (beacon_help_offer) in packages/client/lib/features/forward/data/gql/help_offers_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "Hasura `beacon_help_offer` over packages/server/lib/data/database/table/beacon_help_offers.dart#BeaconHelpOffers; MCP tentura_help_offers (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth tentura.read; involvement access and visible users",
+      "inputSchema": "variables of query HelpOffersFetch in packages/client/lib/features/forward/data/gql/help_offers_fetch.graphql; tools/list inputSchema of tentura_help_offers",
+      "outputSchema": "selection set of HelpOffersFetch (beacon_help_offer) in packages/client/lib/features/forward/data/gql/help_offers_fetch.graphql; tools/list outputSchema of tentura_help_offers",
+      "tools": [
+        "tentura_help_offers"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.HelpOffersWithCoordination",
@@ -5288,15 +5508,22 @@
       "operation": "HelpOffersWithCoordination",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_coordination.dart#QueryCoordination.helpOffersWithCoordination",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query HelpOffersWithCoordination in packages/client/lib/features/beacon_view/data/gql/help_offers_with_coordination.graphql",
-      "outputSchema": "selection set of HelpOffersWithCoordination (helpOffersWithCoordination) in packages/client/lib/features/beacon_view/data/gql/help_offers_with_coordination.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_coordination.dart#QueryCoordination.helpOffersWithCoordination; MCP tentura_request_offers (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; visible coordination state",
+      "inputSchema": "variables of query HelpOffersWithCoordination in packages/client/lib/features/beacon_view/data/gql/help_offers_with_coordination.graphql; tools/list inputSchema of tentura_request_offers",
+      "outputSchema": "selection set of HelpOffersWithCoordination (helpOffersWithCoordination) in packages/client/lib/features/beacon_view/data/gql/help_offers_with_coordination.graphql; tools/list outputSchema of tentura_request_offers",
+      "tools": [
+        "tentura_request_offers"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InboxCantHelp",
@@ -6000,15 +6227,22 @@
       "operation": "MyHelpOffer",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_coordination.dart#QueryCoordination.myHelpOffer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MyHelpOffer in packages/client/lib/features/beacon_view/data/gql/my_help_offer.graphql",
-      "outputSchema": "selection set of MyHelpOffer (myHelpOffer) in packages/client/lib/features/beacon_view/data/gql/my_help_offer.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/domain/use_case/coordination_case_my_help_offer_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_coordination.dart#QueryCoordination.myHelpOffer; MCP tentura_my_help_offer (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; own offer only",
+      "inputSchema": "variables of query MyHelpOffer in packages/client/lib/features/beacon_view/data/gql/my_help_offer.graphql; tools/list inputSchema of tentura_my_help_offer",
+      "outputSchema": "selection set of MyHelpOffer (myHelpOffer) in packages/client/lib/features/beacon_view/data/gql/my_help_offer.graphql; tools/list outputSchema of tentura_my_help_offer",
+      "tools": [
+        "tentura_my_help_offer"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyPendingAuthorInvites",
@@ -6253,15 +6487,22 @@
       "operation": "ParticipantRoomAccess",
       "uiEntry": "packages/client/lib/data/gql/_g/serializers.gql.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_participant` over packages/server/lib/data/database/table/beacon_participants.dart#BeaconParticipants",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query ParticipantRoomAccess in packages/client/lib/features/beacon_threads/data/gql/participant_room_access.graphql",
-      "outputSchema": "selection set of ParticipantRoomAccess (beacon_participant) in packages/client/lib/features/beacon_threads/data/gql/participant_room_access.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "Hasura `beacon_participant` over packages/server/lib/data/database/table/beacon_participants.dart#BeaconParticipants; MCP tentura_participant_room_access (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth tentura.read; own row or room access",
+      "inputSchema": "variables of query ParticipantRoomAccess in packages/client/lib/features/beacon_threads/data/gql/participant_room_access.graphql; tools/list inputSchema of tentura_participant_room_access",
+      "outputSchema": "selection set of ParticipantRoomAccess (beacon_participant) in packages/client/lib/features/beacon_threads/data/gql/participant_room_access.graphql; tools/list outputSchema of tentura_participant_room_access",
+      "tools": [
+        "tentura_participant_room_access"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PeopleListMetaFetch",
@@ -8189,15 +8430,22 @@
       "operation": "SetCoordinationResponse",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.setCoordinationResponse",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation SetCoordinationResponse in packages/client/lib/features/beacon_view/data/gql/set_coordination_response.graphql",
-      "outputSchema": "selection set of SetCoordinationResponse (setCoordinationResponse) in packages/client/lib/features/beacon_view/data/gql/set_coordination_response.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R01",
-      "testPath": "packages/server/test/domain/use_case/beacon_room_admission_matrix_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_coordination.dart#MutationCoordination.setCoordinationResponse; MCP tentura_coordination_response_set (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only",
+      "inputSchema": "variables of mutation SetCoordinationResponse in packages/client/lib/features/beacon_view/data/gql/set_coordination_response.graphql; tools/list inputSchema of tentura_coordination_response_set",
+      "outputSchema": "selection set of SetCoordinationResponse (setCoordinationResponse) in packages/client/lib/features/beacon_view/data/gql/set_coordination_response.graphql; tools/list outputSchema of tentura_coordination_response_set",
+      "tools": [
+        "tentura_coordination_response_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.SetNoisyWallEnabled",

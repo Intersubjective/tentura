@@ -1,20 +1,30 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'dart:convert';
 
 import 'package:test/test.dart';
 
+import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
 
 import '../grants/agent_grants_pg_fixture.dart';
 import '../mcp/mcp_confirmation_pg_fixture.dart';
+import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_transport_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
+import 'mcp_participants_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
 
-Future<void> main() => registerGrantTests('decline_and_remove', (fixture) {
+Future<void> main() async {
+  await _decisions();
+  await removalMembershipTests();
+}
+
+Future<void> _decisions() => registerGrantTests('decline_and_remove', (
+  fixture,
+) {
   for (final (tool, action) in [
     (declineTool, HelpOfferAdmissionAction.decline),
     (removeTool, HelpOfferAdmissionAction.remove),
@@ -107,3 +117,37 @@ Future<void> main() => registerGrantTests('decline_and_remove', (fixture) {
     });
   }
 });
+
+Future<void> removalMembershipTests() async {
+  final noHasura = await knowledgeHasuraSkipReason();
+  await registerGrantTests('removal_and_readmission', (fixture) {
+    test(
+      'removal revokes room access until the app invites the helper back',
+      () async {
+        final offer = await AdmissionOffer.create(fixture(), admitted: true);
+        final author = await offer.viewer(offer.author);
+        final graph = await startKnowledgeHasura(fixture());
+        final id = offer.id;
+        final user = offer.helper;
+        final initial = await readMembership(graph, author, id, user);
+        await offer.confirm(removeTool, {
+          ...offer.args,
+          'reason': 'Shift ended',
+        });
+        final removed = await readMembership(graph, author, id, user);
+        final result = await fixture().graphqlSuccess(author.jwt, '''
+mutation SetCoordinationResponse {
+  setCoordinationResponse(id: "$id", offerUserId: "$user",
+    responseType: ${CoordinationResponseType.useful.smallintValue},
+    inviteToRoom: true, removeFromRoom: false) { beaconId }
+}''', 'setCoordinationResponse');
+        expect(result, containsPair('beaconId', id));
+        final invited = await readMembership(graph, author, id, user);
+        expectMembership(initial, user, admitted: true);
+        expectMembership(removed, user, admitted: false);
+        expectMembership(invited, user, admitted: true);
+      },
+      skip: noHasura,
+    );
+  });
+}

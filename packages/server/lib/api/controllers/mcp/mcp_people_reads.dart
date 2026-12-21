@@ -59,6 +59,7 @@ import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
+part 'mcp_participant_reads.dart';
 part 'mcp_invitation_reads.dart';
 
 typedef _Json = Map<String, Object?>;
@@ -163,6 +164,7 @@ final class McpPeopleReads {
   static final _relations = AgentBeaconRelation.values.asNameMap();
 
   Map<String, McpPrincipalTool> get tools => {
+    ..._participantReads,
     ..._invitationReads,
     'tentura_overview': _readTool(
       'Read my account overview',

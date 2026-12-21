@@ -17,6 +17,7 @@ const _discussionFields = {
 };
 
 const _freeTextFields = {
+  'roleLabel',
   'displayName',
   'authorTitle',
   'senderName',

@@ -3,7 +3,6 @@ library;
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
@@ -48,10 +47,6 @@ Future<void> main() async {
         ),
       );
       final cwd = await _stageMigration(repo, server, scratch);
-      final packages = (await Isolate.packageConfig)!;
-      final testLibrary = (await Isolate.resolvePackageUri(
-        Uri.parse('package:test/test.dart'),
-      ))!;
       ProcessResult? result;
       final run = Process.run(
         'timeout',
@@ -59,8 +54,7 @@ Future<void> main() async {
           '--kill-after=2s',
           '180s',
           Platform.resolvedExecutable,
-          '--packages=${packages.toFilePath()}',
-          testLibrary.resolve('../bin/test.dart').toFilePath(),
+          'test',
           '${server.path}/$_probe',
           '--reporter=expanded',
         ],
@@ -128,6 +122,20 @@ Future<Directory> _stageMigration(
   final tool = await Directory('${scratch.path}/.dart_tool').create();
   for (final name in ['package_config.json', 'package_graph.json']) {
     await File('${repo.path}/.dart_tool/$name').copy('${tool.path}/$name');
+  }
+  // Both nested suites start before the barrier. Give them a private copy
+  // of the compiled test runner so startup doesn't include rebuilding it
+  // from source or let pub write into the original workspace.
+  final runner = Directory('${repo.path}/.dart_tool/pub/bin/test');
+  if (runner.existsSync()) {
+    final copy = await Directory(
+      '${tool.path}/pub/bin/test',
+    ).create(recursive: true);
+    await for (final file in runner.list()) {
+      if (file is File && file.path.endsWith('.snapshot')) {
+        await file.copy('${copy.path}/${file.uri.pathSegments.last}');
+      }
+    }
   }
   final packages = await Directory('${scratch.path}/packages').create();
   await for (final package in Directory('${repo.path}/packages').list()) {

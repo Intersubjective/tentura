@@ -284,6 +284,54 @@
         }
       ]
     },
+    "tentura_commitment_release": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f",
+          "reason": "Coverage check"
+        }
+      ]
+    },
     "tentura_connect": {
       "inputSchema": {
         "type": "object",
@@ -576,6 +624,69 @@
       },
       "legacyCalls": [
         {}
+      ]
+    },
+    "tentura_coordination_response_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "response_type": {
+            "type": "integer",
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "invite_to_room": {
+            "type": "boolean"
+          },
+          "remove_from_room": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id",
+          "response_type",
+          "invite_to_room",
+          "remove_from_room"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f",
+          "response_type": 0,
+          "invite_to_room": false,
+          "remove_from_room": false
+        }
       ]
     },
     "tentura_disconnect": {
@@ -1626,6 +1737,62 @@
         }
       ]
     },
+    "tentura_help_offers": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_invitation_accept": {
       "inputSchema": {
         "type": "object",
@@ -2162,6 +2329,83 @@
         }
       ]
     },
+    "tentura_my_help_offer": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "offer": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "userId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "integer"
+              },
+              "roleLabel": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "roomAccess": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "offerKind": {
+                "type": "integer"
+              },
+              "stakeState": {
+                "type": "integer"
+              },
+              "responseType": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "admissionAction": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "backupDecisionPending": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "offer"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_offer_accept": {
       "inputSchema": {
         "type": "object",
@@ -2254,6 +2498,53 @@
         }
       ]
     },
+    "tentura_offer_decline_remaining": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "request_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "declined_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "declined_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "reason": "Coverage check"
+        }
+      ]
+    },
     "tentura_offer_help": {
       "inputSchema": {
         "type": "object",
@@ -2290,6 +2581,53 @@
       "legacyCalls": [
         {
           "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_offer_role_label_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "role_label": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id",
+          "role_label"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f",
+          "role_label": "Driver"
         }
       ]
     },
@@ -2661,6 +2999,44 @@
       },
       "legacyCalls": [
         {}
+      ]
+    },
+    "tentura_participant_room_access": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "roomAccess": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomAccess"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
       ]
     },
     "tentura_people_add": {
@@ -4804,6 +5180,166 @@
         }
       ]
     },
+    "tentura_request_offers": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "roleLabel": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "roomAccess": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "offerKind": {
+                  "type": "integer"
+                },
+                "stakeState": {
+                  "type": "integer"
+                },
+                "responseType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "admissionAction": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "backupDecisionPending": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_participants": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "integer"
+                },
+                "roleLabel": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "roomAccess": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_publish": {
       "inputSchema": {
         "type": "object",
@@ -4872,6 +5408,59 @@
         "required": [
           "request_id",
           "status"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_roster": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "legacyCalls": [

@@ -14,6 +14,68 @@ final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
   final TenturaDb _db;
 
   @override
+  Future<List<String>?> admittedHelpers({
+    required String viewerId,
+    required String beaconId,
+    required String? after,
+    required int limit,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT h.user_id FROM public.beacon b
+LEFT JOIN public.beacon_admitted_helper h ON h.beacon_id = b.id
+  AND NOT public.block_hides($1, h.user_id)
+  AND ($3::text IS NULL OR h.user_id COLLATE "C" > $3)
+WHERE b.id = $2 AND b.kind = 0 AND public.beacon_can_read_admitted_helpers(b.id, $1)
+ORDER BY h.user_id COLLATE "C" LIMIT $4
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(beaconId),
+            Variable<String>(after),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return [for (final row in rows) ?row.readNullable<String>('user_id')];
+  }
+
+  @override
+  Future<List<({String userId, int status})>?> helpOffers({
+    required String viewerId,
+    required String beaconId,
+    required String? after,
+    required int limit,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT h.user_id, h.status FROM public.beacon b
+LEFT JOIN public.beacon_help_offer h ON h.beacon_id = b.id
+  AND NOT public.block_hides($1, h.user_id)
+  AND ($3::text IS NULL OR h.user_id COLLATE "C" > $3)
+WHERE b.id = $2 AND b.kind = 0 AND public.beacon_can_read_involvement(b.id, $1)
+ORDER BY h.user_id COLLATE "C" LIMIT $4
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(beaconId),
+            Variable<String>(after),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return [
+      for (final row in rows)
+        if (row.readNullable<String>('user_id') case final id?)
+          (userId: id, status: row.read<int>('status')),
+    ];
+  }
+
+  @override
   Future<bool> hasLeftPost({
     required String viewerId,
     required String postId,

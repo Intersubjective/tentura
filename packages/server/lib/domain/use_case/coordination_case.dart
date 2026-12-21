@@ -908,7 +908,24 @@ final class CoordinationCase extends UseCaseBase {
     required String offerUserId,
     required String authorUserId,
     required String reason,
+    bool requireCurrent = false,
   }) async {
+    // The app treats a repeated release as a no-op. An agent replay is
+    // settled by operation ID instead: a fresh decision needs a live stake.
+    bool alreadyEnded(CommitmentStakeState stake) {
+      if (stake != CommitmentStakeState.released &&
+          stake != CommitmentStakeState.exited) {
+        return false;
+      }
+      if (requireCurrent) {
+        throw HelpOfferCoordinationException(
+          coordinationCode:
+              HelpOfferCoordinationExceptionCode.commitmentNotAcknowledged,
+        );
+      }
+      return true;
+    }
+
     final trimmedReason = _validateReason(reason);
     final beacon = await _ensureAuthor(
       beaconId: beaconId,
@@ -934,8 +951,7 @@ final class CoordinationCase extends UseCaseBase {
       userId: offerUserId,
     );
     final stake = currentStakeState(events);
-    if (stake == CommitmentStakeState.released ||
-        stake == CommitmentStakeState.exited) {
+    if (alreadyEnded(stake)) {
       final snap = await _coordinationRepository.beaconStatusSnapshot(beaconId);
       return _statusResult(beaconId, snap);
     }
@@ -959,8 +975,7 @@ final class CoordinationCase extends UseCaseBase {
         final lockedStake = currentStakeState(
           await _eventsForPair(beaconId: beaconId, userId: offerUserId),
         );
-        if (lockedStake == CommitmentStakeState.released ||
-            lockedStake == CommitmentStakeState.exited) {
+        if (alreadyEnded(lockedStake)) {
           final snap = await _coordinationRepository.beaconStatusSnapshot(
             beaconId,
           );

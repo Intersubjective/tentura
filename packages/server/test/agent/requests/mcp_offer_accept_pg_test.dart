@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'package:test/test.dart';
@@ -10,19 +10,27 @@ import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/commitment/commitment_state.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/help_offer_admission_event.dart';
+import 'package:tentura_server/domain/entity/help_offer_entity.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
 
 import '../grants/agent_grants_pg_fixture.dart';
+import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../metrics/agent_cohort_metrics_pg_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
+import 'mcp_participants_fixture.dart';
 import 'mcp_request_pg_fixture.dart';
 import 'mcp_respond_pg_fixture.dart';
 
-Future<void> main() => registerGrantTests('offer_accept', (fixture) {
+Future<void> main() async {
+  await _decisions();
+  await offerMembershipTests();
+}
+
+Future<void> _decisions() => registerGrantTests('offer_accept', (fixture) {
   Future<JsonObject> accept(AdmissionOffer offer) async {
     final db = fixture().oauth;
     final before = await offer.snapshot();
@@ -321,3 +329,173 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND operation_id = @key
     expect(await offer.snapshot(), before);
   });
 });
+
+Future<void> offerMembershipTests() async {
+  final noHasura = await knowledgeHasuraSkipReason();
+  await registerGrantTests('offer_accept_membership', (fixture) {
+    test(
+      'only accepting an active offer grants access and a retry does not admit twice',
+      () async {
+        final offer = await AdmissionOffer.create(fixture());
+        final id = offer.id;
+        final candidate = await offer.viewer(
+          await offer.recipient('Second volunteer'),
+        );
+        final args = {'request_id': id, 'user_id': candidate.id};
+        await offer.expectRejectedWrite(acceptTool, args);
+        expect((await offer.appOffers()).map((r) => r['userId']), [
+          offer.helper,
+        ]);
+
+        await offer.data.privacy.setMode((
+          id: candidate.grant,
+          token: candidate.token,
+        ), AgentConfirmMode.negativeOnly);
+        expectApplied(
+          await candidate.call(offerHelpTool, {
+            'operation_id': 'volunteer',
+            'request_id': id,
+            'message': offerNote,
+          }),
+        );
+        expect(
+          await offer.appOffers(),
+          contains(
+            allOf(
+              containsPair('userId', candidate.id),
+              containsPair('status', activeOffer),
+            ),
+          ),
+        );
+        final author = await offer.viewer(offer.author);
+        final graph = await startKnowledgeHasura(fixture());
+        final offered = await readMembership(graph, author, id, candidate.id);
+        final first = expectApplied(
+          await offer.data.call(acceptTool, 'admit', args),
+        );
+        final accepted = await readMembership(graph, author, id, candidate.id);
+        final effects = await offer.effects(operations: true);
+        expect(effects['beacon_help_offer_admission_event'], hasLength(1));
+        final audit = await fixture().oauth.query(
+          '''
+SELECT entity_kind, entity_id, outcome FROM public.agent_operation_effect
+WHERE grant_id = @grant::uuid AND tool = @tool AND operation_id = 'admit'
+''',
+          {'grant': offer.data.grant.id, 'tool': acceptTool},
+        );
+        expect(audit.single.toList(), ['admission', candidate.id, 'accepted']);
+        expect(
+          expectApplied(await offer.data.call(acceptTool, 'admit', args)),
+          first,
+        );
+        expect(await offer.effects(operations: true), effects);
+        expectMembership(offered, candidate.id, admitted: false);
+        expectMembership(accepted, candidate.id, admitted: true);
+      },
+      skip: noHasura,
+    );
+
+    test('an acknowledged backup cannot be put back on standby', () async {
+      final offer = await AdmissionOffer.create(
+        fixture(),
+        backup: true,
+        admitted: true,
+      );
+      final steward = await offer.viewer(await offer.steward());
+      final before = await offer.appOffer(asUser: steward.id);
+      expect(before['offerKind'], HelpOfferKind.backup);
+      expect(before['stakeState'], CommitmentStakeState.acknowledged.index);
+      expect(before['backupDecisionPending'], isFalse);
+      await offer.expectRejectedWrite(acceptTool, {
+        ...offer.args,
+        'standby': true,
+      });
+      expect(await offer.appOffer(asUser: steward.id), before);
+      expect(await offer.isAdmitted(), isTrue);
+      final rows = await readRows(steward, ParticipantAction.offers, offer.id);
+      final row = rows.singleWhere((r) => field(r, 'userId') == offer.helper);
+      expect(field(row, 'roomAccess'), RoomAccessBits.admitted);
+      expect(field(row, 'stakeState'), before['stakeState']);
+    });
+
+    for (final backup in [false, true]) {
+      test(
+        backup
+            ? 'standby settles a backup without admission'
+            : 'standby leaves a regular offer unchanged',
+        () async {
+          final offer = await AdmissionOffer.create(fixture(), backup: backup);
+          // Only the steward projection distinguishes an unanswered backup
+          // from one kept on standby. The helper is deliberately not notified.
+          final steward = await offer.viewer(await offer.steward());
+          final before = await offer.appOffer(asUser: steward.id);
+          final args = {...offer.args, 'standby': true};
+          if (backup) {
+            expect(before['backupDecisionPending'], isTrue);
+            // There is no separate standby enum. Use the app's own standby
+            // mutation on a second backup as the reference for the full
+            // helpOffersWithCoordination projection, not just settlement.
+            final control = await offer.volunteer('Control backup');
+            final jwt = await fixture().humanJwt(user: offer.author);
+            final kept = await fixture().graphqlSuccess(jwt, '''
+mutation BeaconHelpOfferKeepStandby {
+  beaconHelpOfferKeepStandby(id: "${offer.id}", offerUserId: "$control")
+}''', 'beaconHelpOfferKeepStandby');
+            expect(kept, isTrue);
+            final standby = (await offer.appOffers(
+              asUser: steward.id,
+            )).singleWhere((r) => r['userId'] == control);
+            expect(standby['responseType'], isNull);
+            expect(standby['admissionAction'], isNull);
+            expect(standby['stakeState'], CommitmentStakeState.offered.index);
+            expectApplied(await offer.data.call(acceptTool, 'standby', args));
+            expect(await offer.appOffer(asUser: steward.id), {
+              ...standby,
+              'userId': offer.helper,
+            });
+            // Merely dropping or superseding attention is not an answer.
+            final receipt = await fixture().oauth.query(
+              '''
+SELECT o.settlement_kind, o.seen_at IS NOT NULL
+FROM public.notification_outbox o
+JOIN public.attention_occurrence occ ON occ.id = o.occurrence_id
+WHERE occ.event_type = 'helpOfferSubmitted' AND o.beacon_id = @id
+  AND o.account_id = @author AND o.target_entity_id = @helper
+''',
+              {'id': offer.id, 'author': offer.author, 'helper': offer.helper},
+            );
+            expect(receipt.single.toList(), ['resolved', true]);
+          } else {
+            await offer.expectRejectedWrite(acceptTool, args);
+          }
+          final after = await offer.appOffer(asUser: steward.id);
+          if (backup) {
+            expect(after['offerKind'], HelpOfferKind.backup);
+            expect(after['backupDecisionPending'], isFalse);
+          } else {
+            expect(after, before);
+          }
+          expect(after['status'], activeOffer);
+          expect(after['roomAccess'], isNot(RoomAccessBits.admitted));
+          expect(await offer.isAdmitted(), isFalse);
+          final rows = await readRows(
+            steward,
+            ParticipantAction.offers,
+            offer.id,
+          );
+          final row = rows.singleWhere(
+            (r) => field(r, 'userId') == offer.helper,
+          );
+          for (final name in [
+            'offerKind',
+            'status',
+            'backupDecisionPending',
+            'roomAccess',
+          ]) {
+            expect(field(row, name), after[name], reason: name);
+          }
+        },
+      );
+    }
+  });
+}

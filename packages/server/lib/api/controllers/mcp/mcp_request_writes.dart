@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
+import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
@@ -31,7 +32,15 @@ const _discard = 'tentura_request_discard';
 const mcpOfferWithdrawName = 'tentura_offer_withdraw';
 const _accept = 'tentura_offer_accept';
 const _decline = 'tentura_offer_decline';
+const _declineRemaining = 'tentura_offer_decline_remaining';
+const _roleLabel = 'tentura_offer_role_label_set';
+const _response = 'tentura_coordination_response_set';
+const _release = 'tentura_commitment_release';
 const _admissionTools = {
+  _declineRemaining: 'Decline remaining pending offers after Enough help',
+  _roleLabel: 'Set or clear a helper’s role label',
+  _response: 'Respond to an offer and optionally change room access',
+  _release: 'Release a helper’s commitment with a reason',
   _accept: 'Accept a help offer or keep a backup on standby',
   _decline: 'Decline a help offer with a reason',
   'tentura_member_remove': 'Remove a member from the Request with a reason',
@@ -285,6 +294,7 @@ final class McpRequestWrites {
     bool outward = true,
     bool destructive = false,
     bool reportStatus = false,
+    _Json resultFields = const {},
   }) => (
     title: title,
     requiredScopes: [scope],
@@ -302,8 +312,13 @@ final class McpRequestWrites {
       'properties': {
         'request_id': _string,
         if (reportStatus) 'status': _string,
+        ...resultFields,
       },
-      'required': ['request_id', if (reportStatus) 'status'],
+      'required': [
+        'request_id',
+        if (reportStatus) 'status',
+        ...resultFields.keys,
+      ],
     },
     invoke: (agent, args) async {
       try {
@@ -337,23 +352,33 @@ final class McpRequestWrites {
       if (principal.policy.admissionMode == AgentAdmissionMode.off) {
         throw _admissionDenied;
       }
-      if (args['user_id'] is! String) {
+      if (name != _declineRemaining && args['user_id'] is! String) {
         throw const FormatException('Expected user_id');
       }
-      if (name == _accept) {
-        if (args.length != 2 &&
-            (args.length != 3 || args['standby'] is! bool)) {
-          throw const FormatException('Expected optional standby flag');
-        }
-      } else {
-        final reason = args['reason'];
-        if (args.length != 3 ||
-            reason is! String ||
-            reason.trim().isEmpty ||
-            reason.length > CoordinationCase.maxReasonLength) {
-          throw const FormatException('Invalid admission reason');
-        }
-      }
+      final valid = switch (name) {
+        _accept =>
+          args.length == 2 || (args.length == 3 && args['standby'] is bool),
+        _roleLabel => args.length == 3 && args['role_label'] is String,
+        _response => switch (args) {
+          {
+            'response_type': final int type,
+            'invite_to_room': final bool invite,
+            'remove_from_room': final bool remove,
+          } =>
+            args.length == 5 &&
+                !(invite && remove) &&
+                CoordinationResponseType.tryFromInt(type) != null,
+          _ => false,
+        },
+        _ => switch (args['reason']) {
+          final String reason =>
+            args.length == (name == _declineRemaining ? 2 : 3) &&
+                reason.trim().isNotEmpty &&
+                reason.length <= CoordinationCase.maxReasonLength,
+          _ => false,
+        },
+      };
+      if (!valid) throw const FormatException('Invalid admission arguments');
     }
     try {
       final request = await _repository.getBeaconById(
@@ -378,33 +403,109 @@ final class McpRequestWrites {
   }
 
   McpPrincipalTool _admissionTool(String name, String title) {
-    final negative = name != _accept;
+    final fields = switch (name) {
+      _accept => const {
+        'standby': {'type': 'boolean'},
+      },
+      _roleLabel => const {
+        'role_label': {
+          'type': 'string',
+          'maxLength': kMaxHelpOfferRoleLabelLength,
+        },
+      },
+      _response => {
+        'response_type': {
+          'type': 'integer',
+          'enum': [
+            for (final type in CoordinationResponseType.values)
+              type.smallintValue,
+          ],
+        },
+        'invite_to_room': const {'type': 'boolean'},
+        'remove_from_room': const {'type': 'boolean'},
+      },
+      _ => const {
+        'reason': {
+          'type': 'string',
+          'minLength': 1,
+          'maxLength': CoordinationCase.maxReasonLength,
+        },
+      },
+    };
+    final targeted = name != _declineRemaining;
     return _tool(
       title,
-      {
-        ..._outward,
-        'user_id': _string,
-        if (negative)
-          'reason': const {
-            'type': 'string',
-            'minLength': 1,
-            'maxLength': CoordinationCase.maxReasonLength,
-          }
-        else
-          'standby': const {'type': 'boolean'},
-      },
-      ['request_id', 'user_id', if (negative) 'reason'],
+      {..._outward, if (targeted) 'user_id': _string, ...fields},
+      [
+        'request_id',
+        if (targeted) 'user_id',
+        if (name != _accept) ...fields.keys,
+      ],
       (agent, args) async {
         final owner = agent.principal.userId;
         final id = args['request_id'];
         final user = args['user_id'];
-        if (id is! String || user is! String) {
-          throw const FormatException('Expected request_id and user_id');
-        }
+        if (id is! String) throw const FormatException('Expected request_id');
         final output = <String, Object?>{'request_id': id};
-        if (negative) {
+        if (name == _declineRemaining) {
           final reason = args['reason'];
           if (reason is! String) throw const FormatException('Expected reason');
+          output['declined_count'] = await _coordination
+              .declineRemainingHelpOffers(
+                beaconId: id,
+                actorUserId: owner,
+                reason: reason,
+              );
+          return output;
+        }
+        if (user is! String) throw const FormatException('Expected user_id');
+        if ((name == _accept || args['invite_to_room'] == true) &&
+            agent.principal.policy.admissionMode ==
+                AgentAdmissionMode.knownOnly) {
+          final candidate = await _familiarity.assess(owner, id, user);
+          if (candidate?.familiarity != CandidateFamiliarity.known) {
+            throw _admissionDenied;
+          }
+        }
+        if (name == _roleLabel) {
+          final label = args['role_label'];
+          if (label is! String) {
+            throw const FormatException('Expected role_label');
+          }
+          await _offers.setRoleLabel(
+            beaconId: id,
+            offerUserId: user,
+            actorUserId: owner,
+            roleLabel: label,
+          );
+        } else if (name == _response) {
+          final type = args['response_type'];
+          final invite = args['invite_to_room'];
+          final remove = args['remove_from_room'];
+          if (type is! int || invite is! bool || remove is! bool) {
+            throw const FormatException('Expected coordination response');
+          }
+          await _coordination.setCoordinationResponse(
+            beaconId: id,
+            offerUserId: user,
+            authorUserId: owner,
+            responseType: type,
+            inviteToRoom: invite,
+            removeFromRoom: remove,
+          );
+        } else if (name != _accept) {
+          final reason = args['reason'];
+          if (reason is! String) throw const FormatException('Expected reason');
+          if (name == _release) {
+            await _coordination.releaseCommitment(
+              beaconId: id,
+              offerUserId: user,
+              authorUserId: owner,
+              reason: reason,
+              requireCurrent: true,
+            );
+            return output;
+          }
           final decide = name == _decline
               ? _coordination.declineHelpOffer
               : _coordination.removeFromRoom;
@@ -415,13 +516,6 @@ final class McpRequestWrites {
             reason: reason,
           );
         } else {
-          if (agent.principal.policy.admissionMode ==
-              AgentAdmissionMode.knownOnly) {
-            final candidate = await _familiarity.assess(owner, id, user);
-            if (candidate?.familiarity != CandidateFamiliarity.known) {
-              throw _admissionDenied;
-            }
-          }
           if (args['standby'] == true) {
             await _coordination.keepHelpOfferAsStandby(
               beaconId: id,
@@ -454,7 +548,11 @@ final class McpRequestWrites {
         return output;
       },
       scope: 'admission.write',
-      destructive: negative,
+      destructive: name != _accept && name != _roleLabel,
+      resultFields: {
+        if (name == _declineRemaining)
+          'declined_count': const {'type': 'integer'},
+      },
     );
   }
 

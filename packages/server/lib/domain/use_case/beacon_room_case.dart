@@ -1837,6 +1837,22 @@ class BeaconRoomCase extends UseCaseBase {
     );
   }
 
+  /// ParticipantRoomAccess: outside the room only one's own row is visible.
+  Future<int?> participantRoomAccess({
+    required String beaconId,
+    required String viewerId,
+    required String userId,
+  }) async {
+    if (viewerId != userId &&
+        !await _canUseRoom(beaconId: beaconId, userId: viewerId)) {
+      return null;
+    }
+    return (await _room.findParticipant(
+      beaconId: beaconId,
+      userId: userId,
+    ))?.roomAccess;
+  }
+
   /// Room members (same visibility envelope as chat): author, steward, or
   /// admitted participants.
   Future<List<Map<String, Object?>>> listParticipants({
