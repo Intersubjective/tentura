@@ -278,15 +278,22 @@ final class McpToolCall {
       ),
     );
     switch (claim) {
-      case AgentOperationAcquired(:final fence)
+      case AgentOperationAcquired(:final fence, :final nextChunk)
           when name == mcpOnboardingResumeName:
         // Each step commits with its own effects and budget charge.
         final Map<String, Object?> output;
         try {
           output = await tool.invoke({
             ...business,
-            'onboarding': (operation: key, fence: fence),
+            'onboarding': (
+              operation: key,
+              fence: fence,
+              firstChunk: nextChunk,
+            ),
           });
+        } on McpPrivateWriteRefusal catch (refusal) {
+          await operations.releaseForRetry(key, fence);
+          return _result(refusal.output, error: true);
         } on Object {
           // Committed steps keep their effects; the run resumes after them.
           await operations.releaseForRetry(key, fence);

@@ -37,6 +37,10 @@ final class AgentOperationAcquired extends AgentOperationClaim {
 
   final int fence;
   final Set<int> completedChunks;
+
+  /// The first chunk index no earlier lease of this operation committed.
+  int get nextChunk =>
+      completedChunks.fold(0, (next, index) => index < next ? next : index + 1);
 }
 
 final class AgentOperationInProgress extends AgentOperationClaim {

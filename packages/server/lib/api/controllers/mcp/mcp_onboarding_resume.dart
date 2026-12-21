@@ -9,6 +9,7 @@ import 'package:tentura_server/domain/util/email_auth_util.dart';
 
 import 'mcp_invites_prepare.dart';
 import 'mcp_registry.dart';
+import 'mcp_tool_call.dart';
 
 const mcpOnboardingResumeName = 'tentura_onboarding_resume';
 
@@ -22,8 +23,13 @@ final class McpTestCrash implements Exception {
   final OnboardingStep step;
 }
 
-/// What only the dispatcher supplies: the operation this call writes under.
-typedef McpOnboardingDispatch = ({AgentOperationKey operation, int fence});
+/// What only the dispatcher supplies: the operation this call writes under
+/// and the first chunk index an earlier call of it did not commit.
+typedef McpOnboardingDispatch = ({
+  AgentOperationKey operation,
+  int fence,
+  int firstChunk,
+});
 
 const _maxItems = 200;
 const _defaultLimit = 20;
@@ -229,17 +235,24 @@ McpPrincipalTool mcpOnboardingResume(
     }
     final plan = _readPlan({...arguments}..remove('onboarding'));
     final failAfter = Zone.current[mcpOnboardingFailAfterKey];
-    final report = await onboarding.resume(plan, (
-      principal: agent.principal,
-      operation: dispatch.operation,
-      fence: dispatch.fence,
-      afterStep: (step) async {
-        if (failAfter is FutureOr<bool> Function(String) &&
-            await failAfter(step.name)) {
-          throw McpTestCrash(step);
-        }
-      },
-    ));
+    final OnboardingReport report;
+    try {
+      report = await onboarding.resume(plan, (
+        principal: agent.principal,
+        operation: dispatch.operation,
+        fence: dispatch.fence,
+        firstChunk: dispatch.firstChunk,
+        afterStep: (step) async {
+          if (failAfter is FutureOr<bool> Function(String) &&
+              await failAfter(step.name)) {
+            throw McpTestCrash(step);
+          }
+        },
+      ));
+    } on AgentOperationStaleFence catch (error) {
+      // Another call took the run over: it, not this one, finishes it.
+      throw McpPrivateWriteRefusal({'code': error.code});
+    }
     return _output(plan, report, origin);
   },
 );

@@ -28,12 +28,14 @@ import 'person_note_case.dart';
 import 'phantom_case.dart';
 import 'post_case.dart';
 
-/// The operation a resume writes under, and the hook a test harness uses to
+/// The operation a resume writes under, the first chunk index a crashed
+/// earlier call of it did not commit, and the hook a test harness uses to
 /// interrupt it after a step has committed.
 typedef OnboardingCall = ({
   AgentPrincipal principal,
   AgentOperationKey operation,
   int fence,
+  int firstChunk,
   Future<void> Function(OnboardingStep step) afterStep,
 });
 
@@ -100,6 +102,7 @@ final class AgentOnboardingResume {
                 scope,
                 ownerId: owner,
                 runDigest: run.digest,
+                fence: claimed.fence,
               ),
             );
             rethrow;
@@ -137,6 +140,7 @@ final class AgentOnboardingResume {
       item.record = claim.items[item.digest] ?? onboardingNewItem;
     }
     run
+      ..fence = claim.fence
       ..postId = claim.postId
       ..postDigest = claim.postDigest;
 
@@ -164,7 +168,7 @@ final class AgentOnboardingResume {
       }
     }
     if (adopted.isNotEmpty) {
-      await _owned(owner, (scope) async {
+      await _fenced(run, (scope) async {
         for (final (item, id) in adopted) {
           await _runs.recordItem(
             scope,
@@ -189,8 +193,8 @@ final class AgentOnboardingResume {
     final reports = {
       for (final item in run.items) item.digest: _report(run, item, after),
     };
-    final settled = await _owned(
-      owner,
+    final settled = await _fenced(
+      run,
       (scope) => _runs.settle(
         scope,
         ownerId: owner,
@@ -204,7 +208,8 @@ final class AgentOnboardingResume {
     final since = run.plan.since;
     final changed = [
       for (final item in run.items)
-        if (since == null || (settled.changedRevisions[item.digest] ?? 0) > since)
+        if (since == null ||
+            (settled.changedRevisions[item.digest] ?? 0) > since)
           item,
     ];
     final page = _page(run.plan, changed);
@@ -235,18 +240,25 @@ final class AgentOnboardingResume {
     OnboardingStep step,
     Future<bool> Function(_Run run) perform,
   ) async {
-    if (!await perform(run)) return;
-    await _owned(
-      run.owner,
-      (scope) => _runs.renew(
-        scope,
-        ownerId: run.owner,
-        runDigest: run.digest,
-        until: clock.now().add(lease),
-      ),
-    );
-    await run.call.afterStep(step);
+    if (await perform(run)) await run.call.afterStep(step);
   }
+
+  /// Runs one write of the run while this call still holds its lease, and
+  /// extends the lease in the same transaction, so even a long step keeps it.
+  /// Once another call took the run over, the write fails instead.
+  Future<T> _fenced<T>(
+    _Run run,
+    Future<T> Function(OwnerGraphScope scope) body,
+  ) => _owned(run.owner, (scope) async {
+    await _runs.renew(
+      scope,
+      ownerId: run.owner,
+      runDigest: run.digest,
+      fence: run.fence,
+      until: clock.now().add(lease),
+    );
+    return body(scope);
+  });
 
   /// Commits one item's step with its operation effects. A limit refusal
   /// leaves the item pending with that code.
@@ -265,7 +277,7 @@ final class AgentOnboardingResume {
         fence: run.call.fence,
         chunkIndex: run.chunks++,
         transact: (body) => _owned(run.owner, (_) => body()),
-        mutate: () => _owned(run.owner, (scope) async {
+        mutate: () => _fenced(run, (scope) async {
           final result = await mutate(scope);
           apply = result.apply;
           return result.effects;
@@ -590,7 +602,7 @@ final class AgentOnboardingResume {
     final groups = {
       for (final item in run.items) ...?item.record.tagIds,
     }.toList();
-    Future<void> record() => _owned(run.owner, (scope) async {
+    Future<void> record() => _fenced(run, (scope) async {
       final anchors = (await _runs.readOwnerView(run.owner, [
         for (final item in ready) item.record.personId!,
       ])).anchors;
@@ -703,8 +715,7 @@ final class AgentOnboardingResume {
         when run.digester(['note', view.notes[id] ?? '']) != digest) {
       conflicts.add(_Reason.noteEdited);
     }
-    if (item.record.anchor case final placed?
-        when view.anchors[id] != placed) {
+    if (item.record.anchor case final placed? when view.anchors[id] != placed) {
       conflicts.add(_Reason.moved);
     }
     final pending =
@@ -836,9 +847,8 @@ final class AgentOnboardingResume {
   ) => _ownerGraph.run({owner}, owner, body);
 
   static String Function(List<Object?>) _digester(String owner) =>
-      (parts) => sha256
-          .convert(utf8.encode(jsonEncode([owner, ...parts])))
-          .toString();
+      (parts) =>
+          sha256.convert(utf8.encode(jsonEncode([owner, ...parts]))).toString();
 }
 
 abstract final class _Reason {
@@ -858,12 +868,14 @@ abstract final class _Reason {
       'is kept and the invitation is not marked sent.';
   static const postDeleted = 'The Post draft was deleted.';
   static const postPublished = 'The Post was published.';
-  static const postEdited = 'You changed the Post draft since the run wrote it.';
+  static const postEdited =
+      'You changed the Post draft since the run wrote it.';
 }
 
 final class _Run {
   _Run(this.plan, this.call, this.digester)
     : owner = call.principal.userId,
+      chunks = call.firstChunk,
       digest = digester(['run', plan.runKey]),
       items = [
         for (final item in plan.items)
@@ -876,7 +888,13 @@ final class _Run {
   final String owner;
   final String digest;
   final List<_Item> items;
-  int chunks = 0;
+
+  /// The lease fence of this call's claim of the run.
+  late final int fence;
+
+  /// A retry of the same operation continues after its committed chunks, so
+  /// none of its steps is mistaken for one already done.
+  int chunks;
   String? postId;
   String? postDigest;
   bool postPerformed = false;
