@@ -55,6 +55,7 @@ Key _autoSwitch(int kind) => Key('people-tags-auto-switch-$kind');
 
 final class _FakePeopleTagsRepository implements PeopleTagsRepositoryPort {
   List<PersonTag> tagList = [_tagA, _tagB, _tagC];
+  List<PersonTagMembers> memberships = const [];
   List<PersonAutoTag> autoList = const [
     PersonAutoTag(kind: _autoKind, count: 4, showInFilters: false),
   ];
@@ -68,7 +69,7 @@ final class _FakePeopleTagsRepository implements PeopleTagsRepositoryPort {
   Future<List<PersonTag>> personTags() async => tagList;
 
   @override
-  Future<List<PersonTagMembers>> personTagMemberships() async => const [];
+  Future<List<PersonTagMembers>> personTagMemberships() async => memberships;
 
   @override
   Future<List<PersonAutoTag>> personAutoTags() async => autoList;
@@ -279,25 +280,73 @@ void main() {
       expect(find.byKey(_moveUp('Tc')), findsOneWidget);
     });
 
-    testWidgets('deleting a tag shows Undo, and Undo restores the same id', (
-      tester,
-    ) async {
-      await pumpScreen(tester);
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      testWidgets(
+        'tag deletion confirms the member count and preserves Undo (${locale.languageCode})',
+        (tester) async {
+          final l10n = lookupL10n(locale);
+          tester.view
+            ..devicePixelRatio = 1
+            ..physicalSize = kPhoneSurface;
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+          repository.memberships = const [
+            PersonTagMembers(tagId: 'Tb', personIds: ['Uann', 'Ubob']),
+          ];
+          await pumpScreen(tester, locale: locale, surfaceSize: kPhoneSurface);
+          await pickRowAction(tester, 'Tb', _delete('Tb'));
 
-      await pickRowAction(tester, 'Tb', _delete('Tb'));
+          final dialog = find.bySubtype<AlertDialog>();
+          expect(
+            dialog,
+            findsOneWidget,
+            reason: 'Deleting a populated tag first asks for confirmation.',
+          );
+          final countCopy = locale.languageCode == 'ru'
+              ? RegExp(
+                  r'\b2\s+(человек|участник|пользовател)',
+                  caseSensitive: false,
+                )
+              : RegExp(
+                  r'\b2\s+(members?|people|persons?|users?)\b',
+                  caseSensitive: false,
+                );
+          expect(
+            find.descendant(
+              of: dialog,
+              matching: find.textContaining(countCopy, findRichText: true),
+            ),
+            findsOneWidget,
+          );
+          expect(repository.deletedIds, isEmpty);
+          expect(find.byType(SnackBarAction), findsNothing);
 
-      expect(repository.deletedIds, ['Tb']);
-      expect(find.text('Climbers'), findsNothing);
-      final undo = find.byType(SnackBarAction);
-      expect(undo, findsOneWidget);
+          await tester.tap(
+            find.descendant(of: dialog, matching: find.text(l10n.buttonCancel)),
+          );
+          await tester.pumpAndSettle();
+          expect(dialog, findsNothing);
+          expect(repository.deletedIds, isEmpty);
+          expect(find.text('Climbers'), findsOneWidget);
 
-      await tester.tap(undo);
-      await tester.pumpAndSettle();
+          await pickRowAction(tester, 'Tb', _delete('Tb'));
+          await tester.tap(
+            find.descendant(of: dialog, matching: find.byType(FilledButton)),
+          );
+          await tester.pumpAndSettle();
+          expect(repository.deletedIds, ['Tb']);
+          expect(find.text('Climbers'), findsNothing);
+          final undo = find.widgetWithText(SnackBarAction, l10n.peopleTagsUndo);
+          expect(undo, findsOneWidget);
 
-      expect(repository.restoredTagIds, ['Tb']);
-      expect(find.text('Climbers'), findsOneWidget);
-      expect(tagNamesInOrder(tester), ['Neighbours', 'Climbers', 'Cooks']);
-    });
+          await tester.tap(undo);
+          await tester.pumpAndSettle();
+          expect(repository.restoredTagIds, ['Tb']);
+          expect(find.text('Climbers'), findsOneWidget);
+          expect(tagNamesInOrder(tester), ['Neighbours', 'Climbers', 'Cooks']);
+        },
+      );
+    }
 
     testWidgets('lists automatic tags with a Show in filters switch', (
       tester,

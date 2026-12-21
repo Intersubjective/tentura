@@ -11128,6 +11128,7 @@
   "linkedPersonForwardQuestion": "Forward «{title}» to {name} now?",
   "@linkedPersonForwardQuestion": {"placeholders": {"title": {"type": "String"}, "name": {"type": "String"}}},
   "personPanelNewLink": "New link",
+  "personPanelNewLinkWarning": "The old invite link will stop working.",
   "sharedPlaceholderAttribution": "{count, plural, =0{Added by {owners}} one{Added by {owners} and {count} other} other{Added by {owners} and {count} others}}",
   "@sharedPlaceholderAttribution": {
     "placeholders": {
@@ -12086,6 +12087,8 @@
   "@peopleTagsDelete": {
     "description": "Tag row menu"
   },
+  "peopleTagsDeleteConfirm": "This tag will be removed from {count, plural, one{{count} member} other{{count} members}}.",
+  "@peopleTagsDeleteConfirm": {"placeholders": {"count": {"type": "int"}}},
   "peopleTagsDeleted": "Tag deleted",
   "@peopleTagsDeleted": {
     "description": "Undo snackbar text after deleting a tag"

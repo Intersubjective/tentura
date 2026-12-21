@@ -153,6 +153,79 @@ void main() {
     );
   }
 
+  for (final accountless in [false, true]) {
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      for (final paste in [false, true]) {
+        final surface = accountless ? 'private person' : 'account';
+        final input = paste ? 'pasting' : 'typing';
+        testWidgets(
+          'the $surface note shows a character-limit message when $input past 4000 (${locale.languageCode})',
+          (tester) async {
+            tester.view
+              ..devicePixelRatio = 1
+              ..physicalSize = kPhoneSurface;
+            addTearDown(tester.view.resetDevicePixelRatio);
+            addTearDown(tester.view.resetPhysicalSize);
+            final wire = _NoteWire();
+            await _withPanel(
+              tester,
+              wire,
+              (panel) async {
+                final editor = await panel.edit(tester);
+                final warning = panel.showing(
+                  lookupL10n(locale).personNoteTooLong,
+                );
+                final maxLength = List.filled(4000, 'a').join();
+                await tester.ensureVisible(editor);
+                await tester.enterText(editor, maxLength);
+                await _settlePanel(tester);
+                expect(
+                  warning,
+                  findsNothing,
+                  reason: 'Exactly 4,000 characters are allowed.',
+                );
+
+                final tooLong = '${maxLength}b';
+                if (paste) {
+                  await tester.enterText(editor, '');
+                  await tester.enterText(editor, tooLong);
+                } else {
+                  tester.testTextInput.updateEditingValue(
+                    TextEditingValue(
+                      text: tooLong,
+                      selection: TextSelection.collapsed(
+                        offset: tooLong.length,
+                      ),
+                    ),
+                  );
+                }
+                await _settlePanel(tester);
+                expect(
+                  warning.hitTestable(),
+                  findsOneWidget,
+                  reason:
+                      'Going over the limit needs visible feedback without pressing Save.',
+                );
+                expect(wire.writes, isEmpty);
+
+                await tester.enterText(editor, maxLength.substring(1));
+                await _settlePanel(tester);
+                expect(
+                  warning,
+                  findsNothing,
+                  reason: 'Correcting the length clears the warning.',
+                );
+              },
+              locale: locale,
+              accountless: accountless,
+              phone: true,
+            );
+          },
+        );
+      }
+    }
+  }
+
   testWidgets('a merged person shows the own note before the named section', (
     tester,
   ) async {

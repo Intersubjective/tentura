@@ -1206,6 +1206,13 @@ void main() {
             expect(action, findsOneWidget);
             await tester.ensureVisible(action);
             await tester.tap(action);
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.descendant(
+                of: find.bySubtype<AlertDialog>(),
+                matching: find.byType(FilledButton),
+              ),
+            );
           } else {
             await tester.tap(
               find.widgetWithText(Tab, screen.l10n.friendsTitle),

@@ -106,6 +106,17 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
   }
 
   Future<bool> _copy(String id, {required bool rotate}) async {
+    if (rotate) {
+      final l10n = L10n.of(context)!;
+      final confirmed = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.personPanelNewLink,
+        content: l10n.personPanelNewLinkWarning,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.personPanelNewLink,
+      );
+      if (!mounted || confirmed != true) return false;
+    }
     await copyPhantomInviteLink(context, id: id, rotate: rotate);
     return true;
   }
@@ -403,6 +414,7 @@ Future<String?> pickPersonToLink(
     context,
     title: l10n.personPanelPickExisting,
     empty: l10n.personPanelNoPeople,
+    searchHint: l10n.peopleTagsSearchPeople,
     items: people,
   );
 }
