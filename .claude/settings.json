@@ -1,7 +1,4 @@
 {
-  "enabledMcpjsonServers": [
-    "serena"
-  ],
   "hooks": {
     "PostToolUse": [
       {
