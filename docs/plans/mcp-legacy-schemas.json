@@ -738,14 +738,14 @@
           "action": {
             "enum": [
               "react",
+              "poll_create",
               "poll_vote",
               "baton_respond",
               "baton_partner_respond",
               "baton_select",
               "mark_read",
               "now_line",
-              "semantic_done",
-              "poll_create"
+              "semantic_done"
             ]
           },
           "message_id": {
@@ -762,6 +762,32 @@
               "discussion",
               "questions"
             ]
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 2
+          },
+          "poll_type": {
+            "type": "string",
+            "enum": [
+              "single",
+              "multiple",
+              "range"
+            ]
+          },
+          "is_anonymous": {
+            "type": "boolean"
+          },
+          "allow_revote": {
+            "type": "boolean"
           },
           "polling_id": {
             "type": "string",
@@ -815,32 +841,6 @@
           },
           "confirm": {
             "type": "boolean"
-          },
-          "question": {
-            "type": "string",
-            "minLength": 1
-          },
-          "variants": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "minItems": 2
-          },
-          "poll_type": {
-            "type": "string",
-            "enum": [
-              "single",
-              "multiple",
-              "range"
-            ]
-          },
-          "is_anonymous": {
-            "type": "boolean"
-          },
-          "allow_revote": {
-            "type": "boolean"
           }
         },
         "required": [
@@ -852,6 +852,14 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "polling_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "performed_count": {
             "type": "integer"
           },
@@ -864,14 +872,6 @@
           },
           "current_line_revision": {
             "type": "integer"
-          },
-          "polling_id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "message_id": {
-            "type": "string",
-            "minLength": 1
           }
         }
       },

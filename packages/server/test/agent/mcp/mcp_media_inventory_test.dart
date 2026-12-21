@@ -71,7 +71,7 @@ const _legacyDigests = {
   'tentura_disconnect':
       '13f01fa8d82a4cef2d75c8c6a11487b7ac77c0a3b0bbef1ce17246900de89a59',
   'tentura_discussion_act':
-      '88e21c87567c0d9d7e4236e1cea6f7ab88f7fa1509a9a4d1c8fbb181e9083a4d',
+      'a5bdc613408f888ceb4475f78ef84d7691cf4b99a1adabcf012610d1fb1c86c8',
   'tentura_discussion_delete':
       'f71d427a00f4dea3044a60ed6fc76ee0ccb5be2c221e64627c6e4e186ac3534f',
   'tentura_discussion_post':
