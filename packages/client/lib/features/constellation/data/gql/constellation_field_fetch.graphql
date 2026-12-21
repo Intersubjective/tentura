@@ -106,6 +106,8 @@ query ConstellationFieldFetch(
         askerDisplayName
       }
       displayName
+      emails
+      phones
       emoji
       hasPrivateAvatar
       privateAvatarObjectKey

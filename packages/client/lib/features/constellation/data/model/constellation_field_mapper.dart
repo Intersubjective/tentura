@@ -148,6 +148,8 @@ Phantom _mapPhantom(
           ),
     ],
     displayName: row.displayName,
+    emails: row.emails?.toList(growable: false) ?? const [],
+    phones: row.phones?.toList(growable: false) ?? const [],
     emoji: row.emoji,
     hasPrivateAvatar: row.hasPrivateAvatar,
     privateAvatarObjectKey: row.hasPrivateAvatar

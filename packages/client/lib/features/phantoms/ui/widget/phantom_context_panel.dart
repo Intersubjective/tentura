@@ -295,6 +295,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
     final theme = Theme.of(context);
     final tt = context.tt;
     return [
+      for (final detail in [...person.emails, ...person.phones])
+        TenturaStatusText(detail, maxLines: null),
       if (person.removalRequested)
         TenturaStatusText(
           l10n.personPanelRemovalRequested,

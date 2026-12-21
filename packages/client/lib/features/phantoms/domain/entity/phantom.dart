@@ -48,6 +48,8 @@ abstract class Phantom with _$Phantom implements MapPlaceholder {
     required List<String> ownTagIds,
     required PhantomInviteState inviteState,
     required DateTime createdAt,
+    @Default([]) List<String> emails,
+    @Default([]) List<String> phones,
     @Default(false) bool removalRequested,
     @Default([]) List<PhantomRemovalRequest> removalRequests,
     String? ownerId,

@@ -16,10 +16,26 @@ final _imageDataUri = RegExp(
   caseSensitive: false,
 );
 
-List<ImportedContact> parseVCard(List<int> bytes, {int? maxContacts}) {
-  final text = utf8.decode(bytes, allowMalformed: true);
+final _binaryControls = RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]');
+
+String _decodeContactText(List<int> bytes) {
+  final text = utf8.decode(bytes);
+  if (_binaryControls.hasMatch(text)) {
+    throw const FormatException('Contact file contains binary data');
+  }
+  return text;
+}
+
+List<ImportedContact> parseVCard(
+  List<int> bytes, {
+  int? maxContacts,
+  bool validateFile = false,
+}) {
+  final text = _decodeContactText(bytes);
+  if (text.trim().isEmpty) return [];
   final contacts = <ImportedContact>[];
   List<String>? card;
+  var sawSupportedCard = false;
   for (final line in const LineSplitter().convert(
     text.replaceAll(_vCardFold, ''),
   )) {
@@ -27,20 +43,25 @@ List<ImportedContact> parseVCard(List<int> bytes, {int? maxContacts}) {
       case 'BEGIN:VCARD':
         card = [];
       case 'END:VCARD':
-        final contact = card == null ? null : _parseCard(card);
-        if (contact != null) {
-          contacts.add(contact);
-          if (contacts.length == maxContacts) return contacts;
+        if (card == null ? null : _parseCard(card) case (:final contact)) {
+          sawSupportedCard = true;
+          if (contact != null) {
+            contacts.add(contact);
+            if (contacts.length == maxContacts) return contacts;
+          }
         }
         card = null;
       default:
         card?.add(line);
     }
   }
+  if (validateFile && !sawSupportedCard) {
+    throw const FormatException('No complete, supported vCard');
+  }
   return contacts;
 }
 
-ImportedContact? _parseCard(List<String> lines) {
+({ImportedContact? contact})? _parseCard(List<String> lines) {
   var version = '';
   var name = '';
   var structuredName = '';
@@ -81,11 +102,13 @@ ImportedContact? _parseCard(List<String> lines) {
   }
 
   if (version != '3.0' && version != '4.0') return null;
-  return ImportedContact.fromFields(
-    name.isEmpty ? structuredName : name,
-    emails.values.toList(),
-    phones,
-    photoBytes: photo,
+  return (
+    contact: ImportedContact.fromFields(
+      name.isEmpty ? structuredName : name,
+      emails.values.toList(),
+      phones,
+      photoBytes: photo,
+    ),
   );
 }
 
@@ -121,11 +144,16 @@ final _phoneHeader = RegExp(r'^Phone [0-9]+ - Value$');
 List<ImportedContact> parseGoogleContactsCsv(
   List<int> bytes, {
   int? maxContacts,
+  bool validateFile = false,
 }) {
-  final text = utf8.decode(bytes, allowMalformed: true);
+  final text = _decodeContactText(bytes);
+  if (text.trim().isEmpty) return [];
   final header = _readCsvRow(text, 0);
   final headerCells = header.cells;
-  if (headerCells == null) return [];
+  if (headerCells == null) {
+    if (validateFile) throw const FormatException('Malformed CSV header');
+    return [];
+  }
   final columns = headerCells.map((cell) => cell.trim()).toList();
   final name = columns.indexOf('Name');
   final firstName = _nameColumn(columns, 'First Name', 'Given Name');
@@ -137,11 +165,13 @@ List<ImportedContact> parseGoogleContactsCsv(
       lastName < 0 &&
       emails.isEmpty &&
       phones.isEmpty) {
+    if (validateFile) throw const FormatException('Unknown contact CSV header');
     return [];
   }
 
   final contacts = <ImportedContact>[];
   var offset = header.end;
+  var sawMalformedRow = false;
   // Short malformed rows can be skipped. Bound the work spent retrying rows
   // after a delimiter or quote error, especially quotes that run to EOF.
   var recoveryBudget = 64 * 1024;
@@ -149,6 +179,7 @@ List<ImportedContact> parseGoogleContactsCsv(
     final row = _readCsvRow(text, offset);
     final cells = row.cells;
     if (cells == null) {
+      sawMalformedRow = true;
       recoveryBudget -= row.end - offset + 1;
       if (recoveryBudget < 0) break;
       final newline = _lineBreak.allMatches(text, offset).firstOrNull;
@@ -172,6 +203,9 @@ List<ImportedContact> parseGoogleContactsCsv(
       contacts.add(contact);
       if (contacts.length == maxContacts) break;
     }
+  }
+  if (validateFile && contacts.isEmpty && sawMalformedRow) {
+    throw const FormatException('No readable rows in malformed contact CSV');
   }
   return contacts;
 }

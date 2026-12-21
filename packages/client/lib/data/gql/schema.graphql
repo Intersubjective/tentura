@@ -8598,6 +8598,8 @@ type v2_ConstellationPhantom {
   pendingLinkUserId: String
   removalRequests: [v2_PhantomRemovalRequest!]
   displayName: String!
+  emails: [String!]
+  phones: [String!]
   emoji: String
   hasPrivateAvatar: Boolean!
   privateAvatarObjectKey: String

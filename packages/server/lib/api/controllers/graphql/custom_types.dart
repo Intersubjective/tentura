@@ -1542,6 +1542,8 @@ final gqlTypeConstellationPhantom =
           ).nonNullable(),
         ),
         field('displayName', graphQLString.nonNullable()),
+        field('emails', GraphQLListType(graphQLString.nonNullable())),
+        field('phones', GraphQLListType(graphQLString.nonNullable())),
         field('emoji', graphQLString),
         field('hasPrivateAvatar', graphQLBoolean.nonNullable()),
         field('privateAvatarObjectKey', graphQLString),
