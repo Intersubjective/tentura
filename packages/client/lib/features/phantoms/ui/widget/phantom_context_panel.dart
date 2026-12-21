@@ -345,7 +345,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           ],
         ),
       ],
-      if (widget.ties case final ties?) ties,
+      ?widget.ties,
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
       OutlinedButton(
