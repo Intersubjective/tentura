@@ -44,7 +44,7 @@ Future<void> main() async {
           // Disposable PG has no MeritRank extension. FriendsFetch selects the
           // computed scores even when neither friend has a ranking yet.
           await harness.oauth.query('''
-CREATE FUNCTION public.mr_node_score(text, text, text)
+CREATE FUNCTION public.mr_mutual_scores(text, text)
 RETURNS TABLE (src text, dst text, score_cluster_of_src double precision,
                score_cluster_of_dst double precision)
 LANGUAGE sql STABLE AS
