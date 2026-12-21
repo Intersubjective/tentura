@@ -21,6 +21,61 @@ import '../../support/person_tag_editor_wire_fixture.dart';
 final class _UnusedPeople extends Fake implements PhantomRepositoryPort {}
 
 void main() {
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    testWidgets(
+      'an empty tag list offers inline creation without a Tags heading (${locale.languageCode})',
+      (tester) async {
+        await withHullDragField(
+          tester,
+          (h) async {
+            GetIt.I
+              ..registerSingleton<Logger>(Logger.detached('FirstPersonTag'))
+              ..registerSingleton<PhantomRepositoryPort>(_UnusedPeople());
+            final context = tester.element(find.byType(ConstellationBody));
+            final copy = L10n.of(context)!;
+            unawaited(
+              showAddPerson(
+                context,
+                position: null,
+                onImportContacts: (_) async {},
+              ),
+            );
+            await tester.pumpAndSettle();
+            Finder inSheet(Finder finder) => find.descendant(
+              of: find.byType(TenturaSheetDismissGuard),
+              matching: finder,
+            );
+            final headingWasVisible = inSheet(
+              find.text(copy.constellationTagsSection),
+            ).evaluate().isNotEmpty;
+            expect(inSheet(find.byType(FilterChip)), findsNothing);
+            await createBlueTag(
+              tester,
+              h,
+              inSheet(find.text(copy.peopleTagsNewTag)),
+            );
+            final chip = inSheet(find.widgetWithText(FilterChip, blueTagName));
+            expect(tester.widget<FilterChip>(chip).selected, isTrue);
+            expect(
+              h.membershipBatches,
+              isEmpty,
+              reason: 'the person is still a draft',
+            );
+            expect(
+              headingWasVisible,
+              isFalse,
+              reason: 'No empty Tags heading before creating the first tag',
+            );
+          },
+          arranging: false,
+          keepWireOpen: true,
+          tagResponse: PersonTagWireServer().respond,
+          locale: locale,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'create-person New uses the eight-colour editor and selects the saved chip in the draft',
     (tester) async {
@@ -41,13 +96,6 @@ void main() {
           );
           await tester.pumpAndSettle();
           final sheet = find.byType(TenturaSheetDismissGuard);
-          expect(
-            find.descendant(
-              of: sheet,
-              matching: find.text(copy.constellationTagsSection),
-            ),
-            findsOneWidget,
-          );
           await createBlueTag(
             tester,
             h,
@@ -63,6 +111,14 @@ void main() {
           final chip = find.widgetWithText(FilterChip, blueTagName);
           expect(tester.widget<FilterChip>(chip).selected, isTrue);
           expect(GetIt.I<PeopleTagsCase>().tags.single.color, 5);
+          // The section is no longer empty after the first tag is saved.
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.text(copy.constellationTagsSection),
+            ),
+            findsOneWidget,
+          );
           expect(
             h.membershipBatches,
             isEmpty,

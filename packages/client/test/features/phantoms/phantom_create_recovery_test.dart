@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:tentura/app/sentry/sentry_init.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
@@ -27,6 +29,46 @@ const _launchLabel = 'Open add-person sheet';
 
 void main() {
   for (final locale in ['en', 'ru']) {
+    testWidgets(
+      'single-person capacity refusal shows local copy without a Sentry issue ($locale)',
+      (tester) async {
+        final owner = _OwnerPeople(activeCount: privatePersonLimit);
+        final transport = _RecordingTransport();
+        final options = SentryFlutterOptions();
+        configureSentryOptions(options);
+        options
+          ..dsn = 'https://public@example.invalid/1'
+          ..transport = transport
+          ..tracesSampleRate = 0
+          ..enableLogs = false;
+        await tester.runAsync(() async {
+          // Pass the same Flutter options configured by the app without
+          // installing Flutter integrations in the test binding.
+          // ignore: invalid_use_of_internal_member
+          await Sentry.init((_) {}, options: options);
+        });
+        addTearDown(Sentry.close);
+
+        await _withOpenSheet(tester, owner, locale, (copy) async {
+          const control = 'Unexpected error after single-person save';
+          await tester.runAsync(() async {
+            await _tapSave(tester, copy);
+            await Sentry.captureException(StateError(control));
+          });
+          _expectRefusedCreate(tester, owner, copy);
+          expectFullCapacityMessage(
+            tester,
+            find.text(copy.contactImportCapReached, findRichText: true),
+          );
+          expect(
+            transport.events.map((event) => event.throwable.toString()),
+            orderedEquals([contains(control)]),
+            reason: 'Only the unexpected control error should reach Sentry',
+          );
+        });
+      },
+    );
+
     testWidgets(
       'a full map shows the capacity message and preserves the name ($locale)',
       (tester) async {
@@ -257,4 +299,18 @@ final class _OwnerPeople {
     (remote) => PhantomRepository(remote).delete(id: _personToRemove),
     responseFor: respond,
   );
+}
+
+final class _RecordingTransport implements Transport {
+  final events = <SentryEvent>[];
+
+  @override
+  Future<SentryId?> send(SentryEnvelope envelope) async {
+    for (final item in envelope.items) {
+      if (item.originalObject case final SentryEvent event) {
+        events.add(event);
+      }
+    }
+    return envelope.header.eventId;
+  }
 }

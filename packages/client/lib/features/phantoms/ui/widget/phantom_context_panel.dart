@@ -293,6 +293,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
               onClose: widget.onClose,
             ),
             TenturaStatusText(status, maxLines: null),
+            if (person?.inviteState == PhantomInviteState.none)
+              TenturaStatusText(l10n.personInviteNotSent, maxLines: null),
             if (editable != null) ..._details(context, editable),
           ],
         ),
