@@ -57,7 +57,7 @@ import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
-import 'mcp_tool_call.dart' show mcpPersonUnavailable;
+import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
 part 'mcp_invitation_reads.dart';
 
@@ -262,7 +262,7 @@ final class McpPeopleReads {
                   ),
           };
         } on IdNotFoundException {
-          throw _personUnavailable;
+          throw mcpPersonUnavailable;
         }
       },
       outputFields: const ['slugs'],
