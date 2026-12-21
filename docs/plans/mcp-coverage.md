@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests (`b01`–`b10` only)
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` as exactly ten entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart`. There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/` as exactly eleven entrypoints: `b01_pg_test.dart` through `b10_pg_test.dart` and `n01_pg_test.dart` (personal knowledge). There is no `b11_pg_test.dart` or other `bNN_pg_test.dart` beyond `b10`. Plan milestone codes such as **B11** in [mcp-community-parity.md](mcp-community-parity.md) and `owner: "B11"` on inventory rows name delivery owners, not another parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -50,18 +50,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 16 |
-| partial | 70 |
-| missing | 288 |
-| excluded | 111 |
+| full | 43 |
+| partial | 67 |
+| missing | 264 |
+| excluded | 112 |
 
-Total rows: 485.
+Total rows: 486.
 
 By surface:
 
-- GraphQL: full 12, partial 49, missing 261, excluded 15
-- REST/media: full 2, partial 2, missing 11, excluded 40
-- non-GQL: full 0, partial 19, missing 16, excluded 46
+- GraphQL: full 37, partial 47, missing 238, excluded 15
+- REST/media: full 3, partial 2, missing 10, excluded 40
+- non-GQL: full 1, partial 18, missing 16, excluded 47
 - MCP-only: full 2, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -93,6 +93,38 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - grant management: 13 rows
 - internal/dev: 26 rows
 - sessions: 8 rows
+
+## N01 Manage personal knowledge
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n01_pg_test.dart` exercises OAuth MCP, the viewer's GraphQL and Hasura reads, owner-authenticated avatar downloads and operation replay. `tentura_person_get` reports private photo availability; the app downloads the bytes via its authenticated GET, never a public link. For batched profile data request `include_profile`; for tag explanations request `include_explanation`.
+
+- `gql.CapabilityPrivateLabelSet` full: Capability Private Label Set (mutation, capability) — `tentura_person_private_labels_set`
+- `gql.CapabilitySetViewerVisible` full: Capability Set Viewer Visible (mutation, capability) — `tentura_capability_set_viewer_visible`
+- `gql.CapabilityTagEvidence` full: Capability Tag Evidence (query, capability) — `tentura_person_tag_evidence`
+- `gql.ContactDelete` full: Contact Delete (mutation, contacts) — `tentura_contact_delete`
+- `gql.ContactSet` full: Contact Set (mutation, contacts) — `tentura_person_update`
+- `gql.ContextAdd` full: Context Add (mutation, context) — `tentura_context_add`
+- `gql.ContextDelete` full: Context Delete (mutation, context) — `tentura_context_delete`
+- `gql.ContextFetch` full: Context Fetch (query, context) — `tentura_contexts_list`
+- `gql.FriendsFetch` full: Friends Fetch (query, friends) — `tentura_people_list`
+- `gql.MyContacts` full: My Contacts (query, contacts) — `tentura_contacts_list`
+- `gql.MyPrivateLabelsForUser` full: My Private Labels For User (query, capability) — `tentura_person_private_labels`
+- `gql.PeopleListMetaFetch` full: People List Meta Fetch (query, friends) — `tentura_people_list`
+- `gql.PersonCapabilityCues` full: Person Capability Cues (query, capability) — `tentura_person_get`
+- `gql.PersonNote` full: Person Note (query, phantoms) — `tentura_person_get`
+- `gql.PersonNoteDelete` full: Person Note Delete (mutation, phantoms) — `tentura_person_note_delete`
+- `gql.PersonNoteSearch` full: Person Note Search (query, phantoms) — `tentura_person_note_search`
+- `gql.PersonNoteUpsert` full: Person Note Upsert (mutation, phantoms) — `tentura_person_update`
+- `gql.PersonPrivateAvatarDelete` full: Person Private Avatar Delete (mutation, phantoms) — `tentura_person_photo_delete`
+- `gql.PersonPrivateAvatarUpload` full: Person Private Avatar Upload (mutation, phantoms) — `tentura_person_update`
+- `gql.PhantomCapabilityLabels` full: Phantom Capability Labels (query, capability) — `tentura_person_private_labels`
+- `gql.PhantomCapabilityLabelsSet` full: Phantom Capability Labels Set (mutation, capability) — `tentura_person_update`
+- `gql.SeedRoutingAttestation` full: Seed Routing Attestation (mutation, capability) — `tentura_seed_routing_attestation`
+- `gql.SubjectiveTags` full: Subjective Tags (query, capability) — `tentura_person_get`
+- `gql.TagExplanation` full: Tag Explanation (query, capability) — `tentura_person_tag_evidence`
+- `gql.UsersFetchByIds` full: Users Fetch By Ids (query, profile) — `tentura_people_context`
+- `route.get.api-v2-private-avatars` full: Download a private avatar of a person in my Field — `tentura_person_get`
+- `screen.FriendsScreen` full: Open Friends Screen (navigation) — `tentura_people_list`
 
 ## Missing work
 
@@ -429,36 +461,6 @@ Plan milestone only — not a `b11_pg_test.dart` parity entrypoint (see [Agent p
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
-
-### N01 Manage personal knowledge
-
-- `gql.CapabilityPrivateLabelSet` missing: Capability Private Label Set (mutation, capability)
-- `gql.CapabilitySetViewerVisible` missing: Capability Set Viewer Visible (mutation, capability)
-- `gql.CapabilityTagEvidence` partial: Capability Tag Evidence (query, capability)
-- `gql.ContactDelete` missing: Contact Delete (mutation, contacts)
-- `gql.ContactSet` missing: Contact Set (mutation, contacts)
-- `gql.ContextAdd` missing: Context Add (mutation, context)
-- `gql.ContextDelete` missing: Context Delete (mutation, context)
-- `gql.ContextFetch` missing: Context Fetch (query, context)
-- `gql.FriendsFetch` partial: Friends Fetch (query, friends)
-- `gql.MyContacts` missing: My Contacts (query, contacts)
-- `gql.MyPrivateLabelsForUser` missing: My Private Labels For User (query, capability)
-- `gql.PeopleListMetaFetch` missing: People List Meta Fetch (query, friends)
-- `gql.PersonCapabilityCues` missing: Person Capability Cues (query, capability)
-- `gql.PersonNote` missing: Person Note (query, phantoms)
-- `gql.PersonNoteDelete` missing: Person Note Delete (mutation, phantoms)
-- `gql.PersonNoteSearch` missing: Person Note Search (query, phantoms)
-- `gql.PersonNoteUpsert` missing: Person Note Upsert (mutation, phantoms)
-- `gql.PersonPrivateAvatarDelete` missing: Person Private Avatar Delete (mutation, phantoms)
-- `gql.PersonPrivateAvatarUpload` missing: Person Private Avatar Upload (mutation, phantoms)
-- `gql.PhantomCapabilityLabels` missing: Phantom Capability Labels (query, capability)
-- `gql.PhantomCapabilityLabelsSet` missing: Phantom Capability Labels Set (mutation, capability)
-- `gql.SeedRoutingAttestation` missing: Seed Routing Attestation (mutation, capability)
-- `gql.SubjectiveTags` missing: Subjective Tags (query, capability)
-- `gql.TagExplanation` missing: Tag Explanation (query, capability)
-- `gql.UsersFetchByIds` missing: Users Fetch By Ids (query, profile)
-- `route.get.api-v2-private-avatars` missing: Download a private avatar of a person in my Field
-- `screen.FriendsScreen` partial: Open Friends Screen (navigation)
 
 ### N02 Manage invitations and phantom lifecycle
 

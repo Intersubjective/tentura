@@ -67,7 +67,8 @@
     "recipients_unavailable",
     "cap_reached",
     "tag_limit_reached",
-    "check_external_draft"
+    "check_external_draft",
+    "invalid_context"
   ],
   "restrictions": [
     "scope",
@@ -158,6 +159,27 @@
         "request_not_found"
       ]
     },
+    "tentura_capability_set_viewer_visible": {
+      "kind": "outward",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "person_unavailable"
+      ]
+    },
     "tentura_connect": {
       "kind": "outward",
       "scopes": [
@@ -178,7 +200,78 @@
         "person_unavailable"
       ]
     },
+    "tentura_contact_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
     "tentura_contacts_check": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_contacts_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_context_add": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "invalid_context"
+      ]
+    },
+    "tentura_context_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "invalid_context"
+      ]
+    },
+    "tentura_contexts_list": {
       "kind": "read",
       "scopes": [
         "tentura.read"
@@ -605,6 +698,79 @@
         "person_unavailable"
       ]
     },
+    "tentura_person_note_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_note_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_person_photo_delete": {
+      "kind": "destructive",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay",
+        "confirmation"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_private_labels": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
+    "tentura_person_private_labels_set": {
+      "kind": "private",
+      "scopes": [
+        "people.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "person_unavailable"
+      ]
+    },
     "tentura_person_remove": {
       "kind": "destructive",
       "scopes": [
@@ -650,6 +816,81 @@
         "operation_in_progress",
         "person_unavailable",
         "stale_fence"
+      ]
+    },
+    "tentura_post_draft": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable",
+        "invalid_lifetime"
+      ]
+    },
+    "tentura_post_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
+      ]
+    },
+    "tentura_post_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_post_publish": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "post_unavailable",
+        "invalid_post",
+        "invalid_recipients",
+        "invalid_note",
+        "recipients_unavailable"
+      ]
+    },
+    "tentura_post_recipients": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
       ]
     },
     "tentura_profile_update": {
@@ -750,16 +991,6 @@
       ],
       "reasonCodes": []
     },
-    "tentura_request_state": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
     "tentura_request_publish": {
       "kind": "outward",
       "scopes": [
@@ -804,6 +1035,16 @@
         "request_not_found"
       ]
     },
+    "tentura_request_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
     "tentura_request_share": {
       "kind": "outward",
       "scopes": [
@@ -826,6 +1067,16 @@
         "request_unavailable",
         "preapproval_not_allowed"
       ]
+    },
+    "tentura_request_state": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     },
     "tentura_request_update": {
       "kind": "outward",
@@ -859,15 +1110,26 @@
       ],
       "reasonCodes": []
     },
-    "tentura_request_search": {
-      "kind": "read",
+    "tentura_seed_routing_attestation": {
+      "kind": "outward",
       "scopes": [
-        "tentura.read"
+        "people.write"
       ],
       "restrictions": [
-        "scope"
+        "scope",
+        "replay",
+        "confirmation",
+        "outward_budget",
+        "outward_text"
       ],
-      "reasonCodes": []
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "confirmation_required",
+        "confirmation_refused",
+        "rate_limited",
+        "person_unavailable"
+      ]
     },
     "tentura_share_cancel": {
       "kind": "destructive",
@@ -950,81 +1212,6 @@
         "operation_in_progress",
         "rate_limited",
         "person_unavailable"
-      ]
-    },
-    "tentura_post_draft": {
-      "kind": "private",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "replay"
-      ],
-      "reasonCodes": [
-        "operation_id_reused",
-        "operation_in_progress",
-        "post_unavailable",
-        "invalid_lifetime"
-      ]
-    },
-    "tentura_post_publish": {
-      "kind": "outward",
-      "scopes": [
-        "requests.write"
-      ],
-      "restrictions": [
-        "scope",
-        "confirmation",
-        "outward_budget",
-        "replay",
-        "outward_text"
-      ],
-      "reasonCodes": [
-        "confirmation_required",
-        "confirmation_refused",
-        "operation_id_reused",
-        "operation_in_progress",
-        "rate_limited",
-        "post_unavailable",
-        "invalid_post",
-        "invalid_recipients",
-        "invalid_note",
-        "recipients_unavailable"
-      ]
-    },
-    "tentura_post_list": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": []
-    },
-    "tentura_post_get": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": [
-        "post_unavailable"
-      ]
-    },
-    "tentura_post_recipients": {
-      "kind": "read",
-      "scopes": [
-        "tentura.read"
-      ],
-      "restrictions": [
-        "scope"
-      ],
-      "reasonCodes": [
-        "post_unavailable"
       ]
     }
   },
@@ -3160,11 +3347,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation CapabilityPrivateLabelSet in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
       "outputSchema": "selection set of CapabilityPrivateLabelSet (capabilityPrivateLabelSet) in packages/client/lib/features/capability/data/gql/capability_private_label_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CapabilitySetViewerVisible",
@@ -3177,11 +3372,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation CapabilitySetViewerVisible in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
       "outputSchema": "selection set of CapabilitySetViewerVisible (capabilitySetViewerVisible) in packages/client/lib/features/capability/data/gql/capability_set_viewer_visible.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_capability_set_viewer_visible"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/phantoms/phantom_capability_picker_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CapabilityTagEvidence",
@@ -3204,9 +3407,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_tag_evidence_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "gql.ClosureDone",
@@ -3711,11 +3914,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation ContactDelete in packages/client/lib/features/contacts/data/gql/contact_delete.graphql",
       "outputSchema": "selection set of ContactDelete (contactDelete) in packages/client/lib/features/contacts/data/gql/contact_delete.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contact_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContactSet",
@@ -3728,11 +3939,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation ContactSet in packages/client/lib/features/contacts/data/gql/contact_set.graphql",
       "outputSchema": "selection set of ContactSet (contactSet) in packages/client/lib/features/contacts/data/gql/contact_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/constellation_link_hints_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextAdd",
@@ -3745,11 +3964,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of mutation ContextAdd in packages/client/lib/features/context/data/gql/context_add.graphql",
       "outputSchema": "selection set of ContextAdd (insert_user_context_one) in packages/client/lib/features/context/data/gql/context_add.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_context_add"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/context/context_add_dialog_title_limit_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextDelete",
@@ -3762,11 +3989,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of mutation ContextDelete in packages/client/lib/features/context/data/gql/context_delete.graphql",
       "outputSchema": "selection set of ContextDelete (delete_user_context_by_pk) in packages/client/lib/features/context/data/gql/context_delete.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_context_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ContextFetch",
@@ -3779,11 +4014,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of query ContextFetch in packages/client/lib/features/context/data/gql/context_fetch.graphql",
       "outputSchema": "selection set of ContextFetch (user_context) in packages/client/lib/features/context/data/gql/context_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contexts_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CreateComplaint",
@@ -4310,9 +4553,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "gql.GraphEdgesBetween",
@@ -4953,11 +5196,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query MyContacts in packages/client/lib/features/contacts/data/gql/contacts_fetch_mine.graphql",
       "outputSchema": "selection set of MyContacts (myContacts) in packages/client/lib/features/contacts/data/gql/contacts_fetch_mine.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_contacts_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/settings/email_discoverability_surfaces_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyEffectiveLimits",
@@ -5053,11 +5304,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query MyPrivateLabelsForUser in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
       "outputSchema": "selection set of MyPrivateLabelsForUser (myPrivateLabelsForUser) in packages/client/lib/features/capability/data/gql/my_private_labels_for_user.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyRoutingTags",
@@ -5256,11 +5515,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PeopleListMetaFetch in packages/client/lib/features/friends/data/gql/people_list_meta_fetch.graphql",
       "outputSchema": "selection set of PeopleListMetaFetch (peopleListMeta) in packages/client/lib/features/friends/data/gql/people_list_meta_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_people_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/people_list_meta_edge_cases_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonAutoTagMembers",
@@ -5324,11 +5591,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonCapabilityCues in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
       "outputSchema": "selection set of PersonCapabilityCues (personCapabilityCues) in packages/client/lib/features/capability/data/gql/person_capability_cues_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/domain/capability/person_capability_cues_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonFieldItems",
@@ -5383,11 +5658,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonNote in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNote (personNote) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteDelete",
@@ -5400,11 +5683,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonNoteDelete in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteDelete (personNoteDelete) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_note_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteSearch",
@@ -5417,11 +5708,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PersonNoteSearch in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteSearch (personNoteSearch) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_note_search"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonNoteUpsert",
@@ -5434,11 +5733,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonNoteUpsert in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
       "outputSchema": "selection set of PersonNoteUpsert (personNoteUpsert) in packages/client/lib/features/phantoms/data/gql/person_note.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonPrivateAvatarDelete",
@@ -5451,11 +5758,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonPrivateAvatarDelete in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
       "outputSchema": "selection set of PersonPrivateAvatarDelete (personPrivateAvatarDelete) in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_photo_delete"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/private_avatar_upload_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonPrivateAvatarUpload",
@@ -5468,11 +5783,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PersonPrivateAvatarUpload in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
       "outputSchema": "selection set of PersonPrivateAvatarUpload (personPrivateAvatarUpload) in packages/client/lib/features/phantoms/data/gql/person_private_avatar.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PersonSharedContexts",
@@ -5754,11 +6077,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query PhantomCapabilityLabels in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabels (phantomCapabilityLabels) in packages/client/lib/features/capability/data/gql/phantom_capability_labels.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_private_labels"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomCapabilityLabelsSet",
@@ -5771,11 +6102,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation PhantomCapabilityLabelsSet in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
       "outputSchema": "selection set of PhantomCapabilityLabelsSet (phantomCapabilityLabelsSet) in packages/client/lib/features/capability/data/gql/phantom_capability_labels_set.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/people/phantom_capability_labels_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PhantomCreate",
@@ -6873,11 +7212,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of mutation SeedRoutingAttestation in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
       "outputSchema": "selection set of SeedRoutingAttestation (seedRoutingAttestation) in packages/client/lib/features/capability/data/gql/seed_routing_attestation.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_seed_routing_attestation"
+      ],
+      "visibleUnder": [
+        "full",
+        "people.write"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.SetBeaconStatus",
@@ -7012,11 +7359,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query SubjectiveTags in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
       "outputSchema": "selection set of SubjectiveTags (subjectiveTags) in packages/client/lib/features/capability/data/gql/subjective_tags_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_person_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.TagExplanation",
@@ -7029,11 +7384,19 @@
       "authorization": "user session JWT; V2 resolver checks credentials",
       "inputSchema": "variables of query TagExplanation in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
       "outputSchema": "selection set of TagExplanation (tagExplanation) in packages/client/lib/features/capability/data/gql/tag_explanation_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_tag_evidence"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/query_capability_projection_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserAvailabilityPause",
@@ -7250,11 +7613,19 @@
       "authorization": "user session JWT; Hasura role user row permissions",
       "inputSchema": "variables of query UsersFetchByIds in packages/client/lib/features/profile/data/gql/users_fetch_by_ids.graphql",
       "outputSchema": "selection set of UsersFetchByIds (user) in packages/client/lib/features/profile/data/gql/users_fetch_by_ids.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/client/test/features/beacon_create/post_bud_invite_picker_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.health",
@@ -7390,11 +7761,19 @@
       "authorization": "route middleware (session cookie or bearer JWT)",
       "inputSchema": "HTTP request to GET /api/v2/private-avatars",
       "outputSchema": "HTTP response of PrivateAvatarDownloadController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "tools": [
+        "tentura_person_get"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.api-v2-invite-code-preview",
@@ -8676,9 +9055,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N01",
-      "testPath": "packages/server/test/agent/mcp/mcp_people_list_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/n01_pg_test.dart"
     },
     {
       "id": "screen.GraphScreen",
@@ -9629,6 +10008,24 @@
       "status": "excluded",
       "exclusion": "device-only",
       "exclusionReason": "SharedPreferences in beacon_child_command_store.dart keeps UI state in this device's local preferences. An assistant has no device; it returns links and text in its tool results and reads the same data through its own tools.",
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+    },
+    {
+      "id": "device.follow_disclosure_preferences.SharedPreferences.1",
+      "action": "Remember first presentation of the follow disclosure on this device",
+      "surface": "non-GQL",
+      "deviceCall": "SharedPreferences",
+      "uiEntry": "packages/client/lib/features/beacon_view/data/repository/follow_disclosure_preferences.dart",
+      "transport": "device platform API, no server call",
+      "liveHandler": "packages/client/lib/features/beacon_view/data/repository/follow_disclosure_preferences.dart#FollowDisclosurePreferences",
+      "authorization": "local device user",
+      "inputSchema": "arguments of SharedPreferences",
+      "outputSchema": "device side effect only",
+      "tools": [],
+      "visibleUnder": [],
+      "status": "excluded",
+      "exclusion": "device-only",
+      "exclusionReason": "The first-run disclosure flag lives only in local preferences on this device, not on the server.",
       "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
     },
     {

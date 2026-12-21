@@ -20,8 +20,8 @@ class CapabilityTagEvidenceRepository implements CapabilityTagEvidencePort {
     required TagEvidenceCursor? cursor,
   }) async {
     const pageSize = CapabilityTagEvidencePort.pageSize;
-    // Subject–actor blocks exclude evidence for third parties before paging.
-    // A viewer–actor block redacts identity, not the event, even on self-view.
+    // Filter hidden sources before LIMIT so they cannot affect pagination.
+    // Request visibility is independent: redact only the linked Request.
     final rows = await _database
         .customSelect(
           r'''
@@ -35,6 +35,9 @@ WITH page AS (
           AND created_at >= now() - $6 * interval '1 second')
       OR (source_type IN (1, 4) AND created_at >= now() - $7 * interval '1 second'))
     AND ($1 = $2 OR NOT public.block_hides($2, observer_user_id))
+    AND (observer_user_id = $1 OR
+         (NOT public.block_hides($1, observer_user_id)
+          AND public.person_are_mutually_visible($1, observer_user_id, '')))
     AND NOT EXISTS (
       SELECT 1 FROM public.person_capability_event
       WHERE observer_user_id = $1 AND subject_user_id = $2 AND tag_slug = $3
@@ -47,10 +50,7 @@ WITH page AS (
   ORDER BY created_at DESC, id DESC LIMIT $8
 )
 SELECT p.id, p.created_at::text AS occurred_at, p.source_type,
-       CASE WHEN p.observer_user_id = $1
-              OR (NOT public.block_hides($1, p.observer_user_id)
-                  AND public.person_are_mutually_visible($1, p.observer_user_id, ''))
-            THEN p.observer_user_id END AS actor_id,
+       p.observer_user_id AS actor_id,
        p.beacon_id IS NULL OR b.id IS NOT NULL AS beacon_visible,
        b.id AS beacon_id, b.title
 FROM page p
@@ -77,7 +77,7 @@ ORDER BY p.created_at DESC, p.id DESC
         4 => TagEvidenceKind.seed,
         final source => throw StateError('Unexpected evidence source: $source'),
       };
-      final actor = row.readNullable<String>('actor_id');
+      final actor = row.read<String>('actor_id');
       final own = actor == viewerId;
       events.add((
         kind: kind,

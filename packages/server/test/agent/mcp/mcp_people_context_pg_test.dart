@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'dart:convert';
@@ -16,6 +16,7 @@ import 'package:tentura_server/utils/id.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/query_counter.dart';
+import 'mcp_knowledge_pg_fixture.dart';
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 
@@ -258,6 +259,109 @@ VALUES (@id, @viewer, @peer, 'pets', 0, true)
     },
     (fixture) {
       test(
+        'batch profiles give both block directions and missing IDs the same unavailable result at constant SQL cost',
+        () async {
+          final mcp = fixture();
+          final people = PeopleReadPgFixture(mcp);
+          final viewer = await KnowledgeViewer.create(
+            mcp,
+            await people.createUser('Owner'),
+          );
+          final ids = <String>[];
+          for (var i = 0; i < 50; i++) {
+            final id = await people.createUser('Member $i');
+            await people.voteFor(viewer.id, id);
+            ids.add(id);
+          }
+          final blocker = await people.createUser('Secret blocker');
+          final blocked = await people.createUser('Secret blocked');
+          final missing = generateId('U');
+          for (final id in [blocker, blocked]) {
+            await people.voteFor(viewer.id, id);
+            await people.voteFor(id, viewer.id);
+          }
+          await _block(mcp, blocker, viewer.id);
+          await _block(mcp, viewer.id, blocked);
+          Future<JsonObject> batch(List<String> requested) =>
+              viewer.read(_tool, {
+                'person_ids': requested,
+                // Keep the legacy context-only unavailable shape intact.
+                'include_profile': true,
+              });
+          final requested = [ids.first, blocker, blocked, missing];
+          await batch(ids); // warm the viewer caches
+          Future<(int, JsonObject)> measure(List<String> requested) async {
+            counter.reset();
+            final output = await batch(requested);
+            final count = counter.count;
+            expect(output.keys, ['items']);
+            final rows = jsonRows(output['items']);
+            expect(rows.map((item) => item['id']), orderedEquals(requested));
+            for (final item in rows.where((row) => ids.contains(row['id']))) {
+              expect(item, containsPair('myVote', 1));
+            }
+            return (count, output);
+          }
+
+          final (one, _) = await measure([ids.first]);
+          expect(one, greaterThan(0));
+          expect((await measure(ids)).$1, one);
+          final (mixed, output) = await measure(requested);
+          expect(
+            mixed,
+            one,
+            reason: 'Blocked and missing IDs must not trigger lookups per ID',
+          );
+          final (largeMixed, large) = await measure([
+            ...ids.take(47),
+            blocker,
+            blocked,
+            missing,
+          ]);
+          expect(largeMixed, mixed);
+          final rows = jsonRows(output['items']);
+          final restricted = rows.skip(1).toList();
+          expect(jsonRows(large['items']).skip(47).toList(), restricted);
+          final code = restricted.first['code'];
+          expect(
+            code,
+            isA<String>().having((s) => s.trim(), 'reason code', isNotEmpty),
+          );
+          final reference = {...restricted.first}..remove('id');
+          expect(reference, {'status': 'unavailable', 'code': code});
+          for (final row in restricted) {
+            final restriction = {...row}..remove('id');
+            expect(jsonEncode(restriction), jsonEncode(reference));
+          }
+          expect(rows.first['displayName'], readText('Member 0'));
+          expect(rows.first['myVote'], 1);
+          expect(
+            rows.first.keys,
+            containsAll(['help_tags', 'sharedRequests', 'sharedContexts']),
+          );
+          // Permuting unavailable inputs must not cause a sort by cause.
+          final reversed = await batch(requested.reversed.toList());
+          expect(reversed, {'items': rows.reversed.toList()});
+          for (final name in ['Secret blocker', 'Secret blocked']) {
+            expect(jsonEncode(output), isNot(contains(name)));
+          }
+          // UsersFetchByIds profile fields must be available for the visible
+          // person, not just the existing short name and help tags.
+          final created =
+              (await mcp.oauth.query(
+                    'SELECT created_at FROM public."user" WHERE id = @id',
+                    {'id': ids.first},
+                  )).single.single!
+                  as DateTime;
+          expect(rows.first['createdAt'], isA<String>());
+          expect(
+            DateTime.parse(rows.first['createdAt']! as String).toUtc(),
+            created.toUtc(),
+          );
+        },
+      );
+
+      test(
         'reads 50 people with the same number of SQL statements as one',
         () async {
           final harness = fixture();
@@ -417,3 +521,12 @@ VALUES (@witness, @peer, 'pets', 2, 1),
     {'witness': witness, 'peer': peer},
   );
 }
+
+Future<void> _block(
+  McpPgFixture mcp,
+  String by,
+  String target,
+) => mcp.oauth.query(
+  'INSERT INTO public.user_block (blocker_id, blocked_id, origin_id) VALUES (@by, @target, @by)',
+  {'by': by, 'target': target},
+);

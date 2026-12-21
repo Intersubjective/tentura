@@ -40,6 +40,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `empty_profile_update`: The profile update named no field to change. Send at least one field.
 - `invalid_display_name`: The display name is empty or too long. Ask the user for another name.
 - `invalid_handle`: The handle was rejected, for example for its format or because it is taken. Ask the user for another handle.
+- `invalid_context`: Supply a context name of 3 to 32 characters.
 - `invalid_tie_endpoints`: A tie needs at least one person not on Tentura and must start with the user or their own contact. Check both IDs.
 - `tie_unavailable`: One of the people in the tie is not available. Refresh the people list.
 - `conflict`: The Field changed since you read it. Read the Field again and redo the change.

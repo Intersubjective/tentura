@@ -64,14 +64,25 @@ SELECT EXISTS (
     return row.read<bool>('visible');
   }
 
-  Future<Map<String, int>> votesToward(
+  Future<
+    Map<String, ({int vote, bool trustsViewer, bool mutual, String createdAt})>
+  >
+  profiles(
     String ownerId,
     List<String> personIds,
   ) async {
     if (personIds.isEmpty) return const {};
     final rows = await _db
         .customSelect(
-          r'SELECT object, amount FROM public.vote_user WHERE subject = $1 AND object = ANY($2::text[])',
+          r'''
+SELECT u.id, u.created_at::text AS created_at,
+       public.user_get_my_vote(u, viewer.session) AS vote,
+       public.user_get_trusts_viewer(u, viewer.session) AS trusts_viewer,
+       public.user_get_is_mutual_friend(u, viewer.session) AS mutual
+FROM public."user" u
+CROSS JOIN (SELECT json_build_object('x-hasura-user-id', $1::text) AS session) viewer
+WHERE u.id = ANY($2::text[]) AND NOT public.block_hides($1, u.id)
+''',
           variables: [
             Variable.withString(ownerId),
             Variable<List<String>>(personIds, PgTypes.textArray),
@@ -80,7 +91,14 @@ SELECT EXISTS (
         .get();
     return {
       for (final row in rows)
-        row.read<String>('object'): row.read<int>('amount'),
+        row.read<String>('id'): (
+          vote: row.read<int>('vote'),
+          trustsViewer: row.read<bool>('trusts_viewer'),
+          mutual: row.read<bool>('mutual'),
+          createdAt: DateTime.parse(
+            row.read<String>('created_at'),
+          ).toUtc().toIso8601String(),
+        ),
     };
   }
 }

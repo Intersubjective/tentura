@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_knowledge_writes.dart';
 import 'mcp_onboarding_resume.dart';
 import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
@@ -125,7 +126,10 @@ final class McpToolCall {
     required bool modern,
     bool exfiltrationConfirmId = false,
   }) async {
-    if (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint)) {
+    final outwardEdit = knowledgeEditIsOutward(name);
+    final privateEdit = outwardEdit == false;
+    if (!privateEdit &&
+        (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
       final Map<String, Object?> output;
       try {
         output = await tool.invoke(arguments);
@@ -161,6 +165,9 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
+    if (outwardEdit != null && id == null && echoedId == null) {
+      throw const FormatException('Expected operation_id');
+    }
     final operationId = switch (id) {
       final String explicit => explicit,
       _ => echoedId ?? const Uuid().v4(),
@@ -250,10 +257,11 @@ final class McpToolCall {
     final canPromptForm =
         supportsForm && !(exfiltrationConfirmId && privateMatch != null);
     final requiresConfirmation =
+        outwardEdit == true ||
         privateMatch != null ||
         switch (principal.policy.confirmMode) {
           AgentConfirmMode.negativeOnly => tool.destructiveHint,
-          AgentConfirmMode.allOutward => true,
+          AgentConfirmMode.allOutward => !privateEdit || tool.destructiveHint,
           AgentConfirmMode.none => false,
         };
     final claim = await operations.claim(
@@ -301,6 +309,17 @@ final class McpToolCall {
           final prepared = preparesInvites
               ? await invokeMcpBatch(tool, business)
               : null;
+          // Private edits use the same claim, confirmation and owner lock,
+          // but never reserve an outward unit, even at the daily limit.
+          if (privateEdit) {
+            final output = await tool.invoke(business);
+            await operations.complete(
+              key,
+              fence,
+              AgentOperationResult.fromToolOutput(output),
+            );
+            return (value: _result(output), forwardAlertCount: null);
+          }
           return _budget.runOutward(
             principal: principal,
             now: clock.now(),
