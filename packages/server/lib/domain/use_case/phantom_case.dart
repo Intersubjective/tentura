@@ -968,6 +968,7 @@ final class PhantomCase {
               code,
               created: created.contains(invite.phantomId),
               share: invite.share,
+              shareQueued: unshared.contains(invite.phantomId),
             )
           else
             invite,
