@@ -262,7 +262,7 @@ class _BeaconRoomSurfaceState extends State<BeaconRoomSurface> {
     return TenturaTechCard(
       borderOverride: context.tt.paneBorder,
       radius: TenturaRadii.pane,
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.only(bottom: TenturaSpacing.chatActionGap),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
