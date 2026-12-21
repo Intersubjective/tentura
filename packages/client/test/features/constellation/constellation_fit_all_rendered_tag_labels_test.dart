@@ -1,6 +1,7 @@
 @TestOn('vm')
 library;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
@@ -428,7 +429,7 @@ void main() {
   );
 
   testWidgets(
-    'Field tag and magnet labels follow the node zoom threshold only on phones',
+    'Field tag and magnet labels follow the node zoom threshold only for touch input',
     (tester) async {
       await _withField(
         tester,
@@ -497,6 +498,14 @@ void main() {
           addTearDown(() => tester.binding.setSurfaceSize(null));
           await _settle(tester);
           expect(tester.getSize(find.byType(Scaffold)), desktop);
+          // A desktop has a mouse, which keeps reading them at overview.
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(
+            location: tester.getCenter(find.byType(Scaffold)),
+          );
+          addTearDown(mouse.removePointer);
           await frameAt(detail);
           expectReadableLabels();
           await zoomTo(overview);
@@ -508,7 +517,7 @@ void main() {
             {'zoomed out': overviewFromNear, 'zoomed in': overviewFromFar},
             {'zoomed out': <String>{}, 'zoomed in': <String>{}},
             reason:
-                'Phone overview hides both map captions at the same '
+                'Touch overview hides both map captions at the same '
                 'scale that hides the node name, from either direction.',
           );
         },
@@ -520,6 +529,137 @@ void main() {
           ),
         ],
       );
+    },
+  );
+  testWidgets(
+    'Overview hides field tag and magnet labels for touch input, whatever the window width',
+    (tester) async {
+      // With a mouse, overview zoom keeps the labels in a narrow window and
+      // in a wide one; once the only pointer is touch, the same wide window
+      // hides them like a phone does. The platform stays the same so the
+      // pointer kind and the zoom are the only things that change.
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await _withField(
+          tester,
+          kPhoneSurface,
+          (cubit) async {
+            final graph = cubit.graphController;
+            final hullLabel = find.widgetWithText(TextButton, _tag.name);
+            final labels = {
+              'tag hull': hullLabel,
+              'magnet': _visibleMagnetLabel,
+            };
+            final centre = constellationCanvasCentrePoint();
+            final focus = Offset.lerp(
+              Offset(centre.x, centre.y),
+              _tagScenePoint,
+              0.5,
+            )!;
+            const detail = kConstellationDistrictDetailScale + 0.01;
+            const overview = kConstellationDistrictDetailScale - 0.01;
+
+            Future<void> frameAt(double scale) async {
+              graph.fitToRect(
+                Rect.fromCenter(center: focus, width: 100, height: 100),
+                maxScale: scale,
+              );
+              await _settle(tester);
+              expect(graph.cameraScale, closeTo(scale, 1e-6));
+            }
+
+            Future<void> zoomTo(double scale) async {
+              graph.zoomBy(scale / graph.cameraScale);
+              await _settle(tester);
+              expect(graph.cameraScale, closeTo(scale, 1e-6));
+            }
+
+            Set<String> readableLabels() => {
+              for (final MapEntry(key: name, value: label) in labels.entries)
+                if (label.hitTestable().evaluate().isNotEmpty) name,
+            };
+
+            final mouse = await tester.createGesture(
+              kind: PointerDeviceKind.mouse,
+            );
+            await mouse.addPointer(
+              location: tester.getCenter(find.byType(Scaffold)),
+            );
+            var mouseConnected = true;
+            addTearDown(() async {
+              if (mouseConnected) await mouse.removePointer();
+            });
+            await _settle(tester);
+            expect(tester.getSize(find.byType(Scaffold)), kPhoneSurface);
+            await frameAt(detail);
+            expect(readableLabels(), labels.keys.toSet());
+            await zoomTo(overview);
+            final narrowMouse = readableLabels();
+
+            const wide = Size(1280, 800);
+            await tester.binding.setSurfaceSize(wide);
+            await _settle(tester);
+            expect(tester.getSize(find.byType(Scaffold)), wide);
+            await frameAt(detail);
+            expect(readableLabels(), labels.keys.toSet());
+            await zoomTo(overview);
+            final wideMouse = readableLabels();
+
+            // Only the pointer changes: the mouse goes away and the window is
+            // touched instead.
+            await frameAt(detail);
+            await mouse.removePointer();
+            mouseConnected = false;
+            final touch = await tester.startGesture(
+              Offset(wide.width - 4, wide.height - 4),
+            );
+            await touch.up();
+            await _settle(tester);
+            expect(tester.getSize(find.byType(Scaffold)), wide);
+            expect(defaultTargetPlatform, TargetPlatform.linux);
+            expect(readableLabels(), labels.keys.toSet());
+            await zoomTo(overview);
+            final wideTouch = readableLabels();
+
+            // Still touch-only, back in the narrow window.
+            await tester.binding.setSurfaceSize(kPhoneSurface);
+            await _settle(tester);
+            expect(tester.getSize(find.byType(Scaffold)), kPhoneSurface);
+            await frameAt(detail);
+            expect(readableLabels(), labels.keys.toSet());
+            await zoomTo(overview);
+            final narrowTouch = readableLabels();
+            expect(tester.takeException(), isNull);
+
+            expect(
+              {
+                'narrow mouse window': narrowMouse,
+                'wide mouse window': wideMouse,
+                'wide touch window': wideTouch,
+                'narrow touch window': narrowTouch,
+              },
+              {
+                'narrow mouse window': labels.keys.toSet(),
+                'wide mouse window': labels.keys.toSet(),
+                'wide touch window': <String>{},
+                'narrow touch window': <String>{},
+              },
+              reason:
+                  'Label suppression at overview zoom follows the pointer '
+                  'kind and zoom, not the window width.',
+            );
+          },
+          restoreSavedTag: true,
+          memberList: [
+            PersonTagMembers(
+              tagId: _tag.id,
+              personIds: const ['ann', 'bob', 'cid'],
+            ),
+          ],
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     },
   );
 }

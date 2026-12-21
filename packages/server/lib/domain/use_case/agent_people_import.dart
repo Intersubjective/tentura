@@ -64,7 +64,9 @@ final class AgentPeopleImport {
     }
     final byKey = <String, ImportedPerson>{};
     final byEmail = <String, Set<String>>{};
+    final people = <String, ImportedPerson>{};
     void remember(ImportedPerson person) {
+      people[person.id] = person;
       if (person.keyDigest case final key?) byKey[key] = person;
       for (final email in person.emails.whereType<String>()) {
         (byEmail[email] ??= {}).add(person.id);
@@ -83,9 +85,7 @@ final class AgentPeopleImport {
           return const SharedAddress();
         }
         final prior = byKey[keyDigest];
-        if (prior != null &&
-            (prior.emails.length != emails.length ||
-                !prior.emails.containsAll(emails))) {
+        if (prior != null && !_sameAddresses(prior, emails)) {
           return ChangedEmail(prior.id);
         }
         if (matches.length > 1 ||
@@ -97,6 +97,16 @@ final class AgentPeopleImport {
       if (matches.isNotEmpty) {
         final id = matches.reduce((a, b) => a.compareTo(b) < 0 ? a : b);
         if (keyDigest != null) {
+          // A key binds only to a person whose saved addresses are exactly
+          // its own: a key naming some of them would read as a changed
+          // address on the next import.
+          if (people[id] case final person?
+              when !_sameAddresses(
+                person,
+                emails,
+              )) {
+            return const SharedAddress();
+          }
           bound[id] = keyDigest;
           byKey[keyDigest] = (
             id: id,
@@ -116,6 +126,12 @@ final class AgentPeopleImport {
 
     return contacts.map(resolveOne).toList();
   }
+
+  /// A saved address the selection does not name reads as null, so any such
+  /// address makes the sets differ.
+  static bool _sameAddresses(ImportedPerson person, List<String> emails) =>
+      person.emails.length == emails.toSet().length &&
+      person.emails.containsAll(emails);
 
   // Only indexes and counts supplement the usual ordered entity effects.
   // No address, client key, or discovery result belongs in an audit receipt.

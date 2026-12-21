@@ -107,7 +107,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `screen.BeaconScreen` partial: Open Beacon Screen (navigation)
 - `screen.InvolvedBeaconScreen` partial: Open Involved Beacon Screen (navigation)
 
-`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
+`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded, steward, offered, context), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
 
 ### B03 Explain reachability and batch people context
 

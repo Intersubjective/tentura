@@ -224,7 +224,8 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
   test(
     'documented checkout audit succeeds with exact row totals and no unlisted operations, routes or tools',
     () async {
-      baselineCommit();
+      // Needs no git history (the baseline is checked above), so it also
+      // runs in a shallow CI checkout.
       final command = RegExp(
         r'`([^`\n]*check_mcp_coverage\.dart[^`\n]*)`|^\s*([^\n`]*check_mcp_coverage\.dart[^\n]*)$',
         multiLine: true,
@@ -267,7 +268,5 @@ Future<void> main() => McpPgFixture.register('inventory', (fixture) {
       }
     },
     timeout: const Timeout(Duration(minutes: 5)),
-    // CI runs the same audit directly in its mcp-parity job.
-    skip: shallowCiHistorySkip,
   );
 });

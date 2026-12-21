@@ -618,7 +618,11 @@ final class McpPeopleReads {
           ),
           // A later row owns this slice; its page shape is already fixed.
           _RequestStateSection.obligations => _emptyPage,
-          _RequestStateSection.media => await _requestMedia(beaconId, media),
+          _RequestStateSection.media => await _requestMedia(
+            beaconId,
+            viewerId,
+            media,
+          ),
           _RequestStateSection.links => await _requestLinks(
             beaconId,
             viewerId,
@@ -664,7 +668,11 @@ final class McpPeopleReads {
     };
   }
 
-  Future<_Json> _requestMedia(String beaconId, _PageRequest page) async {
+  Future<_Json> _requestMedia(
+    String beaconId,
+    String viewerId,
+    _PageRequest page,
+  ) async {
     final after = switch (page.after) {
       null => null,
       final String payload => switch (jsonDecode(payload)) {
@@ -674,6 +682,7 @@ final class McpPeopleReads {
     };
     final rows = await _beacons.listRequestImages(
       beaconId: beaconId,
+      viewerId: viewerId,
       after: after,
       limit: page.limit + 1,
     );

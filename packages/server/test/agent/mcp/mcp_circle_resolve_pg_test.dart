@@ -664,6 +664,203 @@ WHERE m.owner_id = @owner AND m.phantom_id = @created
       },
     );
 
+    test(
+      'a key naming only some addresses of a saved person answers the same on every import',
+      () async {
+        final seeded = await add('seed', [
+          const {
+            'name': 'Alice',
+            'emails': ['alice@example.com', 'alice@work.example.com'],
+          },
+          const {
+            'name': 'Bea',
+            'emails': ['bea@example.com', 'bea@work.example.com'],
+          },
+        ]);
+        final seededIds = {
+          for (final entry in jsonRows(seeded['created']))
+            entry['rowIndex']: entry['id']! as String,
+        };
+        expect(seededIds.keys, unorderedEquals([0, 1]), reason: '$seeded');
+        final id = seededIds[0]!;
+        final bea = seededIds[1]!;
+        final partial = _person('k-alice', 'alice@example.com', name: 'Alice');
+        // How each row was classified, without per-operation detail: the
+        // bucket, the person id it names and any conflict reason.
+        Map<String, Object?> classification(JsonObject result) => {
+          for (final field in ['created', 'existing', 'conflicts', 'refused'])
+            field: [
+              for (final entry in jsonRows(result[field]))
+                {
+                  'rowIndex': entry['rowIndex'],
+                  if (field != 'created') 'id': entry['id'],
+                  'reason': entry['reason'],
+                },
+            ],
+        };
+        final first = await add('partial-1', [partial]);
+        final countsAfterFirst = await personCounts();
+        final again = await add('partial-2', [partial]);
+        expect(
+          jsonEncode(again['conflicts']),
+          isNot(contains('changed_email')),
+          reason:
+              'The key never named the second address, so nothing changed: '
+              '$first then $again',
+        );
+        // Whatever a partial key is answered (the saved person, or a
+        // conflict), it must not bind the key to that person, so the next
+        // import under a fresh operation answers it the same way.
+        expect(
+          classification(again),
+          classification(first),
+          reason: 'The same import must answer the same: $first then $again',
+        );
+        // Binding needs the exact saved address set, so a key naming only
+        // one of Alice's addresses is never answered as Alice.
+        for (final (label, result) in [('first', first), ('again', again)]) {
+          expect(
+            jsonRows(result['existing']).where((entry) => entry['id'] == id),
+            isEmpty,
+            reason:
+                'The $label import bound a partial key to the saved person: '
+                '$result',
+          );
+        }
+        expect(await personCounts(), countsAfterFirst);
+        expect(
+          await contacts(),
+          containsAll([
+            [id, 'Alice', 'email', 'alice@example.com'],
+            [id, 'Alice', 'email', 'alice@work.example.com'],
+          ]),
+        );
+        // A key naming exactly the saved addresses (another person, so the
+        // partial key above cannot interfere) still finds the person.
+        final exact = {
+          'name': 'Bea',
+          'emails': ['bea@work.example.com', 'bea@example.com'],
+          'client_key': 'k-bea-full',
+        };
+        final beforeExact = await personCounts();
+        for (final operation in ['exact-1', 'exact-2']) {
+          final result = await add(operation, [exact]);
+          expect(result['existing'], [
+            {'rowIndex': 0, 'id': bea},
+          ], reason: operation);
+          expect(result['conflicts'], isEmpty, reason: operation);
+        }
+        expect(await personCounts(), beforeExact);
+      },
+    );
+
+    test(
+      'a dry run of repeated new rows matches the advertised output schema',
+      () async {
+        final tools = listedMcpTools(await listMcpTools(harness.probe, token));
+        final output =
+            tools.singleWhere((tool) => tool['name'] == _add)['outputSchema']!
+                as JsonObject;
+        List<Object?> required(String field) =>
+            (((output['properties']! as JsonObject)[field]!
+                        as JsonObject)['items']!
+                    as JsonObject)['required']!
+                as List<Object?>;
+        const row = {
+          'name': 'Alice',
+          'emails': ['alice@example.com'],
+        };
+        final rows = [row, row];
+        final preview = await add('repeat', rows, dryRun: true);
+        for (final field in ['created', 'existing', 'conflicts', 'refused']) {
+          for (final entry in jsonRows(preview[field])) {
+            expect(
+              entry.keys,
+              containsAll(required(field)),
+              reason: '$field entry $entry in $preview',
+            );
+          }
+        }
+        final committed = await add('repeat', rows);
+        for (final field in ['created', 'existing', 'conflicts', 'refused']) {
+          expect(
+            jsonRows(preview[field]).map((entry) => entry['rowIndex']),
+            jsonRows(committed[field]).map((entry) => entry['rowIndex']),
+            reason: 'Preview and commit classify $field alike',
+          );
+        }
+      },
+    );
+
+    test(
+      'an import that runs longer than one operation lease still commits once',
+      () async {
+        // Each saved person takes 14 s, so five rows outlast a 60 s lease.
+        await harness.oauth.query(r'''
+CREATE OR REPLACE FUNCTION public.test_slow_phantom_insert() RETURNS trigger
+LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(14); RETURN NEW; END $$
+''');
+        await harness.oauth.query('''
+CREATE TRIGGER test_slow_phantom_insert AFTER INSERT ON public.phantom
+FOR EACH ROW EXECUTE FUNCTION public.test_slow_phantom_insert()
+''');
+        var dropped = false;
+        Future<void> dropTrigger() async {
+          if (dropped) return;
+          dropped = true;
+          await harness.oauth.query(
+            'DROP TRIGGER IF EXISTS test_slow_phantom_insert ON public.phantom',
+          );
+          await harness.oauth.query(
+            'DROP FUNCTION IF EXISTS public.test_slow_phantom_insert()',
+          );
+        }
+
+        addTearDown(dropTrigger);
+        final rows = [
+          for (var i = 0; i < 5; i++) _person('slow-$i', 'slow$i@example.com'),
+        ];
+        final started = DateTime.now();
+        final result = await add('slow', rows);
+        expect(
+          DateTime.now().difference(started),
+          greaterThan(const Duration(seconds: 60)),
+          reason: 'The import must outlast the lease for this test to count',
+        );
+        await dropTrigger();
+        expect(result['conflicts'], isEmpty, reason: '$result');
+        expect(result['refused'], isEmpty, reason: '$result');
+        final created = jsonRows(result['created']);
+        expect(
+          created.map((entry) => entry['rowIndex']),
+          [0, 1, 2, 3, 4],
+          reason: '$result',
+        );
+        final ids = created.map((entry) => entry['id']).toSet();
+        expect(ids, hasLength(5));
+        expect(await personCounts(), {'phantoms': 5, 'points': 5});
+        expect(
+          await effects('slow'),
+          unorderedEquals([
+            for (final id in ids) [id, 'created'],
+          ]),
+        );
+        final state = await harness.oauth.query(
+          '''
+SELECT o.state FROM public.agent_operation o
+JOIN public.agent_grant g ON g.id = o.grant_id
+WHERE g.user_id = @owner AND o.tool = @tool AND o.operation_id = 'slow'
+''',
+          {'owner': owner, 'tool': _add},
+        );
+        expect(state.map((row) => row.single), ['done']);
+        // A retry replays the committed answer without writing again.
+        expect(await add('slow', rows), result);
+        expect(await personCounts(), {'phantoms': 5, 'points': 5});
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+
     group('Selected circle tool schemas', () {
       Future<JsonObject> schema(String name) async {
         final tools = listedMcpTools(await listMcpTools(harness.probe, token));

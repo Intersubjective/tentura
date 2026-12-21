@@ -281,7 +281,7 @@ void main({bool auditLiveCoverage = false}) {
           'tentura_overview':
               '059332478615c1dc582b4f7a5cfb3b77a16a2962d619ea4f66d0657123dca246',
           'tentura_people_add':
-              '9a97ed79ec0260c5e62e67422e23c15cb42db13072e3982519c5854eb00d4822',
+              'b274ad701f9951c2b64d4009d153487976a230cee33256264d31e6c0d3f65e43',
           'tentura_people_context':
               '2b4c5b22167fb7926b319f7e62563cf1994c06a30e03d5d7575534a192f75e8f',
           'tentura_people_list':
@@ -313,7 +313,7 @@ void main({bool auditLiveCoverage = false}) {
           'tentura_request_reopen':
               'c9ec02c66ce5f8d4600fb798c9fa453a78c63a5e7a1939f764872535787bfe3d',
           'tentura_request_search':
-              '12e2766b32f711eaaacc48108ed6198601a0d85794dcf6361d991660d4710176',
+              'dab7cb803d71acd2521c1d8caf611b17ac31966bcee9657a6ef2ca36bb808cd1',
           'tentura_request_share':
               'ffc0ca6e620da8ac49c5941b678554d70794cb7194abc5954ccb98575c36d111',
           'tentura_request_state':
@@ -1415,7 +1415,7 @@ void main({bool auditLiveCoverage = false}) {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '8a9395a39d5d2292de0d6882b0498d0cff35b9f5e1030fad800d66741b947ea9';
+            '80ad33045a036cedd643cec5d08321135c25c7b0e50a94464e63b6c17a756d38';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {

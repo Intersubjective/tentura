@@ -26,17 +26,6 @@ const _count = {'type': 'integer', 'minimum': 0};
 /// The app import's hint (M5): it never identifies the account.
 const mcpAlreadyOnTentura =
     'Already on Tentura — send them an invite yourself.';
-const _people = {
-  'type': 'array',
-  'items': {
-    'type': 'object',
-    'properties': {
-      'rowIndex': _count,
-      'id': _string,
-    },
-    'required': ['rowIndex', 'id'],
-  },
-};
 
 McpPrincipalTool mcpPeopleAdd(
   PhantomCase people,
@@ -82,7 +71,19 @@ McpPrincipalTool mcpPeopleAdd(
           'required': ['rowIndex'],
         },
       },
-      'existing': _people,
+      'existing': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          // A preview omits the id of a person this same import would
+          // create (a repeated new row), as it does in created.
+          'properties': {
+            'rowIndex': _count,
+            'id': _string,
+          },
+          'required': ['rowIndex'],
+        },
+      },
       'conflicts': {
         'type': 'array',
         'items': {

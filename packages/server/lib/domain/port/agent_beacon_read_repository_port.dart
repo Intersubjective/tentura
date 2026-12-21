@@ -1,10 +1,18 @@
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+/// How the viewer relates to a readable Request, closest first.
 enum AgentBeaconRelation {
   author,
   helper,
   forwarded,
+  steward,
+
+  /// The viewer has a pending help offer on it.
+  offered,
+
+  /// Readable through a parent or child Request the viewer is a member of.
+  context,
 }
 
 typedef AgentBeaconListItem = ({
@@ -84,10 +92,11 @@ abstract interface class AgentBeaconReadRepositoryPort {
     required String viewerId,
   });
 
-  /// Images of a Request in gallery order, after [after]. The caller has
-  /// already authorized the Request.
+  /// Images of a Request in gallery order, after [after]; none when
+  /// [viewerId] cannot read the Request (same rule as [readRequest]).
   Future<List<AgentRequestImage>> listRequestImages({
     required String beaconId,
+    required String viewerId,
     required AgentRequestImageKey? after,
     required int limit,
   });

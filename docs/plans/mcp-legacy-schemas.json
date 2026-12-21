@@ -1702,8 +1702,7 @@
                 }
               },
               "required": [
-                "rowIndex",
-                "id"
+                "rowIndex"
               ]
             }
           },
@@ -2739,7 +2738,10 @@
             "enum": [
               "author",
               "helper",
-              "forwarded"
+              "forwarded",
+              "steward",
+              "offered",
+              "context"
             ]
           },
           "cursor": {
