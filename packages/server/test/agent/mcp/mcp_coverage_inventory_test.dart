@@ -253,7 +253,7 @@ void main({bool auditLiveCoverage = false}) {
           'tentura_discussion_post':
               'abf1c9a7d574a2c1998de694b3f7377c1f6aad73e82f8f473b71ca3c8ba977d4',
           'tentura_discussion_read':
-              '3c2c1d11fe64cf8c289c57b2a8bf5330db2eecc406682ea5c281aeb8d0c55608',
+              'a45aefef4833c071a0464f16eea238918f71c73204c9e53d3b905e9c0ce3221b',
           'tentura_field_arrange':
               'e6a666ef516ac63c4cb0f38e74c6692b220265ce3196ed876d9f9232363463a7',
           'tentura_field_get':
@@ -1415,7 +1415,7 @@ void main({bool auditLiveCoverage = false}) {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '80ad33045a036cedd643cec5d08321135c25c7b0e50a94464e63b6c17a756d38';
+            '41fee31d05d8602f4cee9bc3a444532d6d5d512eb4c7df88c582e7f172124468';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {

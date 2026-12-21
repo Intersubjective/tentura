@@ -46,16 +46,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 21 |
-| partial | 70 |
-| missing | 283 |
+| full | 23 |
+| partial | 69 |
+| missing | 282 |
 | excluded | 115 |
 
 Total rows: 489.
 
 By surface:
 
-- GraphQL: full 12, partial 49, missing 260, excluded 15
+- GraphQL: full 14, partial 48, missing 259, excluded 15
 - REST/media: full 5, partial 2, missing 8, excluded 42
 - non-GQL: full 1, partial 19, missing 15, excluded 48
 - MCP-only: full 3, partial 0, missing 0, excluded 10
@@ -218,11 +218,13 @@ Circle cooperation by day 7, repeat work and new organizers by day 30 are measur
 
 ### M01 Read structured conversations
 
+Rows `gql.RoomMessageList` and `gql.RoomMessageTarget` are full through `tentura_discussion_read`. Each item keeps the app's projection for the same viewer: `replyTo` (hidden or deleted parents give `null`), `mentions` and `mentionSpans`, `quotedFact` and `linkedFactCardId`, attachment metadata (no URL or storage key; downloads are M02), `editedAt` (the app keeps no per-revision history), `reactions` and `myReaction`, system notices as `event` with `authorId` `null`, `linkedItem`, `linkedPollingId` and `promotedRequestId` (only when the viewer can read the child). The optional `message_id` looks up one item in the same scope through `BeaconRoomCase.readDiscussion`; a message the viewer cannot see, from another Request, from the other scope or that does not exist returns the same `-32602`. The other rows below stay with M01.
+
+Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and PostgreSQL) runs the existing `mcp_discussion_read_pg_test.dart`, `mcp_discussion_structured_read_pg_test.dart` and `mcp_discussion_read_inventory_test.dart`.
+
 - `gql.BeaconLobby` missing: Beacon Lobby (query, beacon_lobby)
 - `gql.BeaconRoomStateGet` missing: Beacon Room State Get (query, beacon_threads)
 - `gql.BeaconThreadsList` missing: Beacon Threads List (query, beacon_threads)
-- `gql.RoomMessageList` partial: Room Message List (query, beacon_threads)
-- `gql.RoomMessageTarget` missing: Room Message Target (query, beacon_threads)
 - `screen.BeaconLobbyScreen` missing: Open Beacon Lobby Screen (navigation)
 - `screen.ConversationsScreen` partial: Open Conversations Screen (navigation)
 

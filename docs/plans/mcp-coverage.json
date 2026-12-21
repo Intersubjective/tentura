@@ -6750,9 +6750,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "M01",
-      "testPath": "packages/server/test/agent/mcp/mcp_discussion_read_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m01_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageMarkSemanticDone",
@@ -6803,15 +6802,22 @@
       "operation": "RoomMessageTarget",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.roomMessageTarget",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query RoomMessageTarget in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql",
-      "outputSchema": "selection set of RoomMessageTarget (roomMessageTarget) in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "M01",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.roomMessageTarget; MCP tentura_discussion_read with message_id (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.read",
+      "inputSchema": "variables of query RoomMessageTarget in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql; tools/list inputSchema of tentura_discussion_read (message_id)",
+      "outputSchema": "selection set of RoomMessageTarget (roomMessageTarget) in packages/client/lib/features/beacon_threads/data/gql/room_message_target.graphql; tools/list outputSchema of tentura_discussion_read",
+      "tools": [
+        "tentura_discussion_read"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/m01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomNowLineUpdate",
