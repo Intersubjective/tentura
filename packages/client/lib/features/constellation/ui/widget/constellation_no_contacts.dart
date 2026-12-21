@@ -26,20 +26,29 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
   static const bannerKey = Key('constellation.no_contacts');
 
+  static bool _visible(ConstellationState state, String viewerId) =>
+      state.viewMode == ConstellationViewMode.map &&
+      state.tagView == null &&
+      !state.isComposing &&
+      state.field?.peers.every((person) => person.id == viewerId) == true;
+
+  static bool showsNoAccounts(
+    ConstellationState state,
+    String viewerId,
+  ) => state.field?.phantoms.isNotEmpty == true && _visible(state, viewerId);
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
+          previous.isComposing != current.isComposing ||
           previous.field != current.field ||
           previous.viewMode != current.viewMode ||
           previous.tagView != current.tagView,
       builder: (context, state) {
         final field = state.field;
         final cubit = context.read<ConstellationCubit>();
-        if (field == null ||
-            state.viewMode != ConstellationViewMode.map ||
-            state.tagView != null ||
-            field.peers.any((person) => person.id != cubit.viewerId)) {
+        if (field == null || !_visible(state, cubit.viewerId)) {
           return const SizedBox.shrink();
         }
         final hasPeopleWithoutAccounts = field.phantoms.isNotEmpty;
@@ -48,15 +57,18 @@ class ConstellationNoContactsBanner extends StatelessWidget {
 
         final l10n = L10n.of(context)!;
         final tt = context.tt;
-        return TenturaNotice.inset(
+        final compact =
+            hasPeopleWithoutAccounts &&
+            context.windowClass == WindowClass.compact;
+        final notice = TenturaNotice.inset(
           key: bannerKey,
           title: hasPeopleWithoutAccounts
               ? l10n.constellationNoAccountsTitle
               : l10n.constellationNoContactsTitle,
-          message: l10n.trustWidensReachHint,
+          message: compact ? null : l10n.trustWidensReachHint,
           padding: EdgeInsetsDirectional.symmetric(
             horizontal: tt.screenHPadding,
-            vertical: tt.rowGap,
+            vertical: compact ? tt.tightGap : tt.rowGap,
           ),
           child: Wrap(
             spacing: tt.rowGap,
@@ -80,6 +92,16 @@ class ConstellationNoContactsBanner extends StatelessWidget {
                     child: Text(l10n.personCreateEntry),
                   ),
             ],
+          ),
+        );
+        if (!compact) return notice;
+        // Keep both actions in view above the map. The longer explanation
+        // is available on long press instead of pushing the filters away.
+        return Tooltip(
+          message: l10n.trustWidensReachHint,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: notice,
           ),
         );
       },

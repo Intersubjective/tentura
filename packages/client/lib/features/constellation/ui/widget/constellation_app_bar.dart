@@ -18,12 +18,12 @@ import '../bloc/constellation_selection_cubit.dart';
 import 'constellation_create_entry.dart';
 import 'constellation_filter_bar.dart';
 import 'constellation_layout_history_sheet.dart';
+import 'constellation_no_contacts.dart';
 import 'constellation_person_search.dart';
 import 'constellation_selection_layers.dart';
 import 'constellation_suggested_tie.dart';
 
-/// Largest system text scale at which the phone title may still be scaled
-/// down to fit (#659); above it the title keeps the reader's size.
+/// Default limit for fitting the phone title to the available space (#659).
 const double _kTitleShrinkMaxTextScale = 1.05;
 
 /// App-bar row for the constellation field: title, optional legend, filters,
@@ -49,6 +49,9 @@ class ConstellationAppBarRow extends StatelessWidget {
     return BlocBuilder<ConstellationCubit, ConstellationState>(
       buildWhen: (previous, current) =>
           previous.isComposing != current.isComposing ||
+          previous.field?.peers != current.field?.peers ||
+          previous.field?.phantoms.isEmpty != current.field?.phantoms.isEmpty ||
+          previous.tagView != current.tagView ||
           previous.placementPhase != current.placementPhase ||
           previous.viewMode != current.viewMode ||
           previous.filterCapabilitySlugs != current.filterCapabilitySlugs ||
@@ -206,10 +209,16 @@ class ConstellationAppBarRow extends StatelessWidget {
     if (compact) {
       final textScaler = MediaQuery.textScalerOf(context);
       final titleStyle = theme.textTheme.titleLarge;
-      // A single switch saves one target without shrinking any hit box.
+      // Keep Create beside the other actions when the notice invites
+      // adding people. One view switch leaves room for the Field title.
+      final noAccounts = ConstellationNoContactsBanner.showsNoAccounts(
+        state,
+        cubit.viewerId,
+      );
       final singleSwitch =
+          noAccounts ||
           constraints.maxWidth <
-          (createButton == null ? 5 : 6) * kMinInteractiveDimension;
+              (createButton == null ? 5 : 6) * kMinInteractiveDimension;
       final showCreateInline =
           createButton != null &&
           (singleSwitch ||
@@ -225,12 +234,12 @@ class ConstellationAppBarRow extends StatelessWidget {
                           )));
       return Row(
         children: [
-          // Never cut to "F…": a title that does not fit is scaled down
-          // whole instead — but only at the default text size. Under a
-          // larger system text size shrinking it would undo the reader's
-          // choice, so it keeps that size and ellipsizes.
+          // Preserve enlarged type unless the five-action onboarding row
+          // needs to fit the short Field title whole.
           Expanded(
-            child: textScaler.scale(1) > _kTitleShrinkMaxTextScale
+            child:
+                textScaler.scale(1) > _kTitleShrinkMaxTextScale &&
+                    (!noAccounts || arranging)
                 ? Text(
                     title,
                     style: titleStyle,

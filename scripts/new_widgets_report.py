@@ -154,11 +154,13 @@ def print_changes(label, changed, existing):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
+    refs = parser.add_mutually_exclusive_group()
+    refs.add_argument("base", nargs="?", help="Git base ref (report default: HEAD)")
+    refs.add_argument("--base", dest="base_ref", metavar="REF", help="Git base ref")
     parser.add_argument("--forbid-additions", action="store_true",
                         help="Reject Widget additions since base (or ALLOY_GATE_BASE) except exact approved replacements")
     args = parser.parse_args()
-    base_ref = args.base
+    base_ref = args.base_ref if args.base_ref is not None else args.base
     if args.forbid_additions and base_ref is None:
         base_ref = os.environ.get("ALLOY_GATE_BASE")
         if not base_ref:

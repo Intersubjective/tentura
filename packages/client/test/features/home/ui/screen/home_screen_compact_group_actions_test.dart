@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -51,6 +52,8 @@ import '../../../../support/field_toolbar_checks.dart';
 import '../../../../support/people_tags_widget_harness.dart';
 import '../../../../support/phone_surface.dart';
 import '../../../../support/remote_wire_harness.dart';
+import '../../../../support/root_title_expectations.dart';
+import '../../../../support/typography_expectations.dart';
 import '../../../my_work/my_work_test_support.dart';
 
 class _Accounts implements AttentionAccountPort {
@@ -119,6 +122,7 @@ Future<_Session> _load(
   WidgetTester tester,
   String viewerId, {
   bool withPhantom = false,
+  bool noAccounts = false,
   bool overflow = false,
 }) async {
   late _Session result;
@@ -134,10 +138,17 @@ Future<_Session> _load(
           now: DateTime.now().toUtc(),
         ),
     ],
-    contacts: const {_amy: 'Анна', _bob: 'Борис'},
+    contacts: noAccounts
+        ? {viewerId: 'Я'}
+        : const {_amy: 'Анна', _bob: 'Борис'},
   );
+  final root = response['constellationField'] as Map<String, dynamic>;
+  if (noAccounts) {
+    // The viewer is a peer, not their own direct contact.
+    root['directContactIds'] = <String>[];
+    root['edges'] = <Object?>[];
+  }
   if (overflow) {
-    final root = response['constellationField'] as Map<String, dynamic>;
     root['requests'] = [for (var i = 0; i < 16; i++) _request(i, viewerId)];
   }
   await tester.runAsync(
@@ -161,7 +172,7 @@ Future<_Session> _load(
   expect(sent.map((r) => r.operationName), contains('ConstellationFieldFetch'));
   expect(
     result.field.state.field!.peers.map((p) => p.id),
-    containsAll([_amy, _bob]),
+    noAccounts ? equals([viewerId]) : containsAll([_amy, _bob]),
   );
   return result;
 }
@@ -232,6 +243,7 @@ Future<ValueNotifier<_Session>> _pump(
   double inset = 0,
   Size size = kPhoneSurface,
   bool toolbar = false,
+  bool noAccounts = false,
   bool overflow = false,
 }) async {
   tester.view
@@ -243,6 +255,7 @@ Future<ValueNotifier<_Session>> _pump(
       tester,
       'Uviewer000001',
       withPhantom: toolbar,
+      noAccounts: noAccounts,
       overflow: overflow,
     ),
   );
@@ -314,7 +327,7 @@ Future<ValueNotifier<_Session>> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  if (!overflow) session.value.field.dismissFieldHoldHint();
+  if (!overflow && !noAccounts) session.value.field.dismissFieldHoldHint();
   await tester.pumpAndSettle();
   expect(MediaQuery.sizeOf(tester.element(_body)), size);
   if (size.width < 600) _expectNav(tester, _fieldIndex);
@@ -377,8 +390,17 @@ void _expectSlot(WidgetTester tester) {
 const _small = Size(320, 568);
 const _wide = Size(1280, 800);
 
-Future<ConstellationCubit> _toolbar(WidgetTester tester, Size size) async {
-  final session = await _pump(tester, size: size, toolbar: true);
+Future<ConstellationCubit> _toolbar(
+  WidgetTester tester,
+  Size size, {
+  bool noAccounts = false,
+}) async {
+  final session = await _pump(
+    tester,
+    size: size,
+    toolbar: true,
+    noAccounts: noAccounts,
+  );
   final context = tester.element(_body);
   expect(
     Localizations.localeOf(context).languageCode,
@@ -476,6 +498,134 @@ Future<void> _exerciseMapCommands(
       find.byKey(TestIds.key(TestIds.graphNode(id))).hitTestable(),
       findsOneWidget,
     );
+  }
+}
+
+final _banner = find.byKey(const Key('constellation.no_contacts'));
+final _arrangingTools = find.byKey(
+  const Key('constellation.arranging.toolbar'),
+);
+final _holdHint = find.byKey(const Key('constellation.field_hold_hint'));
+
+Future<ConstellationCubit> _pumpNoAccounts(
+  WidgetTester tester,
+  Size size,
+) async {
+  final field = await _toolbar(tester, size, noAccounts: true);
+  expect(tester.takeException(), isNull);
+  expect(field.state.viewMode, ConstellationViewMode.map);
+  expect(field.state.field!.phantoms, isNotEmpty);
+  _expectNoAccountsTitle(tester);
+  return field;
+}
+
+void _expectNoAccountsTitle(WidgetTester tester) {
+  expect(_banner, findsOneWidget);
+  final l10n = L10n.of(tester.element(_banner))!;
+  _expectInView(tester, titleIn(_banner, l10n.constellationNoAccountsTitle));
+}
+
+// A scroll strip can lay out a full-size child but paint only a few pixels
+// of it. Check the actual ancestor clips as well as the screen bounds.
+Rect _expectInView(WidgetTester tester, Finder target) {
+  expect(target, findsOneWidget);
+  final rect = tester.getRect(target);
+  expect(rect.isEmpty, isFalse, reason: '$target');
+  var viewport = Offset.zero & MediaQuery.sizeOf(tester.element(target));
+  var child = tester.renderObject<RenderObject>(target);
+  for (var parent = child.parent; parent != null; parent = parent.parent) {
+    final clip = parent.describeApproximatePaintClip(child);
+    if (clip != null) {
+      viewport = viewport.intersect(
+        MatrixUtils.transformRect(parent.getTransformTo(null), clip),
+      );
+    }
+    child = parent;
+  }
+  expect(
+    viewport.intersect(rect),
+    rect,
+    reason: '$target clipped by $viewport',
+  );
+  return rect;
+}
+
+void _expectClearTarget(WidgetTester tester, Finder target) {
+  final rect = tester.getRect(target);
+  expect(
+    rect.shortestSide,
+    greaterThanOrEqualTo(kMinInteractiveDimension),
+    reason: '$target: $rect',
+  );
+  expect(rect.overlaps(tester.getRect(_banner)), isFalse, reason: '$target');
+  final hits = tester.hitTestOnBinding(rect.center).path.map((e) => e.target);
+  expect(hits, contains(tester.renderObject(target)), reason: '$target: $rect');
+  expect(hits, isNot(contains(tester.renderObject(_banner))));
+}
+
+void _expectFilters(WidgetTester tester) {
+  final strip = find.byKey(const Key('constellation.show'));
+  final row = _expectInView(tester, strip);
+  expect(row.overlaps(tester.getRect(_banner)), isFalse);
+  expect(row.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  final chips = find.descendant(
+    of: strip,
+    matching: find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('constellation.show.') &&
+          !key.value.endsWith('.count');
+    }),
+  );
+  expect(chips, findsWidgets);
+  var visible = 0;
+  for (final widget in tester.widgetList<Widget>(chips)) {
+    final chip = find.byWidget(widget);
+    final rect = tester.getRect(chip);
+    // Horizontal scrolling is intentional. Never skip a vertically cut chip
+    // or use hitTestable() to decide which chips to test.
+    if (rect.center.dx < row.left || rect.center.dx >= row.right) continue;
+    visible++;
+    expect(rect.top, greaterThanOrEqualTo(row.top));
+    expect(rect.bottom, lessThanOrEqualTo(row.bottom));
+    _expectClearTarget(tester, chip);
+  }
+  expect(visible, greaterThan(0), reason: 'No filter is in view in $row');
+}
+
+void _expectArrangingTools(WidgetTester tester) {
+  _expectNoAccountsTitle(tester);
+  final toolbar = _expectInView(tester, _arrangingTools);
+  expect(toolbar.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  expect(toolbar.overlaps(tester.getRect(_banner)), isFalse);
+  // Arranging can hide the hint. If both are shown they must not overlap.
+  if (_holdHint.evaluate().isNotEmpty) {
+    final hint = _expectInView(tester, _holdHint);
+    expect(hint.overlaps(toolbar), isFalse);
+    expect(hint.overlaps(tester.getRect(_banner)), isFalse);
+  }
+  for (final action in ['undo', 'redo', 'select', 'more']) {
+    final control = find.byKey(Key('constellation.arranging.$action'));
+    _expectInView(tester, control);
+    _expectClearTarget(tester, control);
+  }
+}
+
+void _expectBannerActions(WidgetTester tester) {
+  final context = tester.element(_banner);
+  final l10n = L10n.of(context)!;
+  for (final button in [
+    find.widgetWithText(
+      FilledButton,
+      l10n.constellationInvitePeopleWithoutAccounts,
+    ),
+    if (context.read<ConstellationCubit>().phantomsEnabled)
+      find.widgetWithText(TextButton, l10n.personCreateEntry),
+  ]) {
+    final action = find.descendant(of: _banner, matching: button);
+    final rect = _expectInView(tester, action);
+    expect(rect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+    expect(action.hitTestable(), findsOneWidget);
   }
 }
 
@@ -1220,4 +1370,81 @@ void main() {
       _expectNav(tester, _fieldIndex);
     },
   );
+
+  group('no-accounts banner', () {
+    setUpAll(loadBundledBodyFont);
+
+    for (final size in [_small, kPhoneSurface, _wide]) {
+      final surface = '${size == _wide ? 'EN' : 'RU'} $size';
+      testWidgets('Arranging tools and filters stay usable at $surface', (
+        tester,
+      ) async {
+        await _pumpNoAccounts(tester, size);
+        await _tap(tester, fieldArrange);
+        expect(tester.takeException(), isNull);
+        expect(_selection(tester).state.arranging, isTrue);
+        _expectArrangingTools(tester);
+        _expectFilters(tester);
+        if (size != _wide) _expectBannerActions(tester);
+      });
+
+      testWidgets('Field title, filters and account actions fit at $surface', (
+        tester,
+      ) async {
+        await _pumpNoAccounts(tester, size);
+        final l10n = L10n.of(tester.element(_body))!;
+        final title = titleIn(rootToolbar(_screen), l10n.constellationTitle);
+        final rect = _expectInView(tester, title);
+        expect(rect.overlaps(tester.getRect(_banner)), isFalse);
+        final paragraph = tester.renderObject<RenderParagraph>(title);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        final fullWidth = TextPainter.computeWidth(
+          text: paragraph.text,
+          textDirection: paragraph.textDirection,
+          textScaler: paragraph.textScaler,
+          locale: paragraph.locale,
+        );
+        expect(
+          paragraph.size.width,
+          greaterThanOrEqualTo(fullWidth),
+          reason: 'The full title “${l10n.constellationTitle}” must fit',
+        );
+        _expectFilters(tester);
+        if (size != _wide) {
+          expectCompactFieldRow(tester, width: size.width);
+          _expectBannerActions(tester);
+        }
+      });
+
+      if (size == _wide) continue;
+      testWidgets(
+        'dismissing the hold hint keeps the banner and Arranging tools at $surface',
+        (tester) async {
+          final field = await _pumpNoAccounts(tester, size);
+          expect(field.state.visibility.fieldHoldHintDismissed, isFalse);
+          final hint = _expectInView(tester, _holdHint);
+          expect(hint.overlaps(tester.getRect(_banner)), isFalse);
+          if (_arrangingTools.evaluate().isNotEmpty) {
+            expect(hint.overlaps(tester.getRect(_arrangingTools)), isFalse);
+          }
+          final l10n = L10n.of(tester.element(_holdHint))!;
+          final dismiss = find.descendant(
+            of: _holdHint,
+            matching: find.widgetWithText(TextButton, l10n.buttonOk),
+          );
+          _expectInView(tester, dismiss);
+          _expectClearTarget(tester, dismiss);
+          await _tap(tester, dismiss);
+          expect(tester.takeException(), isNull);
+          expect(field.state.visibility.fieldHoldHintDismissed, isTrue);
+          expect(_holdHint, findsNothing);
+          _expectNoAccountsTitle(tester);
+          _expectBannerActions(tester);
+          await _tap(tester, fieldArrange);
+          expect(tester.takeException(), isNull);
+          _expectArrangingTools(tester);
+        },
+      );
+    }
+  });
 }

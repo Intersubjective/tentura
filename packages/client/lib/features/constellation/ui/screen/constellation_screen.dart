@@ -53,8 +53,10 @@ import '../util/constellation_focus_request.dart';
 import '../util/constellation_forward_tree_request.dart';
 import '../util/field_arranging_browser_back.dart';
 import '../widget/constellation_app_bar.dart';
+import '../widget/constellation_arranging_toolbar.dart';
 import '../widget/constellation_body.dart';
 import '../widget/constellation_create_entry.dart';
+import '../widget/constellation_no_contacts.dart';
 import '../widget/constellation_selection_layers.dart';
 import '../widget/field_collapsing_app_bar.dart';
 
@@ -219,7 +221,7 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
   bool? _tabWasActive;
   bool _fieldVisible = false;
   HomeBottomSlot? _chrome;
-  ConstellationSelectionBar? _actions;
+  ({Widget bar, ConstellationMultiSelection state})? _actions;
 
   void _syncActions() {
     final chrome = _chrome;
@@ -232,23 +234,38 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         field.state.isComposing ||
         selection == null ||
         state == null ||
-        state.isEmpty ||
         state.choosing ||
-        state.arranging) {
+        (state.arranging
+            ? !ConstellationNoContactsBanner.showsNoAccounts(
+                field.state,
+                field.viewerId,
+              )
+            : state.isEmpty)) {
       _removeActions();
       return;
     }
-    if (identical(_actions?.slot?.state, state)) return;
-    final actions = ConstellationSelectionBar(
-      cubit: field,
-      slot: (selection: selection, state: state),
-    );
-    _actions = actions;
+    if (identical(_actions?.state, state)) return;
+    // The compact notice and filters need the whole width of the map.
+    // Home owns this slot outside the Field's selection provider.
+    final actions = state.arranging
+        ? BlocProvider.value(
+            value: selection,
+            child: ConstellationArrangingToolbar(
+              cubit: field,
+              topEmbedded: true,
+              sharedRow: WindowClass.compact,
+            ),
+          )
+        : ConstellationSelectionBar(
+            cubit: field,
+            slot: (selection: selection, state: state),
+          );
+    _actions = (bar: actions, state: state);
     chrome.showBottom(HomeTab.constellation, actions);
   }
 
   void _removeActions() {
-    if (_actions case final actions?) _chrome?.removeBottom(actions);
+    if (_actions case final actions?) _chrome?.removeBottom(actions.bar);
     _actions = null;
   }
 
@@ -551,7 +568,9 @@ class _ConstellationScreenState extends State<ConstellationScreen> {
         BlocListener<ConstellationCubit, ConstellationState>(
           listenWhen: (previous, current) =>
               previous.isComposing != current.isComposing ||
-              (previous.field == null) != (current.field == null),
+              previous.field != current.field ||
+              previous.viewMode != current.viewMode ||
+              previous.tagView != current.tagView,
           listener: (_, _) => _syncActions(),
         ),
         // Only compact Home switches between map actions and bottom tabs.

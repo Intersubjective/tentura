@@ -1814,6 +1814,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
               previous.field?.ownTieIds != current.field?.ownTieIds ||
               previous.field?.linkHints != current.field?.linkHints ||
               previous.field?.peers != current.field?.peers ||
+              previous.field?.phantoms.isEmpty !=
+                  current.field?.phantoms.isEmpty ||
+              previous.isComposing != current.isComposing ||
               previous.visibility != current.visibility ||
               previous.hiddenPersonIds != current.hiddenPersonIds ||
               previous.expandedPersonIds != current.expandedPersonIds ||
@@ -2123,10 +2126,17 @@ class _ConstellationBodyState extends State<ConstellationBody>
   }) {
     final tt = context.tt;
     final theme = Theme.of(context);
-    final capHeight = bodyConstraints.maxHeight * tt.fieldTopChromeMaxFraction;
     if (hideMapChrome) {
       return const SizedBox.shrink();
     }
+    // With two onboarding actions, give the notice and filters the larger
+    // share but keep the smaller share available for the map controls.
+    final compactNotice =
+        context.windowClass == WindowClass.compact &&
+        ConstellationNoContactsBanner.showsNoAccounts(state, cubit.viewerId);
+    final fraction = tt.fieldTopChromeMaxFraction;
+    final capHeight =
+        bodyConstraints.maxHeight * (compactNotice ? 1 - fraction : fraction);
     _measureFieldTopChromeHeight();
     final preview = state.rearrangePreview;
     // A preview always follows the actions, even on a wide map.
@@ -2146,7 +2156,9 @@ class _ConstellationBodyState extends State<ConstellationBody>
       peopleTagsEnabled: widget.peopleTagsEnabled,
     );
     final selection = maybeConstellationSelection(context);
-    final shareStrip = sharedRow == WindowClass.compact && selection != null;
+    final inHomeSlot = compactNotice && context.read<HomeBottomSlot?>() != null;
+    final shareStrip =
+        !inHomeSlot && sharedRow == WindowClass.compact && selection != null;
     final topChrome = SingleChildScrollView(
       child: Column(
         key: _fieldTopChromeKey,
@@ -2156,7 +2168,7 @@ class _ConstellationBodyState extends State<ConstellationBody>
           // Keep the actions at the start of the capped viewport, ahead
           // of notices and filters that may take up the remaining height.
           if (!wide) ...[
-            if (!shareStrip) toolbar,
+            if (!shareStrip && !inHomeSlot) toolbar,
             if (context.windowClass != WindowClass.compact) selectionBar,
           ],
           if (preview != null) ...[

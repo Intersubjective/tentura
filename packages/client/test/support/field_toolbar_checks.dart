@@ -27,7 +27,11 @@ Rect _bounds(SemanticsNode node) {
   return rect;
 }
 
-void expectCompactFieldRow(WidgetTester tester, {bool arranging = false}) {
+void expectCompactFieldRow(
+  WidgetTester tester, {
+  bool arranging = false,
+  double width = 320,
+}) {
   expect(tester.takeException(), isNull);
   final slots = [
     if (arranging) fieldExit else fieldButton('search'),
@@ -49,7 +53,7 @@ void expectCompactFieldRow(WidgetTester tester, {bool arranging = false}) {
             rect.center.dy >= 0 &&
             rect.center.dy < mapTop &&
             rect.center.dx >= 0 &&
-            rect.center.dx < 320;
+            rect.center.dx < width;
       })
       .evaluate()
       .toList();
@@ -92,7 +96,7 @@ void expectCompactFieldRow(WidgetTester tester, {bool arranging = false}) {
       reason: 'slot $i: $rect',
     );
     expect(rect.left, greaterThanOrEqualTo(0));
-    expect(rect.right, lessThanOrEqualTo(320));
+    expect(rect.right, lessThanOrEqualTo(width));
     if (i > 0)
       expect(_bounds(targets[i - 1]).right, lessThanOrEqualTo(rect.left));
   }
