@@ -441,6 +441,47 @@ final class McpPeopleReads {
         },
       },
     ),
+    'tentura_post_state': _readTool(
+      'Read my participation and visible Post state',
+      _postState,
+      properties: const {
+        'post_id': {'type': 'string'},
+      },
+      requiredFields: const ['post_id'],
+      closed: true,
+      outputFields: const ['participation'],
+      outputProperties: const {
+        'participation': {
+          'enum': ['author', 'addressee', 'left'],
+        },
+        'kind': {'const': 'post'},
+        'status': {'type': 'string'},
+        'expiresAt': {
+          'type': ['string', 'null'],
+          'format': 'date-time',
+        },
+      },
+    ),
+    'tentura_post_first_responses': _readTool(
+      'List first responder IDs on my Post',
+      _firstResponders,
+      properties: const {
+        'post_id': {'type': 'string'},
+        ..._pageProperties,
+      },
+      requiredFields: const ['post_id'],
+      closed: true,
+      outputFields: const ['items', 'nextCursor'],
+      outputProperties: const {
+        'items': {
+          'type': 'array',
+          'items': {'type': 'string'},
+        },
+        'nextCursor': {
+          'type': ['string', 'null'],
+        },
+      },
+    ),
     'tentura_post_get': _readTool(
       'Read an addressed Post summary',
       _post,
@@ -494,6 +535,40 @@ final class McpPeopleReads {
       ],
     ),
   };
+
+  Future<_Json> _postState(AuthenticatedAgent agent, _Json args) async {
+    final id = _stringArgument(args, 'post_id');
+    if (id == null) throw const FormatException('Expected post_id');
+    final viewer = agent.user.id;
+    final post = await _posts.postSummary(viewerId: viewer, beaconId: id);
+    if (post == null) {
+      if (await _beacons.hasLeftPost(viewerId: viewer, postId: id)) {
+        return {'participation': 'left'};
+      }
+      throw postUnavailable;
+    }
+    return {
+      'participation': post.isAuthor ? 'author' : 'addressee',
+      'kind': 'post',
+      'status': post.status.name,
+      'expiresAt': post.expiresAt?.toUtc().toIso8601String(),
+    };
+  }
+
+  Future<_Json> _firstResponders(AuthenticatedAgent agent, _Json args) async {
+    final id = _stringArgument(args, 'post_id');
+    if (id == null) throw const FormatException('Expected post_id');
+    final page = _pageRequest(agent, args, 'mcp-post-responses:$id');
+    final ids = await _beacons.firstResponders(
+      viewerId: agent.user.id,
+      postId: id,
+      after: page.after,
+      limit: page.limit + 1,
+    );
+    if (ids == null) throw postUnavailable;
+    final (:items, :nextCursor) = _page(page, ids, (user) => user);
+    return {'items': items, 'nextCursor': nextCursor};
+  }
 
   Future<_Json> _postList(AuthenticatedAgent agent, _Json args) async {
     final page = _pageRequest(agent, args, 'mcp-posts');

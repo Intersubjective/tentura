@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge) and `n02_pg_test.dart` (invitations and personal links). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links) and `p01_pg_test.dart` (Post lifecycle). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -50,18 +50,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 90 |
+| full | 99 |
 | partial | 59 |
-| missing | 224 |
+| missing | 215 |
 | excluded | 118 |
 
 Total rows: 491.
 
 By surface:
 
-- GraphQL: full 78, partial 39, missing 205, excluded 15
+- GraphQL: full 86, partial 39, missing 197, excluded 15
 - REST/media: full 7, partial 2, missing 4, excluded 44
-- non-GQL: full 2, partial 18, missing 15, excluded 49
+- non-GQL: full 3, partial 18, missing 14, excluded 49
 - MCP-only: full 3, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -159,6 +159,20 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n02_pg_test.dart`
 - `gql.PhantomUnhide` full: Phantom Unhide (mutation, phantoms) — `tentura_phantom_unhide`
 - `gql.PhantomUnmerge` full: Phantom Unmerge (mutation, phantoms) — `tentura_phantom_unmerge`
 - `gql.PhantomUpdate` full: Phantom Update (mutation, phantoms) — `tentura_person_update`
+
+## P01 Complete Post lifecycle
+
+- `gql.BeaconKindFetch` full: Beacon Kind Fetch (query, post_view) — `tentura_post_state`
+- `gql.BeaconMuteClear` full: Beacon Mute Clear (mutation, post_view) — `tentura_post_unmute`
+- `gql.BeaconMuteSet` full: Beacon Mute Set (mutation, post_view) — `tentura_post_mute`
+- `gql.PostClose` full: Post Close (mutation, post_view) — `tentura_post_close`
+- `gql.PostFirstResponsesFetch` full: Post First Responses Fetch (query, forward) — `tentura_post_first_responses`
+- `gql.PostLeave` full: Post Leave (mutation, post_view) — `tentura_post_leave`
+- `gql.PostReturn` full: Post Return (mutation, post_view) — `tentura_post_return`
+- `gql.PostShorten` full: Post Shorten (mutation, post_view) — `tentura_post_shorten`
+- `screen.PostViewHostScreen` full: Open Post View Host Screen (navigation) — `tentura_post_state`
+
+Evidence: `packages/server/test/agent/parity/p01_pg_test.dart` compares HTTP MCP with the app's Post and Chat reads, mutations and persisted effects. Run `scripts/run_tests.sh server-files test/agent/parity/p01_pg_test.dart` with Docker for the isolated Hasura comparison. The first-responder list is author-only and paged by user ID. A former addressee can see only their own participation. Post membership and lifetime writes use `PostCase` with the grant's confirmation and outward limits; mute changes are private through `NotificationPreferenceCase`.
 
 ## Missing work
 
@@ -311,18 +325,6 @@ Evidence: `packages/server/test/agent/parity/m02_pg_test.dart` (HTTP MCP and Pos
 Rows `gql.RoomMessageCreate` and `gql.RoomMessageEdit` are full through `tentura_discussion_post` (`discussions.write`, an outward write through `BeaconRoomCase.createMessage` and `BeaconRoomCase.editMessage`): an optional `reply_to_message_id` names a visible message of the same Request and scope, and optional `mentions` (`user_id`, `offset`, `length` over `@<name>` in the body) are the app's explicit mentions. Mentions of people who are not eligible in that scope are dropped as the app drops them, and an edit without `mentions` keeps the stored ones. A retry with the same `operation_id` returns the same message. `gql.RoomMessageReactionToggle`, `gql.RoomMessageMarkSemanticDone`, `gql.RoomNowLineUpdate` and `gql.MarkThreadSeen` are full through `tentura_discussion_act` actions `react` (optional `scope`, default `discussion`), `semantic_done` (General Discussion messages only), `now_line` (`text` and `base_revision`; a stale revision is refused as `conflict` with the current line and revision, and the app's coordination rule decides who may set it) and `mark_read`. A reply, reaction or semantic-done target in another Request, in the other scope, hidden from the caller or unknown gets the same `discussion_unavailable` and writes nothing. `gql.BeaconRoomReadWatermarks` is full through `tentura_discussion_watermarks` (`discussions.read`), the General room's peer read watermarks for a room member, read through `BeaconRoomCase.listMainRoomReadWatermarks`; outside the room it reads as `-32602`. No read marks anything seen; only `mark_read` does. Each write takes the app's path, so it sends the app's `entity_changes` invalidation to the other members.
 
 Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and PostgreSQL) runs the discussion post, edit, delete, act, reply, mention, cross-scope, now-line, semantic-done, watermark, read-receipt, invalidation and legacy-payload tests and `mcp_discussion_actions_inventory_test.dart`.
-
-### P01 Complete Post lifecycle
-
-- `gql.BeaconKindFetch` missing: Beacon Kind Fetch (query, post_view)
-- `gql.BeaconMuteClear` missing: Beacon Mute Clear (mutation, post_view)
-- `gql.BeaconMuteSet` missing: Beacon Mute Set (mutation, post_view)
-- `gql.PostClose` missing: Post Close (mutation, post_view)
-- `gql.PostFirstResponsesFetch` missing: Post First Responses Fetch (query, forward)
-- `gql.PostLeave` missing: Post Leave (mutation, post_view)
-- `gql.PostReturn` missing: Post Return (mutation, post_view)
-- `gql.PostShorten` missing: Post Shorten (mutation, post_view)
-- `screen.PostViewHostScreen` missing: Open Post View Host Screen (navigation)
 
 ### R01 Complete participants and admission
 

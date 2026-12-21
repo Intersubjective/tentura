@@ -3919,6 +3919,44 @@
         }
       ]
     },
+    "tentura_post_close": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-close"
+        }
+      ]
+    },
     "tentura_post_draft": {
       "inputSchema": {
         "type": "object",
@@ -3970,6 +4008,54 @@
         }
       ]
     },
+    "tentura_post_first_responses": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_post_get": {
       "inputSchema": {
         "type": "object",
@@ -3997,6 +4083,44 @@
         }
       ]
     },
+    "tentura_post_leave": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-leave"
+        }
+      ]
+    },
     "tentura_post_list": {
       "inputSchema": {
         "type": "object",
@@ -4021,6 +4145,45 @@
       "legacyCalls": [
         {
           "limit": 1
+        }
+      ]
+    },
+    "tentura_post_mute": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "muted_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-mute"
         }
       ]
     },
@@ -4125,6 +4288,170 @@
       "legacyCalls": [
         {
           "post_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_post_return": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-return"
+        }
+      ]
+    },
+    "tentura_post_shorten": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-shorten",
+          "expires_at": "2030-01-01T10:00:00Z"
+        }
+      ]
+    },
+    "tentura_post_state": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "participation": {
+            "enum": [
+              "author",
+              "addressee",
+              "left"
+            ]
+          },
+          "kind": {
+            "const": "post"
+          },
+          "status": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "participation"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_post_unmute": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-unmute"
         }
       ]
     },

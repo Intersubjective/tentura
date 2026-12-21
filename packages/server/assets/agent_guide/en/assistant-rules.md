@@ -21,7 +21,9 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `admission_not_allowed`: The grant's admission setting does not allow this decision. Ask the user to decide in the app.
 - `preapproval_not_allowed`: The grant does not allow pre-approving these recipients. Share without pre-approval or ask the user.
 - `post_unavailable`: The Post is unavailable. Do not infer why.
-- `invalid_lifetime`: Choose a Post lifetime from 1 to 72 hours.
+- `invalid_lifetime`: Choose 1 to 72 hours for a draft or a future end when shortening a Post.
+- `post_not_open`: The Post is no longer open. Do not retry the change.
+- `lifetime_extension`: Choose an earlier end. A Post cannot be extended.
 - `invalid_post`: Check the text and fields of the Post.
 - `invalid_recipients`: Supply distinct recipient account IDs.
 - `invalid_note`: Use a short note for a listed recipient only.

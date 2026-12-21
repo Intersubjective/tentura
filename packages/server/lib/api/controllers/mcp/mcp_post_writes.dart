@@ -5,8 +5,10 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
+import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
@@ -36,12 +38,16 @@ const _draftFields = {
 const postUnavailable = McpPrivateWriteRefusal({'code': 'post_unavailable'});
 
 Map<String, McpPrincipalTool> mcpPostWrites(
+  NotificationPreferenceCase preferences,
+  PostLockPort locks,
   BeaconCase beacons,
   PostCase posts,
   ForwardCase forwards,
   MutatingUnitOfWorkPort work,
   AgentOperationPort operations,
 ) => {
+  for (final change in McpPostChange.values)
+    change.tool: _lifecycle(change, posts, preferences, locks),
   _draft: (
     title: 'Save a private text Post draft',
     requiredScopes: const ['requests.write'],
@@ -262,3 +268,142 @@ Map<String, McpPrincipalTool> mcpPostWrites(
     },
   ),
 };
+
+/// Membership and lifetime affect the conversation. Only notification
+/// preferences are private; none of these operations deletes history.
+enum McpPostChange {
+  leave('leave', 'Leave an addressed Post'),
+  returnTo('return', 'Return to a Post I left'),
+  mute('mute', 'Mute my Post notifications', private: true),
+  unmute('unmute', 'Clear my Post mute', private: true),
+  shorten('shorten', 'End my open Post earlier'),
+  close('close', 'Close my open Post now');
+
+  const McpPostChange(this.suffix, this.title, {this.private = false});
+  final String suffix;
+  final String title;
+  final bool private;
+  String get tool => 'tentura_post_$suffix';
+}
+
+final mcpPostChanges = {
+  for (final change in McpPostChange.values) change.tool: change,
+};
+
+McpPrincipalTool _lifecycle(
+  McpPostChange change,
+  PostCase posts,
+  NotificationPreferenceCase preferences,
+  PostLockPort locks,
+) {
+  const instant = {'type': 'string', 'format': 'date-time'};
+  final fields = {
+    'post_id': _string,
+    if (change == McpPostChange.shorten) 'expires_at': instant,
+    if (change == McpPostChange.mute) 'muted_until': instant,
+  };
+  return (
+    title: change.title,
+    requiredScopes: const ['requests.write'],
+    readOnlyHint: false,
+    openWorldHint: !change.private,
+    destructiveHint: false,
+    inputSchema: {
+      'type': 'object',
+      'properties': {
+        ...fields,
+        'operation_id': _string,
+        if (!change.private) 'confirm': const {'type': 'boolean'},
+      },
+      'required': [
+        'operation_id',
+        'post_id',
+        if (change == McpPostChange.shorten) 'expires_at',
+      ],
+      'additionalProperties': false,
+    },
+    outputSchema: const {
+      'type': 'object',
+      'properties': {'post_id': _string},
+      'required': ['post_id'],
+    },
+    invoke: (agent, args) async {
+      final id = args['post_id'];
+      if (id is! String || id.isEmpty || !args.keys.every(fields.containsKey)) {
+        throw const FormatException('Invalid Post arguments');
+      }
+      final user = agent.principal.userId;
+      try {
+        switch (change) {
+          case McpPostChange.leave:
+            await posts.leave(userId: user, beaconId: id);
+          case McpPostChange.returnTo:
+            await posts.returnTo(userId: user, beaconId: id);
+          case McpPostChange.shorten:
+            await posts.shorten(
+              userId: user,
+              beaconId: id,
+              expiresAt: _instant(args['expires_at']),
+            );
+          case McpPostChange.close:
+            await posts.close(userId: user, beaconId: id);
+          case McpPostChange.mute:
+          case McpPostChange.unmute:
+            // NotificationPreferenceCase also serves Requests. Recheck Post
+            // access under the same lock as leave before changing the mute.
+            await locks.lockForPostMutation(id);
+            if (await posts.postSummary(viewerId: user, beaconId: id) == null) {
+              throw postUnavailable;
+            }
+            if (change == McpPostChange.mute) {
+              await preferences.setBeaconMute(
+                accountId: user,
+                beaconId: id,
+                mutedUntil: args.containsKey('muted_until')
+                    ? _instant(args['muted_until'])
+                    : null,
+              );
+            } else {
+              await preferences.clearBeaconMute(accountId: user, beaconId: id);
+            }
+        }
+      } on IdNotFoundException {
+        throw postUnavailable;
+      } on UnauthorizedException {
+        throw postUnavailable;
+      } on PostNotOpenException {
+        if (change != McpPostChange.shorten && change != McpPostChange.close) {
+          throw postUnavailable;
+        }
+        throw const McpPrivateWriteRefusal({'code': 'post_not_open'});
+      } on PostLifetimeInvalidException {
+        throw const McpPrivateWriteRefusal({'code': 'invalid_lifetime'});
+      } on PostLifetimeExtendException {
+        throw const McpPrivateWriteRefusal({'code': 'lifetime_extension'});
+      }
+      final output = {'post_id': id};
+      return {
+        'batch': (
+          output: output,
+          audit: AgentOperationResult(output),
+          units: change.private ? 0 : 1,
+          effects: [
+            AgentOperationEffect(
+              kind: AgentEffectKind.post,
+              entityId: id,
+              outcome: AgentEffectOutcome.updated,
+            ),
+          ],
+        ),
+      };
+    },
+  );
+}
+
+DateTime _instant(Object? value) {
+  final time = value is String ? DateTime.tryParse(value) : null;
+  if (time == null || !time.isUtc) {
+    throw const FormatException('Expected timestamp with offset');
+  }
+  return time;
+}

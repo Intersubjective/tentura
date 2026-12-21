@@ -140,7 +140,8 @@ final class McpToolCall {
   }) async {
     final invitation = invitationWrites[name];
     final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
-    final privateEdit = outwardEdit == false;
+    final post = mcpPostChanges[name];
+    final privateEdit = outwardEdit == false || post?.private == true;
     if (!privateEdit &&
         (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
       final Map<String, Object?> output;
@@ -178,7 +179,9 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
-    if (outwardEdit != null && id == null && echoedId == null) {
+    if ((outwardEdit != null || post != null) &&
+        id == null &&
+        echoedId == null) {
       throw const FormatException('Expected operation_id');
     }
     final operationId = switch (id) {
@@ -339,15 +342,22 @@ final class McpToolCall {
           final prepared = preparesInvites
               ? await invokeMcpBatch(tool, business)
               : null;
+          Future<void> complete(Map<String, Object?> output, McpBatch? batch) =>
+              operations.complete(
+                key,
+                fence,
+                batch?.audit ?? AgentOperationResult.fromToolOutput(output),
+                effects: batch?.effects ?? const [],
+              );
+
           // Private edits use the same claim, confirmation and owner lock,
           // but never reserve an outward unit, even at the daily limit.
           if (privateEdit) {
-            final output = await tool.invoke(business);
-            await operations.complete(
-              key,
-              fence,
-              AgentOperationResult.fromToolOutput(output),
-            );
+            final batch = post == null
+                ? null
+                : await invokeMcpBatch(tool, business);
+            final output = batch?.output ?? await tool.invoke(business);
+            await complete(output, batch);
             return (value: _result(output), forwardAlertCount: null);
           }
           return _budget.runOutward(
@@ -377,12 +387,7 @@ final class McpToolCall {
                   'MCP tool did not report affected people',
                 ),
               };
-              await operations.complete(
-                key,
-                fence,
-                batch?.audit ?? AgentOperationResult.fromToolOutput(output),
-                effects: batch?.effects ?? const [],
-              );
+              await complete(output, batch);
               return (
                 value: _resultWithNotice(tool, output),
                 performed: performed,

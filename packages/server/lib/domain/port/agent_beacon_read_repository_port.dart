@@ -72,6 +72,17 @@ typedef AgentRequestImage = ({
 });
 
 abstract interface class AgentBeaconReadRepositoryPort {
+  /// A former addressee can still see their own participation, not the Post.
+  Future<bool> hasLeftPost({required String viewerId, required String postId});
+
+  /// PostFirstResponsesFetch, restricted to the author. Null means unavailable.
+  Future<List<String>?> firstResponders({
+    required String viewerId,
+    required String postId,
+    required String? after,
+    required int limit,
+  });
+
   /// Readable Requests [viewerId] relates to, by id. With [search], only
   /// matches, plus the viewer's own matching drafts.
   Future<List<AgentBeaconListItem>> listRequests({

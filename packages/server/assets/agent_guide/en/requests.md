@@ -48,6 +48,12 @@ For a conversation rather than a request for help, use a Post. With `tentura.rea
 
 Preview `tentura_post_recipients` as the author (`tentura.read`). Both lists accept `limit` and `cursor` from `nextCursor`. Ask before publishing. Pass the approved `post_id`, `body`, `recipient_ids` and optional `notes` keyed by recipient ID to `tentura_post_publish` (`requests.write`). An empty list publishes only for the author. No public discovery. For people without accounts, propose personal invitations separately, never a Request share. Use a fresh `operation_id` for each write and reuse it only for identical retries. Publishing again returns the existing root without sending again.
 
+Use `tentura_post_state` with `post_id` (`tentura.read`) to check your role. The author and current addressees see the Post status and expiry. After leaving you see only that you left. Only the author can list first responder IDs with `tentura_post_first_responses` (`limit`, `cursor` from `nextCursor`).
+
+Ask before changing participation or ending a Post. Use `requests.write`, `post_id` and a new `operation_id` for each change. An addressee loses Chat access with `tentura_post_leave` and can rejoin with `tentura_post_return`. To silence notifications without leaving, the author or an addressee can use `tentura_post_mute` (optional `muted_until` with time zone) and undo it with `tentura_post_unmute`.
+
+Only the author can end an open Post early. Use `tentura_post_shorten` with an `expires_at` timestamp including time zone, after now and before the current end, or `tentura_post_close` to end it now.
+
 ## Files and images
 
 Files travel inline: send `file` with `name`, `mime_type` and the content as `base64`, at most 10 MiB, and up to 10 files on one message or draft. Never send a link or a storage path; the server stores only what you upload. An image is recognised by its bytes, whatever type you declare. Uploads count against the user's daily upload quota.

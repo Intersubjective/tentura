@@ -42,6 +42,7 @@ import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
+import 'package:tentura_server/domain/port/post_lock_port.dart';
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
@@ -91,6 +92,7 @@ import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
+import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
@@ -696,6 +698,8 @@ class RootRouter {
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
           ...mcpPostWrites(
+            GetIt.I<NotificationPreferenceCase>(),
+            GetIt.I<PostLockPort>(),
             GetIt.I<BeaconCase>(),
             GetIt.I<PostCase>(),
             GetIt.I<ForwardCase>(),

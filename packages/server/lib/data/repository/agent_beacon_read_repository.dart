@@ -13,6 +13,59 @@ final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
 
   final TenturaDb _db;
 
+  @override
+  Future<bool> hasLeftPost({
+    required String viewerId,
+    required String postId,
+  }) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT 1 FROM public.beacon_participant bp
+JOIN public.beacon b ON b.id = bp.beacon_id
+WHERE bp.user_id = $1 AND bp.beacon_id = $2 AND bp.role = $3
+  AND bp.room_access = $4 AND b.kind = 1 AND b.status IN (0, 6)
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(postId),
+            Variable.withInt(BeaconParticipantRoleBits.addressee),
+            Variable.withInt(RoomAccessBits.left),
+          ],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
+  Future<List<String>?> firstResponders({
+    required String viewerId,
+    required String postId,
+    required String? after,
+    required int limit,
+  }) async {
+    // Keep an empty authorized page distinct from an unavailable Post.
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT r.user_id FROM public.post_my_posts($1) p
+LEFT JOIN public.post_first_response r ON r.beacon_id = p.id
+  AND ($3::text IS NULL OR r.user_id COLLATE "C" > $3)
+WHERE p.id = $2 AND p.is_author
+ORDER BY r.user_id COLLATE "C" LIMIT $4
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(postId),
+            Variable<String>(after),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    if (rows.isEmpty) return null;
+    return [for (final row in rows) ?row.readNullable<String>('user_id')];
+  }
+
   static const _readableRequest = r'''
 b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
   AND public.beacon_can_read_content(b.id, $1)
