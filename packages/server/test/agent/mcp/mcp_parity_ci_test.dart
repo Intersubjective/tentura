@@ -54,29 +54,90 @@ void main() {
   group('unchanged baseline: tool registry', registry_baseline.main);
 
   test(
-    'agent MCP parity entrypoints are exactly B01–B10 and N01–N02',
+    'every agent MCP parity entrypoint is a plan milestone, runs in the CI '
+    'pg shards and is listed in mcp-coverage.md, and the list names no '
+    'missing file',
     () {
       final parityDir = Directory('test/agent/parity');
       expect(parityDir.existsSync(), isTrue);
-      final files = parityDir
-          .listSync()
+      final entries = parityDir.listSync();
+      // Only entrypoint files: no helpers, fixtures or subdirectories.
+      expect(
+        entries.whereType<Directory>().map((d) => d.path),
+        isEmpty,
+        reason: 'test/agent/parity holds entrypoint files only',
+      );
+      final files = entries
           .whereType<File>()
           .map((f) => f.uri.pathSegments.last)
-          .where((name) => name.endsWith('_pg_test.dart'))
           .toSet();
-      final expected = {
-        for (var n = 1; n <= 10; n++)
-          'b${n.toString().padLeft(2, '0')}_pg_test.dart',
-        'n01_pg_test.dart',
-        'n02_pg_test.dart',
-      };
-      expect(files, expected);
+      expect(files, isNotEmpty);
+
+      // An entrypoint is named after a milestone code of the delivery plan
+      // (B07, N01, M01, ...): `<code>_pg_test.dart`, lower case.
+      final plan = File(
+        '$repoRoot/docs/plans/mcp-community-parity.md',
+      ).readAsStringSync();
+      final milestones = RegExp(
+        r'\b[A-Z][0-9]{2}\b',
+      ).allMatches(plan).map((m) => m[0]!.toLowerCase()).toSet();
+      final entrypoint = RegExp(r'^([a-z][0-9]{2})_pg_test\.dart$');
+      for (final name in files) {
+        final match = entrypoint.firstMatch(name);
+        expect(
+          match,
+          isNotNull,
+          reason:
+              'test/agent/parity/$name is not a `<milestone>_pg_test.dart` '
+              'entrypoint',
+        );
+        expect(
+          milestones,
+          contains(match![1]),
+          reason:
+              'test/agent/parity/$name names no milestone of '
+              'mcp-community-parity.md',
+        );
+        // The CI pg shards select files by their `pg` tag
+        // (scripts/ci_select_tests.py --tag pg).
+        expect(
+          File('${parityDir.path}/$name').readAsStringSync(),
+          matches(RegExp(r"^@Tags\(\[[^\]]*'pg'", multiLine: true)),
+          reason: 'test/agent/parity/$name carries no `pg` tag, so CI skips it',
+        );
+      }
+
+      // The parity section lists exactly the entrypoints on disk, and no
+      // evidence path in the report names a parity file that does not exist.
       final coverage = File(coverageReport).readAsStringSync();
+      final section = RegExp(
+        '^### Agent parity regression tests.*?(?=^#)',
+        multiLine: true,
+        dotAll: true,
+      ).firstMatch(coverage);
       expect(
-        coverage,
-        contains('There is no `b11_pg_test.dart`'),
+        section,
+        isNotNull,
         reason:
-            'mcp-coverage.md must warn that plan milestone B11 is not a parity file',
+            'mcp-coverage.md has no "Agent parity regression tests" section',
+      );
+      final listed = RegExp(
+        r'\b[a-z][0-9]{2}_pg_test\.dart\b',
+      ).allMatches(section![0]!).map((m) => m[0]!).toSet();
+      expect(
+        listed,
+        files,
+        reason:
+            'The "Agent parity regression tests" section of mcp-coverage.md '
+            'must list exactly the files in test/agent/parity',
+      );
+      final cited = RegExp(
+        r'test/agent/parity/([\w.]+\.dart)',
+      ).allMatches(coverage).map((m) => m[1]!).toSet();
+      expect(
+        cited.difference(files),
+        isEmpty,
+        reason: 'mcp-coverage.md cites parity files that do not exist',
       );
     },
   );
