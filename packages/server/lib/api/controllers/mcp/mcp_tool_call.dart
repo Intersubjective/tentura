@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
 import 'mcp_invites_prepare.dart';
+import 'mcp_media.dart';
 import 'mcp_onboarding_resume.dart';
 import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
@@ -221,6 +222,15 @@ final class McpToolCall {
         return _result(refusal.output, error: true);
       }
     }
+    // Inline content is checked before it can claim the operation_id.
+    final McpInlineFile? upload;
+    try {
+      upload = name == mcpDiscussionAttachName
+          ? readMcpInlineFile(business['file'])
+          : null;
+    } on McpPrivateWriteRefusal catch (refusal) {
+      return _result(refusal.output, error: true);
+    }
     final recipientField = switch (name) {
       'request_forward' || mcpPostPublishName => 'recipient_ids',
       mcpRequestShareName => 'recipients',
@@ -328,7 +338,7 @@ final class McpToolCall {
                             name == mcpDiscussionPostName ||
                             name == mcpPostPublishName
                         ? {...business, 'operation': key}
-                        : business,
+                        : {...business, 'file': ?upload},
                   );
               final batch = switch (response['batch']) {
                 final McpBatch value => value,
@@ -413,6 +423,14 @@ final class McpToolCall {
               'onboarding': (operation: key, fence: -1, firstChunk: 0),
             }),
           );
+        } on McpPrivateWriteRefusal catch (refusal) {
+          return _result(refusal.output, error: true);
+        }
+      case AgentOperationDone(:final result)
+          when name == mcpDiscussionAttachName:
+        // The audit keeps the attachment ID; answer with its metadata.
+        try {
+          return _result(await tool.invoke({'replay': result.fields}));
         } on McpPrivateWriteRefusal catch (refusal) {
           return _result(refusal.output, error: true);
         }
@@ -507,7 +525,10 @@ final class McpToolCall {
       case final List<Object?> items:
         yield* items.expand(_textValues);
       case final Map<String, Object?> fields:
-        yield* fields.values.expand(_textValues);
+        // Inline file content is encoded bytes, not text; its name is text.
+        for (final MapEntry(:key, :value) in fields.entries) {
+          if (key != 'base64') yield* _textValues(value);
+        }
     }
   }
 

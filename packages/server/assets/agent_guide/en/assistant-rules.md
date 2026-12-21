@@ -26,6 +26,11 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `invalid_recipients`: Supply distinct recipient account IDs.
 - `invalid_note`: Use a short note for a listed recipient only.
 - `recipients_unavailable`: Nothing was sent. Review the unavailable IDs with the user.
+- `attachment_empty`: The file has no content. Nothing was stored; send the file's bytes.
+- `attachment_too_large`: The file is over the 10 MiB limit. Nothing was stored; ask the user for a smaller file.
+- `attachment_limit_reached`: The message or draft already holds 10 files. Nothing was stored; remove one first or use another message.
+- `attachment_unavailable`: No such file on this Post draft. Nothing changed; read the draft again for its files.
+- `attachment_exists`: The message already holds this same file. Nothing new was stored.
 - `request_unavailable`: The Request does not exist or you cannot act on it. Do not guess why; tell the user it is unavailable.
 - `request_not_found`: No Request you can respond to has this ID. Check the ID with a fresh read.
 - `draft_changed`: The draft changed while you were publishing it. Read it again and ask the user before publishing.

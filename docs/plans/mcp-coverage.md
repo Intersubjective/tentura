@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
-Legacy schemas are frozen in [mcp-legacy-schemas.json](mcp-legacy-schemas.json): the tools/list `inputSchema` and `outputSchema` of every production tool at protocol revision 2025-11-25, with one or more recorded legacy-shaped `legacyCalls` per tool. A live schema that differs fails the audit, naming the tool and the revision. After a reviewed schema change, refresh the snapshot with `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`. It rewrites the schemas from the live tools/list and keeps each tool's `legacyCalls`. A new tool starts with no recorded call and fails the audit until you add one by hand. `mcp_parity_ci_pg_test.dart` replays every recorded call through production `/mcp` at 2025-11-25 with a real OAuth token. The calls name the seeded Request `B0a1b2c3d4e5f`, person `U0a1b2c3d4e5f` and phantom `PH0a1b2c3d4e5f`.
+Legacy schemas are frozen in [mcp-legacy-schemas.json](mcp-legacy-schemas.json): the tools/list `inputSchema` and `outputSchema` of every production tool at protocol revision 2025-11-25, with one or more recorded legacy-shaped `legacyCalls` per tool. A live schema that differs fails the audit, naming the tool and the revision. After a reviewed schema change, refresh the snapshot with `scripts/run_with_test_cleanup.sh -- bash -c 'cd packages/server && dart tool/check_mcp_coverage.dart --write-schema-snapshot'`. It rewrites the schemas from the live tools/list and keeps each tool's `legacyCalls`. A new tool starts with no recorded call and fails the audit until you add one by hand. `mcp_parity_ci_pg_test.dart` replays every recorded call through production `/mcp` at 2025-11-25 with a real OAuth token. The calls name the seeded Request `B0a1b2c3d4e5f`, person `U0a1b2c3d4e5f`, phantom `PH0a1b2c3d4e5f` and attachment `A0a1b2c3d4e5f`, a file on the caller's own message whose bytes the replay keeps in an in-memory object store.
 
 To check whether a refresh would change the working-copy snapshot, run from the repo root:
 
@@ -46,17 +46,17 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 23 |
+| full | 27 |
 | partial | 69 |
-| missing | 282 |
-| excluded | 115 |
+| missing | 276 |
+| excluded | 117 |
 
 Total rows: 489.
 
 By surface:
 
-- GraphQL: full 14, partial 48, missing 259, excluded 15
-- REST/media: full 5, partial 2, missing 8, excluded 42
+- GraphQL: full 17, partial 48, missing 256, excluded 15
+- REST/media: full 6, partial 2, missing 5, excluded 44
 - non-GQL: full 1, partial 19, missing 15, excluded 48
 - MCP-only: full 3, partial 0, missing 0, excluded 10
 
@@ -88,7 +88,7 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 - device-only: 41 rows
 - grant management: 13 rows
 - internal/dev: 28 rows
-- sessions: 8 rows
+- sessions: 10 rows
 
 ## Missing work
 
@@ -230,12 +230,11 @@ Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and Pos
 
 ### M02 Transfer authorized media
 
-- `gql.PostDraftAttachmentAdd` missing: Post Draft Attachment Add (mutation, beacon)
-- `gql.PostDraftAttachmentRemove` missing: Post Draft Attachment Remove (mutation, beacon)
-- `gql.RoomMessageAttachmentAdd` missing: Room Message Attachment Add (mutation, beacon_threads)
-- `route.get.api-v2-images-authorid-filename` missing: Download an uploaded Request or Post image
-- `route.get.api-v2-images-placeholder-filename` missing: Download a placeholder image
-- `route.get.api-v2-room-attachments-attachmentid` missing: Download a discussion attachment
+Rows `gql.PostDraftAttachmentAdd` and `gql.PostDraftAttachmentRemove` are full through `tentura_post_attachment_add` and `tentura_post_attachment_remove` (`requests.write`, private writes on the caller's own Post draft through `PostCase`). `gql.RoomMessageAttachmentAdd` is full through `tentura_discussion_attach` (`discussions.write`, an outward write on a message the caller wrote, through `BeaconRoomCase.addMessageAttachment`, under the grant's confirmation mode and daily outward budget). `route.get.api-v2-room-attachments-attachmentid` is full through `tentura_attachment_read` (`tentura.read`): metadata and content of an attachment on a message the caller can read, or on the caller's own Post draft. Content travels inline as base64, at most `kMaxRoomMessageAttachmentBytes` (10 MiB) and 10 files per message or draft; a link, storage key or image path is invalid params and is never fetched. Uploads keep the app's rules: the daily upload quota (refused as `rate_limited`, nothing charged), sniffed image types over declared ones, and the safe display name. A save that fails after upload releases the stored object and the quota. A hidden, revoked, deleted or unknown attachment reads as the same `-32602`. Results, errors and the operation log carry no storage key, link or token.
+
+Rows `route.get.api-v2-images-authorid-filename` and `route.get.api-v2-images-placeholder-filename` are excluded as sessions: they serve stored image objects by key, or the app's fallback artwork, to the app's own session cookie or bearer JWT, which an assistant never holds.
+
+Evidence: `packages/server/test/agent/parity/m02_pg_test.dart` (HTTP MCP and PostgreSQL) runs `mcp_media_pg_test.dart` and `mcp_media_inventory_test.dart`.
 
 ### M03 Complete conversation actions
 

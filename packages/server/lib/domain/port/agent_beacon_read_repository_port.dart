@@ -100,4 +100,8 @@ abstract interface class AgentBeaconReadRepositoryPort {
     required AgentRequestImageKey? after,
     required int limit,
   });
+
+  /// The Post holding draft attachment [attachmentId], if any. Who may read
+  /// it is the Post's own rule.
+  Future<String?> postOfDraftAttachment(String attachmentId);
 }

@@ -8,6 +8,9 @@ abstract class UploadQuotaRepositoryPort {
   /// when the upload would exceed the cap; in that case no usage is retained
   /// (the speculative increment is rolled back), so a rejected upload never
   /// consumes quota.
+  ///
+  /// A negative [bytes] gives back an earlier reservation of that size, never
+  /// below zero, and always returns `true`.
   Future<bool> tryReserveDailyBytes({
     required String userId,
     required int bytes,
@@ -34,4 +37,11 @@ extension UploadQuotaReservation on UploadQuotaRepositoryPort {
       );
     }
   }
+
+  /// Gives back [bytes] reserved for an upload that was never saved, so a
+  /// refused save costs no quota.
+  Future<void> releaseUploadBytes({
+    required String userId,
+    required int bytes,
+  }) => tryReserveDailyBytes(userId: userId, bytes: -bytes, dailyCapBytes: 0);
 }

@@ -315,6 +315,14 @@ final class BeaconCreateException extends ExceptionBase {
       );
 }
 
+/// A message or Post draft already holds the most attachments it may.
+/// Still a [BeaconCreateException] for the app; its own type for callers
+/// that report the limit.
+final class AttachmentLimitReachedException extends BeaconCreateException {
+  const AttachmentLimitReachedException()
+    : super(description: 'Maximum attachments per message reached');
+}
+
 final class BeaconNeedSummaryTooShortException extends ExceptionBase {
   const BeaconNeedSummaryTooShortException({String? description})
     : super(

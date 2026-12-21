@@ -134,7 +134,7 @@ class PostCase {
             beaconId: beaconId,
           );
           if (current.status != BeaconStatus.draft) return;
-          await _publicationAttachments(beaconId, text, agentSend != null);
+          await _publicationAttachments(beaconId, text);
           final resolvedForward = forwardPolicy ?? current.forwardPolicy;
           final draftLifetimeHours =
               lifetimeHours ??
@@ -206,11 +206,7 @@ class PostCase {
         }
         // Read under the Post lock: an addition either committed before
         // this point and moves now, or sees a published Post and is refused.
-        final saved = await _publicationAttachments(
-          beaconId,
-          text,
-          agentSend != null,
-        );
+        final saved = await _publicationAttachments(beaconId, text);
         final String rootMessageId;
         if (agentSend != null) {
           rootMessageId = await _roomCase.createAgentMessage(
@@ -220,6 +216,7 @@ class PostCase {
             scope: RoomHistoryScope.discussion,
             grantId: agentSend.grantId,
             clientMessageId: agentSend.clientMessageId,
+            savedAttachments: [for (final row in saved) row.upload],
           );
         } else {
           final message = await _roomCase.createMessage(
@@ -254,14 +251,8 @@ class PostCase {
   Future<List<PostDraftAttachment>> _publicationAttachments(
     String beaconId,
     String body,
-    bool textOnly,
   ) async {
     final saved = await _beaconRepository.postDraftAttachments(beaconId);
-    if (textOnly && saved.isNotEmpty) {
-      throw const BeaconCreateException(
-        description: 'Draft includes attachments',
-      );
-    }
     if (body.isEmpty && saved.isEmpty) {
       throw const BeaconCreateException(
         description: 'A Post needs text or an attachment',
@@ -299,9 +290,7 @@ class PostCase {
           await _postDraft(authorId: authorId, beaconId: beaconId);
           final saved = await _beaconRepository.postDraftAttachments(beaconId);
           if (saved.length >= kMaxRoomMessageAttachments) {
-            throw const BeaconCreateException(
-              description: 'Maximum attachments per message reached',
-            );
+            throw const AttachmentLimitReachedException();
           }
           return _beaconRepository.insertPostDraftAttachment(
             beaconId: beaconId,
@@ -310,7 +299,7 @@ class PostCase {
         },
       );
     } catch (_) {
-      await _roomCase.discardUploadedAttachment(upload, userId: authorId);
+      await _roomCase.discardUnsavedAttachment(upload, userId: authorId);
       rethrow;
     }
     await _roomCase.scheduleAttachmentHash(upload);
@@ -343,6 +332,40 @@ class PostCase {
       },
     );
     await _roomCase.discardUploadedAttachment(removed.upload, userId: authorId);
+  }
+
+  /// One attachment of the author's Post draft.
+  Future<PostDraftAttachment> draftAttachment({
+    required String authorId,
+    required String beaconId,
+    required String attachmentId,
+  }) async {
+    await _postDraft(authorId: authorId, beaconId: beaconId);
+    return (await _beaconRepository.postDraftAttachments(
+          beaconId,
+        )).where((row) => row.id == attachmentId).firstOrNull ??
+        (throw IdNotFoundException(
+          id: attachmentId,
+          description: 'Attachment not found',
+        ));
+  }
+
+  /// [draftAttachment] with its stored bytes.
+  Future<({PostDraftAttachment attachment, Uint8List bytes})>
+  draftAttachmentContent({
+    required String authorId,
+    required String beaconId,
+    required String attachmentId,
+  }) async {
+    final attachment = await draftAttachment(
+      authorId: authorId,
+      beaconId: beaconId,
+      attachmentId: attachmentId,
+    );
+    return (
+      attachment: attachment,
+      bytes: await _roomCase.uploadedAttachmentBytes(attachment.upload),
+    );
   }
 
   /// The author's Post while it is still a draft; anything else is refused.

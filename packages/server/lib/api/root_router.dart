@@ -118,6 +118,7 @@ import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_discussion_act.dart';
 import 'controllers/mcp/mcp_discussion_writes.dart';
+import 'controllers/mcp/mcp_media.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_onboarding_resume.dart';
 import 'controllers/mcp/mcp_people_add.dart';
@@ -671,6 +672,14 @@ class RootRouter {
             operations,
           ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
+          ...mcpMedia(
+            GetIt.I<PostCase>(),
+            GetIt.I<BeaconRoomCase>(),
+            operations,
+            AgentBeaconReadRepository(
+              GetIt.I<TenturaDb>(),
+            ).postOfDraftAttachment,
+          ),
           mcpDiscussionActName: mcpDiscussionAct(
             GetIt.I<BeaconRoomCase>(),
             GetIt.I<PollingCase>(),

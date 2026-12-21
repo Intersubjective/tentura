@@ -68,7 +68,12 @@
     "recipients_unavailable",
     "cap_reached",
     "tag_limit_reached",
-    "check_external_draft"
+    "check_external_draft",
+    "attachment_empty",
+    "attachment_too_large",
+    "attachment_limit_reached",
+    "attachment_unavailable",
+    "attachment_exists"
   ],
   "restrictions": [
     "scope",
@@ -1028,6 +1033,76 @@
       "reasonCodes": [
         "post_unavailable"
       ]
+    },
+    "tentura_post_attachment_add": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "post_unavailable",
+        "attachment_empty",
+        "attachment_too_large",
+        "attachment_limit_reached"
+      ]
+    },
+    "tentura_post_attachment_remove": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable",
+        "attachment_unavailable"
+      ]
+    },
+    "tentura_discussion_attach": {
+      "kind": "outward",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "discussion_unavailable",
+        "attachment_empty",
+        "attachment_too_large",
+        "attachment_limit_reached",
+        "attachment_exists"
+      ]
+    },
+    "tentura_attachment_read": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     }
   },
   "rows": [
@@ -6222,15 +6297,23 @@
       "operation": "PostDraftAttachmentAdd",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postDraftAttachmentAdd",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PostDraftAttachmentAdd in packages/client/lib/features/beacon/data/gql/post_draft_attachment_add.graphql",
-      "outputSchema": "selection set of PostDraftAttachmentAdd (postDraftAttachmentAdd) in packages/client/lib/features/beacon/data/gql/post_draft_attachment_add.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postDraftAttachmentAdd; MCP tentura_post_attachment_add (packages/server/lib/api/controllers/mcp/mcp_media.dart#mcpMedia)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation PostDraftAttachmentAdd in packages/client/lib/features/beacon/data/gql/post_draft_attachment_add.graphql; tools/list inputSchema of tentura_post_attachment_add",
+      "outputSchema": "selection set of PostDraftAttachmentAdd (postDraftAttachmentAdd) in packages/client/lib/features/beacon/data/gql/post_draft_attachment_add.graphql; tools/list outputSchema of tentura_post_attachment_add",
+      "tools": [
+        "tentura_post_attachment_add"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
       "owner": "M02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_post_publish_test.dart"
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "gql.PostDraftAttachmentRemove",
@@ -6239,15 +6322,23 @@
       "operation": "PostDraftAttachmentRemove",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postDraftAttachmentRemove",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PostDraftAttachmentRemove in packages/client/lib/features/beacon/data/gql/post_draft_attachment_remove.graphql",
-      "outputSchema": "selection set of PostDraftAttachmentRemove (postDraftAttachmentRemove) in packages/client/lib/features/beacon/data/gql/post_draft_attachment_remove.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post.dart#MutationPost.postDraftAttachmentRemove; MCP tentura_post_attachment_remove (packages/server/lib/api/controllers/mcp/mcp_media.dart#mcpMedia)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation PostDraftAttachmentRemove in packages/client/lib/features/beacon/data/gql/post_draft_attachment_remove.graphql; tools/list inputSchema of tentura_post_attachment_remove",
+      "outputSchema": "selection set of PostDraftAttachmentRemove (postDraftAttachmentRemove) in packages/client/lib/features/beacon/data/gql/post_draft_attachment_remove.graphql; tools/list outputSchema of tentura_post_attachment_remove",
+      "tools": [
+        "tentura_post_attachment_remove"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
       "owner": "M02",
-      "testPath": "packages/server/test/domain/use_case/post_draft_attachment_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "gql.PostFirstResponsesFetch",
@@ -6653,15 +6744,23 @@
       "operation": "RoomMessageAttachmentAdd",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageAttachmentAdd",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomMessageAttachmentAdd in packages/client/lib/features/beacon_threads/data/gql/room_message_attachment_add.graphql",
-      "outputSchema": "selection set of RoomMessageAttachmentAdd (RoomMessageAttachmentAdd) in packages/client/lib/features/beacon_threads/data/gql/room_message_attachment_add.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.roomMessageAttachmentAdd; MCP tentura_discussion_attach (packages/server/lib/api/controllers/mcp/mcp_media.dart#mcpMedia)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomMessageAttachmentAdd in packages/client/lib/features/beacon_threads/data/gql/room_message_attachment_add.graphql; tools/list inputSchema of tentura_discussion_attach",
+      "outputSchema": "selection set of RoomMessageAttachmentAdd (RoomMessageAttachmentAdd) in packages/client/lib/features/beacon_threads/data/gql/room_message_attachment_add.graphql; tools/list outputSchema of tentura_discussion_attach",
+      "tools": [
+        "tentura_discussion_attach"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
       "owner": "M02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "gql.RoomMessageCreate",
@@ -7326,15 +7425,23 @@
       "route": "GET /api/v2/room-attachments/<attachmentId>",
       "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (GET /api/v2/room-attachments/<attachmentId>)",
       "transport": "HTTP GET /api/v2/room-attachments/<attachmentId>",
-      "liveHandler": "packages/server/lib/api/controllers/room_attachment_download_controller.dart#RoomAttachmentDownloadController.handler",
-      "authorization": "route middleware (session cookie or bearer JWT)",
-      "inputSchema": "HTTP request to GET /api/v2/room-attachments/<attachmentId>",
-      "outputSchema": "HTTP response of RoomAttachmentDownloadController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/room_attachment_download_controller.dart#RoomAttachmentDownloadController.handler; MCP tentura_attachment_read (packages/server/lib/api/controllers/mcp/mcp_media.dart#mcpMedia)",
+      "authorization": "route middleware (session cookie or bearer JWT); MCP OAuth scope tentura.read",
+      "inputSchema": "HTTP request to GET /api/v2/room-attachments/<attachmentId>; tools/list inputSchema of tentura_attachment_read",
+      "outputSchema": "HTTP response of RoomAttachmentDownloadController.handler; tools/list outputSchema of tentura_attachment_read",
+      "tools": [
+        "tentura_attachment_read"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "full",
       "owner": "M02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "route.get.api-v2-images-placeholder-filename",
@@ -7349,9 +7456,10 @@
       "outputSchema": "HTTP response of ImageDownloadController.placeholder",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
-      "owner": "M02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "status": "excluded",
+      "exclusion": "sessions",
+      "exclusionReason": "Download a placeholder image (GET /api/v2/images/placeholder/<fileName>) serves the app's own fallback artwork to its session cookie or bearer JWT. It holds no member content for an assistant to read.",
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "route.get.api-v2-images-authorid-filename",
@@ -7366,9 +7474,10 @@
       "outputSchema": "HTTP response of ImageDownloadController.uploaded",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
-      "owner": "M02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "status": "excluded",
+      "exclusion": "sessions",
+      "exclusionReason": "Download an uploaded Request or Post image (GET /api/v2/images/<authorId>/<fileName>) serves stored image objects by their storage key to the app's own session cookie or bearer JWT. An assistant holds neither and never sees storage keys; it reads the content of attachments it may see through tentura_attachment_read.",
+      "testPath": "packages/server/test/agent/parity/m02_pg_test.dart"
     },
     {
       "id": "route.get.api-v2-private-avatars",

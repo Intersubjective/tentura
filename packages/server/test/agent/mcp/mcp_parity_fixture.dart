@@ -19,6 +19,10 @@ const legacyCallPerson = 'U0a1b2c3d4e5f';
 const legacyCallRequest = 'B0a1b2c3d4e5f';
 const legacyCallPhantom = 'PH0a1b2c3d4e5f';
 
+/// A file on a message the caller wrote in [legacyCallRequest], with its
+/// bytes in the replay's in-memory object store.
+const legacyCallAttachment = 'A0a1b2c3d4e5f';
+
 /// Committed manifest that must fail the audit: it omits an advertised tool,
 /// adds a row without evidence or reviewed reason and holds a blind exclusion.
 /// Path relative to packages/server, where CI runs the checker.

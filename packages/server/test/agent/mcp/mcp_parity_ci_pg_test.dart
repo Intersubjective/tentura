@@ -7,10 +7,17 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/port/remote_storage_port.dart';
+
 import '../../../tool/mcp_conformance/probe.dart';
+import '../../support/room_message_storage_fixture.dart'
+    show RoomMediaMemoryStorage;
 import '../authorize/oauth_authorize_pg_fixture.dart';
 import 'mcp_coverage_fixture.dart';
 import 'mcp_parity_fixture.dart';
@@ -496,10 +503,26 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
     },
     timeout: _liveTimeout,
   );
-});
+}, beforeStart: _installLegacyCallStorage);
 
 /// Seeds what [legacyCallPerson], [legacyCallRequest] and [legacyCallPhantom]
 /// name, for the fixture's browser user (the caller of every replayed call).
+const _legacyCallMessage = 'M0a1b2c3d4e5a';
+const _legacyCallFileKey = 'room_attachments/legacy-call-file';
+
+/// Holds the seeded attachment's bytes; replaces the S3 client before the
+/// server's dependency graph is built.
+Future<void> _installLegacyCallStorage() async {
+  final storage = RoomMediaMemoryStorage();
+  storage.objects[_legacyCallFileKey] = Uint8List.fromList(
+    utf8.encode('Legacy-shaped file'),
+  );
+  getIt
+    ..skipDoubleRegistration = true
+    ..registerSingleton<RemoteStoragePort>(storage);
+  addTearDown(() => getIt.skipDoubleRegistration = false);
+}
+
 Future<void> _seedLegacyCallSubjects(McpPgFixture harness) async {
   const caller = 'Uoauthbrowser';
   final oauth = harness.oauth;
@@ -528,6 +551,29 @@ VALUES (@request, @person, 'Legacy-shaped offer', '[]', 0, 0)
 ON CONFLICT DO NOTHING
 ''',
     {'request': legacyCallRequest, 'person': legacyCallPerson},
+  );
+  await oauth.query(
+    '''
+INSERT INTO public.beacon_room_message
+  (id, beacon_id, author_id, body, mention_spans)
+VALUES (@id, @request, @author, 'Legacy-shaped file', '[]'::jsonb)
+ON CONFLICT DO NOTHING
+''',
+    {'id': _legacyCallMessage, 'request': legacyCallRequest, 'author': caller},
+  );
+  await oauth.query(
+    '''
+INSERT INTO public.beacon_room_message_attachment
+  (id, message_id, kind, file_url, mime, size_bytes, position, file_name)
+VALUES (@id, @message, @kind, @key, 'text/plain', 18, 0, 'legacy.txt')
+ON CONFLICT DO NOTHING
+''',
+    {
+      'id': legacyCallAttachment,
+      'message': _legacyCallMessage,
+      'kind': BeaconRoomMessageAttachmentKind.file,
+      'key': _legacyCallFileKey,
+    },
   );
   final people = PeopleReadPgFixture(harness);
   await people.installForwardGraph();

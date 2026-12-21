@@ -235,4 +235,15 @@ LIMIT $4
         ),
     ];
   }
+
+  @override
+  Future<String?> postOfDraftAttachment(String attachmentId) async {
+    final row = await _db
+        .customSelect(
+          r'SELECT beacon_id FROM public.post_draft_attachment WHERE id = $1',
+          variables: [Variable.withString(attachmentId)],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('beacon_id');
+  }
 }

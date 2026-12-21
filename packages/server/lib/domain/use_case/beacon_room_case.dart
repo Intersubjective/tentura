@@ -708,6 +708,7 @@ class BeaconRoomCase extends UseCaseBase {
     required String body,
     required String clientMessageId,
     required String grantId,
+    List<UploadedRoomAttachment> savedAttachments = const [],
   }) async {
     final threadId = switch (scope) {
       RoomHistoryScope.discussion => null,
@@ -726,6 +727,7 @@ class BeaconRoomCase extends UseCaseBase {
         body: body,
         threadItemId: threadId,
         clientMessageId: clientMessageId,
+        savedAttachments: savedAttachments,
       ),
     );
     if (message['id'] case final String id) return id;
@@ -2067,6 +2069,7 @@ class BeaconRoomCase extends UseCaseBase {
     required Stream<Uint8List> attachmentBytes,
     String? attachmentFilename,
     String? attachmentMimeType,
+    String? attachmentId,
   }) async {
     return _translateRoomWriteError(() async {
       final msg = await _requireMutableMessage(
@@ -2095,6 +2098,7 @@ class BeaconRoomCase extends UseCaseBase {
         bytes: payload,
         uploadFilename: attachmentFilename,
         uploadMimeType: attachmentMimeType,
+        attachmentId: attachmentId,
       );
       return true;
     });
@@ -2302,12 +2306,56 @@ class BeaconRoomCase extends UseCaseBase {
         description: 'Not a downloadable file attachment',
       );
     }
-    final msg = await _room.getRoomMessageById(row.messageId);
-    if (msg == null) {
+    await _requireReadableAttachment(row, userId);
+    final bytes = await _remoteStorage.getObject(row.fileUrl!);
+    final name = row.fileName.trim().isEmpty ? 'download' : row.fileName.trim();
+    return (bytes: bytes, mime: row.mime, fileName: name);
+  }
+
+  /// A message attachment of either kind, for a viewer who may read its
+  /// message.
+  Future<BeaconRoomMessageAttachmentRecord> messageAttachment({
+    required String userId,
+    required String attachmentId,
+  }) async {
+    final row = await _room.getRoomMessageAttachmentById(attachmentId);
+    if (row == null) {
       throw IdNotFoundException(
         id: attachmentId,
-        description: 'Message missing',
+        description: 'Attachment not found',
       );
+    }
+    await _requireReadableAttachment(row, userId);
+    return row;
+  }
+
+  /// [messageAttachment] with its stored bytes.
+  Future<({BeaconRoomMessageAttachmentRecord attachment, Uint8List bytes})>
+  readMessageAttachment({
+    required String userId,
+    required String attachmentId,
+  }) async {
+    final row = await messageAttachment(
+      userId: userId,
+      attachmentId: attachmentId,
+    );
+    final bytes = await uploadedAttachmentBytes((
+      imageId: row.imageId,
+      storagePath: row.fileUrl,
+      mime: row.mime,
+      sizeBytes: row.sizeBytes,
+      displayName: row.fileName,
+    ));
+    return (attachment: row, bytes: bytes);
+  }
+
+  Future<void> _requireReadableAttachment(
+    BeaconRoomMessageAttachmentRecord row,
+    String userId,
+  ) async {
+    final msg = await _room.getRoomMessageById(row.messageId);
+    if (msg == null) {
+      throw IdNotFoundException(id: row.id, description: 'Message missing');
     }
     await _rejectDisabledScope(
       beaconId: msg.beaconId,
@@ -2322,9 +2370,6 @@ class BeaconRoomCase extends UseCaseBase {
     if (!roomOk) {
       throw const UnauthorizedException(description: 'Room access required');
     }
-    final bytes = await _remoteStorage.getObject(row.fileUrl!);
-    final name = row.fileName.trim().isEmpty ? 'download' : row.fileName.trim();
-    return (bytes: bytes, mime: row.mime, fileName: name);
   }
 
   /// A copied fact's file has no message: it is readable exactly when its
@@ -2365,12 +2410,11 @@ class BeaconRoomCase extends UseCaseBase {
     required Uint8List bytes,
     String? uploadFilename,
     String? uploadMimeType,
+    String? attachmentId,
   }) async {
     final count = await _room.countAttachmentsForMessage(messageId);
     if (count >= kMaxRoomMessageAttachments) {
-      throw const BeaconCreateException(
-        description: 'Maximum attachments per message reached',
-      );
+      throw const AttachmentLimitReachedException();
     }
     final position = count;
     final uniqueFile = await _postAuthorId(beaconId) != null;
@@ -2387,6 +2431,7 @@ class BeaconRoomCase extends UseCaseBase {
             mutatingUserId: mutatingUserId,
             attachment: attachment,
             position: position,
+            attachmentId: attachmentId,
           );
         } catch (error) {
           if (_hierarchyRepository.isReadOnlyRoomWriteError(error)) {
@@ -2431,7 +2476,27 @@ class BeaconRoomCase extends UseCaseBase {
   Future<void> discardUploadedAttachment(
     UploadedRoomAttachment attachment, {
     required String userId,
+  }) => _releaseStorage(attachment, userId, uniqueFile: true);
+
+  /// Undoes an upload from [prepareMessageAttachment] whose save failed:
+  /// its storage and the daily quota it reserved.
+  Future<void> discardUnsavedAttachment(
+    UploadedRoomAttachment attachment, {
+    required String userId,
   }) => _compensateAttachment(attachment, userId, uniqueFile: true);
+
+  /// The stored bytes of an upload, from the image store or file storage.
+  Future<Uint8List> uploadedAttachmentBytes(
+    UploadedRoomAttachment attachment,
+  ) {
+    if (attachment.imageId case final imageId?) {
+      return _imageRepository.get(id: imageId);
+    }
+    if (attachment.storagePath case final path?) {
+      return _remoteStorage.getObject(path);
+    }
+    throw const IdWrongException(description: 'Attachment has no content');
+  }
 
   Future<T> _uploadAttachment<T>({
     required String userId,
@@ -2497,7 +2562,20 @@ class BeaconRoomCase extends UseCaseBase {
     return putThenPublish(uniqueFile ? '$key/${generateId("A")}' : key);
   }
 
+  /// An upload that was never saved costs neither storage nor quota.
   Future<void> _compensateAttachment(
+    UploadedRoomAttachment attachment,
+    String userId, {
+    required bool uniqueFile,
+  }) async {
+    await _releaseStorage(attachment, userId, uniqueFile: uniqueFile);
+    await _uploadQuota.releaseUploadBytes(
+      userId: userId,
+      bytes: attachment.sizeBytes,
+    );
+  }
+
+  Future<void> _releaseStorage(
     UploadedRoomAttachment attachment,
     String userId, {
     required bool uniqueFile,
@@ -2518,18 +2596,17 @@ class BeaconRoomCase extends UseCaseBase {
     required String mutatingUserId,
     required UploadedRoomAttachment attachment,
     int? position,
+    String? attachmentId,
   }) async {
     final resolvedPosition =
         position ?? await _room.countAttachmentsForMessage(messageId);
     if (resolvedPosition >= kMaxRoomMessageAttachments) {
-      throw const BeaconCreateException(
-        description: 'Maximum attachments per message reached',
-      );
+      throw const AttachmentLimitReachedException();
     }
-    final attachmentId = generateId('A');
+    final savedId = attachmentId ?? generateId('A');
     if (attachment.imageId case final imageId?) {
       await _room.insertRoomMessageAttachmentImage(
-        attachmentId: attachmentId,
+        attachmentId: savedId,
         messageId: messageId,
         position: resolvedPosition,
         imageId: imageId,
@@ -2540,7 +2617,7 @@ class BeaconRoomCase extends UseCaseBase {
       );
     } else {
       await _room.insertRoomMessageAttachmentFile(
-        attachmentId: attachmentId,
+        attachmentId: savedId,
         messageId: messageId,
         position: resolvedPosition,
         storagePath: attachment.storagePath!,

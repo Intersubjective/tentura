@@ -1,6 +1,65 @@
 {
   "revision": "2025-11-25",
   "tools": {
+    "tentura_attachment_read": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "attachment_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "integer"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "sizeBytes": {
+                "type": "integer"
+              },
+              "fileName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "mime",
+              "sizeBytes",
+              "fileName"
+            ]
+          },
+          "base64": {
+            "type": "string",
+            "contentEncoding": "base64"
+          }
+        },
+        "required": [
+          "attachment",
+          "base64"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "attachment_id": "A0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_attention": {
       "inputSchema": {
         "type": "object",
@@ -438,6 +497,103 @@
         {
           "request_id": "B0a1b2c3d4e5f",
           "action": "mark_read"
+        }
+      ]
+    },
+    "tentura_discussion_attach": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "base64": {
+                "type": "string",
+                "contentEncoding": "base64"
+              }
+            },
+            "required": [
+              "name",
+              "mime_type",
+              "base64"
+            ],
+            "additionalProperties": false
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "message_id",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "attachment_id": {
+            "type": "string"
+          },
+          "attachment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "integer"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "sizeBytes": {
+                "type": "integer"
+              },
+              "fileName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "mime",
+              "sizeBytes",
+              "fileName"
+            ]
+          }
+        },
+        "required": [
+          "attachment"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-discussion-attach",
+          "request_id": "B0a1b2c3d4e5f",
+          "message_id": "M0a1b2c3d4e5f",
+          "file": {
+            "name": "route.txt",
+            "mime_type": "text/plain",
+            "base64": "cm91dGUgcGxhbg=="
+          }
         }
       ]
     },
@@ -2269,6 +2425,139 @@
           "operation_id": "legacy-person-update",
           "person_id": "U0a1b2c3d4e5f",
           "note": "Legacy-shaped call"
+        }
+      ]
+    },
+    "tentura_post_attachment_add": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "post_id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "base64": {
+                "type": "string",
+                "contentEncoding": "base64"
+              }
+            },
+            "required": [
+              "name",
+              "mime_type",
+              "base64"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "attachment_id": {
+            "type": "string"
+          },
+          "attachment": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "integer"
+              },
+              "mime": {
+                "type": "string"
+              },
+              "sizeBytes": {
+                "type": "integer"
+              },
+              "fileName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "mime",
+              "sizeBytes",
+              "fileName"
+            ]
+          }
+        },
+        "required": [
+          "attachment"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-post-attachment-add",
+          "post_id": "B0a1b2c3d4e5f",
+          "file": {
+            "name": "route.txt",
+            "mime_type": "text/plain",
+            "base64": "cm91dGUgcGxhbg=="
+          }
+        }
+      ]
+    },
+    "tentura_post_attachment_remove": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "post_id": {
+            "type": "string"
+          },
+          "attachment_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id",
+          "attachment_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "attachment_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id",
+          "attachment_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-post-attachment-remove",
+          "post_id": "B0a1b2c3d4e5f",
+          "attachment_id": "A0a1b2c3d4e5f"
         }
       ]
     },
