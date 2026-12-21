@@ -171,9 +171,10 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
   test(
     'adding network tools preserves every previous tool schema and legacy call',
     () async {
-      // Last revision of the published plan before the network reads. Never
-      // compare to HEAD: on a committed branch that compares the file to itself.
-      const base = '0d29de295493ab4feda87880800f171631b1c4f0';
+      // Last revision of the published plan before the network reads, with both
+      // delivery lanes merged. Never compare to HEAD: on a committed branch that
+      // compares the file to itself.
+      const base = 'e6b6980dd57cec5c16df0a6a8d144482d98ce0b1';
       final original = await Process.run('git', [
         'show',
         '$base:docs/plans/mcp-legacy-schemas.json',
