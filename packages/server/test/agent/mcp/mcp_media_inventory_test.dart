@@ -50,7 +50,9 @@ const _guideTerms = {
 };
 
 // sha256 of jsonEncode(snapshot.tools[name]) for every tool that existed
-// before the media tools. Adding media tools must leave these unchanged.
+// before the media tools. Adding media tools must leave these unchanged. The
+// discussion_act (polls), discussion_read (file name envelope) and
+// field_restore (skipped) digests include those reviewed changes.
 const _legacyDigests = {
   'tentura_attention':
       '9bd5ec927b28b4e37f41052ce52ca9407c20acce38a79b64f8e4122b7197dc79',
@@ -69,13 +71,13 @@ const _legacyDigests = {
   'tentura_disconnect':
       '13f01fa8d82a4cef2d75c8c6a11487b7ac77c0a3b0bbef1ce17246900de89a59',
   'tentura_discussion_act':
-      '584dd44904d0a07216c27471cac98f6204b13e7af0a237503da08e9212225112',
+      '88e21c87567c0d9d7e4236e1cea6f7ab88f7fa1509a9a4d1c8fbb181e9083a4d',
   'tentura_discussion_delete':
       'f71d427a00f4dea3044a60ed6fc76ee0ccb5be2c221e64627c6e4e186ac3534f',
   'tentura_discussion_post':
       '7ff85ac39aef66db84ef0b9594618727dea3d139fbde01fb459e1d76693ea4fc',
   'tentura_discussion_read':
-      'a08450fa53597baf8a9f3d43c114cb92d61028eb52877d79060cc97f445ddf24',
+      '59d39fa2b36551ecfcbc957e0958b03f1e0a5d77cb156473780cd6c410ea5e3e',
   'tentura_field_arrange':
       '40fdca65117489947519029106cd45ae2bd509df83c57ea1da4741b7e79655ef',
   'tentura_field_get':
@@ -83,7 +85,7 @@ const _legacyDigests = {
   'tentura_field_pin':
       '1d523445d314437f82a8afba389f4a1ccd26e0665e981bb1f5293d3adaa07b22',
   'tentura_field_restore':
-      '7a71236a4cfed273ef0c77a7dad959b1d15a134924c19f9eb97a8bd81f332a42',
+      '3eb6c7a7b8a8e1423cc6ff442a58ffcdaca5f9c1e360d15a62ee53fb13881732',
   'tentura_field_unpin':
       '299225ead236b90a24e39dd64617cf306ede0a7924d4453325faed71075ae432',
   'tentura_guide':

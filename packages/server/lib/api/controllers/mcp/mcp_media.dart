@@ -34,7 +34,7 @@ const _file = {
   'required': ['name', 'mime_type', 'base64'],
   'additionalProperties': false,
 };
-// The fields tentura_discussion_read returns for a message attachment.
+// The attachment fields a write returns to the file's own uploader.
 const _attachment = {
   'type': 'object',
   'properties': {
@@ -43,6 +43,18 @@ const _attachment = {
     'mime': _string,
     'sizeBytes': _integer,
     'fileName': _string,
+  },
+  'required': ['id', 'kind', 'mime', 'sizeBytes', 'fileName'],
+};
+// A read marks the file name as untrusted text, as tentura_discussion_read does.
+const _readAttachment = {
+  'type': 'object',
+  'properties': {
+    'id': _string,
+    'kind': _integer,
+    'mime': _string,
+    'sizeBytes': _integer,
+    'fileName': {'type': 'object'},
   },
   'required': ['id', 'kind', 'mime', 'sizeBytes', 'fileName'],
 };
@@ -132,6 +144,12 @@ Map<String, Object?> _messageView(BeaconRoomMessageAttachmentRecord row) => {
   'fileName': row.fileName,
 };
 
+/// Attributes the file name to its uploader; the read encoder wraps it.
+Map<String, Object?> _readView(Map<String, Object?> view, String? authorId) => {
+  ...view,
+  'fileName': {'text': view['fileName'], 'authorId': authorId, 'author': null},
+};
+
 /// Media of Post drafts and discussion messages, through the app's own
 /// attachment services. Content travels inline as bounded base64; results
 /// never carry a storage location.
@@ -190,11 +208,14 @@ Map<String, McpPrincipalTool> mcpMedia(
     String id,
   ) async {
     try {
-      final (:attachment, :bytes) = await room.readMessageAttachment(
+      final (:attachment, :bytes, :authorId) = await room.readMessageAttachment(
         userId: viewer,
         attachmentId: id,
       );
-      return (attachment: _messageView(attachment), bytes: bytes);
+      return (
+        attachment: _readView(_messageView(attachment), authorId),
+        bytes: bytes,
+      );
     } on IdNotFoundException {
       final post = await postOfDraftAttachment(id);
       if (post == null) rethrow;
@@ -203,7 +224,10 @@ Map<String, McpPrincipalTool> mcpMedia(
         beaconId: post,
         attachmentId: id,
       );
-      return (attachment: _draftView(attachment), bytes: bytes);
+      return (
+        attachment: _readView(_draftView(attachment), viewer),
+        bytes: bytes,
+      );
     }
   }
 
@@ -396,7 +420,7 @@ Map<String, McpPrincipalTool> mcpMedia(
       outputSchema: const {
         'type': 'object',
         'properties': {
-          'attachment': _attachment,
+          'attachment': _readAttachment,
           'base64': {'type': 'string', 'contentEncoding': 'base64'},
         },
         'required': ['attachment', 'base64'],

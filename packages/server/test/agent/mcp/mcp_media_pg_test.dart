@@ -385,7 +385,7 @@ SELECT
             files,
             contains(
               allOf(
-                containsPair('fileName', 'plan.pdf'),
+                containsPair('fileName', readText('plan.pdf', by: 'other')),
                 containsPair('mime', 'application/pdf'),
                 containsPair('sizeBytes', _pdf.length),
               ),
@@ -476,9 +476,13 @@ SELECT
           final item = await discussionItem(memberToken, request, messageId);
           final files = jsonRows(item['attachments']);
           expect(files, hasLength(1));
-          for (final key in ['id', 'mime', 'sizeBytes', 'fileName']) {
+          for (final key in ['id', 'mime', 'sizeBytes']) {
             expect(files.single[key], added[key], reason: key);
           }
+          expect(
+            files.single['fileName'],
+            readText(added['fileName']! as String, by: 'other'),
+          );
         },
       );
 
@@ -498,9 +502,13 @@ SELECT
           final item = await discussionItem(memberToken, post, messageId);
           final files = jsonRows(item['attachments']);
           expect(files, hasLength(1));
-          for (final key in ['id', 'mime', 'sizeBytes', 'fileName']) {
+          for (final key in ['id', 'mime', 'sizeBytes']) {
             expect(files.single[key], added[key], reason: key);
           }
+          expect(
+            files.single['fileName'],
+            readText(added['fileName']! as String, by: 'other'),
+          );
         },
       );
     });
@@ -1138,9 +1146,13 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', @size, 0, 'question.pdf')
             await read(memberToken, added['id']! as String),
           );
           final meta = output['attachment']! as JsonObject;
-          for (final key in ['id', 'mime', 'sizeBytes', 'fileName']) {
+          for (final key in ['id', 'mime', 'sizeBytes']) {
             expect(meta[key], added[key], reason: key);
           }
+          expect(
+            meta['fileName'],
+            readText(added['fileName']! as String, by: 'other'),
+          );
           expect(base64Decode(output['base64']! as String), _pdf);
 
           final shared = await seedPublishedPost();
@@ -1158,7 +1170,7 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', @size, 0, 'question.pdf')
           );
           expect(
             (postRead['attachment']! as JsonObject)['fileName'],
-            'map.png',
+            readText('map.png', by: 'other'),
           );
           expect(base64Decode(postRead['base64']! as String), _png);
         },
@@ -1183,9 +1195,13 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', @size, 0, 'question.pdf')
               await read(readOnly, added['id']! as String),
             );
             final meta = output['attachment']! as JsonObject;
-            for (final key in ['id', 'mime', 'sizeBytes', 'fileName']) {
+            for (final key in ['id', 'mime', 'sizeBytes']) {
               expect(meta[key], added[key], reason: key);
             }
+            expect(
+              meta['fileName'],
+              readText(added['fileName']! as String, by: 'self'),
+            );
             expect(base64Decode(output['base64']! as String), bytes);
           }
         },
@@ -1218,7 +1234,7 @@ VALUES (@author, @viewer, @author)
           final output = readToolOutput(await read(allowedToken, questionFile));
           expect(
             (output['attachment']! as JsonObject)['fileName'],
-            'question.pdf',
+            readText('question.pdf', by: 'other'),
           );
           expect(base64Decode(output['base64']! as String), _pdf);
 
@@ -1408,7 +1424,8 @@ WHERE beacon_id = @id AND recipient_id = @member
             draft['fileName'],
             added['fileName'],
             stored,
-            (fetched['attachment']! as JsonObject)['fileName'],
+            ((fetched['attachment']! as JsonObject)['fileName']!
+                as JsonObject)['text'],
           ]) {
             expect(name, allOf(isA<String>(), isNotEmpty, safe));
             expect(name, isNot(matches(RegExp(r'[/\\"\x00-\x1F\x7F]'))));

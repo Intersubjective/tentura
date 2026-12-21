@@ -2361,8 +2361,14 @@ class BeaconRoomCase extends UseCaseBase {
     return row;
   }
 
-  /// [messageAttachment] with its stored bytes.
-  Future<({BeaconRoomMessageAttachmentRecord attachment, Uint8List bytes})>
+  /// [messageAttachment] with its stored bytes and its message's author.
+  Future<
+    ({
+      BeaconRoomMessageAttachmentRecord attachment,
+      Uint8List bytes,
+      String? authorId,
+    })
+  >
   readMessageAttachment({
     required String userId,
     required String attachmentId,
@@ -2371,6 +2377,7 @@ class BeaconRoomCase extends UseCaseBase {
       userId: userId,
       attachmentId: attachmentId,
     );
+    final message = await _room.getRoomMessageById(row.messageId);
     final bytes = await uploadedAttachmentBytes((
       imageId: row.imageId,
       storagePath: row.fileUrl,
@@ -2378,7 +2385,7 @@ class BeaconRoomCase extends UseCaseBase {
       sizeBytes: row.sizeBytes,
       displayName: row.fileName,
     ));
-    return (attachment: row, bytes: bytes);
+    return (attachment: row, bytes: bytes, authorId: message?.authorId);
   }
 
   Future<void> _requireReadableAttachment(
