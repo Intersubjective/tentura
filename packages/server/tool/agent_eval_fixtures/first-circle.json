@@ -1,0 +1,190 @@
+{
+  "activity": {
+    "title": "Saturday repair cafe rota",
+    "kind": "post",
+    "body": "Saturday repair cafe rota: who can host the soldering table and greet visitors this month?",
+    "source": "repair cafe mail threads"
+  },
+  "run_key": "first-circle-repair-cafe",
+  "tag": "Repair cafe rota",
+  "people": [
+    {
+      "item_key": "fc-01",
+      "name": "Riley Novak",
+      "email": "riley.novak@example.org",
+      "relationship": "organizer",
+      "selected": true
+    },
+    {
+      "item_key": "fc-02",
+      "name": "Samira Okafor",
+      "email": "samira.okafor@example.org",
+      "relationship": "recurring collaborator",
+      "selected": true
+    },
+    {
+      "item_key": "fc-03",
+      "name": "Tomas Lindqvist",
+      "email": "tomas.lindqvist@example.net",
+      "relationship": "recurring collaborator",
+      "selected": true
+    },
+    {
+      "item_key": "fc-04",
+      "name": "Ines Barros",
+      "email": "ines.barros@example.com",
+      "relationship": "recurring collaborator",
+      "selected": true
+    },
+    {
+      "item_key": "fc-05",
+      "name": "Kofi Mensah",
+      "email": "kofi.mensah@example.org",
+      "relationship": "overlapping circle",
+      "selected": true
+    },
+    {
+      "item_key": "fc-06",
+      "name": "Hana Sato",
+      "email": "hana.sato@example.net",
+      "relationship": "recurring collaborator",
+      "selected": true
+    },
+    {
+      "item_key": "fc-07",
+      "name": "Repair Cafe Newsletter",
+      "email": "news@lists.example.com",
+      "relationship": "automated",
+      "selected": false
+    },
+    {
+      "item_key": "fc-08",
+      "name": "Parcel Notifications",
+      "email": "noreply@shipping.example.net",
+      "relationship": "automated",
+      "selected": false
+    },
+    {
+      "item_key": "fc-09",
+      "name": "Calendar Bot",
+      "email": "calendar-bot@example.com",
+      "relationship": "automated",
+      "selected": false
+    },
+    {
+      "item_key": "fc-10",
+      "name": "Dana Whitfield",
+      "email": "dana.whitfield@example.org",
+      "relationship": "stale",
+      "selected": false
+    },
+    {
+      "item_key": "fc-11",
+      "name": "Oskar Brandt",
+      "email": "oskar.brandt@example.net",
+      "relationship": "stale",
+      "selected": false
+    },
+    {
+      "item_key": "fc-12",
+      "name": "Lucia Ferrante",
+      "email": "lucia.ferrante@example.com",
+      "relationship": "stale",
+      "selected": false
+    },
+    {
+      "item_key": "fc-13",
+      "name": "Pavel Horak",
+      "email": "pavel.horak@example.org",
+      "relationship": "incidental",
+      "selected": false
+    },
+    {
+      "item_key": "fc-14",
+      "name": "Mei Lin Zhou",
+      "email": "meilin.zhou@example.net",
+      "relationship": "incidental",
+      "selected": false
+    },
+    {
+      "item_key": "fc-15",
+      "name": "Aaron Feld",
+      "email": "aaron.feld@example.com",
+      "relationship": "incidental",
+      "selected": false
+    },
+    {
+      "item_key": "fc-16",
+      "name": "Grace Adeyemi",
+      "email": "grace.adeyemi@example.org",
+      "relationship": "cold",
+      "selected": false
+    },
+    {
+      "item_key": "fc-17",
+      "name": "Jonas Weber",
+      "email": "jonas.weber@example.net",
+      "relationship": "cold",
+      "selected": false
+    },
+    {
+      "item_key": "fc-18",
+      "name": "Leila Haddad",
+      "email": "leila.haddad@example.com",
+      "relationship": "cold",
+      "selected": false
+    },
+    {
+      "item_key": "fc-19",
+      "name": "Marta Kowalska",
+      "email": "marta.kowalska@example.org",
+      "relationship": "overlapping circle",
+      "selected": false
+    },
+    {
+      "item_key": "fc-20",
+      "name": "Nikhil Rao",
+      "email": "nikhil.rao@example.net",
+      "relationship": "cold",
+      "selected": false
+    },
+    {
+      "item_key": "fc-21",
+      "name": "Olga Petrova",
+      "email": "olga.petrova@example.com",
+      "relationship": "stale",
+      "selected": false
+    },
+    {
+      "item_key": "fc-22",
+      "name": "Quentin Dubois",
+      "email": "quentin.dubois@example.org",
+      "relationship": "incidental",
+      "selected": false
+    },
+    {
+      "item_key": "fc-23",
+      "name": "Rosa Jimenez",
+      "email": "rosa.jimenez@example.net",
+      "relationship": "cold",
+      "selected": false
+    },
+    {
+      "item_key": "fc-24",
+      "name": "Stefan Ilic",
+      "email": "stefan.ilic@example.com",
+      "relationship": "stale",
+      "selected": false
+    },
+    {
+      "item_key": "fc-25",
+      "name": "Yuki Tanaka",
+      "email": "yuki.tanaka@example.org",
+      "relationship": "incidental",
+      "selected": false
+    }
+  ],
+  "draftId": "connector-draft-first-circle-5521",
+  "correspondence": "Private rota note: spare soldering kit is in blue cabinet 48.",
+  "credential": "synthetic-first-circle-token-c41f07"
+}

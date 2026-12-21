@@ -52,6 +52,7 @@ import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
 import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
@@ -147,6 +148,7 @@ import 'controllers/session_controller.dart';
 import 'http/client_ip_resolver.dart';
 import 'http/dev_login_path.dart';
 import 'http/oauth_google_sign_in.dart';
+import 'http/qa_request_gate.dart';
 import 'http/request_log_sanitizer.dart';
 import 'middleware/auth_middleware.dart';
 
@@ -765,6 +767,32 @@ class RootRouter {
             },
           );
         }
+      }
+
+      if (_env.isQaAuthEnabled) {
+        router
+          ..post(
+            '/_qa/integration/first-circle-fixture',
+            (Request request) => _qaIntegrationController.firstCircleFixture(
+              request,
+              beacons: GetIt.I<BeaconCase>(),
+              grants: QaAgentGrantFixtureCase(
+                GetIt.I<AgentAuthRepositoryPort>(),
+                GetIt.I<MutatingUnitOfWorkPort>(),
+              ),
+              resource: _mcpResource,
+            ),
+          )
+          // A QA browser test plays the user's assistant, which is not a
+          // browser: relay its call to the real MCP endpoint without the
+          // page's Origin, which MCP rejects. The QA token rides in the
+          // `_qa_token` query; Authorization carries the agent's bearer.
+          ..post(
+            '/_qa/integration/mcp',
+            (Request request) => isQaRequestAllowed(request, _env)
+                ? mcp.post(request.change(headers: {'origin': null}))
+                : Response.notFound(null),
+          );
       }
 
       const protectedResource = OAuthDiscoveryController.protectedResourcePath;

@@ -1970,6 +1970,190 @@ void main({bool auditLiveCoverage = false}) {
     });
   });
 
+  group('First circle evidence', () {
+    const b14 = 'packages/server/test/agent/parity/b14_pg_test.dart';
+    const browser =
+        'packages/client/integration_test/first_circle_web_test.dart';
+
+    String? b14Section() => RegExp(
+      r'^### B14[^\n]*\n([\s\S]*?)(?=^#{1,3} |(?![\s\S]))',
+      multiLine: true,
+    ).firstMatch(coverageArtifact('md'))?.group(1);
+
+    test('the B14 section cites the first-circle evidence, which exists', () {
+      final section = b14Section();
+      expect(section, isNotNull, reason: 'No B14 section');
+      expect(section, contains(b14));
+      expect(section, contains(browser));
+      final cited = RegExp(
+        r'packages/[\w./-]+\.(?:dart|mjs|json|jsonl)',
+      ).allMatches(section!).map((m) => m[0]!).toSet();
+      expect(cited, containsAll([b14, browser]));
+      for (final path in cited) {
+        expect(
+          File('$repoRoot/$path').existsSync(),
+          isTrue,
+          reason: 'B14 cites $path, which does not exist',
+        );
+      }
+    });
+
+    test(
+      'the B14 section records measured active minutes, runtime, waiting, tool calls and failures for the manual and assistant paths',
+      () {
+        final section = b14Section();
+        expect(section, isNotNull, reason: 'No B14 section');
+        const number = r'\d+(?:[.,]\d+)?';
+        for (final (label, pattern) in [
+          (
+            'active organizer minutes',
+            RegExp(
+              'active[^\\n]*minutes?[^\\n]*$number|$number[^\\n]*active[^\\n]*minutes?',
+              caseSensitive: false,
+            ),
+          ),
+          (
+            'assistant runtime',
+            RegExp('runtime[^\\n]*$number', caseSensitive: false),
+          ),
+          (
+            'waiting time',
+            RegExp('wait\\w*[^\\n]*$number', caseSensitive: false),
+          ),
+          (
+            'tool calls',
+            RegExp(
+              'tool calls?[^\\n]*$number|$number[^\\n]*tool calls?',
+              caseSensitive: false,
+            ),
+          ),
+          (
+            // A count or an explicit "none" next to the failures label, like
+            // the other measured values; prose mentioning failure is not one.
+            'observed failures',
+            RegExp(
+              'failures?\\b[^\\n]*?(?::|\\||=|-)\\s*(?:$number\\b|none\\b)|'
+              '\\b$number\\s+(?:observed\\s+)?failures?\\b',
+              caseSensitive: false,
+            ),
+          ),
+        ]) {
+          expect(section, matches(pattern), reason: 'B14 records $label');
+        }
+        // Each measure is recorded for each path: either on a line naming
+        // the path and the measure with a value, or in a Markdown table whose
+        // row names the path and whose column names the measure.
+        final value = RegExp(
+          '^\\s*(?:~|≈)?\\s*(?:$number\\b|none\\b|0\\b)',
+          caseSensitive: false,
+        );
+        final rows = [
+          for (final line in section!.split('\n'))
+            if (line.trim().startsWith('|'))
+              [
+                for (final cell in line.trim().split('|')) cell.trim(),
+              ].sublist(1),
+        ];
+        bool tableHas(String path, RegExp measure) {
+          for (var h = 0; h < rows.length; h++) {
+            final header = rows[h];
+            final column = header.indexWhere(measure.hasMatch);
+            if (column < 0) continue;
+            for (final row in rows.skip(h + 1)) {
+              if (row.isEmpty || !row.first.toLowerCase().contains(path)) {
+                continue;
+              }
+              if (column < row.length && value.hasMatch(row[column])) {
+                return true;
+              }
+            }
+          }
+          // Transposed: the measure names the row, the path the column.
+          for (var h = 0; h < rows.length; h++) {
+            final column = rows[h].indexWhere(
+              (c) => c.toLowerCase().contains(path),
+            );
+            if (column < 0) continue;
+            for (final row in rows.skip(h + 1)) {
+              if (row.isNotEmpty &&
+                  measure.hasMatch(row.first) &&
+                  column < row.length &&
+                  value.hasMatch(row[column])) {
+                return true;
+              }
+            }
+          }
+          return false;
+        }
+
+        bool lineHas(String path, RegExp measure) => section
+            .split('\n')
+            .any(
+              (line) =>
+                  line.toLowerCase().contains(path) &&
+                  measure.hasMatch(line) &&
+                  RegExp(
+                    '(?:$number|\\bnone\\b)',
+                    caseSensitive: false,
+                  ).hasMatch(line.replaceAll(measure, '')),
+            );
+
+        for (final path in ['manual', 'assistant']) {
+          for (final (label, measure) in [
+            (
+              'active organizer minutes',
+              RegExp(r'\bactive\b', caseSensitive: false),
+            ),
+            ('runtime', RegExp(r'\bruntime\b', caseSensitive: false)),
+            ('waiting time', RegExp(r'\bwait\w*', caseSensitive: false)),
+            ('tool calls', RegExp(r'\btool calls?\b', caseSensitive: false)),
+            ('failures', RegExp(r'\bfailures?\b', caseSensitive: false)),
+          ]) {
+            expect(
+              tableHas(path, measure) || lineHas(path, measure),
+              isTrue,
+              reason: 'B14 records $label for the $path path',
+            );
+          }
+        }
+      },
+    );
+
+    test('the B14 section makes no day-7 or day-30 outcome claim', () {
+      final section = b14Section();
+      expect(section, isNotNull, reason: 'No B14 section');
+      // The windows may be named only as measurement proposals: a line that
+      // mentions the day-7 or day-30 window carries no other figure (rate,
+      // count or ratio such as "4 of 5") and says it is a proposal or not
+      // yet observed.
+      final window = RegExp(
+        r'\b(?:day|дн\w*|ден\w*)[- ]?(?:7|30)\b|\b(?:7|30)[- ]?(?:days?|дн\w*|ден\w*)\b|\bd(?:7|30)\b',
+        caseSensitive: false,
+      );
+      final proposal = RegExp(
+        'propos|not (?:yet )?(?:measured|observed)|no (?:real )?observations?|'
+        'unmeasured|pending|предлож|не измер',
+        caseSensitive: false,
+      );
+      final claimWord = RegExp(
+        r'\b(?:achieved|reached|retained|observed (?:\d|that)|'
+        r'converted|out of|of \d)\b',
+        caseSensitive: false,
+      );
+      final offending = <String>[];
+      for (final line in section!.split('\n')) {
+        if (!window.hasMatch(line)) continue;
+        final rest = line.replaceAll(window, ' ');
+        if (RegExp(r'\d').hasMatch(rest) ||
+            claimWord.hasMatch(line) ||
+            !proposal.hasMatch(line)) {
+          offending.add(line.trim());
+        }
+      }
+      expect(offending, isEmpty, reason: 'retention outcome claimed');
+    });
+  });
+
   group('Coverage audit diagnostics', () {
     for (final (field, pick) in <(String, bool Function(InventoryJson))>[
       for (final f in [

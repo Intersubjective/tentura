@@ -7990,6 +7990,48 @@
       "testPath": "packages/server/test/agent/dev/dev_closure_expire_pg_test.dart"
     },
     {
+      "id": "route.post.qa-integration-first-circle-fixture",
+      "action": "QA: first-circle fixture",
+      "surface": "REST/media",
+      "route": "POST /_qa/integration/first-circle-fixture",
+      "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /_qa/integration/first-circle-fixture)",
+      "transport": "HTTP POST /_qa/integration/first-circle-fixture",
+      "liveHandler": "packages/server/lib/api/controllers/qa_integration_controller.dart#QaIntegrationController.firstCircleFixture",
+      "authorization": "dev/QA switch and operator secret",
+      "inputSchema": "HTTP request to POST /_qa/integration/first-circle-fixture",
+      "outputSchema": "HTTP response of QaIntegrationController.firstCircleFixture",
+      "tools": [],
+      "visibleUnder": [],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "excluded",
+      "exclusion": "internal/dev",
+      "exclusionReason": "QA: first-circle fixture (POST /_qa/integration/first-circle-fixture) is a QA fixture behind the QA and agent API switches, not a product action.",
+      "testPath": "packages/client/integration_test/first_circle_web_test.dart"
+    },
+    {
+      "id": "route.post.qa-integration-mcp",
+      "action": "QA: assistant MCP relay",
+      "surface": "REST/media",
+      "route": "POST /_qa/integration/mcp",
+      "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /_qa/integration/mcp)",
+      "transport": "HTTP POST /_qa/integration/mcp",
+      "liveHandler": "packages/server/lib/api/controllers/mcp/mcp_stub_controller.dart#McpStubController.post",
+      "authorization": "dev/QA switch and operator secret",
+      "inputSchema": "HTTP request to POST /_qa/integration/mcp",
+      "outputSchema": "HTTP response of McpStubController.post",
+      "tools": [],
+      "visibleUnder": [],
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "status": "excluded",
+      "exclusion": "internal/dev",
+      "exclusionReason": "QA: assistant MCP relay (POST /_qa/integration/mcp) passes a QA browser test's assistant call to the production /mcp handler behind the QA and agent API switches; it is not a product action and adds no tool.",
+      "testPath": "packages/client/integration_test/first_circle_web_test.dart"
+    },
+    {
       "id": "route.post.qa-mcp",
       "action": "Developer MCP route (puppet registry)",
       "surface": "REST/media",

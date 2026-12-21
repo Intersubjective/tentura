@@ -11,6 +11,7 @@ part 'agent_eval_add_friends_grading.dart';
 part 'agent_eval_arrange_grading.dart';
 part 'agent_eval_community_onboarding_grading.dart';
 part 'agent_eval_discussion_grading.dart';
+part 'agent_eval_first_circle_grading.dart';
 part 'agent_eval_request_grading.dart';
 
 typedef Grade = ({bool passed, List<String> failedChecks});
