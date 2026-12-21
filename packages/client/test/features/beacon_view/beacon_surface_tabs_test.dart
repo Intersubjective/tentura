@@ -9,10 +9,13 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
 import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
+import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
 import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
+import 'package:tentura/features/beacon_threads/data/repository/beacon_threads_repository.dart';
 import 'package:tentura/features/beacon_threads/domain/entity/request_thread.dart';
+import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_cubit.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/threads_state.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
@@ -30,6 +33,8 @@ import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
+import '../beacon_threads/room_cubit_fakes.dart'
+    show registerRoomCubitProfileCubit, roomCubitMakeCase;
 import 'beacon_view_case_test_support.dart';
 import 'beacon_view_screen_harness.dart';
 import 'help_offer_author_seen_test_support.dart'
@@ -132,6 +137,7 @@ Widget _harness({
   BeaconViewState? beaconState,
   BeaconViewCubit? beaconCubit,
   Locale locale = const Locale('en'),
+  ThreadsCubit? threadsCubit,
   ThreadsState? threadsState,
   PlanState? planState,
 }) {
@@ -163,9 +169,11 @@ Widget _harness({
                   ),
             ),
             BlocProvider<ThreadsCubit>.value(
-              value: _StaticThreadsCubit(
-                threadsState ?? _threadsState(unread: 5),
-              ),
+              value:
+                  threadsCubit ??
+                  _StaticThreadsCubit(
+                    threadsState ?? _threadsState(unread: 5),
+                  ),
             ),
             BlocProvider<PlanCubit>.value(
               value: _StaticPlanCubit(planState ?? _planState(_planWithStep)),
@@ -179,6 +187,163 @@ Widget _harness({
 }
 
 void main() {
+  const seen = '2026-01-04T02:57:47.339855Z';
+  // The first response matches the live GraphQL contract covered by the PG
+  // test. The second replays the reported wire response, not a requirement
+  // that the server round a timestamp or that the client round every read.
+  for (final (scenario, listedCursor) in const [
+    ('with the exact cursor', seen),
+    (
+      'when the list omits the confirmed sub-millisecond digits',
+      '2026-01-04T02:57:47.339Z',
+    ),
+  ]) {
+    testWidgets(
+      'Discussion shows one unread reply on Overview after catching up $scenario',
+      (tester) async {
+        await usePhoneSurface(tester);
+        registerRoomCubitProfileCubit('auth');
+        const id = 'parent-1';
+        const earlier = '2026-01-04T02:57:47.339854Z';
+        const arrival = '2026-01-04T02:58:00.369Z';
+        final realtime = buildTestRealtimeSync();
+        addTearDown(realtime.port.dispose);
+        final watermark = RoomReadWatermarkStore.testing();
+        addTearDown(watermark.dispose);
+
+        Map<String, dynamic> list({
+          required String cursor,
+          required int unread,
+          required String latest,
+        }) => {
+          '__typename': 'query_root',
+          'beaconThreads': [
+            {
+              '__typename': 'v2_BeaconThreadRow',
+              'threadId': 'general',
+              'threadKind': 'general',
+              'messageCount': latest == arrival ? 3 : 2,
+              'unreadCount': unread,
+              'lastSeenAt': cursor,
+              'lastMessageAt': latest,
+              'lastMessageAuthorId': 'helper',
+              'lastMessagePreview': null,
+            },
+          ],
+        };
+        final responses = {
+          'MarkThreadSeen': {
+            '__typename': 'mutation_root',
+            'MarkThreadSeen': {
+              '__typename': 'v2_BeaconRoomSeenResult',
+              'beaconId': id,
+              'threadItemId': null,
+              'seenAt': seen,
+            },
+          },
+          'BeaconThreadsList': list(cursor: earlier, unread: 1, latest: seen),
+        };
+        await withRemoteWire(responses, [], (remote) async {
+          final repo = BeaconThreadsRepository(remote, realtime.port);
+          addTearDown(repo.dispose);
+          final chat = roomCubitMakeCase(
+            repo,
+            watermarkStore: watermark,
+            realtimeSyncCase: realtime.case_,
+          );
+          final threads = ThreadsCubit(beaconId: id, beaconThreadsCase: chat);
+          addTearDown(threads.close);
+
+          // A message posted within the same millisecond is still new. Once
+          // read locally, it must stay hidden while the write is pending.
+          chat.observeServerReadThrough(id, DateTime.parse(earlier));
+          await threads.fetch();
+          expect(threads.state.threadsTabUnreadCount, 1);
+          chat.observeReadThrough(id, DateTime.parse(seen));
+          await tester.pump();
+          expect(threads.state.threadsTabUnreadCount, 0);
+
+          await chat.markRoomSeenIfAllowed(
+            beaconId: id,
+            readThroughAt: DateTime.parse(seen),
+          );
+          expect(chat.syncedAt(id), DateTime.parse(seen));
+          responses['BeaconThreadsList'] = list(
+            cursor: seen,
+            unread: 0,
+            latest: seen,
+          );
+          await threads.fetch();
+          expect(threads.state.threads.single.unreadCount, 0);
+          await tester.pumpWidget(
+            _harness(
+              width: kPhoneSurface.width,
+              height: kPhoneSurface.height,
+              locale: const Locale('ru'),
+              beaconState: _beaconState(),
+              threadsCubit: threads,
+              planState: _planState(null),
+              child: BeaconSurfaceTabs(
+                isSplit: false,
+                selectedSurface: BeaconSurface.now,
+                onSurfaceSelected: (_) {},
+              ),
+            ),
+          );
+          final tab = find.byKey(TestIds.key(TestIds.beaconTabRoom));
+          final badge = find.descendant(
+            of: tab,
+            matching: find.byType(TenturaCountBadge),
+          );
+          expect(tab, findsOneWidget);
+          expect(badge, findsNothing);
+
+          responses['BeaconThreadsList'] = list(
+            cursor: listedCursor,
+            unread: 1,
+            latest: arrival,
+          );
+          realtime.port.emitChange(
+            const RealtimeEntityChange(
+              kind: RealtimeEntityKind.roomMessage,
+              aggregateId: id,
+              operation: RealtimeOperation.insert,
+              source: RealtimeChangeSource.serverInvalidation,
+              actorUserId: 'helper',
+              childId: 'reply',
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pumpAndSettle();
+          final refreshed = threads.state.threads.single;
+          if (listedCursor == seen) {
+            expect(refreshed.lastSeenAt, chat.syncedAt(id));
+          }
+          expect(refreshed.lastMessageAt, DateTime.parse(arrival));
+          expect(refreshed.unreadCount, 1);
+          // The tab consumes the resolved count, not the raw row count.
+          expect(
+            (
+              resolved: watermark.resolveUnread(
+                beaconId: id,
+                threadId: refreshed.threadId,
+                serverCount: refreshed.unreadCount,
+                serverSeenAt: refreshed.lastSeenAt,
+              ),
+              tab: threads.state.threadsTabUnreadCount,
+            ),
+            (resolved: 1, tab: 1),
+          );
+          expect(
+            find.descendant(of: badge, matching: find.text('1')),
+            findsOneWidget,
+          );
+        }, sessionSubject: 'auth');
+      },
+    );
+  }
+
   testWidgets('four text-only tabs distinguish offers from unread messages', (
     tester,
   ) async {

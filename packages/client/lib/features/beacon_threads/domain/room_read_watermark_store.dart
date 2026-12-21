@@ -157,10 +157,16 @@ class RoomReadWatermarkStore {
     if (serverCount == 0) return 0;
     final local = _readThroughByKey[_key(beaconId, threadId)];
     if (local == null) return serverCount;
-    if (serverSeenAt == null || local.isAfter(serverSeenAt)) {
-      return 0;
-    }
-    return serverCount;
+    if (serverSeenAt == null) return 0;
+    if (!local.isAfter(serverSeenAt)) return serverCount;
+
+    // Older thread lists truncate the confirmed cursor to milliseconds.
+    // Keep microsecond ordering for pending reads and precise server cursors.
+    final matchesTruncatedCursor =
+        serverSeenAt.microsecond == 0 &&
+        serverSeenAt.millisecondsSinceEpoch == local.millisecondsSinceEpoch &&
+        !hasPendingSync(beaconId, threadId: threadId);
+    return matchesTruncatedCursor ? serverCount : 0;
   }
 
   /// Clears all session-scoped watermark state (e.g. on auth reset).
