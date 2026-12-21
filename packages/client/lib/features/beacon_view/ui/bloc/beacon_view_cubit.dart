@@ -40,11 +40,13 @@ import 'package:tentura/ui/effect/ui_effect.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 
 import 'package:tentura/features/inbox/domain/enum.dart';
+import 'package:tentura/features/inbox/ui/message/inbox_messages.dart';
 import 'package:tentura/features/post_view/data/repository/post_membership_repository.dart';
 
 import 'package:tentura/features/closure/domain/entity/beacon_close_result.dart';
 import 'package:tentura/features/closure/domain/entity/closure_state.dart';
 
+import '../../data/repository/follow_disclosure_preferences.dart';
 import '../../domain/help_offer_row_record.dart';
 import '../../domain/help_offer_submission.dart';
 import '../../domain/use_case/beacon_view_case.dart';
@@ -480,18 +482,57 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
   static bool _isUnseenOffer(TimelineHelpOffer offer) =>
       offer.authorSeenAt == null && !offer.isWithdrawn;
 
+  bool _following = false;
+
   Future<void> moveToWatching() async {
-    if (state.inboxStatus != InboxItemStatus.needsMe) return;
+    if (_following ||
+        state.isBeaconMine ||
+        state.isHelpOffered ||
+        state.inboxStatus != InboxItemStatus.needsMe) {
+      return;
+    }
+    final beaconId = state.beacon.id;
+    final accountId = state.myProfile.id;
+    final wasForwarded = state.forwardProvenance.totalDistinctSenders > 0;
+    _following = true;
     try {
       await _case.setInboxStatus(
-        beaconId: state.beacon.id,
+        beaconId: beaconId,
         status: InboxItemStatus.watching,
       );
+      if (isClosed) return;
       emit(state.copyWith(inboxStatus: InboxItemStatus.watching));
+      _effects.emit(
+        ShowMessage(
+          InboxBeaconMovedMessage(
+            beaconId: beaconId,
+            toStatus: InboxItemStatus.watching,
+          ),
+          onUndo: () {
+            if (!isClosed) unawaited(stopWatching());
+          },
+        ),
+      );
+      if (wasForwarded && accountId.isNotEmpty) {
+        final first = await FollowDisclosurePreferences()
+            .claimFirstPresentation(
+              accountId,
+            );
+        if (first &&
+            !isClosed &&
+            state.inboxStatus == InboxItemStatus.watching) {
+          emit(state.copyWith(showFollowDisclosure: true));
+        }
+      }
     } catch (e) {
       _showSnackError(e);
+    } finally {
+      _following = false;
     }
   }
+
+  void dismissFollowDisclosure() =>
+      emit(state.copyWith(showFollowDisclosure: false));
 
   /// A former Post member leaves the Request chat; the card goes away on the
   /// refresh that follows.
@@ -513,7 +554,13 @@ class BeaconViewCubit extends Cubit<BeaconViewState> implements RoomHost {
         beaconId: state.beacon.id,
         status: InboxItemStatus.needsMe,
       );
-      emit(state.copyWith(inboxStatus: InboxItemStatus.needsMe));
+      if (isClosed) return;
+      emit(
+        state.copyWith(
+          inboxStatus: InboxItemStatus.needsMe,
+          showFollowDisclosure: false,
+        ),
+      );
     } catch (e) {
       _showSnackError(e);
     }

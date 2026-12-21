@@ -569,7 +569,6 @@ void main() {
           'PH000000000001': 'Mira Lane',
           'PH000000000002': 'Charlie Park',
         };
-        final existing = placeholders.values.first;
         final existingNames = [
           friend.shownName,
           otherFriend.shownName,
@@ -588,6 +587,7 @@ void main() {
           tester,
           friends: {friend.id: friend, otherFriend.id: otherFriend},
           placeholders: placeholders,
+          replayedPlaceholderId: placeholders.keys.first,
           (people) async {
             await people.openAddPerson(icon);
             await people.tap(
@@ -595,14 +595,6 @@ void main() {
                 TextButton,
                 people.l10n.personCreateImportContacts,
               ),
-            );
-            final importSheet = people.widgetOnRoute('_ContactImportSheet');
-            final activePersonIds =
-                importSheet.activePersonIds as Iterable<String>? Function();
-            expect(activePersonIds(), unorderedEquals(placeholders.keys));
-            expect(
-              importSheet.onMap,
-              unorderedEquals(existingNames.map((name) => name.toLowerCase())),
             );
             expect(
               find.text(people.l10n.contactImportCapacity(capacity)),
@@ -650,14 +642,35 @@ void main() {
                 reason:
                     'Existing people are marked as already on the map: $name',
               );
+              final control = tester.widget<Checkbox>(checkbox(name));
+              expect(control.value, isFalse);
+              expect(control.onChanged, name == newcomer ? isNotNull : isNull);
+              if (name != newcomer) {
+                await people.tap(checkbox(name));
+                expect(tester.widget<Checkbox>(checkbox(name)).value, isFalse);
+              }
             }
 
-            // A replay of this exact placeholder ID must consume no extra slot.
-            await searchAndReveal(existing);
-            await people.tap(checkbox(existing));
-            await people.tap(find.text(people.l10n.contactImportAction));
+            final submit = find.widgetWithText(
+              FilledButton,
+              people.l10n.contactImportAction,
+            );
+            Iterable<WireSent> batches() => people.operations.where(
+              (call) => call.operationName == 'PhantomCreateBatch',
+            );
+            expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+            expect(batches(), isEmpty);
+
+            // The file still has the old name from an import whose reply was
+            // lost. It is selectable locally, but the replay returns the ID
+            // already counted by the Field under its current name.
+            await people.tap(checkbox(newcomer));
+            await people.tap(submit);
+            expect(batches().single.variables['rows'], [
+              containsPair('name', newcomer),
+            ]);
             expect(
-              tester.widget<Checkbox>(checkbox(existing)).onChanged,
+              tester.widget<Checkbox>(checkbox(newcomer)).onChanged,
               isNull,
             );
             expect(
@@ -941,6 +954,7 @@ Future<void> _withPeople(
   Locale locale = const Locale('en'),
   Map<String, Profile> friends = const {},
   Map<String, String> placeholders = const {},
+  String? replayedPlaceholderId,
 }) async {
   await usePhoneSurface(tester);
   SharedPreferences.setMockInitialValues({});
@@ -1070,22 +1084,14 @@ Future<void> _withPeople(
             'contactCheckDaily': 200,
           },
         },
-        'PhantomCreateBatch' => {
+        'PhantomCreateBatch' when replayedPlaceholderId != null => {
           'phantomCreateBatch': {
             '__typename': 'PhantomImportResult',
             'created': [
               {
                 '__typename': 'PhantomImportCreated',
                 'rowIndex': 0,
-                'id': placeholders.entries
-                    .singleWhere(
-                      (entry) =>
-                          entry.value ==
-                          (call.variables['rows'] as List<Object?>)
-                              .cast<Map<String, Object?>>()
-                              .single['name'],
-                    )
-                    .key,
+                'id': replayedPlaceholderId,
               },
             ],
             'existing': <Object?>[],
@@ -1138,7 +1144,7 @@ class _PeopleOpenFlow {
       .where((call) => call.operationName == 'ConstellationFieldFetch')
       .length;
 
-  // The two private sheet types expose their arguments on the mounted widget.
+  // The private add-person sheet exposes its callback on the mounted widget.
   dynamic widgetOnRoute(String type) => tester.widget(
     find.byWidgetPredicate((widget) => widget.runtimeType.toString() == type),
   );

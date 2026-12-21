@@ -202,6 +202,16 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(find.byKey(Key('people-tags-delete-$id')));
             await tester.pumpAndSettle();
+            final confirmation = find.bySubtype<AlertDialog>();
+            expect(confirmation, findsOneWidget);
+            expect(repository.finished.isCompleted, isFalse);
+            await tester.tap(
+              find.descendant(
+                of: confirmation,
+                matching: find.byType(FilledButton),
+              ),
+            );
+            await tester.pumpAndSettle();
             expect(repository.finished.isCompleted, isTrue);
 
             final context = tester.element(find.byType(PeopleTagsScreen));

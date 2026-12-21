@@ -27,6 +27,7 @@ import 'package:tentura/features/phantoms/data/repository/phantom_repository.dar
 import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.dart';
 import 'package:tentura/ui/effect/ui_effect_handler.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 
 import '../../support/fake_app_navigator.dart';
@@ -35,6 +36,7 @@ import '../../support/fake_wake_up_port.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 
@@ -133,31 +135,176 @@ void main() {
       }, live: false);
     });
 
-    testWidgets('a new link replaces the previous invite link', (tester) async {
-      await _withField(tester, (wire) async {
-        await _openAnna(tester);
-        await _tap(tester, _text(_rotate));
-        expect(wire.variablesFor('PhantomInviteRotate'), [
-          {'id': _anna},
-        ]);
-        final offered = find.textContaining(
-          '/invite/$_rotatedCode',
-          findRichText: true,
+    for (final locale in const [Locale('en'), Locale('ru')]) {
+      testWidgets(
+        'a replacement invite warns about the old link and waits for confirmation (${locale.languageCode})',
+        (tester) async {
+          final l10n = lookupL10n(locale);
+          await _withField(
+            tester,
+            (wire) async {
+              await _openAnna(tester);
+              final rotate = _inPanel(_text(l10n.personPanelNewLink));
+              await _tap(tester, rotate);
+              expect(
+                _removalDialog,
+                findsOneWidget,
+                reason:
+                    'Replacing a live invite must first ask for confirmation.',
+              );
+              expect(wire.variablesFor('PhantomInviteRotate'), isEmpty);
+              expect(wire.clipboard, isEmpty);
+              final warning = locale.languageCode == 'ru'
+                  ? RegExp(
+                      r'(?=.*(?:стар|прежн|предыдущ)\S* ссылк)(?=.*(?:больше не|не будет|перестан|недейств|отключ|аннулир|отозв))',
+                      caseSensitive: false,
+                      dotAll: true,
+                    )
+                  : RegExp(
+                      r'(?=.*(?:old|previous|current|existing) (?:invite )?link)(?=.*(?:will stop|no longer|invalid|won.t work|will not work|disable|revoke|expire))',
+                      caseSensitive: false,
+                      dotAll: true,
+                    );
+              expect(
+                find.descendant(
+                  of: _removalDialog,
+                  matching: find.textContaining(warning, findRichText: true),
+                ),
+                findsOneWidget,
+              );
+
+              await _tap(tester, _dialogText(l10n.buttonCancel));
+              expect(_removalDialog, findsNothing);
+              expect(wire.variablesFor('PhantomInviteRotate'), isEmpty);
+              await _tap(tester, _inPanel(_text(l10n.personCreateCopyInvite)));
+              expect(wire.clipboard.map(_invitePath), [
+                '/invite/$_originalCode',
+              ]);
+              wire.clipboard.clear();
+
+              await _tap(tester, rotate);
+              await _confirmReplacement(tester);
+              expect(_removalDialog, findsNothing);
+              expect(wire.variablesFor('PhantomInviteRotate'), [
+                {'id': _anna},
+              ]);
+              final offered = find.textContaining(
+                '/invite/$_rotatedCode',
+                findRichText: true,
+              );
+              if (wire.clipboard.isEmpty && offered.evaluate().isEmpty) {
+                await _tap(
+                  tester,
+                  _inPanel(_text(l10n.personCreateCopyInvite)),
+                );
+              }
+              expect(
+                find.textContaining(
+                  '/invite/$_originalCode',
+                  findRichText: true,
+                ),
+                findsNothing,
+              );
+              if (wire.clipboard.isEmpty) {
+                expect(offered, findsOneWidget);
+              } else {
+                expect(wire.clipboard.map(_invitePath), [
+                  '/invite/$_rotatedCode',
+                ]);
+              }
+            },
+            locale: locale,
+            size: kPhoneSurface,
+          );
+        },
+      );
+
+      testWidgets(
+        'manual link search filters Field people before linking the selected result (${locale.languageCode})',
+        (tester) async {
+          final l10n = lookupL10n(locale);
+          await _withField(
+            tester,
+            (wire) async {
+              await _openAnna(tester);
+              await _tap(tester, _inPanel(_text(l10n.personPanelLinkExisting)));
+              expect(_text(l10n.personPanelPickExisting), findsOneWidget);
+              await _checkLinkPickerResults(tester);
+              final search = find.byType(EditableText).hitTestable();
+              expect(
+                search,
+                findsOneWidget,
+                reason: 'The Field picker offers search.',
+              );
+
+              await tester.enterText(search, 'no such person');
+              await tester.pumpAndSettle();
+              expect(_text(_fieldPersonName).hitTestable(), findsNothing);
+              expect(wire.variablesFor('PhantomLink'), isEmpty);
+
+              await tester.enterText(search, 'aMiE');
+              await tester.pumpAndSettle();
+              expect(_text(_fieldPersonName).hitTestable(), findsOneWidget);
+              expect(wire.variablesFor('PhantomLink'), isEmpty);
+              await _tap(tester, _text(_fieldPersonName).hitTestable());
+              expect(wire.variablesFor('PhantomLink'), [
+                {'phantomId': _anna, 'userId': _fieldPerson},
+              ]);
+            },
+            locale: locale,
+            size: kPhoneSurface,
+          );
+        },
+      );
+    }
+
+    testWidgets(
+      'Russian invite copy label has breathing room in the side panel',
+      (
+        tester,
+      ) async {
+        await tester.runAsync(loadBundledBodyFont);
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await _withField(
+          tester,
+          (_) async {
+            await _openAnna(tester);
+            final label = _inPanel(find.text(l10n.personCreateCopyInvite));
+            expect(label, findsOneWidget);
+            await tester.ensureVisible(label);
+            await tester.pumpAndSettle();
+            final button = find.ancestor(
+              of: label,
+              matching: find.byType(OutlinedButton),
+            );
+            expect(button, findsOneWidget);
+            // Measure the visible outline, not the larger invisible tap target.
+            final outline = find.descendant(
+              of: button,
+              matching: find.byType(Material),
+            );
+            expect(outline, findsOneWidget);
+            final surface = tester.getRect(outline);
+            final text = tester.getRect(label);
+            expect(surface.width, closeTo(288, 0.1));
+            expect(text.left - surface.left, greaterThanOrEqualTo(8));
+            expect(surface.right - text.right, greaterThanOrEqualTo(8));
+            expect(text.top - surface.top, greaterThanOrEqualTo(4));
+            expect(
+              surface.bottom - text.bottom,
+              greaterThanOrEqualTo(4),
+              reason:
+                  'A wrapped label needs a taller button, not edge-to-edge text.',
+            );
+            expect(tester.takeException(), isNull);
+          },
+          locale: locale,
+          size: const Size(1200, 900),
+          textScale: 1.3,
         );
-        if (wire.clipboard.isEmpty && offered.evaluate().isEmpty) {
-          await _tap(tester, _text(_copy));
-        }
-        expect(
-          find.textContaining('/invite/$_originalCode', findRichText: true),
-          findsNothing,
-        );
-        if (wire.clipboard.isEmpty) {
-          expect(offered, findsOneWidget);
-        } else {
-          expect(wire.clipboard.map(_invitePath), ['/invite/$_rotatedCode']);
-        }
-      });
-    });
+      },
+    );
 
     testWidgets('offers only real Field people for manual linking', (
       tester,
@@ -226,6 +373,8 @@ void main() {
                 await _tap(tester, _text(action));
                 if (action == _link) {
                   await _tap(tester, _text(_fieldPersonName).hitTestable());
+                } else if (action == _rotate) {
+                  await _confirmReplacement(tester);
                 }
               }
               expect(wire.variablesFor(operation), [
@@ -397,6 +546,11 @@ Finder get _removalDialog => find.bySubtype<AlertDialog>();
 Finder _dialogText(String label) =>
     find.descendant(of: _removalDialog, matching: _text(label));
 
+Future<void> _confirmReplacement(WidgetTester tester) => _tap(
+  tester,
+  find.descendant(of: _removalDialog, matching: find.byType(FilledButton)),
+);
+
 Future<void> _requestRemoval(WidgetTester tester, String label) async {
   await _tap(tester, _text(label));
   expect(_removalDialog, findsOneWidget);
@@ -525,6 +679,8 @@ Future<void> _withField(
   bool live = true,
   Locale locale = const Locale('en'),
   String? reject,
+  Size? size,
+  double textScale = 1,
 }) async {
   final wire = _PanelWire(name: name, tagged: tagged, live: live);
   final messenger = tester.binding.defaultBinaryMessenger
@@ -620,14 +776,17 @@ Future<void> _withField(
       );
       expect(cubit.state.field?.peers.map((entry) => entry.id), [_fieldPerson]);
 
-      final phone = locale.languageCode == 'ru';
-      if (phone) await usePhoneSurface(tester);
+      final surface =
+          size ??
+          (locale.languageCode == 'ru' ? kPhoneSurface : const Size(1200, 900));
+      if (surface == kPhoneSurface) await usePhoneSurface(tester);
       await pumpConstellationBody(
         tester,
         cubit,
         effects: effects,
         locale: locale,
-        size: phone ? kPhoneSurface : const Size(1200, 900),
+        size: surface,
+        textScale: textScale,
         disableAnimations: true,
         wrapBody: (child) => UiEffectHandler(
           effects: effects,

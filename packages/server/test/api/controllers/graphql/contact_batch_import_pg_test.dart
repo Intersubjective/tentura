@@ -1898,6 +1898,153 @@ SELECT 'capability', owner_id, phantom_id, tag_slug FROM public.phantom_capabili
       );
     }
 
+    test(
+      'the Field returns retained contact details only to the importing owner',
+      () async {
+        final saved = _expectImported(
+          await api.importContacts(
+            [
+              _contact(
+                'Anna Lane',
+                email: '  Anna@Example.COM ',
+                phone: _phone,
+              ),
+            ],
+            keepContacts: true,
+            clientOpId: 'original',
+            selection: _outcome,
+          ),
+        );
+        expect(saved['refused'], isEmpty);
+        final id = (saved['created']! as List<Object?>).single! as Map;
+        final personId = id['id'];
+        expect(personId, isA<String>());
+
+        // A separate submission (not an idempotency replay) must still refer
+        // to the same person even if the client submits the repeated row.
+        final repeated = _expectImported(
+          await api.importRows(
+            [
+              {
+                'name': 'Anna Lane',
+                'emails': [_normalizedEmail],
+                'phones': [_phone],
+              },
+            ],
+            keepContacts: true,
+            clientOpId: 'repeat',
+            selection: '$_outcome existing { rowIndex id }',
+          ),
+        );
+        expect(repeated, {
+          'created': isEmpty,
+          'refused': isEmpty,
+          'existing': [
+            {'rowIndex': 0, 'id': personId},
+          ],
+        });
+        expect(await db.ownerPhantomCount(), 1);
+
+        const discardedEmail = 'discarded@example.test';
+        const discardedPhone = '+15555550199';
+        final discarded = _expectImported(
+          await api.importContacts(
+            [
+              _contact(
+                'Boris Lane',
+                email: discardedEmail,
+                phone: discardedPhone,
+              ),
+            ],
+            clientOpId: 'without-private-details',
+            selection: _outcome,
+          ),
+        );
+        expect(discarded['refused'], isEmpty);
+        final discardedPerson =
+            (discarded['created']! as List<Object?>).single!
+                as Map<String, Object?>;
+        final discardedId = discardedPerson['id'];
+        expect(discardedId, isA<String>());
+
+        await db.stubEmptyMeritRankScores();
+        // Connect both accounts through the same public action people use.
+        for (final (viewer, peer) in [(_owner, _other), (_other, _owner)]) {
+          final reply = await api._post(
+            'mutation Connect { userSubscribe(objectId: ${jsonEncode(peer)}) }',
+            owner: viewer,
+          );
+          expect(reply['errors'], isNull, reason: jsonEncode(reply));
+          expect(reply['data'], {'userSubscribe': 1});
+        }
+
+        Future<Map<String, Object?>> readField(
+          String viewer,
+          String query,
+        ) async {
+          final reply = await api._post(query, owner: viewer);
+          expect(reply['errors'], isNull, reason: jsonEncode(reply));
+          final data = reply['data']! as Map<String, Object?>;
+          return data['constellationField']! as Map<String, Object?>;
+        }
+
+        final sharedRows = unorderedEquals([
+          {'id': personId, 'displayName': 'Anna Lane'},
+          {'id': discardedId, 'displayName': 'Boris Lane'},
+        ]);
+        // Verify the trust setup even before the details fields exist.
+        final sharedField = await readField(_other, '''
+query SharedImportedPeople {
+  constellationField(projection: FULL) {
+    foreignPhantoms { id displayName }
+  }
+}
+''');
+        expect(sharedField['foreignPhantoms'], sharedRows);
+
+        const details = '''
+query ImportedPersonDetails {
+  constellationField(projection: FULL) {
+    phantoms { id displayName emails phones }
+    foreignPhantoms { id displayName }
+  }
+}
+''';
+        final ownerField = await readField(_owner, details);
+        expect(
+          ownerField['phantoms'],
+          unorderedEquals([
+            {
+              'id': personId,
+              'displayName': 'Anna Lane',
+              'emails': [_normalizedEmail],
+              'phones': [_phone],
+            },
+            {
+              'id': discardedId,
+              'displayName': 'Boris Lane',
+              'emails': anyOf(isNull, isEmpty),
+              'phones': anyOf(isNull, isEmpty),
+            },
+          ]),
+        );
+        for (final detail in [discardedEmail, discardedPhone]) {
+          expect(jsonEncode(ownerField), isNot(contains(detail)));
+        }
+        final otherField = await readField(_other, details);
+        expect(otherField['phantoms'], isEmpty);
+        expect(otherField['foreignPhantoms'], sharedRows);
+        for (final detail in [
+          _normalizedEmail,
+          _phone,
+          discardedEmail,
+          discardedPhone,
+        ]) {
+          expect(jsonEncode(otherField), isNot(contains(detail)));
+        }
+      },
+    );
+
     test('a first import initializes the owner’s first-seen state', () async {
       expect(await db.initializedViewers(), isEmpty);
 
@@ -2232,6 +2379,23 @@ VALUES (@id, @id, @key)
 '''),
       parameters: {'id': id, 'key': 'pk-$id'},
     );
+  }
+
+  // The disposable database has no external MeritRank service. Supply no
+  // scores so visibility must come from the public reciprocal subscriptions.
+  Future<void> stubEmptyMeritRankScores() async {
+    await connection.execute("""
+CREATE FUNCTION public.mr_mutual_scores(text, text) RETURNS TABLE (
+  src text, dst text, score_value_of_src double precision,
+  score_value_of_dst double precision
+) LANGUAGE sql STABLE AS
+  'SELECT NULL::text, NULL::text, 0::double precision, 0::double precision WHERE false'
+""");
+    await connection.execute("""
+CREATE FUNCTION public.mr_node_score(text, text, text)
+RETURNS TABLE (score_value_of_src double precision) LANGUAGE sql STABLE AS
+  'SELECT 0::double precision WHERE false'
+""");
   }
 
   Future<void> verifyOtherEmail(String email) => verifyEmail(_other, email);

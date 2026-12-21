@@ -394,6 +394,9 @@ abstract class BeaconViewState extends StateBase with _$BeaconViewState {
     /// Current user's inbox stance for this beacon (`null` = no inbox row).
     InboxItemStatus? inboxStatus,
 
+    /// First-follow disclosure for this view, not a projection of Inbox state.
+    @Default(false) bool showFollowDisclosure,
+
     /// Forward trail + notes (same payload as inbox cards) when the user has an inbox row.
     @Default(InboxProvenance.empty) InboxProvenance forwardProvenance,
     @Default('') String inboxLatestNotePreview,

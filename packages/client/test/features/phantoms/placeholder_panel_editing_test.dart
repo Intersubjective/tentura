@@ -16,6 +16,7 @@ import 'package:tentura/features/people_tags/data/repository/people_tags_reposit
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/screen/people_tag_screen.dart';
 import 'package:tentura/features/phantoms/data/repository/person_note_repository.dart';
 import 'package:tentura/features/phantoms/data/repository/phantom_repository.dart';
 import 'package:tentura/features/phantoms/domain/entity/person_note.dart';
@@ -29,6 +30,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/constellation_field_wire_fixture.dart';
 import '../../support/constellation_store_fixture.dart';
+import '../../support/mock_stack_router_scope.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
@@ -88,6 +90,100 @@ L10n _strings(WidgetTester tester) => L10n.of(tester.element(_panel))!;
 
 void main() {
   setUpAll(loadBundledBodyFont);
+
+  for (final locale in const [Locale('en'), Locale('ru')]) {
+    final language = locale.languageCode;
+    final l10n = lookupL10n(locale);
+    testWidgets(
+      'a private tag member opens their editable person panel ($language)',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        await _withWirePanel(
+          tester,
+          (_) async {
+            final name = find.text(_original);
+            await _tap(tester, name, 'the private member of Family');
+            expect(_panel, findsOneWidget);
+            expect(_panelText(_original), findsOneWidget);
+            expect(_panelText(l10n.renameContactMenuItem), findsOneWidget);
+            expect(_panelText(l10n.personNoteLabel), findsOneWidget);
+          },
+          locale: locale,
+          assigned: [_family],
+          startOnTag: true,
+        );
+      },
+    );
+
+    testWidgets(
+      'a private tag member row shows the Field status and avatar ($language)',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        await _withWirePanel(
+          tester,
+          (_) async {
+            final row = find.ancestor(
+              of: find.text(_original),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is ListTile || widget is TenturaListRow,
+              ),
+            );
+            expect(row, findsOneWidget);
+            expect(
+              find.descendant(
+                of: row,
+                matching: find.text(l10n.constellationPhantomStatus),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(of: row, matching: find.text(_sunflower)),
+              findsOneWidget,
+            );
+          },
+          locale: locale,
+          assigned: [_family],
+          startOnTag: true,
+        );
+      },
+    );
+
+    testWidgets(
+      'a private tag member can be removed from the tag page ($language)',
+      (
+        tester,
+      ) async {
+        await usePhoneSurface(tester);
+        await _withWirePanel(
+          tester,
+          (sent) async {
+            final name = find.text(_original);
+            expect(name, findsOneWidget);
+            final count = find.byKey(const Key('people-tag-count'));
+            expect(tester.widget<Text>(count).data, '1');
+            await _tap(
+              tester,
+              find.byTooltip(l10n.peopleTagsRemovePerson(_original)),
+              'Remove $_original from Family',
+            );
+            _expectFamilyMembershipWrite(sent, 'remove');
+            expect(name, findsNothing);
+            expect(tester.widget<Text>(count).data, '0');
+            expect(find.text(_family.name), findsOneWidget);
+            expect(_variablesOf(sent, 'PhantomDelete'), isEmpty);
+          },
+          locale: locale,
+          assigned: [_family],
+          startOnTag: true,
+        );
+      },
+    );
+  }
+
   testWidgets('choosing a placeholder emoji saves it and refreshes the panel', (
     tester,
   ) async {
@@ -759,7 +855,15 @@ Future<void> _withWirePanel(
   String name = _original,
   List<PersonTag> assigned = const [],
   String? emoji = _sunflower,
+  bool startOnTag = false,
 }) async {
+  if (startOnTag) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = kPhoneSurface;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+  }
   final sent = <WireSent>[];
   final server = _PlaceholderWire(name, assigned, emoji);
   await withRemoteWire(
@@ -784,23 +888,35 @@ Future<void> _withWirePanel(
       await tester.pumpWidget(
         _app(
           locale: locale,
-          body: Builder(
-            builder: (context) => Center(
-              child: TextButton(
-                onPressed: () => unawaited(
-                  showPhantomContextSheet(
-                    context,
-                    id: _id,
-                    displayName: name,
+          body: startOnTag
+              ? wrapWithMockStackRouter(PeopleTagScreen(tagId: _family.id))
+              : Builder(
+                  builder: (context) => Center(
+                    child: TextButton(
+                      onPressed: () => unawaited(
+                        showPhantomContextSheet(
+                          context,
+                          id: _id,
+                          displayName: name,
+                        ),
+                      ),
+                      child: const Text('Open person'),
+                    ),
                   ),
                 ),
-                child: const Text('Open person'),
-              ),
-            ),
-          ),
         ),
       );
       try {
+        if (startOnTag) {
+          await tester.pumpAndSettle();
+          expect(
+            find.text(name),
+            findsOneWidget,
+            reason: 'The Field response supplies the private tag member.',
+          );
+          await exercise(sent);
+          return;
+        }
         await _tap(tester, find.text('Open person'), 'the person sheet opener');
         final l10n = _strings(tester);
         expect(_panelText(l10n.constellationPhantomStatus), findsOneWidget);

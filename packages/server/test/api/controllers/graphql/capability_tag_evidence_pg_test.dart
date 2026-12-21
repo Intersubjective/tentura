@@ -582,7 +582,7 @@ VALUES ('$id', '$_viewer', 'Delivery $i', '', 0, 0, true, now() - interval '7 da
     for (final viewer in [_viewer, _subject]) {
       group(viewer == _subject ? 'On my own profile' : 'On another profile', () {
         test(
-          'actor and Request access redact independently without dropping events',
+          'hidden sources are excluded while inaccessible Requests are redacted',
           () async {
             final access = await writer.execute(
               Sql.named('''
@@ -595,39 +595,19 @@ SELECT public.beacon_can_read_content('$_readable', @viewer),
             final times = [
               await add(3, _peer, beacon: _readable),
               await add(1, _peer, beacon: _private),
-              await add(1, _stranger, beacon: _readable),
-              await add(3, _stranger, beacon: _private, note: _marker),
-              await add(4, _stranger),
             ];
-            final events = (await page(viewer: viewer)).events;
+            await add(1, _stranger, beacon: _readable);
+            await add(3, _stranger, beacon: _private, note: _marker);
+            await add(4, _stranger);
+            final result = await page(viewer: viewer);
+            expect(result.nextCursor, isNull);
+            final events = result.events;
             expect(events.map(_time), times);
-            expect(events.map((e) => e['actorVisible']), [
-              true,
-              true,
-              false,
-              false,
-              false,
-            ]);
-            expect(events.map((e) => e['actorUserId']), [
-              _peer,
-              _peer,
-              null,
-              null,
-              null,
-            ]);
-            expect(events.map((e) => e['beaconVisible']), [
-              true,
-              false,
-              true,
-              false,
-              true,
-            ]);
-            const request = {'id': _readable, 'title': 'Move a piano'};
+            expect(events.map((e) => e['actorVisible']), [true, true]);
+            expect(events.map((e) => e['actorUserId']), [_peer, _peer]);
+            expect(events.map((e) => e['beaconVisible']), [true, false]);
             expect(events.map((e) => e['beacon']), [
-              request,
-              null,
-              request,
-              null,
+              {'id': _readable, 'title': 'Move a piano'},
               null,
             ]);
           },
@@ -699,15 +679,15 @@ query { __type(name: "$type") { fields(includeDeprecated: true) { name } } }
           (_peer, viewer, 'the actor blocks the viewer'),
           (viewer, _peer, 'the viewer blocks the actor'),
         ]) {
-          test('the confirmation stays anonymous when $action', () async {
-            final confirmation = await add(3, _peer, beacon: _readable);
-            final kept = await add(1, _stranger);
+          test('the confirmation disappears when $action', () async {
+            await add(3, _peer, beacon: _readable);
+            final kept = await add(1, _viewer);
+            expect((await page(viewer: viewer)).events, hasLength(2));
             await block(from, to);
-            final events = (await page(viewer: viewer)).events;
-            expect(events.map(_time), [confirmation, kept]);
-            expect(events.first['actorUserId'], isNull);
-            expect(events.first['actorVisible'], isFalse);
-            expect(events.first['beacon'], containsPair('id', _readable));
+            final result = await page(viewer: viewer);
+            expect(result.events.map(_time), [kept]);
+            expect(result.events.single['actorUserId'], _viewer);
+            expect(result.nextCursor, isNull);
           });
         }
       });
@@ -731,12 +711,9 @@ VALUES ('$id', '$_subject', 'Collect keys', '', 0, 0, false, now())
         expect(_time(owner), at);
         expect(owner['actorUserId'], _stranger);
         expect(owner['beacon'], {'id': id, 'title': 'Collect keys'});
-        final other = (await page()).events.single;
-        expect(_time(other), at);
-        expect(other['actorUserId'], isNull);
-        expect(other['actorVisible'], isFalse);
-        expect(other['beacon'], isNull);
-        expect(other['beaconVisible'], isFalse);
+        final other = await page();
+        expect(other.events, isEmpty);
+        expect(other.nextCursor, isNull);
       },
     );
 

@@ -139,7 +139,12 @@ class AcceptInviteCubit extends Cubit<AcceptInviteState> {
         beacon: _,
         phantomInvite: true,
       )) {
-        _finishWithMessage(InviteMapConfirmationMessage(inviter.displayName));
+        _finishWithMessage(
+          InviteMapConfirmationMessage(
+            inviter.displayName,
+            inviterId: inviter.id,
+          ),
+        );
       } else {
         _finishWithMessage(const InviteAcceptedMessage());
       }

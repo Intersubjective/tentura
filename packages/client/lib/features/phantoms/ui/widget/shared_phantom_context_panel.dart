@@ -54,7 +54,7 @@ class SharedPhantomContextPanel extends StatelessWidget {
               ),
               maxLines: null,
             ),
-            if (ties case final section?) section,
+            ?ties,
             SizedBox(height: tt.sectionGap),
             OutlinedButton(
               onPressed: () => context.read<ScreenCubit>().showComplaint(

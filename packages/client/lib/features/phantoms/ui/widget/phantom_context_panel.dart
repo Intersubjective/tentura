@@ -38,6 +38,7 @@ class PhantomContextPanel extends StatefulWidget {
     required Future<void> Function() onChanged,
     required this.onClose,
     this.ties,
+    this.onUnlink,
     VoidCallback? onSuggestTie,
     super.key,
   }) : _editable = (
@@ -57,12 +58,14 @@ class PhantomContextPanel extends StatefulWidget {
     required this.onClose,
     super.key,
   }) : ties = null,
+       onUnlink = null,
        _editable = null,
        _summary = (displayName, status);
 
   final _EditablePhantom? _editable;
   final (String, String)? _summary;
   final VoidCallback onClose;
+  final VoidCallback? onUnlink;
   final Widget? ties;
 
   @override
@@ -103,6 +106,17 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
   }
 
   Future<bool> _copy(String id, {required bool rotate}) async {
+    if (rotate) {
+      final l10n = L10n.of(context)!;
+      final confirmed = await TenturaConfirmDialog.show(
+        context: context,
+        title: l10n.personPanelNewLink,
+        content: l10n.personPanelNewLinkWarning,
+        cancelLabel: l10n.buttonCancel,
+        confirmLabel: l10n.personPanelNewLink,
+      );
+      if (!mounted || confirmed != true) return false;
+    }
     await copyPhantomInviteLink(context, id: id, rotate: rotate);
     return true;
   }
@@ -279,6 +293,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
               onClose: widget.onClose,
             ),
             TenturaStatusText(status, maxLines: null),
+            if (person?.inviteState == PhantomInviteState.none)
+              TenturaStatusText(l10n.personInviteNotSent, maxLines: null),
             if (editable != null) ..._details(context, editable),
           ],
         ),
@@ -292,6 +308,8 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
     final theme = Theme.of(context);
     final tt = context.tt;
     return [
+      for (final detail in [...person.emails, ...person.phones])
+        TenturaStatusText(detail, maxLines: null),
       if (person.removalRequested)
         TenturaStatusText(
           l10n.personPanelRemovalRequested,
@@ -327,7 +345,7 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
           ],
         ),
       ],
-      if (widget.ties case final ties?) ties,
+      ?widget.ties,
       PersonNotesBlock(subject: PhantomNoteSubject(person.id)),
       SizedBox(height: tt.sectionGap),
       OutlinedButton(
@@ -373,6 +391,11 @@ class _PhantomContextPanelState extends State<PhantomContextPanel>
         onPressed: _busy ? null : () => _run(entry, () => _link(entry)),
         child: Text(l10n.personPanelLinkExisting),
       ),
+      if (widget.onUnlink case final onUnlink?)
+        TextButton(
+          onPressed: _busy ? null : onUnlink,
+          child: Text(l10n.personLinkUnlink),
+        ),
       TextButton(
         onPressed: _busy ? null : () => _run(entry, () => _remove(person)),
         style: TextButton.styleFrom(
@@ -393,6 +416,7 @@ Future<String?> pickPersonToLink(
     context,
     title: l10n.personPanelPickExisting,
     empty: l10n.personPanelNoPeople,
+    searchHint: l10n.peopleTagsSearchPeople,
     items: people,
   );
 }

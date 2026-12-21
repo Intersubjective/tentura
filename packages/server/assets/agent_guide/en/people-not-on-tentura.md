@@ -33,3 +33,45 @@ Use `tentura_onboarding_resume` to carry out an approved onboarding plan and to 
 Each item has a `status`. `done` means every planned step is in place. `pending` means a limit refused it (`code` such as `cap_reached`, `rate_limited` or `operation_in_progress`; retry after `retry_after_seconds` when given) or it was not attempted yet. `changed` means the link was rotated or the person is `joining` or `merged`. `conflict` means the user changed the note, a tag, the Field position or the Post draft, or deleted the link; their change is kept. `unavailable` covers an unknown, deleted or other user's person. When an item carries an `intervention`, ask the user before going on: `conflict`, `person_unavailable`, `check_external_draft` or `confirmation_required`.
 
 Keep your own connector's draft IDs and channel addresses with you. If you cannot tell whether an external draft for a person was created, pass `external_draft` with `outcome: unknown`: the item returns the `check_external_draft` intervention. Check first whether the draft exists before retrying, or ask the user. Tentura keeps the link, does not mark the invitation sent and stores nothing of the external draft. Ask the user before sending invitations.
+
+## Manage invitations and map entries
+
+Read with `tentura.read`; write with `people.write` and a stable `operation_id`. Ask the user before connecting, sharing or deleting anything. Never infer identity, trust or skills from correspondence.
+
+- `tentura_invitation_create`: prepare an ordinary invitation with `addressee_name`. It sends nothing.
+- `tentura_invitation_get`: check your pending invitation by `id` and its `expires_at`.
+- `tentura_invitations_list`: page through live invitations and check `ttl_hours` for ordinary invitations.
+- `tentura_invitation_update`: rename the addressee of your pending ordinary invitation.
+- `tentura_invitation_delete`: revoke the selected invitation. Its link stops working.
+- `tentura_invitation_accept`: accept as the recipient only with approval. This connects the accounts.
+- `tentura_invites_prepare`: reuse the current personal link for each selected person.
+- `tentura_phantom_invite_rotate`: replace a personal link. The old code becomes unusable immediately.
+- `tentura_invite_prompt_states`: check prompts for the specified `subject_ids`.
+- `tentura_invite_seed_prompt_answer`: record only the routing tags explicitly selected by the user.
+- `tentura_invite_seed_prompt_skip`: close the prompt without attesting to anything.
+- `tentura_person_update`: edit your own entry, not another owner's shared record.
+- `tentura_person_remove`: delete your own selected entry.
+- `tentura_ties_set`: add or remove a private tie; it is not a trust vote.
+- `tentura_phantom_link`: propose a match with an account in your Field. The recipient decides.
+- `tentura_joiner_review`: review map owners and proposals addressed to you.
+- `tentura_joiner_review_acknowledge`: dismiss the reviewed proposals without confirming a match.
+- `tentura_phantom_link_proposal_answer`: use `confirm` for “That's me” or `decline` for “Not me”.
+- `tentura_phantom_unmerge`: restore your placeholder or withdraw a pending proposal.
+- `tentura_phantom_link_proposal_remove_me`: destructive; remove yourself from other people's maps only at your request.
+- `tentura_phantom_hint_dismiss`: dismiss a suggested match without linking.
+- `tentura_phantom_add_to_my_map`: copy only the shared display name to a new private entry.
+- `tentura_phantom_invite_from_shared`: copy the name and prepare a personal link for that copy.
+- `tentura_phantom_hide`: hide a shared entry only on your own map.
+- `tentura_phantom_hidden_entries`: list shared entries you have hidden.
+- `tentura_phantom_unhide`: restore a hidden entry to view.
+- `tentura_phantom_request_removal`: ask the owner to remove an entry; do not repeat the request.
+
+### If the action is refused
+
+- `phantom_unavailable`: refresh the map; the entry is no longer available for this action.
+- `phantom_joining`: wait for the person to finish joining before proposing a match.
+- `tie_unavailable`: reload your ties. Never guess a replacement ID.
+- `not_found`: stop. The item may be private, absent or already settled.
+- `expired`: ask the issuer for a fresh invitation.
+- `conflict`: review the current state and ask the user to resolve the conflict.
+- `confirmation_required`: show the exact effect and wait for explicit approval before confirming the unchanged operation.

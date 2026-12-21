@@ -227,7 +227,7 @@ Widget _myWorkPartOfParentLine(BuildContext context, MyWorkCardViewModel vm) {
     // On the title keyline. The link's own
     // 48 dp band supplies the gap above it.
     padding: EdgeInsetsDirectional.only(
-      start: tt.avatarSize + tt.avatarTextGap,
+      start: tt.compactMediaSlotSize + tt.avatarTextGap,
       top: parentId.isEmpty ? tt.tightGap : 0,
     ),
     child: parentId.isEmpty

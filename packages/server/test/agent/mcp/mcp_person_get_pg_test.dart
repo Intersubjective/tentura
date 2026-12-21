@@ -90,7 +90,7 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
     );
 
     test(
-      'shows only name, ties and attribution for a shared phantom with empty help_tags',
+      'shows only the shared entry and owner names even when a tie is visible in the Field',
       () async {
         const peerName = 'Garden neighbour';
         final peer = await data.createUser(peerName);
@@ -121,29 +121,11 @@ Future<void> main() => McpPgFixture.register('person_get', (fixture) {
             'person_id': foreign,
           }),
         );
-        expect(
-          dossier.keys,
-          unorderedEquals([
-            'id',
-            'displayName',
-            'ties',
-            'attribution',
-            'help_tags',
-          ]),
-        );
-        expect(dossier['help_tags'], const <Object?>[]);
-        expect(dossier['id'], foreign);
-        expect(dossier['displayName'], readText('Anna K.'));
-        expect(dossier['ties'], [_tie(tie, peer, foreign)]);
-        expect(
-          dossier['attribution'],
-          containsPair('visibleOwners', [
-            allOf(
-              containsPair('id', peer),
-              containsPair('displayName', readText(peerName)),
-            ),
-          ]),
-        );
+        expect(dossier, {
+          'id': foreign,
+          'displayName': readText('Anna K.'),
+          'ownerDisplayName': readText(peerName),
+        });
       },
     );
 

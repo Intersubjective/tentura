@@ -4,6 +4,7 @@ import 'package:get_it/get_it.dart';
 import 'package:tentura/data/repository/image_repository.dart';
 import 'package:tentura/domain/entity/image_picked.dart';
 import 'package:tentura/domain/port/capability_repository_port.dart';
+import 'package:tentura/domain/port/network_reachability_port.dart';
 import 'package:tentura/features/constellation/domain/entity/constellation_field.dart';
 import 'package:tentura/features/constellation/domain/use_case/constellation_field_store_case.dart';
 import 'package:tentura/features/forward/data/repository/forward_repository.dart';
@@ -23,7 +24,11 @@ PhantomCreationCase newPhantomCreation() => PhantomCreationCase(
   GetIt.I<PeopleTagsCase>(),
   uploadPrivatePersonAvatar,
   (subject, body) => GetIt.I<PersonNoteRepositoryPort>().save(subject, body),
-  onInviteChanged: _invalidateInvites,
+  reachability: GetIt.I.maybeGet<NetworkReachabilityPort>(),
+  onInviteChanged: () async {
+    _invalidateInvites();
+    await PhantomFieldAccess.enabled?.refresh();
+  },
 );
 
 void _invalidateInvites() =>

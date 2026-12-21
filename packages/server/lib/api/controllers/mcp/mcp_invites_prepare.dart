@@ -203,13 +203,14 @@ McpPrincipalTool mcpInvitesPrepare(PhantomCase people, Uri origin) => (
         units: performed,
         effects: [
           for (final row in invites)
-            AgentOperationEffect(
-              kind: AgentEffectKind.phantom,
-              entityId: row.phantomId,
-              outcome: row.created
-                  ? AgentEffectOutcome.created
-                  : AgentEffectOutcome.skipped,
-            ),
+            if (row.reason != PhantomInviteSkip.notFound)
+              AgentOperationEffect(
+                kind: AgentEffectKind.phantom,
+                entityId: row.phantomId,
+                outcome: row.created
+                    ? AgentEffectOutcome.created
+                    : AgentEffectOutcome.skipped,
+              ),
         ],
       ),
     };

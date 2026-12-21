@@ -98,8 +98,18 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
     await _peopleTags.loadSuggestionState();
   });
 
-  Future<void> _delete(String id) => _run(() async {
-    final snapshot = await _peopleTags.deleteTag(id);
+  Future<void> _delete(PersonTag tag) => _run(() async {
+    final l10n = L10n.of(context)!;
+    final confirmed = await TenturaConfirmDialog.show(
+      context: context,
+      title: l10n.peopleTagsDelete,
+      content: l10n.peopleTagsDeleteConfirm(tag.count),
+      cancelLabel: l10n.buttonCancel,
+      confirmLabel: l10n.buttonDelete,
+      destructive: true,
+    );
+    if (!mounted || confirmed != true) return;
+    final snapshot = await _peopleTags.deleteTag(tag.id);
     if (!mounted) return;
     showUndoSnackBar(
       context,
@@ -159,7 +169,7 @@ class _PeopleTagsScreenState extends State<PeopleTagsScreen> {
                           () => _peopleTags.moveTag(id: tags[i].id, ord: ord),
                         ),
                       ),
-                      onDelete: () => unawaited(_delete(tags[i].id)),
+                      onDelete: () => unawaited(_delete(tags[i])),
                       position: i + 1,
                     ),
                   if (auto.isNotEmpty) ...[

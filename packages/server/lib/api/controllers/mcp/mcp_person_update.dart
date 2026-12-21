@@ -40,7 +40,7 @@ const _phantom = {
   'capabilities': _strings,
 };
 const _contact = {'contact_name': _string};
-final _personId = RegExp(r'^(PH|U)[0-9a-f]{12}$');
+final mcpPersonIdPattern = RegExp(r'^(PH|U)[0-9a-f]{12}$');
 
 McpPrincipalTool mcpPersonUpdate(
   AgentPersonUpdate updates,
@@ -67,7 +67,9 @@ McpPrincipalTool mcpPersonUpdate(
   invoke: (agent, arguments) async {
     final operation = arguments['operation_id'];
     final id = arguments['person_id'];
-    if (operation is! String || id is! String || !_personId.hasMatch(id)) {
+    if (operation is! String ||
+        id is! String ||
+        !mcpPersonIdPattern.hasMatch(id)) {
       throw const FormatException('Expected operation_id and person_id');
     }
     final key = AgentOperationKey(

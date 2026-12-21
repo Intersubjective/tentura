@@ -4,58 +4,17 @@ library;
 import 'dart:convert';
 
 import 'package:test/test.dart';
-import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/app/di.dart';
-import 'package:tentura_server/data/database/tentura_db.dart';
-import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 
-import '../mcp/mcp_people_read_pg_fixture.dart' show PeopleReadPgFixture;
 import 'agent_attention_pg_fixture.dart';
-
-JsonObject singleChange(JsonObject page, String kind) {
-  final matches = changes(page).where((row) => row['kind'] == kind);
-  expect(
-    matches,
-    hasLength(1),
-    reason: 'Expected one $kind in ${changes(page)}',
-  );
-  final id = matches.single['id'];
-  expect(id, isA<String>().having((s) => s, 'event ID', isNotEmpty));
-  expect(ids(page).where((other) => other == id), hasLength(1));
-  return matches.single;
-}
 
 Future<void> main() => McpPgFixture.register('attention_kinds', (fixture) {
   test('a private Field link merge appears once as phantomMerged', () async {
     final f = await AttentionFixture.create(fixture());
-    final phantom = await PeopleReadPgFixture(
-      f.api,
-    ).createPhantom(f.owner, 'Pat');
-    final merge = const Uuid().v4();
-    await getIt<TenturaDb>().withMutatingUser(
-      f.owner,
-      () => getIt<AttentionDispatchRepository>().recordPersonMerged(
-        ownerId: f.owner,
-        phantomId: phantom,
-        mergeId: merge,
-        displayName: 'Pat',
-      ),
-    );
-    final row = await f.api.oauth.query(
-      '''
-SELECT id FROM public.notification_outbox
-WHERE account_id = @owner AND presentation_key = 'person_link_merged'
-  AND target_entity_id = @phantom
-''',
-      {'owner': f.owner, 'phantom': phantom},
-    );
-    final receipt = row.single.single;
-    await clearLag();
-    final change = singleChange(await f.page(), 'phantomMerged');
-    expect(change['id'], receipt);
-    expect(change['surface'], 'fieldPersonLinks');
+    final receipt = await f.recordPrivateFieldMerge();
+    await expectPrivateFieldMerge(f, receipt);
   });
 
   test(

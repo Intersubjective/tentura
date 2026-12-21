@@ -97,6 +97,8 @@ const RU = {
   '{name} shared a post with you': '{name} делится с вами постом',
   'Accept the invite in the app to open the post.':
     'Примите приглашение в приложении, чтобы открыть пост.',
+  "Accept the invitation and you'll be on {name}'s map.":
+    'Примите приглашение, и вы будете на карте пользователя {name}.',
   '{name} wants to connect': '{name} хочет добавить вас в свою сеть',
   'Accept the invite in the app to become friends.':
     'Примите приглашение в приложении, чтобы стать друзьями.',

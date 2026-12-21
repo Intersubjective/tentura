@@ -1,9 +1,11 @@
 import 'dart:convert';
 
+import 'package:drift_postgres/drift_postgres.dart' show PgTypes;
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/consts/people_tag_consts.dart';
 import 'package:tentura_server/domain/capability/capability_event_source.dart';
 import 'package:tentura_server/domain/entity/leased_job_retry.dart';
 
@@ -11,6 +13,7 @@ import 'package:tentura_server/domain/port/constellation_anchor_repository_port.
 import 'package:tentura_server/domain/port/lock_step_hook.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/phantom_merge_repository_port.dart';
+import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_repository_port.dart';
 import 'package:tentura_server/domain/use_case/attention_intent_case.dart';
@@ -60,6 +63,7 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
     this._lockStepHook,
     this._users,
     this._attentionIntents,
+    this._phantoms,
   );
 
   final TenturaDb _database;
@@ -69,6 +73,7 @@ final class PhantomMergeRepository implements PhantomMergeRepositoryPort {
   final LockStepHook _lockStepHook;
   final UserRepositoryPort _users;
   final AttentionIntentCase _attentionIntents;
+  final PhantomRepositoryPort _phantoms;
 
   @override
   Future<bool> lockOwnerParent(OwnerGraphScope scope, String ownerId) {
@@ -512,11 +517,27 @@ WHERE owner_id = $1 AND phantom_id = $2 AND state = 'pending'
         mergeId,
       ],
     );
+    // A block can commit while a manual link is waiting for audit admission.
+    // Snapshot only the name this owner is allowed to see in the merge scope.
+    final linkedAccount = await _database
+        .customSelect(
+          r'''
+SELECT NULLIF(btrim(display_name), '') AS display_name
+FROM public."user"
+WHERE id = $2 AND NOT public.block_hides($1, id)
+''',
+          variables: [
+            Variable.withString(ownerId),
+            Variable.withString(userId),
+          ],
+        )
+        .getSingleOrNull();
     await _attention.recordPersonMerged(
       ownerId: ownerId,
       phantomId: phantomId,
       mergeId: mergeId,
       displayName: displayName,
+      linkedDisplayName: linkedAccount?.readNullable<String>('display_name'),
     );
     return mergeId;
   }
@@ -637,9 +658,13 @@ WITH review_entries AS (
   UNION ALL
   SELECT owner_id, id, false FROM ($_pendingLinkProposalsSql) AS pending
 )
-SELECT entry.id, entry.is_owner, account.display_name AS title
+SELECT entry.id, entry.is_owner, account.display_name AS title,
+  COALESCE(entry.id = ANY(CASE WHEN entry.is_owner THEN ack.owner_ids
+    ELSE ack.proposal_ids END), false) AS acknowledged
 FROM review_entries AS entry JOIN public."user" AS account ON account.id = entry.owner_id
+LEFT JOIN public.joiner_review_acknowledgement AS ack ON ack.user_id = \$1
 WHERE NOT public.block_hides(\$1, entry.owner_id)
+  AND (entry.is_owner OR NOT COALESCE(entry.id = ANY(ack.dismissed_proposal_ids), false))
 ORDER BY entry.id
 ''',
           variables: [
@@ -650,7 +675,9 @@ ORDER BY entry.id
         .get();
     final owners = <({String id, String title})>[];
     final pendingProposals = <({String id, String ownerTitle})>[];
+    var acknowledged = true;
     for (final row in rows) {
+      acknowledged &= row.read<bool>('acknowledged');
       final id = row.read<String>('id');
       final title = row.read<String>('title');
       if (row.read<bool>('is_owner')) {
@@ -659,8 +686,42 @@ ORDER BY entry.id
         pendingProposals.add((id: id, ownerTitle: title));
       }
     }
-    return (owners: owners, pendingProposals: pendingProposals);
+    return (
+      owners: owners,
+      pendingProposals: pendingProposals,
+      acknowledged: acknowledged,
+    );
   }
+
+  @override
+  Future<void> acknowledgeJoinerReview(
+    String userId, {
+    required Set<String> proposalIds,
+    required Set<String> ownerIds,
+    bool dismissProposals = false,
+  }) => _database.customUpdate(
+    r'''
+INSERT INTO public.joiner_review_acknowledgement AS ack
+  (user_id, proposal_ids, owner_ids, dismissed_proposal_ids)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id) DO UPDATE SET proposal_ids = excluded.proposal_ids,
+  owner_ids = excluded.owner_ids, updated_at = clock_timestamp(),
+  dismissed_proposal_ids = ARRAY(
+    SELECT id FROM public.phantom_link_proposal
+    WHERE user_id = $1 AND state = 'pending'
+      AND id = ANY(ack.dismissed_proposal_ids || excluded.dismissed_proposal_ids)
+  )
+''',
+    variables: [
+      Variable.withString(userId),
+      Variable<List<String>>(proposalIds.toList(), PgTypes.textArray),
+      Variable<List<String>>(ownerIds.toList(), PgTypes.textArray),
+      Variable<List<String>>(
+        dismissProposals ? proposalIds.toList() : [],
+        PgTypes.textArray,
+      ),
+    ],
+  );
 
   static const _answerableProposalSql = r'''
 FROM public.phantom_link_proposal
@@ -831,6 +892,7 @@ FOR UPDATE OF p, m
     required String mergeId,
   }) async {
     requireOwnerGraphScope(_database, scope, ownerId);
+    await _phantoms.requireActiveCapacity(scope, ownerId);
     final merge = await _database
         .customSelect(
           r'''
@@ -892,43 +954,43 @@ WHERE m.id = $3 AND member.owner_id = $1 AND member.person_id = $2
 ''',
       [ownerId, target.userId, mergeId],
     );
+    // The statement sees the entry as still merged, after undo removed any
+    // copied account memberships. Only tags with no slot left lose the entry.
     await _database.customStatement(
-      r'''
+      '''
 WITH reactivated AS (
   UPDATE public.phantom
   SET merged_user_id = NULL, merged_at = NULL, merge_origin = NULL,
       current_merge_id = NULL, revision = revision + 1, updated_at = now()
-  WHERE owner_id = $1 AND current_merge_id = $2 AND id = $3
+  WHERE owner_id = \$1 AND current_merge_id = \$2 AND id = \$3
   RETURNING id
+), skipped_tags AS (
+  DELETE FROM public.phantom_tag_member AS member
+  USING reactivated
+  WHERE member.owner_id = \$1 AND member.phantom_id = reactivated.id
+    AND (SELECT count(*) FROM ($personTagCapacityMembersSql) existing
+         WHERE existing.tag_id = member.tag_id) >= \$4
+  RETURNING member.tag_id
 ), restored_forwards AS (
   UPDATE public.phantom_pending_forward
   SET state = 'pending', merge_id = NULL, recipient_id = NULL
-  WHERE sender_id = $1 AND merge_id = $2
+  WHERE sender_id = \$1 AND merge_id = \$2
     AND phantom_id IN (SELECT id FROM reactivated)
     AND state IN ('claimed', 'offered')
 ), withdrawn_proposal AS (
   UPDATE public.phantom_link_proposal SET state = 'withdrawn'
-  WHERE merge_id = $2 AND state = 'pending'
+  WHERE merge_id = \$2 AND state = 'pending'
     AND EXISTS (SELECT 1 FROM reactivated)
 )
-UPDATE public.phantom_merge SET undone_at = now()
-WHERE id = $2 AND phantom_id IN (SELECT id FROM reactivated)
+UPDATE public.phantom_merge
+SET undone_at = now(),
+    undo = undo || COALESCE((
+      SELECT jsonb_build_object('skippedTagIds', jsonb_agg(tag_id ORDER BY tag_id))
+      FROM skipped_tags HAVING count(*) > 0
+    ), '{}'::jsonb)
+WHERE id = \$2 AND phantom_id IN (SELECT id FROM reactivated)
 ''',
-      [ownerId, mergeId, target.phantomId],
-    );
-    final tags = await _database
-        .customSelect(
-          r'SELECT tag_id FROM public.phantom_tag_member WHERE owner_id = $1 AND phantom_id = $2',
-          variables: [
-            Variable.withString(ownerId),
-            Variable.withString(target.phantomId),
-          ],
-        )
-        .get();
-    await requirePersonTagCapacity(
-      _database,
-      ownerId,
-      tags.map((row) => row.read<String>('tag_id')),
+      [ownerId, mergeId, target.phantomId, kPersonTagMaxMembers],
     );
     await _restorePins(scope, target, pin);
     final copiedAvatarKey = merge.readNullable<String>('copied_avatar_key');

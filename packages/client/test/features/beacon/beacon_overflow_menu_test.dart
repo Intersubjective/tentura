@@ -79,13 +79,25 @@ void main() {
       final menuLabels = <(Widget?, String, bool)>[];
       for (final element in items.evaluate()) {
         final item = element.widget as PopupMenuItem<String>;
+        final row = find.byWidget(item);
+        final subtitle = find.descendant(
+          of: row,
+          matching: find.text(l10n.actionWatchExplanation),
+        );
         final text = find.descendant(
-          of: find.byWidget(item),
-          matching: find.byType(Text),
+          of: row,
+          matching: find.byWidgetPredicate(
+            (w) => w is Text && w.data != l10n.actionWatchExplanation,
+          ),
         );
         expect(text, findsOneWidget);
         final widget = tester.widget<Text>(text);
         final label = widget.data!;
+        expect(
+          subtitle,
+          label == l10n.actionWatch ? findsOneWidget : findsNothing,
+          reason: 'Only Follow has the explanation',
+        );
         final destructive = destructiveLabels.contains(label);
         final scheme = Theme.of(tester.element(text)).colorScheme;
         expect(

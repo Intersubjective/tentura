@@ -72,6 +72,8 @@ class PhantomRecord {
     required this.inviteCreatedAt,
     required this.createdAt,
     this.privateAvatarObjectKey,
+    this.emails = const [],
+    this.phones = const [],
     this.removalRequested = false,
     this.removalRequests = const [],
     this.pendingLinkUserId,
@@ -80,6 +82,8 @@ class PhantomRecord {
   final String id;
   final String displayName;
   final String? emoji;
+  final List<String> emails;
+  final List<String> phones;
   final List<String> ownTagIds;
   final PhantomPinState? pinState;
   final DateTime? inviteCreatedAt;

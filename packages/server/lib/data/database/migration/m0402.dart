@@ -1,10 +1,15 @@
 part of '_migrations.dart';
 
-/// Each claim of an onboarding run takes the next lease fence, so a call
-/// whose lease another call took over cannot write to the run.
+/// What an account last acknowledged of its joiner review: the pending link
+/// proposals and map owners it was shown. The review prompts again only when
+/// a proposal or owner outside these sets appears.
 final m0402 = Migration('0402', [
   '''
-ALTER TABLE public.agent_onboarding_run
-  ADD COLUMN lease_fence bigint NOT NULL DEFAULT 0 CHECK (lease_fence >= 0)
+CREATE TABLE public.joiner_review_acknowledgement (
+  user_id text PRIMARY KEY REFERENCES public."user" (id) ON DELETE CASCADE,
+  proposal_ids text[] NOT NULL,
+  owner_ids text[] NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+)
 ''',
 ]);

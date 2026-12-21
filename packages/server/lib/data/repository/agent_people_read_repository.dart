@@ -1,6 +1,7 @@
 import 'package:drift_postgres/drift_postgres.dart';
 
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/entity/invitation_entity.dart';
 
 import '../database/tentura_db.dart';
 import 'field_population_sql.dart';
@@ -10,6 +11,40 @@ final class AgentPeopleReadRepository {
   const AgentPeopleReadRepository(this._db);
 
   final TenturaDb _db;
+
+  Future<List<PendingInvitation>> invitations(
+    String ownerId,
+    DateTime cutoff, {
+    required int limit,
+    String? id,
+    String? after,
+  }) async {
+    final query = _db.select(_db.invitations)
+      ..where((t) => t.userId.equals(ownerId) & t.invitedId.isNull());
+    if (id != null) {
+      query.where((t) => t.id.equals(id));
+    } else {
+      query.where(
+        (t) =>
+            t.phantomId.isNotNull() |
+            t.createdAt.isBiggerOrEqualValue(PgDateTime(cutoff)),
+      );
+    }
+    if (after != null) query.where((t) => t.id.isBiggerThanValue(after));
+    query
+      ..orderBy([(t) => OrderingTerm.asc(t.id)])
+      ..limit(limit);
+    return query
+        .map(
+          (row) => (
+            id: row.id,
+            name: row.addresseeName,
+            created: row.createdAt.dateTime.toUtc(),
+            phantomId: row.phantomId,
+          ),
+        )
+        .get();
+  }
 
   Future<int> contactChecksToday(String ownerId) async {
     final row = await _db
@@ -64,14 +99,25 @@ SELECT EXISTS (
     return row.read<bool>('visible');
   }
 
-  Future<Map<String, int>> votesToward(
+  Future<
+    Map<String, ({int vote, bool trustsViewer, bool mutual, String createdAt})>
+  >
+  profiles(
     String ownerId,
     List<String> personIds,
   ) async {
     if (personIds.isEmpty) return const {};
     final rows = await _db
         .customSelect(
-          r'SELECT object, amount FROM public.vote_user WHERE subject = $1 AND object = ANY($2::text[])',
+          r'''
+SELECT u.id, u.created_at::text AS created_at,
+       public.user_get_my_vote(u, viewer.session) AS vote,
+       public.user_get_trusts_viewer(u, viewer.session) AS trusts_viewer,
+       public.user_get_is_mutual_friend(u, viewer.session) AS mutual
+FROM public."user" u
+CROSS JOIN (SELECT json_build_object('x-hasura-user-id', $1::text) AS session) viewer
+WHERE u.id = ANY($2::text[]) AND NOT public.block_hides($1, u.id)
+''',
           variables: [
             Variable.withString(ownerId),
             Variable<List<String>>(personIds, PgTypes.textArray),
@@ -80,7 +126,14 @@ SELECT EXISTS (
         .get();
     return {
       for (final row in rows)
-        row.read<String>('object'): row.read<int>('amount'),
+        row.read<String>('id'): (
+          vote: row.read<int>('vote'),
+          trustsViewer: row.read<bool>('trusts_viewer'),
+          mutual: row.read<bool>('mutual'),
+          createdAt: DateTime.parse(
+            row.read<String>('created_at'),
+          ).toUtc().toIso8601String(),
+        ),
     };
   }
 }

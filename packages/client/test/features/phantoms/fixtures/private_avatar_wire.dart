@@ -16,6 +16,7 @@ import 'package:http_parser/http_parser.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:mime/mime.dart';
+import 'package:tentura/data/service/network_reachability.dart';
 import 'package:tentura/data/service/remote_api_service.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/env.dart';
@@ -122,6 +123,7 @@ class PrivateAvatarWire {
   Future<void> run(
     Future<void> Function(RemoteApiService) body, {
     void Function(http.BaseRequest)? beforeRequest,
+    NetworkReachability? reachability,
   }) async {
     final originalPicker = ImagePickerPlatform.instance;
     ImagePickerPlatform.instance = _picker;
@@ -136,6 +138,7 @@ class PrivateAvatarWire {
           final remote = RemoteApiService(
             const Env(),
             const WebSocketClientRealtimeSocketFactory(),
+            reachability: reachability,
           );
           try {
             await remote.setSessionAuth();

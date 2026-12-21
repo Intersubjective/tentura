@@ -15,5 +15,6 @@ abstract interface class AgentBudgetPort {
     required bool forward,
     required Future<AgentBudgetEffect<T>> Function() perform,
     required Future<T> Function(int retryAfterSeconds) refuse,
+    bool anonymous = false,
   });
 }

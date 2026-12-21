@@ -37,6 +37,15 @@ final class IsolatedHasuraSession {
     return false;
   }
 
+  /// `skip:` value for a test or group that starts an isolated Hasura: a
+  /// visible reason where Docker is unreachable (the CI pg shards run in a
+  /// builder container without Docker), null wherever the Hasura reads can
+  /// run, so they keep running locally and on every host with Docker.
+  static Future<String?> skipReasonWithoutDocker() async =>
+      await isDockerAvailable()
+      ? null
+      : 'Docker not available: the isolated Hasura reads of this test need it';
+
   static Future<IsolatedHasuraSession> start({
     required Env databaseEnv,
     required String jwtPublicPem,

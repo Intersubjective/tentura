@@ -1,5 +1,6 @@
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 
+import '../../capability_cues_json.dart';
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
@@ -50,49 +51,7 @@ final class QueryCapability extends GqlNodeBase {
         resolve: (_, args) async {
           final jwt = getCredentials(args);
           final subjectId = _subjectUserId.fromArgsNonNullable(args);
-          final cues = await _capabilityCase.getCapabilityCues(
-            viewerId: jwt.sub,
-            subjectId: subjectId,
-          );
-          final viewerVisible = await _capabilityCase.fetchViewerVisible(
-            viewerId: jwt.sub,
-            subjectId: subjectId,
-          );
-          return {
-            'privateLabels': cues.privateLabels,
-            'forwardReasonsByMe': cues.forwardReasonsByMe
-                .map(
-                  (e) => {
-                    'slug': e.slug,
-                    'count': e.count,
-                    'lastSeenAt': e.lastSeenAt,
-                  },
-                )
-                .toList(),
-            'closeAckByMe': cues.closeAckByMe
-                .map(
-                  (e) => {
-                    'slug': e.slug,
-                    'beaconId': e.beaconId,
-                    'beaconTitle': e.beaconTitle,
-                    'createdAt': e.createdAt,
-                  },
-                )
-                .toList(),
-            'closeAckAboutMe': cues.closeAckAboutMe
-                .map(
-                  (e) => {
-                    'slug': e.slug,
-                    'beaconId': e.beaconId,
-                    'beaconTitle': e.beaconTitle,
-                    'createdAt': e.createdAt,
-                  },
-                )
-                .toList(),
-            'viewerVisible': viewerVisible
-                .map((e) => {'slug': e.slug, 'hasManualLabel': e.hasManualLabel})
-                .toList(),
-          };
+          return capabilityCuesJson(_capabilityCase, jwt.sub, subjectId);
         },
       );
 

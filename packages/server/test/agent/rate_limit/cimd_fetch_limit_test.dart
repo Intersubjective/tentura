@@ -64,47 +64,61 @@ Future<void> main() async {
     },
   );
 
-  test('at most four CIMD fetches from one IP can be in flight', () async {
-    const requestDeadline = Duration(seconds: 5);
-    fetcher.hold = true;
-    final requests = <Future<Response>>[];
-    try {
-      requests.addAll(List.generate(4, authorize));
-      await fetcher.fourStarted.future.timeout(requestDeadline);
-      expect(fetcher.inFlight, 4);
+  // Five concurrent authorizations each run several short database scopes
+  // around the held fetches. On the pool-size-1 CI run they queue for one
+  // admission slot with its 250 ms deadline, so under shard load they were
+  // refused as "busy" (1704) before the fourth fetch started. The verdict
+  // also rests on a real one-second sleep ("the fifth has not started"):
+  // `timing` keeps it out of bead gates, `multi-connection` runs it in CI
+  // with the normal pool and `-j 1`.
+  test(
+    'at most four CIMD fetches from one IP can be in flight',
+    tags: [
+      'multi-connection',
+      'timing',
+    ],
+    () async {
+      const requestDeadline = Duration(seconds: 5);
+      fetcher.hold = true;
+      final requests = <Future<Response>>[];
+      try {
+        requests.addAll(List.generate(4, authorize));
+        await fetcher.fourStarted.future.timeout(requestDeadline);
+        expect(fetcher.inFlight, 4);
 
-      final fifth = authorize(4);
-      requests.add(fifth);
-      final responseWhileFull = await Future.any<Response?>([
-        fifth,
-        fetcher.fifthStarted.future.then((_) => null),
-        Future<Response?>.delayed(const Duration(seconds: 1), () => null),
-      ]);
-      expect(fetcher.peakInFlight, 4);
-      if (responseWhileFull != null) {
-        await expectRateLimited(responseWhileFull);
-      } else {
-        fetcher.releaseFirst();
-        final responseAfterRelease = await Future.any<Response?>([
+        final fifth = authorize(4);
+        requests.add(fifth);
+        final responseWhileFull = await Future.any<Response?>([
           fifth,
           fetcher.fifthStarted.future.then((_) => null),
-        ]).timeout(requestDeadline);
-        if (responseAfterRelease == null) {
-          fetcher.releaseAll();
-          await expectAuthorizeAccepted(await fifth.timeout(requestDeadline));
+          Future<Response?>.delayed(const Duration(seconds: 1), () => null),
+        ]);
+        expect(fetcher.peakInFlight, 4);
+        if (responseWhileFull != null) {
+          await expectRateLimited(responseWhileFull);
         } else {
-          await expectRateLimited(responseAfterRelease);
+          fetcher.releaseFirst();
+          final responseAfterRelease = await Future.any<Response?>([
+            fifth,
+            fetcher.fifthStarted.future.then((_) => null),
+          ]).timeout(requestDeadline);
+          if (responseAfterRelease == null) {
+            fetcher.releaseAll();
+            await expectAuthorizeAccepted(await fifth.timeout(requestDeadline));
+          } else {
+            await expectRateLimited(responseAfterRelease);
+          }
+        }
+        expect(fetcher.peakInFlight, 4);
+      } finally {
+        fetcher.releaseAll();
+        final responses = await Future.wait(requests).timeout(requestDeadline);
+        for (final response in responses.take(4)) {
+          await expectAuthorizeAccepted(response);
         }
       }
-      expect(fetcher.peakInFlight, 4);
-    } finally {
-      fetcher.releaseAll();
-      final responses = await Future.wait(requests).timeout(requestDeadline);
-      for (final response in responses.take(4)) {
-        await expectAuthorizeAccepted(response);
-      }
-    }
-  });
+    },
+  );
 }
 
 final class _CimdFetcher implements CimdDocumentFetcher {

@@ -220,6 +220,53 @@ void main() {
   });
 
   group('Email explainer dismissal belongs to the account on the server', () {
+    testWidgets(
+      'a confirmed email choice clears its setup reminder without a second write',
+      (tester) async {
+        final app = EmailPrivacyTestApp.create(tester, enabled: true);
+        app.server.rejectSeparateDismissal = true;
+        await _usePhoneViewport(tester);
+        const locale = Locale('ru');
+        final l10n = lookupL10n(locale);
+        await app.start(
+          locale: locale,
+          notificationPermission: NotificationPermissionStatus.notDetermined,
+        );
+        await app.waitForEmail();
+        expectSetupCount(2);
+        final panel = await openSetup(tester);
+        final card = _setupEmail();
+        final control = _inlineSwitch(card);
+        expect(
+          _texts(tester, card),
+          contains(l10n.emailDiscoverabilityExplainerBody),
+        );
+        expect(_switchValue(tester, control), isTrue);
+
+        await _tap(tester, control);
+        expect(app.server.writes, [false]);
+        expect(app.server.explainerDismissed, isTrue);
+        expect(
+          app.server.dismissMutations,
+          isZero,
+          reason: 'The setting mutation already saved the dismissal',
+        );
+        if (panel.evaluate().isNotEmpty) {
+          Navigator.of(tester.element(panel)).pop();
+          await _settle(tester);
+        }
+        expectSetupCount(1);
+        await app.openSettings();
+        expect(
+          _switchValue(
+            tester,
+            _inlineSwitch(find.byType(EmailDiscoverabilityControl)),
+          ),
+          isFalse,
+        );
+      },
+    );
+
     for (final enabled in [false, true]) {
       testWidgets(
         'an account that already answered is not asked in a fresh browser (saved ${enabled ? 'on' : 'off'})',
@@ -974,6 +1021,7 @@ class EmailPrivacyTestServer {
   bool explainerDismissed = false;
   int dismissalReads = 0;
   int dismissMutations = 0;
+  bool rejectSeparateDismissal = false;
   bool? mutationAnswer;
   String? rawQueryResponse;
   int reads = 0;
@@ -1094,6 +1142,13 @@ class EmailPrivacyTestServer {
       } else if (operation.type == OperationType.mutation &&
           name == _dismissMutation) {
         dismissMutations++;
+        if (rejectSeparateDismissal) {
+          return _json({
+            'errors': [
+              {'message': 'Separate dismissal unavailable'},
+            ],
+          });
+        }
         explainerDismissed = true;
         data[responseKey] = true;
       } else if (operation.type == OperationType.mutation &&
@@ -1112,6 +1167,8 @@ class EmailPrivacyTestServer {
         };
         writes.add(requested);
         enabled = mutationAnswer ?? requested;
+        // The real setting mutation saves the dismissal in the same write.
+        if (enabled == requested) explainerDismissed = true;
         data[responseKey] = enabled;
       } else {
         throw StateError('Unexpected email discoverability operation');

@@ -320,7 +320,7 @@ Future<_SignupRouter> _openInvite(
       // A closed Request's dialog also POSTs the preview to consume the invite.
       expect(
         request.method,
-        (lapsed ?? false) && !(signup ?? false) ? isIn(['GET', 'POST']) : 'GET',
+        (lapsed ?? false) && !signup ? isIn(['GET', 'POST']) : 'GET',
       );
       expect(request.url.path, '/api/v2/invite/$_code/preview');
       expect(request.headers['Authorization'], 'Bearer test-token');
