@@ -42,6 +42,11 @@ mixin RecordingPresenceBatches implements UserPresenceBatchPort {
   }) async => friendsAndParticipants;
 
   @override
+  Future<Set<(String, String)>> hiddenWatches(
+    Set<(String, String)> watches,
+  ) async => const {};
+
+  @override
   Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds) async {
     batches.add([...userIds]);
     return {for (final id in userIds) id: ?stored(id)};

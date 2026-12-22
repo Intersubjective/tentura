@@ -45,6 +45,7 @@ import 'mcp_transport_fixture.dart';
 //     -> {attachment: {id, kind, mime, sizeBytes, fileName}}
 //   tentura_attachment_read         tentura.read
 //     {attachment_id} -> {attachment: {..same fields..}, base64}
+//     a file on another member's message also needs discussions.read
 // The attachment fields use the names tentura_discussion_read already
 // returns for message attachments. No URL, storage key or token anywhere.
 
@@ -67,6 +68,9 @@ const _writerScopes = [
   'discussions.write',
   'requests.write',
 ];
+
+/// Reads files on other members' messages, as reading the messages does.
+const _readerScopes = ['tentura.read', 'discussions.read'];
 
 final _pdf = Uint8List.fromList(utf8.encode('%PDF-1.7 community route plan'));
 final _png = Uint8List.fromList(
@@ -974,6 +978,61 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', 10, @i, @name)
       );
 
       test(
+        'a draft upload that outlives its lease saves nothing, so its retry stores and charges one file',
+        () async {
+          final post = await seedDraft();
+          final before = await footprint(author);
+          storage.onPut = () async {
+            storage.onPut = null;
+            await harness.oauth.query(
+              "UPDATE public.agent_operation SET lease_until = now() - interval '1 second' "
+              "WHERE operation_id = 'slow'",
+            );
+          };
+          JsonObject arguments() => {
+            'operation_id': 'slow',
+            'post_id': post,
+            'file': _file(_pdf),
+          };
+          Object? failure;
+          try {
+            await call(authorToken, postAttachTool, arguments());
+          } on Object catch (error) {
+            failure = error;
+          }
+          expect(await draftIds(post), isEmpty, reason: '$failure');
+          expect(await footprint(author), before);
+
+          final added = attachmentOf(
+            await call(authorToken, postAttachTool, arguments()),
+          );
+          expect(await draftIds(post), [added['id']]);
+          expect(await usage(author), _pdf.length);
+        },
+      );
+
+      test(
+        'a submitted replay value is refused instead of answering with a stored attachment',
+        () async {
+          final messageId = await message(request, 'Plan attached');
+          final added = attachmentOf(
+            await attachToMessage(request, messageId, _file(_pdf)),
+          );
+          final memberToken = await grant(member, _writerScopes);
+          final response = await call(memberToken, messageAttachTool, {
+            'operation_id': 'forged-replay',
+            'request_id': request,
+            'message_id': messageId,
+            'file': _file(_text, name: 'b.txt', mime: 'text/plain'),
+            'replay': {'attachment_id': added['id']},
+          });
+          _invalid(response);
+          expect(response.body, isNot(contains('plan.pdf')));
+          expect(await messageAttachmentIds(messageId), [added['id']]);
+        },
+      );
+
+      test(
         'repeating a message attachment returns the first attachment and stores one row',
         () async {
           final messageId = await message(request, 'Once only');
@@ -1141,7 +1200,7 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', @size, 0, 'question.pdf')
           final added = attachmentOf(
             await attachToMessage(request, messageId, _file(_pdf)),
           );
-          final memberToken = await grant(member, ['tentura.read']);
+          final memberToken = await grant(member, _readerScopes);
           final output = readToolOutput(
             await read(memberToken, added['id']! as String),
           );
@@ -1173,6 +1232,29 @@ VALUES (@id, @message, @kind, @key, 'application/pdf', @size, 0, 'question.pdf')
             readText('map.png', by: 'other'),
           );
           expect(base64Decode(postRead['base64']! as String), _png);
+        },
+      );
+
+      test(
+        "without discussions.read a file on another member's message looks unknown and fetches nothing; the author's own stays readable",
+        () async {
+          final messageId = await message(request, 'Plan attached');
+          final added = attachmentOf(
+            await attachToMessage(request, messageId, _file(_pdf)),
+          );
+          final id = added['id']! as String;
+          final memberToken = await grant(member, ['tentura.read']);
+          final ownToken = await grant(author, ['tentura.read']);
+          final unknown = _invalid(await read(memberToken, generateId('A')));
+          storage.gets.clear();
+          expectLooksUnknown(
+            await read(memberToken, id),
+            unknown,
+            'no permission to read messages',
+          );
+          expect(storage.gets, isEmpty);
+          final own = readToolOutput(await read(ownToken, id));
+          expect(base64Decode(own['base64']! as String), _pdf);
         },
       );
 
@@ -1228,8 +1310,8 @@ VALUES (@author, @viewer, @author)
 ''',
             {'author': author, 'viewer': shut},
           );
-          final allowedToken = await grant(allowed, ['tentura.read']);
-          final shutToken = await grant(shut, ['tentura.read']);
+          final allowedToken = await grant(allowed, _readerScopes);
+          final shutToken = await grant(shut, _readerScopes);
 
           final output = readToolOutput(await read(allowedToken, questionFile));
           expect(
@@ -1284,8 +1366,8 @@ VALUES (@author, @viewer, @author)
               operation: 'post-file',
             ),
           );
-          final memberToken = await grant(member, ['tentura.read']);
-          final outsiderToken = await grant(outsider, ['tentura.read']);
+          final memberToken = await grant(member, _readerScopes);
+          final outsiderToken = await grant(outsider, _readerScopes);
           final unknown = _invalid(await read(outsiderToken, generateId('A')));
           final memberUnknown = _invalid(
             await read(memberToken, generateId('A')),
@@ -1326,7 +1408,7 @@ VALUES (@author, @viewer, @author)
           final added = attachmentOf(
             await attachToMessage(request, messageId, _file(_pdf)),
           );
-          final memberToken = await grant(member, ['tentura.read']);
+          final memberToken = await grant(member, _readerScopes);
           final unknown = _invalid(await read(memberToken, generateId('A')));
           readToolOutput(await read(memberToken, added['id']! as String));
           await harness.oauth.query(
@@ -1351,7 +1433,7 @@ WHERE beacon_id = @id AND user_id = @member
           final added = attachmentOf(
             await attachToMessage(post, messageId, _file(_pdf)),
           );
-          final memberToken = await grant(member, ['tentura.read']);
+          final memberToken = await grant(member, _readerScopes);
           final unknown = _invalid(await read(memberToken, generateId('A')));
           readToolOutput(await read(memberToken, added['id']! as String));
           await harness.oauth.query(
@@ -1375,7 +1457,7 @@ WHERE beacon_id = @id AND recipient_id = @member
           final added = attachmentOf(
             await attachToMessage(request, messageId, _file(_pdf)),
           );
-          final memberToken = await grant(member, ['tentura.read']);
+          final memberToken = await grant(member, _readerScopes);
           final unknown = _invalid(await read(memberToken, generateId('A')));
           readToolOutput(await read(memberToken, added['id']! as String));
           await getIt<BeaconRoomCase>().deleteMessage(

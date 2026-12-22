@@ -137,6 +137,30 @@ VALUES ('Bpresencefrwd', '$temporary', '$viewer')
     );
   }
 
+  for (final outgoing in [true, false]) {
+    test(
+      '${outgoing ? 'Blocking a peer' : 'Being blocked'} ends an existing watch without a resubscription',
+      () async {
+        final ids = [friend, indirect, other];
+        await pg.people(ids);
+        await pg.friends([friend, other]);
+        await pg.visible([indirect]);
+        final socket = await watchFromPg(pg);
+        expect(await socket.watch(ids), unorderedEquals(ids.map(online)));
+        for (final id in [friend, indirect]) {
+          await block(outgoing ? viewer : id, outgoing ? id : viewer);
+        }
+        expect(await socket.goOffline(friend), isEmpty);
+        await socket.worker.recoverLocalPresence();
+        expect(socket.takeEvents(), [online(other)]);
+        expect(await socket.goOffline(indirect), isEmpty);
+        expect((await socket.goOffline(other)).map((e) => (e.$1, e.$2)), [
+          (other, 'offline'),
+        ]);
+      },
+    );
+  }
+
   test(
     'snapshot and live events agree with the database presence hiding policy',
     () async {

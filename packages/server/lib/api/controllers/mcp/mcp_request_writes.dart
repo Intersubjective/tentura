@@ -43,7 +43,7 @@ const _discard = 'tentura_request_discard';
 const mcpOfferWithdrawName = 'tentura_offer_withdraw';
 const _accept = 'tentura_offer_accept';
 const _decline = 'tentura_offer_decline';
-const _declineRemaining = 'tentura_offer_decline_remaining';
+const mcpDeclineRemainingName = 'tentura_offer_decline_remaining';
 const _roleLabel = 'tentura_offer_role_label_set';
 const _response = 'tentura_coordination_response_set';
 const _release = 'tentura_commitment_release';
@@ -52,7 +52,7 @@ const _promote = 'tentura_steward_promote';
 const _ban = 'tentura_questions_ban';
 const _unban = 'tentura_questions_unban';
 const _admissionTools = {
-  _declineRemaining: 'Decline remaining pending offers after Enough help',
+  mcpDeclineRemainingName: 'Decline remaining pending offers after Enough help',
   _roleLabel: 'Set or clear a helper’s role label',
   _response: 'Respond to an offer and optionally change room access',
   _release: 'Release a helper’s commitment with a reason',
@@ -525,7 +525,7 @@ final class McpRequestWrites {
           principal.policy.admissionMode == AgentAdmissionMode.off) {
         throw _admissionDenied;
       }
-      if (name != _declineRemaining && args['user_id'] is! String) {
+      if (name != mcpDeclineRemainingName && args['user_id'] is! String) {
         throw const FormatException('Expected user_id');
       }
       final valid = switch (name) {
@@ -548,7 +548,7 @@ final class McpRequestWrites {
         },
         _ => switch (args['reason']) {
           final String reason =>
-            args.length == (name == _declineRemaining ? 2 : 3) &&
+            args.length == (name == mcpDeclineRemainingName ? 2 : 3) &&
                 reason.trim().isNotEmpty &&
                 reason.length <= CoordinationCase.maxReasonLength,
           _ => false,
@@ -584,6 +584,20 @@ final class McpRequestWrites {
     }
   }
 
+  /// People a bulk decline would affect, for its outward budget. A Request the
+  /// author can no longer decide on counts nobody; the decline then refuses it.
+  Future<int> remainingDeclineCount(String owner, Object? id) async {
+    if (id is! String) throw const FormatException('Expected request_id');
+    try {
+      return await _coordination.remainingHelpOfferCount(
+        beaconId: id,
+        actorUserId: owner,
+      );
+    } on ExceptionBase {
+      return 0;
+    }
+  }
+
   McpPrincipalTool _admissionTool(String name, String title) {
     final fields = switch (name) {
       _accept => const {
@@ -614,7 +628,7 @@ final class McpRequestWrites {
         },
       },
     };
-    final targeted = name != _declineRemaining;
+    final targeted = name != mcpDeclineRemainingName;
     return _tool(
       title,
       {..._outward, if (targeted) 'user_id': _string, ...fields},
@@ -629,7 +643,7 @@ final class McpRequestWrites {
         final user = args['user_id'];
         if (id is! String) throw const FormatException('Expected request_id');
         final output = <String, Object?>{'request_id': id};
-        if (name == _declineRemaining) {
+        if (name == mcpDeclineRemainingName) {
           final reason = args['reason'];
           if (reason is! String) throw const FormatException('Expected reason');
           output['declined_count'] = await _coordination
@@ -732,7 +746,7 @@ final class McpRequestWrites {
       scope: 'admission.write',
       destructive: name != _accept && name != _roleLabel,
       resultFields: {
-        if (name == _declineRemaining)
+        if (name == mcpDeclineRemainingName)
           'declined_count': const {'type': 'integer'},
       },
     );

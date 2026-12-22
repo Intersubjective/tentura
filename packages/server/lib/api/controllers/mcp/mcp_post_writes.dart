@@ -16,6 +16,10 @@ import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
 const mcpPostPublishName = 'tentura_post_publish';
+
+/// Set by the dispatcher, never by a caller: the draft attachments a
+/// publication sends. It is part of what a confirmation approves.
+const mcpPostAttachmentIds = 'attachment_ids';
 const _draft = 'tentura_post_draft';
 const _string = {'type': 'string'};
 const _common = {
@@ -176,6 +180,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
       final body = args['body'];
       final ids = args['recipient_ids'];
       final key = args['operation'];
+      final attachments = args[mcpPostAttachmentIds] ?? const <Object?>[];
       final rawNotes = args['notes'] ?? const <String, String>{};
       if (!args.keys.every(
             const {
@@ -184,12 +189,14 @@ Map<String, McpPrincipalTool> mcpPostWrites(
               'recipient_ids',
               'notes',
               'operation',
+              mcpPostAttachmentIds,
             }.contains,
           ) ||
           id is! String ||
           body is! String ||
           key is! AgentOperationKey ||
           ids is! List<Object?> ||
+          attachments is! List<Object?> ||
           rawNotes is! Map<String, Object?>) {
         throw const McpPrivateWriteRefusal({'code': 'invalid_post'});
       }
@@ -239,6 +246,7 @@ Map<String, McpPrincipalTool> mcpPostWrites(
             0,
             64,
           ),
+          attachmentIds: attachments.whereType<String>().toSet(),
         );
         final result = await publication.publish(
           authorId: owner,
@@ -250,12 +258,27 @@ Map<String, McpPrincipalTool> mcpPostWrites(
           mentionOffsets: const [],
           mentionLengths: const [],
         );
-        return {
+        final output = {
           'post_id': result.beaconId,
           'root_message_id': result.rootMessageId,
           'expires_at': result.expiresAt?.toUtc().toIso8601String(),
           'performed_count': result.alreadyPublished ? 0 : recipients.length,
         };
+        return {
+          'batch': (
+            output: output,
+            // Publishing empties the draft, so the audit keeps the IDs that
+            // identify a repeat of this call.
+            audit: AgentOperationResult.fromToolOutput({
+              ...output,
+              if (attachments.isNotEmpty) mcpPostAttachmentIds: attachments,
+            }),
+            units: recipients.length,
+            effects: const <AgentOperationEffect>[],
+          ),
+        };
+      } on PostDraftChangedException {
+        throw const McpPrivateWriteRefusal({'code': 'draft_changed'});
       } on IdNotFoundException {
         throw postUnavailable;
       } on UnauthorizedException {

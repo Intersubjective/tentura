@@ -2380,6 +2380,8 @@ class BeaconRoomCase extends UseCaseBase {
   }
 
   /// [messageAttachment] with its stored bytes and its message's author.
+  /// [ownOnly] refuses a file on another member's message before its bytes
+  /// are fetched.
   Future<
     ({
       BeaconRoomMessageAttachmentRecord attachment,
@@ -2390,12 +2392,18 @@ class BeaconRoomCase extends UseCaseBase {
   readMessageAttachment({
     required String userId,
     required String attachmentId,
+    bool ownOnly = false,
   }) async {
     final row = await messageAttachment(
       userId: userId,
       attachmentId: attachmentId,
     );
     final message = await _room.getRoomMessageById(row.messageId);
+    if (ownOnly && message?.authorId != userId) {
+      throw const UnauthorizedException(
+        description: 'Discussion read permission required',
+      );
+    }
     final bytes = await uploadedAttachmentBytes((
       imageId: row.imageId,
       storagePath: row.fileUrl,

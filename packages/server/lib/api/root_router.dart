@@ -832,6 +832,7 @@ class RootRouter {
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
         people: GetIt.I<PhantomCase>(),
+        posts: GetIt.I<PostCase>(),
         exfiltration: AgentExfiltrationPolicy(
           AgentPrivateTextRepository(GetIt.I<TenturaDb>()).read,
           _env.contactMatchKeyRing,

@@ -234,6 +234,7 @@ base class WebsocketSessionHandlerBase {
     if (!hasSessionsForUser(userId) && _sessionsWatchingUser(userId).isEmpty) {
       return;
     }
+    await _dropHiddenWatches({userId});
     await _deliverPresence(userId, await userPresenceCase.get(userId));
   }
 
@@ -241,10 +242,32 @@ base class WebsocketSessionHandlerBase {
   Future<void> recoverLocalPresence() async {
     final ids = locallyRelevantPresenceUserIds.toList();
     if (ids.isEmpty) return;
+    await _dropHiddenWatches(ids.toSet());
     final rows = await userPresenceCase.getMany(ids);
     await Future.wait([
       for (final id in ids) _deliverPresence(id, rows[id]),
     ]);
+  }
+
+  /// A block made after `watch_updates` ends the watch here, until the client
+  /// subscribes again and passes the full check. Runs before the presence
+  /// read, so it cannot reorder two deliveries for one user.
+  Future<void> _dropHiddenWatches(Set<String> userIds) async {
+    final watches = {
+      for (final MapEntry(key: session, value: peerIds)
+          in _presencePeerIdsBySession.entries)
+        if (_sessions[session]?.jwt.sub case final viewerId?)
+          for (final peerId in peerIds)
+            if (userIds.contains(peerId)) (viewerId, peerId),
+    };
+    if (watches.isEmpty) return;
+    for (final (viewerId, peerId) in await userPresenceCase.hiddenWatches(
+      watches,
+    )) {
+      for (final session in getSessionsByUserId(viewerId)) {
+        _presencePeerIdsBySession[session]?.remove(peerId);
+      }
+    }
   }
 
   Future<void> _deliverPresence(String userId, UserPresenceEntity? row) async {

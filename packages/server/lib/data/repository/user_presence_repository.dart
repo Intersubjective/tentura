@@ -63,6 +63,36 @@ WHERE u.id = ANY(\$3::text[])
   }
 
   @override
+  Future<Set<(String, String)>> hiddenWatches(
+    Set<(String, String)> watches,
+  ) async {
+    if (watches.isEmpty) return const {};
+    final rows = await _database
+        .customSelect(
+          r'''
+SELECT w.viewer_id, w.peer_id
+FROM unnest($1::text[], $2::text[]) AS w(viewer_id, peer_id)
+WHERE public.block_hides(w.viewer_id, w.peer_id)
+''',
+          variables: [
+            Variable<List<String>>(
+              [for (final (viewer, _) in watches) viewer],
+              PgTypes.textArray,
+            ),
+            Variable<List<String>>(
+              [for (final (_, peer) in watches) peer],
+              PgTypes.textArray,
+            ),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        (row.read<String>('viewer_id'), row.read<String>('peer_id')),
+    };
+  }
+
+  @override
   Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds) async {
     if (userIds.isEmpty) return const {};
     final table = _database.userPresence;

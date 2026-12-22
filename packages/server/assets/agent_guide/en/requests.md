@@ -121,7 +121,7 @@ To remove a file from a Post draft, pass `post_id` and `attachment_id` to `tentu
 
 To attach a file to a message you wrote in a discussion or a Post Chat, upload it with `tentura_discussion_attach` (`discussions.write`), naming `request_id` and `message_id`. Everyone who can read the message sees the file, so ask the user first; it counts as an outward action.
 
-To download a file you can see, pass its `attachment_id` to `tentura_attachment_read` (`tentura.read`). It returns the attachment and its content as `base64`, for attachments of messages you can read and of your own Post drafts. An attachment you cannot see, or can no longer see, is refused like an unknown ID.
+To download a file you can see, pass its `attachment_id` to `tentura_attachment_read` (`tentura.read`; a file on another member's message also needs `discussions.read`). It returns the attachment and its content as `base64`, for attachments of messages you can read and of your own Post drafts. An attachment you cannot see, or can no longer see, is refused like an unknown ID.
 
 ## Offers and admission
 
