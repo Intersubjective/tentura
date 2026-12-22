@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/entity/fact_copy_outcome.dart';
 import 'package:tentura_server/domain/entity/fact_copy_source.dart';
 import 'package:tentura_server/domain/entity/prepared_fact_copy.dart';
 import 'package:tentura_server/domain/entity/task_entity.dart';
+import 'package:tentura_server/domain/entity/uploaded_room_attachment.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_room_lifecycle_write_policy.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
@@ -499,19 +500,10 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String sourceFactCardId,
     required String userId,
   }) async {
-    final source = (await _facts.loadCopySources(
-      factCardIds: [sourceFactCardId],
-    )).firstOrNull;
-    if (source == null ||
-        !await _canCopyFrom(
-          source,
-          actorUserId: userId,
-          destinationBeaconId: null,
-          requiredSourceBeaconId: null,
-          accessByBeacon: {},
-        )) {
-      throw const FactCopySourceUnavailableException();
-    }
+    final source = await _requireReadableSource(
+      (await _facts.loadCopySources(factCardIds: [sourceFactCardId])).firstOrNull,
+      userId,
+    );
     final rows = await _facts.listCopyDestinations(
       userId: userId,
       excludeBeaconId: source.beaconId,
@@ -535,6 +527,23 @@ final class BeaconFactCardCase extends UseCaseBase {
     ];
   }
 
+  Future<FactCopySource> _requireReadableSource(
+    FactCopySource? source,
+    String userId,
+  ) async {
+    if (source == null ||
+        !await _canCopyFrom(
+          source,
+          actorUserId: userId,
+          destinationBeaconId: null,
+          requiredSourceBeaconId: null,
+          accessByBeacon: {},
+        )) {
+      throw const FactCopySourceUnavailableException();
+    }
+    return source;
+  }
+
   /// Plan §5.2 step 3 and the §4.4 fact access rule.
   Future<bool> _canCopyFrom(
     FactCopySource source, {
@@ -556,6 +565,37 @@ final class BeaconFactCardCase extends UseCaseBase {
       status: source.status,
       visibility: source.visibility,
     );
+  }
+
+  /// A pin grants access to its current snapshot, not the source message.
+  /// Resolve storage exactly as for copying, including legacy pinned files.
+  Future<UploadedRoomAttachment> attachment({
+    required String attachmentId,
+    required String userId,
+  }) async {
+    final source = await _requireReadableSource(
+      await _facts.loadAttachmentSource(attachmentId: attachmentId),
+      userId,
+    );
+    for (final item in source.attachments) {
+      if (item.fields['id'] != attachmentId) continue;
+      final imageId = _copyableImageId(item);
+      if (imageId == null && item.fileKey == null) break;
+      if (item.fields case {
+        'mime': final String mime,
+        'sizeBytes': final int size,
+        'fileName': final String name,
+      }) {
+        return (
+          imageId: imageId,
+          storagePath: item.fileKey,
+          mime: mime,
+          sizeBytes: size,
+          displayName: name,
+        );
+      }
+    }
+    throw const FactCopyAttachmentUnavailableException();
   }
 
   /// R2: the image id of an image entry with a valid id whose row still
@@ -1022,7 +1062,9 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String beaconId,
     required String userId,
     String? before,
+    int limit = kFactHistoryPageSize,
   }) async {
+    RangeError.checkValueInInterval(limit, 1, kFactHistoryPageSize, 'limit');
     final parsedBefore = _parseHistoryCursor(before, factCardId: factCardId);
 
     final access = await _facts.loadRoomAccess(
@@ -1039,11 +1081,12 @@ final class BeaconFactCardCase extends UseCaseBase {
       factCardId: factCardId,
       beaconId: beaconId,
       before: parsedBefore,
+      limit: limit,
     );
-    final entries = rows.take(kFactHistoryPageSize).toList();
+    final entries = rows.take(limit).toList();
     return (
       entries: entries,
-      nextCursor: rows.length > kFactHistoryPageSize
+      nextCursor: rows.length > limit
           ? _serializeHistoryCursor(entries.last)
           : null,
     );

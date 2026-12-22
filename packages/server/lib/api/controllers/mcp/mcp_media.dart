@@ -6,10 +6,10 @@ import 'package:tentura_root/utils/infer_image_mime_from_bytes.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
-import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/utils/id.dart';
@@ -128,7 +128,9 @@ Map<String, Object?> _uploadRefusal(ExceptionBase error) => switch (error) {
   _ => const {},
 };
 
-Map<String, Object?> _draftView(PostDraftAttachment row) => {
+Map<String, Object?> _uploadView(
+  ({String id, UploadedRoomAttachment upload}) row,
+) => {
   'id': row.id,
   'kind': row.upload.imageId == null
       ? BeaconRoomMessageAttachmentKind.file
@@ -152,12 +154,13 @@ Map<String, Object?> _readView(Map<String, Object?> view, String? authorId) => {
   'fileName': {'text': view['fileName'], 'authorId': authorId, 'author': null},
 };
 
-/// Media of Post drafts and discussion messages, through the app's own
+/// Media of Post drafts, discussion messages and Facts, through the app's own
 /// attachment services. Content travels inline as bounded base64; results
 /// never carry a storage location.
 Map<String, McpPrincipalTool> mcpMedia(
   PostCase posts,
   BeaconRoomCase room,
+  BeaconFactCardCase facts,
   AgentOperationPort operations,
   Future<String?> Function(String attachmentId) postOfDraftAttachment,
 ) {
@@ -202,7 +205,7 @@ Map<String, McpPrincipalTool> mcpMedia(
     String owner,
     String post,
     String attachmentId,
-  ) async => _draftView(
+  ) async => _uploadView(
     await posts.draftAttachment(
       authorId: owner,
       beaconId: post,
@@ -210,9 +213,8 @@ Map<String, McpPrincipalTool> mcpMedia(
     ),
   );
 
-  /// A message attachment the viewer may read, else an attachment of the
-  /// viewer's own Post draft. Files on other members' messages need the same
-  /// permission as the messages.
+  /// Message and draft reads keep their own authorization. A pin can also
+  /// make the same bytes readable independently, without granting chat access.
   Future<({Map<String, Object?> attachment, Uint8List bytes})> read(
     AgentPrincipal principal,
     String id,
@@ -230,17 +232,25 @@ Map<String, McpPrincipalTool> mcpMedia(
       );
     } on IdNotFoundException {
       final post = await postOfDraftAttachment(id);
-      if (post == null) rethrow;
-      final (:attachment, :bytes) = await posts.draftAttachmentContent(
-        authorId: viewer,
-        beaconId: post,
-        attachmentId: id,
-      );
-      return (
-        attachment: _readView(_draftView(attachment), viewer),
-        bytes: bytes,
-      );
+      if (post != null) {
+        final (:attachment, :bytes) = await posts.draftAttachmentContent(
+          authorId: viewer,
+          beaconId: post,
+          attachmentId: id,
+        );
+        return (
+          attachment: _readView(_uploadView(attachment), viewer),
+          bytes: bytes,
+        );
+      }
+    } on UnauthorizedException {
+      // A room-only message can back a Request-visible fact.
     }
+    final upload = await facts.attachment(userId: viewer, attachmentId: id);
+    return (
+      attachment: _readView(_uploadView((id: id, upload: upload)), null),
+      bytes: await room.uploadedAttachmentBytes(upload),
+    );
   }
 
   return {

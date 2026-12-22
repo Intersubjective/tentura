@@ -683,6 +683,28 @@ LIMIT $4::integer
     required List<String> factCardIds,
   }) async {
     if (factCardIds.isEmpty) return const [];
+    return _loadSources(
+      r'f.id = ANY($1::text[])',
+      Variable(TypedValue(Type.textArray, factCardIds)),
+    );
+  }
+
+  @override
+  Future<FactCopySource?> loadAttachmentSource({
+    required String attachmentId,
+  }) async => (await _loadSources(
+    '''
+f.status <> ${BeaconFactCardStatusBits.removed}
+AND r.attachments_json @> jsonb_build_array(jsonb_build_object('id', \$1::text))
+LIMIT 1
+''',
+    Variable<String>(attachmentId),
+  )).firstOrNull;
+
+  Future<List<FactCopySource>> _loadSources(
+    String filter,
+    Variable<Object> value,
+  ) async {
     final rows = await _db
         .customSelect(
           r'''
@@ -724,9 +746,9 @@ FROM public.beacon_fact_card f
 JOIN public.beacon b ON b.id = f.beacon_id
 LEFT JOIN public.beacon_fact_card_revision r
   ON r.fact_card_id = f.id AND r.seq = f.revision_seq
-WHERE f.id = ANY($1::text[])
-''',
-          variables: [Variable(TypedValue(Type.textArray, factCardIds))],
+WHERE '''
+          '$filter',
+          variables: [value],
         )
         .get();
     return [

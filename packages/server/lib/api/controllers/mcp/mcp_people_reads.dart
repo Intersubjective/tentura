@@ -10,11 +10,13 @@ import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
+import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/beacon_fact_history_entry_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/constellation_anchor_projection.dart';
 import 'package:tentura_server/domain/entity/constellation_field.dart';
@@ -41,6 +43,8 @@ import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
+import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
@@ -82,6 +86,7 @@ import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
+part 'mcp_fact_reads.dart';
 part 'mcp_field_reads.dart';
 part 'mcp_forward_reads.dart';
 part 'mcp_participant_reads.dart';
@@ -146,6 +151,8 @@ final class McpPeopleReads {
     required this._hierarchy,
     required this._authorInvites,
     required this._room,
+    required this._facts,
+    required this._savedFacts,
     required this._plans,
     required this._planAttention,
     required this._coordination,
@@ -226,6 +233,8 @@ final class McpPeopleReads {
   final BeaconHierarchyRepositoryPort _hierarchy;
   final AuthorInviteCase _authorInvites;
   final BeaconRoomCase _room;
+  final BeaconFactCardCase _facts;
+  final SavedFactCase _savedFacts;
   final BeaconPlanCase _plans;
   final PlanAttentionCase _planAttention;
   final CoordinationCase _coordination;
@@ -250,6 +259,7 @@ final class McpPeopleReads {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
+    ..._factReads,
     ..._planReads,
     ..._forwardReads,
     ..._networkReads,
@@ -1930,6 +1940,17 @@ _Json _requestMessage(_Json message) => switch (message) {
 };
 
 const _untrustedText = {'type': 'object'};
+const _readAttachmentFields = {
+  'id': {'type': 'string'},
+  'kind': {'type': 'integer'},
+  'mime': {'type': 'string'},
+  'sizeBytes': {'type': 'integer'},
+  'fileName': _untrustedText,
+};
+const _readAttachments = {
+  'type': 'array',
+  'items': {'type': 'object', 'properties': _readAttachmentFields},
+};
 const _discussionItemSchema = {
   'id': {'type': 'string'},
   'authorId': {
@@ -1981,19 +2002,7 @@ const _discussionItemSchema = {
       'title': _untrustedText,
     },
   },
-  'attachments': {
-    'type': 'array',
-    'items': {
-      'type': 'object',
-      'properties': {
-        'id': {'type': 'string'},
-        'kind': {'type': 'integer'},
-        'mime': {'type': 'string'},
-        'sizeBytes': {'type': 'integer'},
-        'fileName': _untrustedText,
-      },
-    },
-  },
+  'attachments': _readAttachments,
   'editedAt': {
     'type': ['string', 'null'],
   },

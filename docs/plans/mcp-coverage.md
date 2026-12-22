@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls) and `f01_pg_test.dart` (scoped Fact reads). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 220 |
+| full | 225 |
 | partial | 51 |
-| missing | 99 |
+| missing | 94 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 195, partial 34, missing 89, excluded 19
+- GraphQL: full 200, partial 34, missing 84, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
 - non-GQL: full 12, partial 15, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -341,6 +341,16 @@ Run `scripts/run_tests.sh server-files test/agent/parity/r06_pg_test.dart` for H
 
 Only the caller’s own draft support and marks are visible. Never infer decisions. Review writes use the outward budget and a stable operation ID on retry. Only marks may change on a finalized check; withdrawing one’s own finalized acknowledgement is a separate destructive action.
 
+## F01 Read scoped Fact Cards
+
+- `gql.BeaconFactCardList` full: Beacon Fact Card List (query, beacon_threads) — `tentura_facts_list`, `tentura_fact_get`, `tentura_attachment_read` (tentura.read)
+- `gql.BeaconFactCardOrigin` full: Beacon Fact Card Origin (query, beacon_threads) — `tentura_fact_origin` (tentura.read)
+- `gql.BeaconFactCardRevisions` full: Beacon Fact Card Revisions (query, beacon_threads) — `tentura_fact_revisions` (tentura.read)
+- `gql.BeaconFactCardSearch` full: Beacon Fact Card Search (query, beacon_threads) — `tentura_fact_search` (tentura.read). The per-user search quota returns `rate_limited` independently of the outward action budget.
+- `gql.BeaconFactCopyDestinations` full: Beacon Fact Copy Destinations (query, beacon_threads) — `tentura_fact_copy_destinations` (tentura.read)
+
+Evidence: `packages/server/test/agent/parity/f01_pg_test.dart`. Run `scripts/run_tests.sh server-files test/agent/parity/f01_pg_test.dart` for HTTP MCP and PostgreSQL comparisons with the same user's GraphQL reads on Requests, Posts and own drafts. Reads recheck visibility, room membership for history and the direct source for origin navigation. The tests cover substituted IDs, scoped cursors, later access loss, attachment bytes, search limits and read-only destinations.
+
 ## Missing work
 
 Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
@@ -481,7 +491,7 @@ Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and Pos
 
 ### M02 Transfer authorized media
 
-Rows `gql.PostDraftAttachmentAdd` and `gql.PostDraftAttachmentRemove` are full through `tentura_post_attachment_add` and `tentura_post_attachment_remove` (`requests.write`, private writes on the caller's own Post draft through `PostCase`). `gql.RoomMessageAttachmentAdd` is full through `tentura_discussion_attach` (`discussions.write`, an outward write on a message the caller wrote, through `BeaconRoomCase.addMessageAttachment`, under the grant's confirmation mode and daily outward budget). `route.get.api-v2-room-attachments-attachmentid` is full through `tentura_attachment_read` (`tentura.read`): metadata and content of an attachment on a message the caller can read, or on the caller's own Post draft. A file on another member's message also needs `discussions.read`; without it the file reads as unknown. Content travels inline as base64, at most `kMaxRoomMessageAttachmentBytes` (10 MiB) and 10 files per message or draft; a link, storage key or image path is invalid params and is never fetched. Uploads keep the app's rules: the daily upload quota (refused as `rate_limited`, nothing charged), sniffed image types over declared ones, and the safe display name. A save that fails after upload releases the stored object and the quota. A hidden, revoked, deleted or unknown attachment reads as the same `-32602`. Results, errors and the operation log carry no storage key, link or token.
+Rows `gql.PostDraftAttachmentAdd` and `gql.PostDraftAttachmentRemove` are full through `tentura_post_attachment_add` and `tentura_post_attachment_remove` (`requests.write`, private writes on the caller's own Post draft through `PostCase`). `gql.RoomMessageAttachmentAdd` is full through `tentura_discussion_attach` (`discussions.write`, an outward write on a message the caller wrote, through `BeaconRoomCase.addMessageAttachment`, under the grant's confirmation mode and daily outward budget). `route.get.api-v2-room-attachments-attachmentid` is full through `tentura_attachment_read` (`tentura.read`): metadata and content of an attachment on a message the caller can read, or on the caller's own Post draft. Reading through another member’s message needs `discussions.read`. A visible Fact independently grants access to its current attachments (F01). Content travels inline as base64, at most `kMaxRoomMessageAttachmentBytes` (10 MiB) and 10 files per message or draft; a link, storage key or image path is invalid params and is never fetched. Uploads keep the app's rules: the daily upload quota (refused as `rate_limited`, nothing charged), sniffed image types over declared ones, and the safe display name. A save that fails after upload releases the stored object and the quota. A hidden, revoked, deleted or unknown attachment reads as the same `-32602`. Results, errors and the operation log carry no storage key, link or token.
 
 Rows `route.get.api-v2-images-authorid-filename` and `route.get.api-v2-images-placeholder-filename` are excluded as sessions: they serve stored image objects by key, or the app's fallback artwork, to the app's own session cookie or bearer JWT, which an assistant never holds.
 
@@ -548,13 +558,6 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.BeaconSetMedia` partial: `tentura_request_media_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_media_set_pg_test.dart`. MCP supports ordered images and photo or symbol covers; uploading a separate cropped thumbnail stays in the app.
 - `gql.SetBeaconStatus` partial: `tentura_request_status_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_status_pg_test.dart`. MCP is author-only; use reopen before selecting a help status in Final check.
 
-### F01 Read scoped Fact Cards
-
-- `gql.BeaconFactCardList` missing: Beacon Fact Card List (query, beacon_threads)
-- `gql.BeaconFactCardOrigin` missing: Beacon Fact Card Origin (query, beacon_threads)
-- `gql.BeaconFactCardRevisions` missing: Beacon Fact Card Revisions (query, beacon_threads)
-- `gql.BeaconFactCardSearch` missing: Beacon Fact Card Search (query, beacon_threads)
-
 ### F02 Author and maintain Facts
 
 - `gql.BeaconFactCardAttachmentUpload` missing: Beacon Fact Card Attachment Upload (mutation, beacon_threads)
@@ -570,7 +573,6 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.BeaconFactCardSave` missing: Beacon Fact Card Save (mutation, beacon_threads)
 - `gql.BeaconFactCardSavedList` missing: Beacon Fact Card Saved List (query, beacon_threads)
 - `gql.BeaconFactCardUnsave` missing: Beacon Fact Card Unsave (mutation, beacon_threads)
-- `gql.BeaconFactCopyDestinations` missing: Beacon Fact Copy Destinations (query, beacon_threads)
 
 ### H01 Create and navigate child Requests
 

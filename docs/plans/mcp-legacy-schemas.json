@@ -1613,6 +1613,325 @@
         }
       ]
     },
+    "tentura_fact_copy_destinations": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_fact_get": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "beaconId": {
+            "type": "string"
+          },
+          "factText": {
+            "type": "object"
+          },
+          "visibility": {
+            "type": "integer"
+          },
+          "revisionSeq": {
+            "type": "integer"
+          },
+          "pinnedBy": {
+            "type": "string"
+          },
+          "lastEditedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "originBeaconKind": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "integer"
+                },
+                "mime": {
+                  "type": "string"
+                },
+                "sizeBytes": {
+                  "type": "integer"
+                },
+                "fileName": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "beaconId",
+          "factText",
+          "visibility",
+          "revisionSeq",
+          "pinnedBy",
+          "lastEditedBy",
+          "originBeaconKind",
+          "attachments"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_fact_origin": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "beaconId": {
+            "type": "string"
+          },
+          "factCardId": {
+            "type": "string"
+          },
+          "beaconKind": {
+            "type": "integer"
+          },
+          "changedSinceCopy": {
+            "type": "boolean"
+          },
+          "canSeeCopiedRevision": {
+            "type": "boolean"
+          },
+          "copiedRevisionSeq": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "available"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_fact_revisions": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "request_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_fact_search": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "exclude_request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "query": "orchard"
+        }
+      ]
+    },
+    "tentura_facts_list": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_field_acknowledge_new": {
       "inputSchema": {
         "type": "object",

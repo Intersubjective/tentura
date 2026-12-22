@@ -72,6 +72,8 @@ import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
+import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
@@ -618,6 +620,8 @@ class RootRouter {
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final agentBeacons = AgentBeaconReadRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
+      facts: GetIt.I<BeaconFactCardCase>(),
+      savedFacts: GetIt.I<SavedFactCase>(),
       plans: GetIt.I<BeaconPlanCase>(),
       planAttention: GetIt.I<PlanAttentionCase>(),
       searchField: FieldSearchReader(GetIt.I<TenturaDb>()).read,
@@ -772,6 +776,7 @@ class RootRouter {
           ...mcpMedia(
             GetIt.I<PostCase>(),
             GetIt.I<BeaconRoomCase>(),
+            GetIt.I<BeaconFactCardCase>(),
             operations,
             AgentBeaconReadRepository(
               GetIt.I<TenturaDb>(),

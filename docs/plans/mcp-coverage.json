@@ -3299,6 +3299,76 @@
         "rate_limited",
         "invalid_request"
       ]
+    },
+    "tentura_facts_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_fact_get": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_fact_origin": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_fact_revisions": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_fact_search": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_fact_copy_destinations": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
     }
   },
   "rows": [
@@ -4299,16 +4369,25 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardList",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_fact_card.dart#QueryFactCard.beaconFactCardList",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCardList in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_list.graphql",
-      "outputSchema": "selection set of BeaconFactCardList (BeaconFactCardList) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_list.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_endpoint_pg_test.dart"
+      "authorization": "MCP tentura.read; BeaconFactCardCase checks current visibility and draft ownership",
+      "inputSchema": "tentura_facts_list, tentura_fact_get, tentura_attachment_read inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_facts_list, tentura_fact_get, tentura_attachment_read outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_facts_list",
+        "tentura_fact_get",
+        "tentura_attachment_read"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f01_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardOrigin",
@@ -4316,16 +4395,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardOrigin",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_fact_card.dart#QueryFactCard.beaconFactCardOrigin",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCardOrigin in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_origin.graphql",
-      "outputSchema": "selection set of BeaconFactCardOrigin (BeaconFactCardOrigin) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_origin.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_endpoint_pg_test.dart"
+      "authorization": "MCP tentura.read; BeaconFactCardCase checks both facts and source membership for revision access",
+      "inputSchema": "tentura_fact_origin inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_origin outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_origin"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f01_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardPin",
@@ -4384,16 +4470,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardRevisions",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_fact_card.dart#QueryFactCard.beaconFactCardRevisions",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCardRevisions in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_revisions.graphql",
-      "outputSchema": "selection set of BeaconFactCardRevisions (BeaconFactCardRevisions) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_revisions.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_endpoint_pg_test.dart"
+      "authorization": "MCP tentura.read; BeaconFactCardCase requires room access and a fact of that room",
+      "inputSchema": "tentura_fact_revisions inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_revisions outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_revisions"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f01_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardSave",
@@ -4435,16 +4528,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardSearch",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_saved_fact.dart#QuerySavedFact.beaconFactCardSearch",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCardSearch in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_search.graphql",
-      "outputSchema": "selection set of BeaconFactCardSearch (BeaconFactCardSearch) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_search.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_search_endpoint_pg_test.dart"
+      "authorization": "MCP tentura.read; SavedFactCase limits searches per user (rate_limited) and returns readable facts only",
+      "inputSchema": "tentura_fact_search inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_search outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_search"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f01_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardSetVisibility",
@@ -4486,16 +4586,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCopyDestinations",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_fact_card.dart#QueryFactCard.beaconFactCopyDestinations",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCopyDestinations in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_copy_destinations.graphql",
-      "outputSchema": "selection set of BeaconFactCopyDestinations (BeaconFactCopyDestinations) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_copy_destinations.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_pinner_access_pg_test.dart"
+      "authorization": "MCP tentura.read; BeaconFactCardCase checks source access and destination writability",
+      "inputSchema": "tentura_fact_copy_destinations inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_copy_destinations outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_copy_destinations"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f01_pg_test.dart"
     },
     {
       "id": "gql.BeaconFetchById",
