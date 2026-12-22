@@ -66,19 +66,6 @@ final class UserTrustEdgeCase extends UseCaseBase {
     );
   }
 
-  Future<void> forceRefreshStar({
-    required String userId,
-    required String sourceUserId,
-    Iterable<UserRoles>? userRoles,
-  }) async {
-    await ensureMrPrivilege(
-      _userRepository,
-      userId: userId,
-      userRoles: userRoles,
-    );
-    await _trustEdgeRepository.forceRefreshStar(sourceUserId);
-  }
-
   Future<void> forceRefreshAll({
     required String userId,
     Iterable<UserRoles>? userRoles,

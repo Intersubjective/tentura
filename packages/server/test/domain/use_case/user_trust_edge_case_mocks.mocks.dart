@@ -514,13 +514,4 @@ class MockUserTrustEdgeRepositoryPort extends _i1.Mock
             returnValue: _i5.Future<bool>.value(false),
           )
           as _i5.Future<bool>);
-
-  @override
-  _i5.Future<void> forceRefreshStar(String? sourceUserId) =>
-      (super.noSuchMethod(
-            Invocation.method(#forceRefreshStar, [sourceUserId]),
-            returnValue: _i5.Future<void>.value(),
-            returnValueForMissingStub: _i5.Future<void>.value(),
-          )
-          as _i5.Future<void>);
 }

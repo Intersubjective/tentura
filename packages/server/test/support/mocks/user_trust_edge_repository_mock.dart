@@ -11,9 +11,6 @@ class UserTrustEdgeRepositoryMock implements UserTrustEdgeRepositoryPort {
   const UserTrustEdgeRepositoryMock();
 
   @override
-  Future<void> forceRefreshStar(String sourceUserId) async {}
-
-  @override
   Future<void> setVoteAmountAndApplyEvidence({
     required String subjectUserId,
     required String objectUserId,

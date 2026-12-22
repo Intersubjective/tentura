@@ -489,7 +489,6 @@ class _V2RoutingLink extends Link {
     'SignUp',
     'UserVote',
     'trustForceRefreshAll',
-    'trustForceRefreshStar',
     'RoomMessageList',
     'BeaconParticipantList',
     'BeaconRoomReadWatermarks',

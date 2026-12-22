@@ -67,16 +67,6 @@ class UserTrustEdgeRepository implements UserTrustEdgeRepositoryPort {
     return previousAmount <= 0 && newAmount > 0 && reverseAmount > 0;
   }
 
-  @override
-  Future<void> forceRefreshStar(String sourceUserId) async {
-    await _db
-        .customSelect(
-          r'SELECT trust_resync_source($1)',
-          variables: [Variable<String>(sourceUserId)],
-        )
-        .getSingle();
-  }
-
   Future<void> _setVoteAmountCore(
     String subjectUserId,
     String objectUserId,
