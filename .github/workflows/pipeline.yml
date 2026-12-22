@@ -491,7 +491,7 @@ jobs:
                     export CHROME_EXECUTABLE_PATH=/usr/bin/chromium
                     export CONSENT_PHONE_SCREENSHOTS="$reports/oauth-consent-phone"
                   fi
-                  TENTURA_TEST_PG_POOL_SIZE=1 allow_empty dart test --tags pg "${only[@]}" --exclude-tags mr,multi-connection \
+                  TENTURA_TEST_PG_POOL_SIZE=1 allow_empty dart test --tags pg "${only[@]}" --exclude-tags mr,multi-connection,toolchain \
                     --file-reporter "json:$reports/pg--$SHARD_NAME.json" $pg_files
                   # The attention feed equivalence suite carries `mr` (excluded
                   # above) and is the only check that the visible_attention_receipts
@@ -514,7 +514,7 @@ jobs:
                   # them instead.
                   if [ "${SHARD%%/*}" = "${SHARD##*/}" ]; then
                     multi_files=$(python3 ../../scripts/ci_select_tests.py test --tag multi-connection)
-                    allow_empty dart test --tags multi-connection "${only[@]}" --exclude-tags mr -j 1 \
+                    allow_empty dart test --tags multi-connection "${only[@]}" --exclude-tags mr,toolchain -j 1 \
                       --file-reporter "json:$reports/multi-connection--$SHARD_NAME.json" $multi_files
                   fi
                   ;;

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "owner": "G01",
+  "status": "planned",
+  "name": "statementSubmit",
+  "request": {
+    "subjectId": "U000000000001",
+    "submissionKey": "example-1",
+    "text": "Example"
+  },
+  "responseShape": {
+    "receipt": "submitted"
+  }
+}

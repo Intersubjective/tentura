@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "owner": "A01",
+  "status": "current",
+  "name": "FieldSearch",
+  "request": {
+    "query": "query FieldSearch($query: String!, $context: String!) {\n  fieldSearch(query: $query, context: $context) {\n    people {\n      id\n      displayName\n      handle\n    }\n    requests {\n      id\n      authorId\n      title\n      status\n      hidden\n      lastActivityAt\n    }\n    posts {\n      id\n      authorId\n      rootExcerpt\n      status\n      hidden\n      lastActivityAt\n      expiresAt\n    }\n  }\n}\n",
+    "variables": {
+      "query": "Willow",
+      "context": ""
+    }
+  },
+  "responseShape": {
+    "people": [
+      "id",
+      "displayName",
+      "handle"
+    ],
+    "requests": [
+      "id",
+      "authorId",
+      "title",
+      "status",
+      "hidden",
+      "lastActivityAt"
+    ],
+    "posts": [
+      "id",
+      "authorId",
+      "rootExcerpt",
+      "status",
+      "hidden",
+      "lastActivityAt",
+      "expiresAt"
+    ]
+  }
+}

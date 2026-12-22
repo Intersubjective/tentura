@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "owner": "A01",
+  "status": "current",
+  "name": "SignIn",
+  "request": {
+    "query": "mutation SignIn($authRequestToken: String!) {\n  signIn(authRequestToken: $authRequestToken) {\n    access_token\n    expires_in\n    subject\n  }\n}\n"
+  },
+  "responseShape": {
+    "signIn": [
+      "access_token",
+      "expires_in",
+      "subject"
+    ]
+  }
+}

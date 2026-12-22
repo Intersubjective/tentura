@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "proposed",
+  "rowCounts": {
+    "user": 50,
+    "beacon": 500,
+    "beacon_room_message": 5000,
+    "person_capability_event": 10000
+  },
+  "webBuild": {
+    "status": "unavailable",
+    "clientVersion": null,
+    "sourceCommit": null,
+    "sha256": null,
+    "sizeBytes": null,
+    "location": null
+  }
+}

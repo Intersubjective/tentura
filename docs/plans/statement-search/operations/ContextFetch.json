@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "owner": "A01",
+  "status": "current",
+  "name": "ContextFetch",
+  "request": {
+    "query": "query ContextFetch {\n  user_context {\n    context_name\n  }\n}\n"
+  },
+  "responseShape": {
+    "user_context": [
+      "context_name"
+    ]
+  }
+}

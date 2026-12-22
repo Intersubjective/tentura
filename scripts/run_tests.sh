@@ -220,7 +220,7 @@ run() {
   fi
   # 79: the runner found no test to run. A batch the profile selected by
   # itself can lose every test to the tag filters (a file whose only `mr`
-  # test is `perf`, say): skip it. A selection the caller made (names, tags)
+  # test is `perf`, say): skip it. A selection the caller made (files, names, tags)
   # may span batches: one empty batch is fine as long as another ran a test
   # (selection_ran, checked per selection by run_profile). Every sweep batch
   # must run something.
@@ -421,7 +421,7 @@ tagged_files() {
 }
 
 # A selection that ended up empty: fine for a selection the profile made by
-# itself (allow_empty), a failure when the caller named tests or tags.
+# itself (allow_empty), a failure when the caller named server files, tests or tags.
 nothing_selected() {
   if (( ${allow_empty:-0} )); then
     log "$1"
@@ -1047,9 +1047,9 @@ run_profile() (
     done
   fi
   # Only a batch the profile selected by itself may come out empty (exit 79,
-  # or every file dropped as timing-only). Tests the caller selected by name
-  # or tag, and the sweep, must run something.
-  if (( timing_sweep || ${#plain_names[@]} )) ||
+  # or every file dropped as timing-only). Explicit server files, name/tag
+  # selections and the sweep must run something.
+  if [[ "$profile" == server-files ]] || (( timing_sweep || ${#plain_names[@]} )) ||
      [[ " ${test_options[*]} " =~ \ (--name|-n|-N|--plain-name|--tags?|-t)(\ |=) ||
         " ${test_options[*]} " =~ \ -[nNt][^\ ] ]]; then
     allow_empty=0
