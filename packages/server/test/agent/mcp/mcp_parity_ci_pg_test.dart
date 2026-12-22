@@ -58,33 +58,7 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
 
   test(
     'the documented checkout audit passes with no unlisted operations, routes, tools, screens or device calls',
-    () async {
-      expect(
-        coverageArtifact('md'),
-        contains('check_mcp_coverage'),
-        reason: 'mcp-coverage.md does not document the audit command',
-      );
-      // Verbatim, from the repo root; the nested wrapper shares our lock.
-      final result = await Process.run('bash', [
-        '-c',
-        documentedAudit,
-      ], workingDirectory: repoRoot).timeout(const Duration(minutes: 4));
-      expectAccepted(result, 'the checkout');
-      expect(summaryCount(result, 'problems'), 0);
-      for (final kind in [
-        'operations',
-        'routes',
-        'tools',
-        'screens',
-        'device calls',
-      ]) {
-        expect(summaryCount(result, 'unlisted $kind'), 0, reason: kind);
-      }
-      final counts = statusCounts(inventoryRows(readInventory()));
-      for (final MapEntry(:key, :value) in counts.entries) {
-        expect(summaryCount(result, 'status $key'), value, reason: key);
-      }
-    },
+    expectCheckoutAudit,
     timeout: _liveTimeout,
   );
 
@@ -281,94 +255,7 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
 
   test(
     'recorded legacy calls of every frozen tool dispatch through production /mcp at 2025-11-25 and match the frozen output schema',
-    () async {
-      final harness = fixture();
-      final frozen = _frozenTools(_readSnapshot());
-      expect(frozen, isNotEmpty);
-      await _seedLegacyCallSubjects(harness);
-      const brokenCodes = {
-        'invalid_arguments',
-        'invalid_params',
-        'invalid_argument',
-        'unknown_tool',
-      };
-      // Protocol-level wording only; a domain denial may name fields.
-      final brokenText = RegExp(
-        'unknown tool|tool not found|no such tool|'
-        'invalid params|-3260[12]|method not found',
-        caseSensitive: false,
-      );
-      for (final MapEntry(key: name, value: entry) in frozen.entries) {
-        final schemas = entry! as Map<String, Object?>;
-        final outputSchema = schemas['outputSchema'];
-        expect(
-          outputSchema,
-          isA<Map<String, Object?>>(),
-          reason: '$name has no frozen outputSchema',
-        );
-        final calls = schemas['legacyCalls'];
-        expect(
-          calls,
-          isA<List<Object?>>().having((l) => l, 'calls', isNotEmpty),
-          reason: '$name records no legacy-shaped call',
-        );
-        for (final arguments in (calls! as List).cast<Map<String, Object?>>()) {
-          final label = '$name $arguments';
-          // A fresh grant per call: the burst limit is per grant. Clearing the
-          // authorize rate limit, as setUp does, lets one test issue them all.
-          await harness.oauth.reset();
-          final token = (await harness.issue(scopes: authorizeScopes)).access;
-          final response = await harness.probe.post(
-            'tools/call',
-            token: token,
-            revision: legacyRevision,
-            params: {'name': name, 'arguments': arguments},
-          );
-          expect(response.statusCode, 200, reason: '$label: ${response.body}');
-          final body = jsonDecode(response.body) as Map<String, Object?>;
-          expect(
-            body,
-            isNot(contains('error')),
-            reason: '$label broke at the protocol level: ${response.body}',
-          );
-          final result = body['result']! as Map<String, Object?>;
-          final structured = result['structuredContent'];
-          if (result['isError'] == true) {
-            final code = structured is Map ? structured['code'] : null;
-            expect(
-              code,
-              isNot(isIn(brokenCodes)),
-              reason: '$label rejected the legacy payload: ${response.body}',
-            );
-            final text = [
-              for (final part in (result['content'] as List?) ?? const [])
-                if (part is Map && part['text'] is String) part['text'],
-              if (structured != null) jsonEncode(structured),
-            ].join('\n');
-            expect(
-              text,
-              isNot(matches(brokenText)),
-              reason: '$label rejected the legacy payload: ${response.body}',
-            );
-            continue;
-          }
-          expect(
-            structured,
-            isA<Map<String, Object?>>(),
-            reason: '$label returned no structuredContent: ${response.body}',
-          );
-          expect(
-            _schemaErrors(
-              structured,
-              outputSchema! as Map<String, Object?>,
-              r'$',
-            ),
-            isEmpty,
-            reason: '$label result does not match the frozen outputSchema',
-          );
-        }
-      }
-    },
+    () => expectLegacyCalls(fixture()),
     timeout: const Timeout(Duration(minutes: 6)),
   );
 
@@ -503,7 +390,123 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
     },
     timeout: _liveTimeout,
   );
-}, beforeStart: _installLegacyCallStorage);
+}, beforeStart: installLegacyCallStorage);
+
+Future<void> expectCheckoutAudit() async {
+  expect(
+    coverageArtifact('md'),
+    contains('check_mcp_coverage'),
+    reason: 'mcp-coverage.md does not document the audit command',
+  );
+  // Verbatim, from the repo root; the nested wrapper shares our lock.
+  final result = await Process.run('bash', [
+    '-c',
+    documentedAudit,
+  ], workingDirectory: repoRoot).timeout(const Duration(minutes: 4));
+  expectAccepted(result, 'the checkout');
+  expect(summaryCount(result, 'problems'), 0);
+  for (final kind in [
+    'operations',
+    'routes',
+    'tools',
+    'screens',
+    'device calls',
+  ]) {
+    expect(summaryCount(result, 'unlisted $kind'), 0, reason: kind);
+  }
+  final counts = statusCounts(inventoryRows(readInventory()));
+  for (final MapEntry(:key, :value) in counts.entries) {
+    expect(summaryCount(result, 'status $key'), value, reason: key);
+  }
+}
+
+Future<void> expectLegacyCalls(McpPgFixture harness) async {
+  final frozen = _frozenTools(_readSnapshot());
+  expect(frozen, isNotEmpty);
+  await _seedLegacyCallSubjects(harness);
+  const brokenCodes = {
+    'invalid_arguments',
+    'invalid_params',
+    'invalid_argument',
+    'unknown_tool',
+  };
+  // Protocol-level wording only; a domain denial may name fields.
+  final brokenText = RegExp(
+    'unknown tool|tool not found|no such tool|'
+    'invalid params|-3260[12]|method not found',
+    caseSensitive: false,
+  );
+  for (final MapEntry(key: name, value: entry) in frozen.entries) {
+    final schemas = entry! as Map<String, Object?>;
+    final outputSchema = schemas['outputSchema'];
+    expect(
+      outputSchema,
+      isA<Map<String, Object?>>(),
+      reason: '$name has no frozen outputSchema',
+    );
+    final calls = schemas['legacyCalls'];
+    expect(
+      calls,
+      isA<List<Object?>>().having((l) => l, 'calls', isNotEmpty),
+      reason: '$name records no legacy-shaped call',
+    );
+    for (final arguments in (calls! as List).cast<Map<String, Object?>>()) {
+      final label = '$name $arguments';
+      // A fresh grant per call: the burst limit is per grant. Clearing the
+      // authorize rate limit, as setUp does, lets one test issue them all.
+      await harness.oauth.reset();
+      final token = (await harness.issue(scopes: authorizeScopes)).access;
+      final response = await harness.probe.post(
+        'tools/call',
+        token: token,
+        revision: legacyRevision,
+        params: {'name': name, 'arguments': arguments},
+      );
+      expect(response.statusCode, 200, reason: '$label: ${response.body}');
+      final body = jsonDecode(response.body) as Map<String, Object?>;
+      expect(
+        body,
+        isNot(contains('error')),
+        reason: '$label broke at the protocol level: ${response.body}',
+      );
+      final result = body['result']! as Map<String, Object?>;
+      final structured = result['structuredContent'];
+      if (result['isError'] == true) {
+        final code = structured is Map ? structured['code'] : null;
+        expect(
+          code,
+          isNot(isIn(brokenCodes)),
+          reason: '$label rejected the legacy payload: ${response.body}',
+        );
+        final text = [
+          for (final part in (result['content'] as List?) ?? const [])
+            if (part is Map && part['text'] is String) part['text'],
+          if (structured != null) jsonEncode(structured),
+        ].join('\n');
+        expect(
+          text,
+          isNot(matches(brokenText)),
+          reason: '$label rejected the legacy payload: ${response.body}',
+        );
+        continue;
+      }
+      expect(
+        structured,
+        isA<Map<String, Object?>>(),
+        reason: '$label returned no structuredContent: ${response.body}',
+      );
+      expect(
+        _schemaErrors(
+          structured,
+          outputSchema! as Map<String, Object?>,
+          r'$',
+        ),
+        isEmpty,
+        reason: '$label result does not match the frozen outputSchema',
+      );
+    }
+  }
+}
 
 /// Seeds what [legacyCallPerson], [legacyCallRequest], [legacyCallPhantom] and
 /// [legacyCallAttachment] name, for the fixture's browser user (the caller of
@@ -513,7 +516,7 @@ const _legacyCallFileKey = 'room_attachments/legacy-call-file';
 
 /// Holds the seeded attachment's bytes; replaces the S3 client before the
 /// server's dependency graph is built.
-Future<void> _installLegacyCallStorage() async {
+Future<void> installLegacyCallStorage() async {
   final storage = RoomMediaMemoryStorage();
   storage.objects[_legacyCallFileKey] = Uint8List.fromList(
     utf8.encode('Legacy-shaped file'),

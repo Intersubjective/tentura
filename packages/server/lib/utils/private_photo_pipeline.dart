@@ -28,7 +28,12 @@ Uint8List preparePrivatePhoto(Uint8List bytes) {
   return img.encodeJpg(image);
 }
 
-img.Image _decodeFirstFrame(Uint8List bytes) {
+/// Validate a Request photo without resizing or re-encoding the stored file.
+void validateRequestPhoto(Uint8List bytes) {
+  _decodeFirstFrame(bytes, allowWebP: true);
+}
+
+img.Image _decodeFirstFrame(Uint8List bytes, {bool allowWebP = false}) {
   try {
     final jpeg = readJpegFrameSize(bytes);
     if (jpeg != null) {
@@ -50,6 +55,17 @@ img.Image _decodeFirstFrame(Uint8List bytes) {
       // The decoder can update its dimensions on a subsequent IHDR chunk.
       _checkDimensions(info.width, info.height);
       return png.decodeFrame(0) ?? (throw _invalidImage);
+    }
+
+    if (allowWebP &&
+        bytes.length >= 12 &&
+        header.getUint32(0) == 0x52494646 &&
+        header.getUint32(8) == 0x57454250) {
+      final decoder = img.WebPDecoder();
+      final info = decoder.startDecode(bytes);
+      if (info == null) throw _invalidImage;
+      _checkDimensions(info.width, info.height);
+      return decoder.decodeFrame(0) ?? (throw _invalidImage);
     }
 
     // GIF87a or GIF89a, followed by the little-endian logical screen size.

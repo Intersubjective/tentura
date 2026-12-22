@@ -279,6 +279,7 @@ SELECT retained_after_erasure, owner_id FROM public.image WHERE id = @id::uuid
 
 final class RoomMediaMemoryStorage implements RemoteStoragePort {
   final objects = <String, Uint8List>{};
+  final writtenKeys = <String>[];
   final deletedKeys = <String>[];
 
   @override
@@ -293,6 +294,7 @@ final class RoomMediaMemoryStorage implements RemoteStoragePort {
   }) async {
     final buffer = BytesBuilder(copy: false);
     await bytes.forEach(buffer.add);
+    writtenKeys.add(path);
     objects[path] = buffer.takeBytes();
     return path;
   }

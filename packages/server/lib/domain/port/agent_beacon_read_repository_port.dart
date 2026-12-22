@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 /// How the viewer relates to a readable Request, closest first.
@@ -48,6 +49,9 @@ typedef AgentRequestState = ({
   BeaconAccessLevel accessLevel,
   Set<BeaconAccessReason> accessReasons,
   bool viewerCanForward,
+  String? coverImageId,
+  BeaconCoverSource coverSource,
+  ({int epoch, DateTime closesAt, int extensionsUsed})? finalCheck,
   DateTime createdAt,
   DateTime updatedAt,
   DateTime? statusChangedAt,

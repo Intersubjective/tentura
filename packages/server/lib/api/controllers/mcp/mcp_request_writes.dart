@@ -1,7 +1,9 @@
 import 'package:collection/collection.dart';
 
 import 'package:tentura_root/consts.dart';
+import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/entity/coordinates.dart';
 import 'package:tentura_root/domain/plan/plan.dart';
 import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
@@ -31,11 +33,14 @@ import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
+import 'package:tentura_server/utils/private_photo_pipeline.dart';
 
+import 'mcp_media.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
 part 'mcp_plan_writes.dart';
+part 'mcp_request_lifecycle.dart';
 
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
@@ -128,8 +133,11 @@ final class McpRequestWrites {
     this._room,
     this._allKnown,
     this._plans,
+    this._setArchived,
   );
 
+  final Future<bool> Function(String, String, {required bool archived})
+  _setArchived;
   final BeaconCase _beacons;
   final BeaconPlanCase _plans;
   final ClosureCase _closure;
@@ -148,6 +156,7 @@ final class McpRequestWrites {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._planWrites,
+    ..._lifecycleWrites,
     _invite: _tool(
       'Invite a prior Post member to my Request with advance admission approval',
       const {..._outward, 'user_id': _string, 'note': _string},
@@ -760,20 +769,30 @@ final class McpRequestWrites {
     return {'request_id': id};
   }
 
+  Future<void> _setHelpStatus(
+    String owner,
+    String id,
+    BeaconStatus? status,
+  ) async {
+    if (status == null) {
+      throw const McpPrivateWriteRefusal({'code': 'invalid_request_update'});
+    }
+    await _coordination.setBeaconStatus(
+      beaconId: id,
+      authorUserId: owner,
+      status: status.smallintValue,
+      authorOpenOnly: true,
+    );
+  }
+
   Future<_Json> _update(AuthenticatedAgent agent, _Json args) async {
     final owner = agent.principal.userId;
     final id = args['request_id'];
     const invalid = McpPrivateWriteRefusal({'code': 'invalid_request_update'});
     if (id is! String || args.length < 2) throw invalid;
     if (args.containsKey('status')) {
-      final status = _statuses[args['status']];
-      if (status == null || args.length != 2) throw invalid;
-      await _coordination.setBeaconStatus(
-        beaconId: id,
-        authorUserId: owner,
-        status: status.smallintValue,
-        authorOpenOnly: true,
-      );
+      if (args.length != 2) throw invalid;
+      await _setHelpStatus(owner, id, _statuses[args['status']]);
     } else {
       final description = args['description'];
       if (description is! String? ||
@@ -878,7 +897,7 @@ final class McpRequestWrites {
           cleanup = await _beacons.deleteByIdDeferringCleanup(
             beaconId: id,
             userId: owner,
-            requestDraftOnly: true,
+            scope: BeaconDeletionScope.requestDraft,
           );
         } on EvaluationException {
           throw _unavailable;
@@ -902,6 +921,11 @@ final class McpRequestWrites {
     String? needs,
     String? primary,
     _Timing? timing,
+    String? context,
+    String? tags,
+    Coordinates? coordinates,
+    String? addressLabel,
+    bool? discoverable,
   }) => _repository.runInBeaconStateTransaction(
     beaconId: id,
     userId: owner,
@@ -917,10 +941,12 @@ final class McpRequestWrites {
         needs: needs ?? before.needs.join(','),
         primaryNeedSlug: needs == null ? before.primaryNeedSlug : primary,
         primaryNeedSlugProvided: needs == null || primary != null,
-        context: before.context,
-        tags: before.tags?.join(','),
-        coordinates: before.coordinates,
-        addressLabel: before.addressLabel,
+        context: context ?? before.context,
+        tags: tags ?? before.tags?.join(','),
+        coordinates: coordinates ?? before.coordinates,
+        addressLabel: addressLabel ?? before.addressLabel,
+        isDiscoverable: discoverable,
+        isDiscoverableProvided: discoverable != null,
         // Timing is replaced as a whole, like needs with their primary need.
         startAt: timing == null ? before.startAt : timing.startAt,
         endAt: timing == null ? before.endAt : timing.endAt,

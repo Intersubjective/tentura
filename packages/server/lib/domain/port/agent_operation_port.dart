@@ -1,4 +1,5 @@
 import 'package:tentura_root/domain/contact_import_limits.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../entity/author_invite.dart';
 import '../entity/beacon_plan.dart';
@@ -202,7 +203,8 @@ final class AgentOperationResult {
             (PostBudInviteOutcome.values.any((e) => e.name == value) ||
                 PlanSaveOutcomeKind.values.any((e) => e.name == value)) ||
         field == 'status' &&
-            AuthorInviteStatus.values.any((e) => e.name == value)) {
+            (AuthorInviteStatus.values.any((e) => e.name == value) ||
+                BeaconStatus.values.any((e) => e.name == value))) {
       return value;
     }
     if (const {

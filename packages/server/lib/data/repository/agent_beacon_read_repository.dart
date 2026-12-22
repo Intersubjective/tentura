@@ -1,5 +1,6 @@
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 import 'package:tentura_root/domain/entity/beacon_access.dart';
+import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/consts/beacon_room_consts.dart';
@@ -258,6 +259,34 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
     );
   }
 
+  /// Use the same visibility predicate as Request state. A visible row
+  /// counts as success even when the caller's archive already matches.
+  Future<bool> setArchived(
+    String viewerId,
+    String beaconId, {
+    required bool archived,
+  }) async {
+    final mutation = archived
+        ? r'INSERT INTO public.beacon_archived(user_id, beacon_id) SELECT $1, id FROM visible ON CONFLICT DO NOTHING'
+        : r'DELETE FROM public.beacon_archived WHERE user_id = $1 AND beacon_id IN (SELECT id FROM visible)';
+    final row = await _db
+        .customSelect(
+          '''
+WITH visible AS (
+  SELECT b.id FROM public.beacon b
+  WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
+), changed AS ($mutation)
+SELECT id FROM visible
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
   @override
   Future<AgentRequestState?> readRequestState({
     required String beaconId,
@@ -268,13 +297,16 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
           '''
 SELECT b.id, b.status, b.created_at, b.updated_at, b.status_changed_at,
   b.start_at, b.end_at, b.deadline_date::text AS deadline_date, b.needs,
-  b.primary_need_slug,
+  b.primary_need_slug, b.cover_image_id::text AS cover_image_id, b.cover_source,
+  c.epoch, c.closes_at, c.extensions_used,
   public.beacon_access_level(b.id, \$1) AS access_level,
   public.beacon_access_reasons(b.id, \$1) AS access_reasons,
   public.beacon_get_viewer_can_forward(
     b, json_build_object('x-hasura-user-id', \$1)
   ) AS viewer_can_forward
 FROM public.beacon b
+LEFT JOIN public.beacon_closure c ON c.beacon_id = b.id AND c.status = 0
+  AND b.user_id = \$1 AND b.status = ${BeaconStatus.reviewOpen.smallintValue}
 WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
 ''',
           variables: [
@@ -299,6 +331,18 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
         row.readNullable<int>('access_reasons') ?? 0,
       ),
       viewerCanForward: row.read<bool>('viewer_can_forward'),
+      coverImageId: row.readNullable<String>('cover_image_id'),
+      coverSource: BeaconCoverSource.fromWireOrPhoto(
+        row.read<int>('cover_source'),
+      ),
+      finalCheck: switch (row.readNullable<int>('epoch')) {
+        null => null,
+        final epoch => (
+          epoch: epoch,
+          closesAt: required('closes_at'),
+          extensionsUsed: row.read<int>('extensions_used'),
+        ),
+      },
       createdAt: required('created_at'),
       updatedAt: required('updated_at'),
       statusChangedAt: instant('status_changed_at'),

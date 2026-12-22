@@ -984,11 +984,13 @@ final class McpPeopleReads {
             viewerId,
             obligations,
           ),
-          _RequestStateSection.media => await _requestMedia(
-            beaconId,
-            viewerId,
-            media,
-          ),
+          _RequestStateSection.media => {
+            ...await _requestMedia(beaconId, viewerId, media),
+            if (state.coverImageId case final cover?) ...{
+              'coverImageId': cover,
+              'coverSource': state.coverSource.name,
+            },
+          },
           _RequestStateSection.links => await _requestLinks(
             beaconId,
             viewerId,
@@ -1001,6 +1003,11 @@ final class McpPeopleReads {
             'startAt': state.startAt?.toIso8601String(),
             'endAt': state.endAt?.toIso8601String(),
             'deadlineDate': state.deadlineDate,
+            if (state.finalCheck case final review?) ...{
+              'epoch': review.epoch,
+              'closesAt': review.closesAt.toIso8601String(),
+              'extensionsUsed': review.extensionsUsed,
+            },
           },
           // The rules BeaconCase.update, ClosureCase.close and the forward
           // policy apply to this principal.

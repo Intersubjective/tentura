@@ -47,6 +47,9 @@ import '_use_case_base.dart';
 
 const kMaxImagesPerBeacon = 10;
 
+/// Restrict agent deletion to the state the caller explicitly chose.
+enum BeaconDeletionScope { any, requestDraft, publishedRequest }
+
 /// Stage rows older than this are eligible for the expiry sweep (§3.3).
 const kBeaconStageExpiry = Duration(hours: 24);
 
@@ -57,7 +60,7 @@ BeaconCoverSource _parseCoverSourceStrict(int wireValue) {
   throw const BeaconMediaInvalidException();
 }
 
-/// Resolves the thumb id to persist for [setMedia].
+/// Resolves the thumb id to persist for [BeaconCase.setMedia].
 String? _resolveCoverThumbId({
   required BeaconEntity locked,
   required String? coverImageId,
@@ -168,6 +171,8 @@ final class BeaconCase extends UseCaseBase {
     this._childCreateCase,
     this._lifecycleEffects, {
     required this._closureRepository,
+    required super.env,
+    required super.logger,
     AttentionIntentCase? attentionIntents,
     TransactionalAttentionCase? attention,
     this._remoteStorage,
@@ -175,8 +180,6 @@ final class BeaconCase extends UseCaseBase {
     this._planAttention,
     this._changeLog,
     this._factCards,
-    required super.env,
-    required super.logger,
   }) : _attentionIntents = attentionIntents,
        _attention = attention;
 
@@ -617,10 +620,13 @@ final class BeaconCase extends UseCaseBase {
 
   /// Uploads an invisible stage image (§3.3). No reader of the beacon can see
   /// the stage until [setMedia] promotes it.
+  /// For [buffered] inputs, check the limit before touching storage. Never
+  /// hold the Request lock while waiting for a client to stream its upload.
   Future<BeaconImageStagedResult> stageImage({
     required String beaconId,
     required String userId,
     required Stream<Uint8List> imageBytes,
+    bool buffered = false,
   }) async {
     final beacon = await _beaconRepository.getBeaconById(
       beaconId: beaconId,
@@ -629,13 +635,14 @@ final class BeaconCase extends UseCaseBase {
 
     BeaconKindPolicy.requireRequest(beacon);
 
-    final imageId = await _imageRepository.put(
+    Future<String> upload() => _imageRepository.put(
       authorId: userId,
       bytes: imageBytes,
     );
-
+    var uploaded = buffered ? null : await upload();
+    final String imageId;
     try {
-      await _beaconRepository.runInBeaconStateTransaction(
+      imageId = await _beaconRepository.runInBeaconStateTransaction(
         beaconId: beaconId,
         userId: userId,
         fn: (locked) async {
@@ -647,27 +654,29 @@ final class BeaconCase extends UseCaseBase {
           BeaconKindPolicy.requireRequest(locked);
           final snapshot = await _beaconRepository.getMediaSnapshot(beaconId);
           if (snapshot.combinedCount >= kMaxImagesPerBeacon) {
-            throw const BeaconCreateException(
-              description: 'Maximum images per request reached',
-            );
+            throw const AttachmentLimitReachedException();
           }
+          final id = uploaded ??= await upload();
           final ownedIds = await _imageRepository.listOwnedIds(
             authorId: userId,
           );
-          if (!ownedIds.contains(imageId)) {
-            throw IdNotFoundException(id: imageId);
+          if (!ownedIds.contains(id)) {
+            throw IdNotFoundException(id: id);
           }
           await _beaconRepository.insertStage(
             beaconId: beaconId,
-            imageId: imageId,
+            imageId: id,
           );
+          return id;
         },
       );
     } catch (_) {
-      await _imageRepository.compensateOrphanedUpload(
-        imageId: imageId,
-        authorId: userId,
-      );
+      if (uploaded case final id?) {
+        await _imageRepository.compensateOrphanedUpload(
+          imageId: id,
+          authorId: userId,
+        );
+      }
       rethrow;
     }
 
@@ -1119,13 +1128,13 @@ final class BeaconCase extends UseCaseBase {
 
   /// When joining an outer transaction, run the returned cleanup only after
   /// that transaction commits. A failed deletion throws.
-  /// With [requestDraftOnly], only a Request draft is deleted; anything else
+  /// With [BeaconDeletionScope.requestDraft], only a Request draft is deleted; anything else
   /// is refused under the same row lock, so a concurrent publish cannot turn
   /// a discard into a deletion.
   Future<DraftFileCleanup?> deleteByIdDeferringCleanup({
     required String beaconId,
     required String userId,
-    bool requestDraftOnly = false,
+    BeaconDeletionScope scope = BeaconDeletionScope.any,
   }) {
     Future<DraftFileCleanup?> mutate(
       AttentionTransaction? transaction,
@@ -1135,13 +1144,22 @@ final class BeaconCase extends UseCaseBase {
         beaconId: beaconId,
         userId: userId,
         fn: (beacon) async {
-          if (beacon.author.id != userId ||
-              (requestDraftOnly && beacon.status != BeaconStatus.draft)) {
+          if (scope != BeaconDeletionScope.any) {
+            BeaconKindPolicy.requireRequest(beacon);
+          }
+          final inScope = switch (scope) {
+            BeaconDeletionScope.any => true,
+            BeaconDeletionScope.requestDraft =>
+              beacon.status == BeaconStatus.draft,
+            BeaconDeletionScope.publishedRequest =>
+              beacon.publishedAt != null &&
+                  (beacon.status.isOpenFamily || beacon.isCancelled),
+          };
+          if (beacon.author.id != userId || !inScope) {
             throw EvaluationException(
               code: EvaluationExceptionCode.notEligible,
             );
           }
-          if (requestDraftOnly) BeaconKindPolicy.requireRequest(beacon);
 
           if (beacon.status == BeaconStatus.draft) {
             final draftAttachments = beacon.kind == BeaconKind.post
