@@ -492,6 +492,10 @@ changed_in() {
 affected_tests() {
   local -n selected="$1"
   local pkg="$2" list head s_head s_tree s_count base
+  local model_enabled=0
+  if [[ "$pkg" == packages/server && -d "${TENTURA_ENCODER_DIR:-}" ]]; then
+    model_enabled=1
+  fi
   local -a comparison=()
   if [[ -n "${ALLOY_GATE_BASE:-}" ]]; then
     if ! base="$(git -C "$ROOT" rev-parse --verify --quiet --end-of-options "${ALLOY_GATE_BASE}^{commit}")"; then
@@ -505,6 +509,8 @@ affected_tests() {
     # than server-affected's, so it keeps its own stamp.
     affected_stamp="tentura-affected-green-${pkg//\//-}"
     [[ "$profile" != server-affected-db ]] || affected_stamp+="-db"
+    # A model-free green cannot vouch for a later enabled run.
+    (( ! model_enabled )) || affected_stamp+="-encoder"
     affected_stamp="$(git -C "$ROOT" rev-parse --git-path "$affected_stamp" 2>/dev/null || true)"
     [[ "$affected_stamp" == /* ]] || affected_stamp="$ROOT/$affected_stamp"
     head="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
@@ -530,7 +536,19 @@ affected_tests() {
     fi
   fi
   list="$(python3 "$ROOT/scripts/affected_tests.py" "$pkg" "${comparison[@]}")" || return "$?"
-  mapfile -t selected < <(printf '%s' "$list" | sed '/^$/d')
+  selected=()
+  local file
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    case "$file" in
+      test/statement_search/n02_native_encoder_test.dart|test/statement_search/i00_native_ci_test.dart)
+        if (( ! model_enabled )); then
+          log "skipping $file: TENTURA_ENCODER_DIR is unavailable"
+          continue
+        fi ;;
+    esac
+    selected+=("$file")
+  done <<< "$list"
 }
 
 affected_green() {

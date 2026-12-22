@@ -265,6 +265,41 @@ class FastProfileTest(unittest.TestCase):
                 source.write("// touched\n")
         return every
 
+    def test_affected_profiles_only_require_a_mount_for_model_suites(self):
+        # Exercise the normal affected path, including the duration sorter.
+        for name in ("gate_test_durations.py", "gate_test_durations.json"):
+            shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        encoder = "test/statement_search/n02_native_encoder_test.dart"
+        canary = "test/statement_search/a01_toolchain_canary_test.dart"
+        self.write_test("server", encoder, "@Tags(['toolchain', 'repo-files'])\n")
+        self.write_test("server", canary, "@Tags(['toolchain'])\n")
+        every = self.seed_and_touch_every_server_test()
+        fast = self.expected_server_fast_files()
+        mount = self.repo.parent / "staged bundle"
+        mount.mkdir()
+        for directory in (None, mount / "absent", mount):
+            self.env.pop("TENTURA_ENCODER_DIR", None)
+            if directory is not None:
+                self.env["TENTURA_ENCODER_DIR"] = str(directory)
+            for profile in ("server-affected", "server-affected-db"):
+                result = self.invoke(profile, dry_run=True)
+                expected = [path for path in every
+                            if profile == "server-affected" or path not in fast]
+                if directory != mount:
+                    expected.remove(encoder)
+                    with self.subTest(profile=profile, directory=directory, check="skip notice"):
+                        self.assertRegex(result.stderr + result.stdout,
+                                         rf"(?im)^(?=.*skip)(?=.*{re.escape(Path(encoder).name)}).*$")
+                with self.subTest(profile=profile, directory=directory, check="selected tests"):
+                    self.assertIn(canary, expected)
+                    self.assert_dry_run_selection(result, "dart", expected)
+            with self.subTest(profile="server-files", directory=directory):
+                self.assert_dry_run_selection(
+                    self.invoke("server-files", encoder, dry_run=True), "dart", [encoder])
+            with self.subTest(profile="server-unit", directory=directory):
+                self.assert_dry_run_selection(self.invoke("server-unit", dry_run=True), "dart",
+                                              SERVER_ARCH + SERVER_RELEASE + [SERVER_OTHER])
+
     def test_server_fast_and_server_affected_db_together_run_the_server_affected_selection(self):
         every = self.seed_and_touch_every_server_test()
         affected = self.invoke("server-affected", dry_run=True)

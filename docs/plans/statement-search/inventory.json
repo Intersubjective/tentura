@@ -1691,6 +1691,7 @@
     {"category": "tests", "path": "packages/server/test/domain/use_case/user_erasure_resumable_chunks_test.dart", "symbol": "deleteUserScopedEvaluationAndCapabilityRows", "owner": "X03", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/server/test/statement_search/a01_contract_pg_test.dart", "symbol": "tentura_capability_set_viewer_visible", "owner": "A01", "decision": "preserve", "hits": 6},
     {"category": "tests", "path": "packages/server/test/statement_search/a01_inventory_test.dart", "symbol": "tentura_person_private_labels", "owner": "A01", "decision": "preserve", "hits": 15},
+    {"category": "tests", "path": "packages/server/test/statement_search/i00_native_ci_test.dart", "symbol": "job['needs']", "owner": "I00", "decision": "preserve", "hits": 7, "scope": "GitHub Actions job dependencies, not Request needs"},
     {"category": "fixtures", "path": "packages/server/test/support/baton_receipt_fixture.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 2},
     {"category": "fixtures", "path": "packages/server/test/support/beacon_hierarchy_fixture.dart", "symbol": "help_type", "owner": "X02", "decision": "remove", "hits": 1},
     {"category": "fixtures", "path": "packages/server/test/support/commitment_gates_harness.dart", "symbol": "MockPersonCapabilityEventRepositoryPort", "owner": "X06", "decision": "remove", "hits": 23},

@@ -61,6 +61,7 @@ jobs:
       pull-requests: read
       packages: read
     outputs:
+      native: ${{ steps.diff.outputs.native }}
       server: ${{ steps.plan.outputs.server }}
       client: ${{ steps.plan.outputs.client }}
       web: ${{ steps.plan.outputs.web }}
@@ -247,6 +248,30 @@ jobs:
             echo "deploy=$DEPLOY"
             echo "shards=$shards"
           } | tee -a "$GITHUB_OUTPUT"
+
+  native-cargo:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # Only the public CPU runtime is needed to link the model-free tests.
+      - name: Install pinned ONNX runtime
+        run: |
+          version=$(jq -er .runtimeVersion docs/plans/statement-search/model/manifest.json)
+          python3 -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/ort" "onnxruntime==$version"
+          echo "ORT_DYLIB_PATH=$RUNNER_TEMP/ort/onnxruntime/capi/libonnxruntime.so.$version" >> "$GITHUB_ENV"
+      - name: Test locked encoder crate
+        shell: bash
+        run: |
+          {
+            cargo test --locked --manifest-path native/statement_encoder/Cargo.toml
+          } | tee "$RUNNER_TEMP/cargo-results"
+          grep -Eq '^test result: ok\. [1-9][0-9]* passed;' "$RUNNER_TEMP/cargo-results"
 
   test-shards:
     name: test-${{ matrix.target }}
@@ -671,7 +696,7 @@ jobs:
 
   pr-checks:
     name: PR checks
-    needs: [changes, test-shards, mcp-parity]
+    needs: [changes, test-shards, mcp-parity, native-cargo]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -682,13 +707,15 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           SHARDS: ${{ needs.test-shards.result }}
           PARITY: ${{ needs.mcp-parity.result }}
+          NATIVE: ${{ needs.native-cargo.result }}
+          SELECTED: ${{ needs.changes.outputs.native }}
         run: |
-          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY"
-          if [ "$CHANGES" = "success" ] && [ "$SHARDS" = "success" ] &&
-            [ "$PARITY" = "success" ]; then
+          echo "changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE"
+          if [[ "$CHANGES" == success && "$SHARDS" == success && "$PARITY" == success &&
+                ( "$NATIVE" == success || ( "$SELECTED" == false && "$NATIVE" == skipped ) ) ]]; then
             exit 0
           fi
-          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY)"
+          echo "::error::PR checks failed (changes: $CHANGES, test shards: $SHARDS, MCP parity: $PARITY, native: $NATIVE)"
           exit 1
 
   coverage:

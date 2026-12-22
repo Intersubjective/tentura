@@ -11,6 +11,26 @@ checks even though the ordinary PostgreSQL shards exclude the `mr` tag:
 
 Paths are relative to `packages/server`.
 
+## Native statement encoder
+
+Pipeline runs locked, model-free Cargo tests on selected pushes and PRs,
+including forks. For a reviewed integration ref, dispatch **Native validation**
+instead of Pipeline: it cannot publish or deploy. The trusted job is skipped
+unless the owner repository sets `NATIVE_ENCODER_ENABLED=true`.
+
+Restrict the `statement-encoder` runner group to that workflow and reviewed
+refs. Provision Linux x86-64, Rust with locked dependencies cached, Python 3,
+jq, `ORT_DYLIB_PATH` pointing to the pinned CPU library, and Docker with the
+`Dockerfile.runtime` base already present. Set `TENTURA_ENCODER_DIR` on the
+runner to the [read-only bundle](plans/statement-search/model/README.md)
+outside the checkout. The job neither downloads nor caches the bundle.
+Missing prerequisites fail an enabled run. Locally, use the same environment:
+
+```sh
+scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/native_encoder.sh
+scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/native_linkage.sh
+```
+
 ## MCP parity audit
 
 The `mcp-parity` job in the required Pipeline runs on every push and pull request,

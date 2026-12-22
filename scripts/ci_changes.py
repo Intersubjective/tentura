@@ -9,6 +9,7 @@ Reads changed paths (one per line, repo-relative) on stdin and prints
   web           true | false               build-web (wasm app + landing)
   server_image  true | false               build-server (server image push)
   deploy        true | false               deploy-dev
+  native        true | false               locked statement encoder tests
 
 `full` runs the package's whole selection. `repo-files` runs only the tests
 tagged `repo-files`: the ones that read files outside their own package
@@ -68,6 +69,13 @@ CLIENT_VENDORED = re.compile(
     r"|web_socket_client)/"
 )
 
+NATIVE_INPUTS = (
+    "native/statement_encoder/",
+    "scripts/statement_search/native_",
+    "scripts/statement_search/model_manifest.",
+    "docs/plans/statement-search/model/",
+)
+
 # Shipped to the VPS by .github/actions/deploy-web-archive.
 DEPLOY_ASSETS = re.compile(
     r"^(hasura/.*|deploy\.sh|compose\.prod\.yaml|scripts/hasura_apply_metadata\.sh)$"
@@ -109,6 +117,7 @@ class Plan:
         self.web = False
         self.server_image = False
         self.deploy = False
+        self.native = False
 
     def bump(self, attr: str, level: str) -> None:
         if LEVEL[level] > LEVEL[getattr(self, attr)]:
@@ -116,7 +125,7 @@ class Plan:
 
     def everything(self) -> None:
         self.server = self.client = "full"
-        self.web = self.server_image = self.deploy = True
+        self.web = self.server_image = self.deploy = self.native = True
 
     def lines(self) -> list[str]:
         return [
@@ -125,6 +134,7 @@ class Plan:
             f"web={str(self.web).lower()}",
             f"server_image={str(self.server_image).lower()}",
             f"deploy={str(self.deploy).lower()}",
+            f"native={str(self.native).lower()}",
         ]
 
 
@@ -141,6 +151,8 @@ def classify(paths: list[str], ci_scripts: set[str] | None = None) -> Plan:
         if GLOBAL.match(path) or path in ci_scripts:
             plan.everything()
             continue
+        if path.startswith(NATIVE_INPUTS) or path == "packages/server/Dockerfile.runtime":
+            plan.native = True
         if path.startswith("packages/server/"):
             plan.bump("server", "full")
             plan.bump("client", "repo-files")

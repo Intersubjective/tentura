@@ -162,7 +162,7 @@ def encode(manifest, bundle, background, examples):
 def compare(reference, observed, dimension):
     tolerance = reference["cpuTolerance"]
     require(0 < tolerance < 1, "invalid cpuTolerance")
-    largest = 0
+    maxima = dict.fromkeys(LANGUAGES, 0)
     drift = []
     for kind in ("queries", "passages"):
         rows = reference[kind]
@@ -182,16 +182,18 @@ def compare(reference, observed, dimension):
             delta = max(abs(a - b) for a, b in zip(row["vector"], other["vector"], strict=True))
             if kind == "passages":
                 delta = max(delta, abs(row["mean"] - other["mean"]))
-            largest = max(largest, delta)
+            language = row["language"]
+            maxima[language] = max(maxima[language], delta)
             if delta > tolerance:
                 drift.append(f"{name}: {delta}")
+    print(f"maxAbsDiff={max(maxima.values())} cpuTolerance={tolerance}")
     for language in LANGUAGES:
         queries, passages = (
             sum(r["language"] == language for r in reference[kind])
             for kind in ("queries", "passages")
         )
-        print(f"{language}: queries={queries} passages={passages} means={passages}")
-    print(f"maxAbsDiff={largest} cpuTolerance={tolerance}")
+        print(f"{language}: queries={queries} passages={passages} means={passages} "
+              f"maxAbsDiff={maxima[language]}")
     require(not drift, "outside CPU tolerance: " + ", ".join(drift))
 
 
