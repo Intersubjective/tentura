@@ -89,6 +89,7 @@ import 'table/user_block_intents.dart';
 import 'table/user_blocks.dart';
 import 'table/user_contacts.dart';
 import 'table/user_availability.dart';
+import 'table/statement_tables.dart';
 import 'table/user_presence.dart';
 import 'table/user_saved_facts.dart';
 import 'table/users.dart';
@@ -131,6 +132,11 @@ part 'tentura_db.g.dart';
     CapabilityEvidenceEdges,
     CapabilityEvidenceGenerations,
     CapabilityRoutingMutes,
+    AttributedStatements,
+    StatementRevisions,
+    StatementDecisions,
+    StatementResponses,
+    StatementReportCopies,
     BeaconHelpOfferCoordinations,
     BeaconActivityEvents,
     BeaconFactCards,

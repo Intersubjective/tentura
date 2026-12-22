@@ -153,6 +153,17 @@ final class DbTransactionTrace {
 final class DbSpanDatabase extends DelegatedDatabase {
   static final _suppressStatementLogging = Object();
 
+  /// Use inside a transaction so logging defaults are restored when the
+  /// connection is returned to the pool. Covers PostgreSQL error details and
+  /// plans as well as parameter logging.
+  static Future<void> suppressPrivateTextLogging(DatabaseConnectionUser db) =>
+      db.customStatement('''
+SELECT set_config('log_parameter_max_length', '0', true),
+       set_config('log_parameter_max_length_on_error', '0', true),
+       set_config('log_error_verbosity', 'terse', true),
+       set_config('auto_explain.log_min_duration', '-1', true)
+''');
+
   /// Drift logs bound arguments with the statement. Keep sensitive operations
   /// out of that log without changing the executor shared by other requests.
   static Future<T> withoutStatementLogging<T>(Future<T> Function() action) =>
