@@ -1,8 +1,4 @@
-import 'dart:async';
-
-import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
-import 'package:tentura_server/data/service/pg_notification_connection.dart';
 import 'package:tentura_server/data/service/pg_notification_service.dart';
 import 'package:tentura_server/domain/port/closure_finalizer_port.dart';
 import 'package:tentura_server/domain/port/closure_receipts_port.dart';
@@ -12,6 +8,7 @@ import 'package:tentura_server/domain/use_case/closure_draft_reminder_sweep_case
 import 'package:tentura_server/domain/use_case/closure_finalize_case.dart';
 import 'package:tentura_server/domain/use_case/stale_request_reminder_sweep_case.dart';
 
+import '../support/offline_pg_notifications.dart';
 import '../support/smoke_env.dart';
 import '../support/test_di.dart';
 import '../support/test_dependency_graph_expectations.dart';
@@ -67,37 +64,5 @@ void _useOfflinePgNotifications() {
     getIt.skipDoubleRegistration = false;
   });
 
-  getIt
-    ..skipDoubleRegistration = true
-    ..registerSingleton<PgNotificationConnector>(
-      const _OfflinePgNotificationConnector(),
-    );
-}
-
-/// Opens LISTEN connections that never deliver anything and need no server.
-final class _OfflinePgNotificationConnector implements PgNotificationConnector {
-  const _OfflinePgNotificationConnector();
-
-  @override
-  Future<PgNotificationConnection> open(
-    Endpoint endpoint, {
-    required ConnectionSettings settings,
-  }) async => _OfflinePgNotificationConnection();
-}
-
-final class _OfflinePgNotificationConnection
-    implements PgNotificationConnection {
-  final _channel = StreamController<String>.broadcast();
-
-  @override
-  Stream<String> channel(String name) => _channel.stream;
-
-  @override
-  Future<void> listen(String channel) async {}
-
-  @override
-  Future<void> notify(String channel, String payload) async {}
-
-  @override
-  Future<void> close() => _channel.close();
+  registerOfflinePgNotifications();
 }
