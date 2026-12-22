@@ -52,6 +52,7 @@ import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/closure_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/dev_puppet_repository_port.dart';
+import 'package:tentura_server/domain/port/forward_edge_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/notification_preference_repository_port.dart';
 import 'package:tentura_server/domain/port/post_lock_port.dart';
@@ -75,6 +76,7 @@ import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
@@ -109,6 +111,7 @@ import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/phantom_forward_delivery_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
@@ -152,6 +155,7 @@ import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
+import 'controllers/mcp/mcp_forward_writes.dart';
 import 'controllers/mcp/mcp_invitation_writes.dart';
 import 'controllers/mcp/mcp_knowledge_writes.dart';
 import 'controllers/mcp/mcp_profile_update.dart';
@@ -625,6 +629,7 @@ class RootRouter {
       field: GetIt.I<ConstellationFieldCase>(),
       tags: GetIt.I<PeopleTagsCase>(),
       capabilities: GetIt.I<CapabilityProjectionCase>(),
+      routing: GetIt.I<CapabilityRoutingCase>(),
       notes: GetIt.I<PersonNoteCase>(),
       contexts: GetIt.I<PersonContextCase>(),
       contacts: GetIt.I<UserContactRepositoryPort>(),
@@ -744,6 +749,13 @@ class RootRouter {
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
           ...requestWrites.tools,
+          ...mcpForwardWrites(
+            GetIt.I<ForwardCase>(),
+            GetIt.I<ForwardEdgeRepositoryPort>(),
+            GetIt.I<PhantomForwardDeliveryCase>(),
+            GetIt.I<BeaconCase>(),
+            GetIt.I<CapabilityRoutingCase>(),
+          ),
           ...mcpPostWrites(
             GetIt.I<NotificationPreferenceCase>(),
             GetIt.I<PostLockPort>(),

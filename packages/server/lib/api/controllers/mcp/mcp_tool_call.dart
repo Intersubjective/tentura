@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
+import 'mcp_forward_writes.dart';
 import 'mcp_invitation_writes.dart';
 import 'mcp_invites_prepare.dart';
 import 'mcp_knowledge_writes.dart';
@@ -141,7 +142,11 @@ final class McpToolCall {
     final invitation = invitationWrites[name];
     final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
     final post = mcpPostChanges[name];
-    final privateEdit = outwardEdit == false || post?.private == true;
+    final forward = forwardWrites[name];
+    final privateEdit =
+        outwardEdit == false ||
+        post?.private == true ||
+        forward?.private == true;
     if (!privateEdit &&
         (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
       final Map<String, Object?> output;
@@ -180,7 +185,7 @@ final class McpToolCall {
         : null;
     final echoedId = state?.group(1);
     final planWrite = name.startsWith(mcpPlanWritePrefix);
-    if ((outwardEdit != null || post != null || planWrite) &&
+    if ((outwardEdit != null || post != null || planWrite || forward != null) &&
         id == null &&
         echoedId == null) {
       throw const FormatException('Expected operation_id');
@@ -198,6 +203,7 @@ final class McpToolCall {
     late final operations = _openOperations();
     var business = agentBusinessArguments(arguments);
     invitation?.validate(business);
+    forward?.validate(business);
     if (name == mcpOfferWithdrawName) {
       // Do not request approval for a withdrawal the caller cannot make.
       final reason = business['reason'];
@@ -379,7 +385,7 @@ final class McpToolCall {
             principal: principal,
             now: clock.now(),
             units: prepared?.units ?? units,
-            forward: recipientField != null,
+            forward: recipientField != null || forward == ForwardWrite.confirm,
             perform: () async {
               final response =
                   prepared?.output ??
@@ -470,6 +476,7 @@ final class McpToolCall {
           } else if (tool.openWorldHint &&
               !preparesInvites &&
               !shares &&
+              forward != ForwardWrite.confirm &&
               (invitation == null || invitation == InvitationWrite.accept)) {
             outcome = await dispatch();
           } else {

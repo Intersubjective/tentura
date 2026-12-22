@@ -234,11 +234,17 @@ final class ForwardCase extends UseCaseBase {
     required String senderId,
     required String note,
     List<String>? reasonSlugs,
+    bool requestOnly = false,
   }) async {
     final edge = await _forwardEdgeRepository.fetchById(edgeId);
     if (edge == null || edge.senderId != senderId) return false;
     if (edge.cancelledAt != null) return false;
 
+    if (requestOnly) {
+      BeaconKindPolicy.requireRequest(
+        await _beaconRepository.getBeaconById(beaconId: edge.beaconId),
+      );
+    }
     return _attention!.runAction(
       actorUserId: senderId,
       action: (_) async {
