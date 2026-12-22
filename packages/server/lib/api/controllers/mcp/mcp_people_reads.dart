@@ -34,7 +34,9 @@ import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
@@ -71,6 +73,7 @@ import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
 part 'mcp_field_reads.dart';
 part 'mcp_participant_reads.dart';
+part 'mcp_plan_reads.dart';
 part 'mcp_invitation_reads.dart';
 part 'mcp_network_reads.dart';
 
@@ -123,6 +126,8 @@ final class McpPeopleReads {
     required this._beacons,
     required this._hierarchy,
     required this._room,
+    required this._plans,
+    required this._planAttention,
     required this._coordination,
     required this._settings,
     required List<int> secret,
@@ -193,6 +198,8 @@ final class McpPeopleReads {
   final AgentBeaconReadRepositoryPort _beacons;
   final BeaconHierarchyRepositoryPort _hierarchy;
   final BeaconRoomCase _room;
+  final BeaconPlanCase _plans;
+  final PlanAttentionCase _planAttention;
   final CoordinationCase _coordination;
   final Uri _settings;
   final Hmac _cursorMac;
@@ -215,6 +222,7 @@ final class McpPeopleReads {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
+    ..._planReads,
     ..._networkReads,
     ..._invitationReads,
     ..._fieldReads,
@@ -922,7 +930,7 @@ final class McpPeopleReads {
     final requirements = page(_RequestStateSection.requirements);
     final media = page(_RequestStateSection.media);
     final links = page(_RequestStateSection.links);
-    page(_RequestStateSection.obligations);
+    final obligations = page(_RequestStateSection.obligations);
     final viewerId = agent.user.id;
     final state = await _beacons.readRequestState(
       beaconId: beaconId,
@@ -946,8 +954,11 @@ final class McpPeopleReads {
             state,
             requirements,
           ),
-          // A later row owns this slice; its page shape is already fixed.
-          _RequestStateSection.obligations => _emptyPage,
+          _RequestStateSection.obligations => await _planObligations(
+            beaconId,
+            viewerId,
+            obligations,
+          ),
           _RequestStateSection.media => await _requestMedia(
             beaconId,
             viewerId,
@@ -1037,17 +1048,25 @@ final class McpPeopleReads {
   Future<_Json> _requestLinks(
     String beaconId,
     String viewerId,
-    _PageRequest page,
-  ) async {
-    final children = await _hierarchy.listChildren(
-      parentBeaconId: beaconId,
-      viewerId: viewerId,
-      group: BeaconHierarchyChildGroup.active,
-      first: page.limit,
-      after: page.after,
-    );
-    return {
-      'items': [
+    _PageRequest page, {
+    bool includeBatons = false,
+  }) async {
+    // The signed continuation is either the hierarchy's opaque cursor or a
+    // Baton message ID after the last child (empty ID starts that section).
+    const batonPrefix = 'baton:';
+    final after = page.after;
+    final batonPage = after != null && after.startsWith(batonPrefix);
+    final children = batonPage
+        ? null
+        : await _hierarchy.listChildren(
+            parentBeaconId: beaconId,
+            viewerId: viewerId,
+            group: BeaconHierarchyChildGroup.active,
+            first: page.limit,
+            after: page.after,
+          );
+    final items = <_Json>[
+      if (children != null)
         for (final child in children.summaries)
           {
             'id': child.beaconId,
@@ -1059,8 +1078,27 @@ final class McpPeopleReads {
             ),
             'status': child.status.name,
           },
-      ],
-      'nextCursor': switch (children.nextCursor) {
+    ];
+    var next = children?.nextCursor;
+    if (includeBatons && next == null) {
+      final remaining = page.limit - items.length;
+      final cursor = batonPage ? after.substring(batonPrefix.length) : '';
+      final ids = await _room.activeBatonMessageIds(
+        beaconId: beaconId,
+        viewerId: viewerId,
+        after: cursor.isEmpty ? null : cursor,
+        limit: remaining + 1,
+      );
+      for (final id in ids.take(remaining)) {
+        items.add({'kind': 'baton', 'messageId': id});
+      }
+      if (ids.length > remaining) {
+        next = '$batonPrefix${remaining == 0 ? '' : ids[remaining - 1]}';
+      }
+    }
+    return {
+      'items': items,
+      'nextCursor': switch (next) {
         null => null,
         final String next => _cursor(page.cursorDomain, page.grantId, next),
       },

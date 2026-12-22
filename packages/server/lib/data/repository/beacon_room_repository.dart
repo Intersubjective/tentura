@@ -342,6 +342,34 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   );
 
   @override
+  Future<List<String>> activeBatonMessageIds({
+    required String beaconId,
+    required String viewerId,
+    required int limit,
+    String? after,
+  }) async {
+    final messages = _db.beaconRoomMessages;
+    final query = _db.selectOnly(messages)
+      ..addColumns([messages.id])
+      ..where(messages.beaconId.equals(beaconId))
+      ..where(messages.threadItemId.isNull())
+      ..where(_canReadNotice(viewerId))
+      ..where(
+        CustomExpression<bool>(
+          'beacon_room_message.id IN (SELECT message_id FROM public.beacon_room_baton '
+          'WHERE status IN (${BatonStatus.collecting.smallintValue}, ${BatonStatus.taken.smallintValue}))',
+        ),
+      )
+      ..orderBy([OrderingTerm.asc(messages.id)])
+      ..limit(limit);
+    if (after != null) query.where(messages.id.isBiggerThanValue(after));
+    return [
+      for (final row in await query.get())
+        if (row.read(messages.id) case final String id) id,
+    ];
+  }
+
+  @override
   Future<List<Map<String, Object?>>> listMessageHistory({
     required String beaconId,
     required String viewerUserId,

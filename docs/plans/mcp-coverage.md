@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `c01_pg_test.dart` (Polls) and `l01_pg_test.dart` (Plan reads). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 162 |
+| full | 165 |
 | partial | 47 |
-| missing | 162 |
+| missing | 159 |
 | excluded | 122 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 140, partial 30, missing 148, excluded 19
+- GraphQL: full 143, partial 30, missing 145, excluded 19
 - REST/media: full 7, partial 2, missing 4, excluded 44
 - non-GQL: full 10, partial 15, missing 10, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -177,6 +177,14 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n02_pg_test.dart`
 - `screen.PostViewHostScreen` full: Open Post View Host Screen (navigation) — `tentura_post_state`
 
 Evidence: `packages/server/test/agent/parity/p01_pg_test.dart` compares HTTP MCP with the app's Post and Chat reads, mutations and persisted effects. Run `scripts/run_tests.sh server-files test/agent/parity/p01_pg_test.dart` with Docker for the isolated Hasura comparison. The first-responder list is author-only and paged by user ID. A former addressee can see only their own participation. Post membership and lifetime writes use `PostCase` with the grant's confirmation and outward limits; mute changes are private through `NotificationPreferenceCase`.
+
+## L01 Read Plans and obligations
+
+- `gql.BeaconPlanGet` full: Beacon Plan Get (query, beacon_plan) — `tentura_request_plan` (tentura.read)
+- `gql.BeaconPlanRevision` full: Beacon Plan Revision (query, beacon_plan) — `tentura_request_plan_revision` (tentura.read)
+- `gql.BeaconPlanRevisions` full: Beacon Plan Revisions (query, beacon_plan) — `tentura_request_plan_revisions` (tentura.read)
+
+Evidence: `packages/server/test/agent/parity/l01_pg_test.dart`. Run `scripts/run_tests.sh server-files test/agent/parity/l01_pg_test.dart` to compare authorized HTTP MCP reads with GraphQL snapshots and attention history, including removal and paging. The Plan tools require membership and recheck blocks. Links reuse visible child Requests; active Batons also require `discussions.read`. Request state shows only the viewer's live Plan obligations. Reads do not confirm changes or mark receipts seen.
 
 ## R01 Complete participants and admission
 
@@ -518,10 +526,7 @@ Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and Pos
 ### L02 Edit and execute Plans
 
 - `gql.BeaconPlanAck` missing: Beacon Plan Ack (mutation, beacon_plan)
-- `gql.BeaconPlanGet` missing: Beacon Plan Get (query, beacon_plan)
 - `gql.BeaconPlanRestore` missing: Beacon Plan Restore (mutation, beacon_plan)
-- `gql.BeaconPlanRevision` missing: Beacon Plan Revision (query, beacon_plan)
-- `gql.BeaconPlanRevisions` missing: Beacon Plan Revisions (query, beacon_plan)
 - `gql.BeaconPlanSave` missing: Beacon Plan Save (mutation, beacon_plan)
 - `gql.BeaconPlanStepCantMake` missing: Beacon Plan Step Cant Make (mutation, beacon_plan)
 - `gql.BeaconPlanStepSetDone` missing: Beacon Plan Step Set Done (mutation, beacon_plan)

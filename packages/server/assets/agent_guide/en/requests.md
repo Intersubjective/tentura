@@ -18,6 +18,14 @@ Use closure to record the outcome of work that took place. Use cancellation when
 
 Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions` and `links`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, such as `edit`, `close` and `forward`. `links` lists the child Requests you can see. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section may be filled in a later version.
 
+## Plans and obligations
+
+With `tentura.read`, the author, stewards and admitted participants can read a Request's Plan using `tentura_request_plan` with `request_id`. Add `step_id` to inspect one current step, for example after a completion message. The `links` page lists visible child Requests and, with `discussions.read`, open and taken Batons. Page with `links_limit` and `links_cursor`. Use a Baton's `messageId` as `message_id` in `tentura_discussion_read`.
+
+Call `tentura_request_plan_revisions` with `request_id` and `limit` for newest-first history. Pass each `nextCursor` as `cursor` until it is null. History and links default to 50 items, up to 100. Read a snapshot with `tentura_request_plan_revision` and `seq` from history or a revision message's `revisionSeq`. For a removed step, look in the preceding snapshot.
+
+Add `obligations` to `tentura_request_state`'s `expand` to see only your outstanding work: `planStepDue` or `planStepTurn` with `stepId`, or `planChangePending` with no step. Page with `obligations_limit` and `obligations_cursor`. Reading does not acknowledge changes or mark work seen.
+
 ## Reading conversations
 
 With `discussions.read`, read a discussion with `tentura_discussion_read`, passing `request_id` and `scope`: `discussion` for the members' chat (or a Post's chat, with the Post id as `request_id`) and `questions` for Questions. Items come newest first in pages; pass `nextCursor` back as `cursor`. Reading never marks anything as seen. To open one message, add its `message_id` with the same `request_id` and `scope`: you get that single item and `nextCursor` is `null`. A message you cannot see returns the same error as one that does not exist.

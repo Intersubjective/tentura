@@ -24,6 +24,8 @@ const _freeTextFields = {
   'senderName',
   'ownerName',
   'title',
+  'fromTitle',
+  'comment',
   'beaconTitle',
   'description',
   'body',

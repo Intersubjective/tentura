@@ -6662,6 +6662,209 @@
         }
       ]
     },
+    "tentura_request_plan": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "step_id": {
+            "type": "string"
+          },
+          "links_cursor": {
+            "type": "string"
+          },
+          "links_limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "revisionSeq": {
+            "type": "integer"
+          },
+          "changeSeq": {
+            "type": "integer"
+          },
+          "lastEditedById": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastEditedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "tickable": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "names": {
+            "type": "object"
+          },
+          "viewerPending": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "links": {
+            "type": "object",
+            "required": [
+              "items",
+              "nextCursor"
+            ]
+          }
+        },
+        "required": [
+          "revisionSeq",
+          "changeSeq",
+          "lastEditedById",
+          "lastEditedAt",
+          "editable",
+          "tickable",
+          "steps",
+          "members",
+          "names",
+          "viewerPending",
+          "links"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_plan_revision": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "seq"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "seq",
+          "kind",
+          "createdAt",
+          "steps"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "seq": 1
+        }
+      ]
+    },
+    "tentura_request_plan_revisions": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "names": {
+            "type": "object"
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "names",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_publish": {
       "inputSchema": {
         "type": "object",

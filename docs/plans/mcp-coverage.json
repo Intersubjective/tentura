@@ -2275,6 +2275,42 @@
         "request_not_found"
       ]
     },
+    "tentura_request_plan": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_plan_revision": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_plan_revisions": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
     "tentura_request_roster": {
       "kind": "read",
       "scopes": [
@@ -4110,16 +4146,23 @@
       "surface": "GraphQL",
       "operation": "BeaconPlanGet",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_plan.dart#QueryBeaconPlan.beaconPlan",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconPlanGet in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_get.graphql",
-      "outputSchema": "selection set of BeaconPlanGet (beaconPlan) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_get.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/domain/use_case/beacon_fork_brings_facts_pg_test.dart"
+      "authorization": "MCP tentura.read; BeaconPlanCase checks Request membership and blocks",
+      "inputSchema": "tentura_request_plan inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_request_plan outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/l01_pg_test.dart"
     },
     {
       "id": "gql.BeaconPlanRestore",
@@ -4144,16 +4187,23 @@
       "surface": "GraphQL",
       "operation": "BeaconPlanRevision",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_plan.dart#QueryBeaconPlan.beaconPlanRevision",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconPlanRevision in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_revision.graphql",
-      "outputSchema": "selection set of BeaconPlanRevision (beaconPlanRevision) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_revision.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "authorization": "MCP tentura.read; BeaconPlanCase checks Request membership and blocks",
+      "inputSchema": "tentura_request_plan_revision inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_request_plan_revision outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_revision"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/l01_pg_test.dart"
     },
     {
       "id": "gql.BeaconPlanRevisions",
@@ -4161,16 +4211,23 @@
       "surface": "GraphQL",
       "operation": "BeaconPlanRevisions",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_plan.dart#QueryBeaconPlan.beaconPlanRevisions",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconPlanRevisions in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_revisions.graphql",
-      "outputSchema": "selection set of BeaconPlanRevisions (beaconPlanRevisions) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_revisions.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "authorization": "MCP tentura.read; BeaconPlanCase checks Request membership and blocks",
+      "inputSchema": "tentura_request_plan_revisions inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_request_plan_revisions outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_revisions"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/l01_pg_test.dart"
     },
     {
       "id": "gql.BeaconPlanSave",

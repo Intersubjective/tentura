@@ -65,7 +65,9 @@ import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
+import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
@@ -605,6 +607,8 @@ class RootRouter {
     );
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
+      plans: GetIt.I<BeaconPlanCase>(),
+      planAttention: GetIt.I<PlanAttentionCase>(),
       searchField: FieldSearchReader(GetIt.I<TenturaDb>()).read,
       visibility: GetIt.I<FieldVisibilityCase>(),
       fieldRequests: GetIt.I<ConstellationFieldRequestsCase>(),

@@ -1795,6 +1795,24 @@ class BeaconRoomCase extends UseCaseBase {
     return (members: members, messages: messages, questions: questions);
   }
 
+  /// Links to active Discussion Batons, without opening or marking messages.
+  Future<List<String>> activeBatonMessageIds({
+    required String beaconId,
+    required String viewerId,
+    required int limit,
+    String? after,
+  }) async {
+    if (!await _canUseRoom(beaconId: beaconId, userId: viewerId)) {
+      return const [];
+    }
+    return _room.activeBatonMessageIds(
+      beaconId: beaconId,
+      viewerId: viewerId,
+      after: after,
+      limit: limit,
+    );
+  }
+
   /// Read history without opening a Post, creating Questions or marking seen.
   /// Null means unavailable; an accessible but unopened Questions scope is empty.
   /// A [messageId] narrows the page to that one message of the same scope.

@@ -233,6 +233,13 @@ abstract class BeaconRoomRepositoryPort {
     String beaconId,
   );
 
+  Future<List<String>> activeBatonMessageIds({
+    required String beaconId,
+    required String viewerId,
+    required int limit,
+    String? after,
+  });
+
   Future<List<Map<String, Object?>>> listMessageHistory({
     required String beaconId,
     required String viewerUserId,
