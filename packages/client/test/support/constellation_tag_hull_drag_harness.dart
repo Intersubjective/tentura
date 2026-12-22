@@ -140,7 +140,10 @@ final class _Layout implements SceneLayoutAlgorithm {
           id: switch (id) {
             final String id
                 when id.startsWith('fp:') &&
-                    hullDragPeople.contains(id.substring(3)) =>
+                    (hullDragPeople.contains(id.substring(3)) ||
+                        server.anchors.containsKey(
+                          ConstellationAnchorTarget.person(id.substring(3)),
+                        )) =>
               ScenePoint(
                 x: _personPosition(id.substring(3)).dx,
                 y: _personPosition(id.substring(3)).dy,
@@ -166,16 +169,19 @@ final class _Layout implements SceneLayoutAlgorithm {
   }
 }
 
+String hullDragPersonName(String id) => switch (id) {
+  'ann' => 'Анна',
+  'bob' => 'Борис',
+  'cid' => 'Вера',
+  'dan' => 'Денис',
+  'a1' => 'Alicia',
+  _ => 'Елена',
+};
+
 Map<String, dynamic> _peer(String id, {bool contactOnly = false}) => {
   '__typename': 'v2_ConstellationPeer',
   'id': id,
-  'displayName': switch (id) {
-    'ann' => 'Анна',
-    'bob' => 'Борис',
-    'cid' => 'Вера',
-    'dan' => 'Денис',
-    _ => 'Елена',
-  },
+  'displayName': hullDragPersonName(id),
   'contactOnly': contactOnly,
   'visible': !contactOnly,
   'presence': contactOnly ? 'contactOnly' : 'visible',
@@ -191,6 +197,7 @@ Map<String, dynamic> _fieldWire(
   ArrangeAnchorRepository server, {
   required List<String> unreachablePeerIds,
   required Map<String, dynamic> extraFieldData,
+  required List<String> people,
 }) => {
   '__typename': 'query_root',
   'constellationField': {
@@ -199,15 +206,15 @@ Map<String, dynamic> _fieldWire(
     'context': '',
     'peersCapped': false,
     'requestsCapped': false,
-    'directContactIds': hullDragPeople,
+    'directContactIds': people,
     // Unreachable peers are tagged contacts the server lists as contact-only:
     // the map draws no node for them.
     'peers': [
-      for (final id in hullDragPeople) _peer(id),
+      for (final id in people) _peer(id),
       for (final id in unreachablePeerIds) _peer(id, contactOnly: true),
     ],
     'edges': [
-      for (final id in hullDragPeople)
+      for (final id in people)
         {
           '__typename': 'v2_ConstellationTrustEdge',
           'src': 'ego',
@@ -295,6 +302,9 @@ Future<void> withHullDragField(
   // Replaces the default tag membership: tag id -> member ids, one own tag
   // per entry in map order.
   Map<String, List<String>>? tagMembers,
+  Map<String, String> tagNames = const {},
+  // Extra saved contacts for fixtures that need surrounding map obstacles.
+  List<String> additionalPeople = const [],
   // Tagged people the server lists but the map does not draw.
   List<String> unreachablePeerIds = const [],
   // Keeps the mocked wire open for the whole test body, so a test can change
@@ -313,6 +323,8 @@ Future<void> withHullDragField(
   Brightness brightness = Brightness.light,
   // The test surface; the phone by default, a desktop window on request.
   Size surface = kPhoneSurface,
+  // Leave the actual startup fit in place instead of setting a test camera.
+  bool useDefaultCamera = false,
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -423,6 +435,7 @@ Future<void> withHullDragField(
           server,
           unreachablePeerIds: unreachablePeerIds,
           extraFieldData: extraFieldData,
+          people: [...hullDragPeople, ...additionalPeople],
         ),
         'PersonTags' => {
           '__typename': 'query_root',
@@ -433,7 +446,7 @@ Future<void> withHullDragField(
                 ]
               : [
                   for (final (i, id) in tagMembers.keys.indexed)
-                    _tag(id, 'Тег $id', i),
+                    _tag(id, tagNames[id] ?? 'Тег $id', i),
                 ],
         },
         'PersonTagMemberships' => {
@@ -529,18 +542,20 @@ Future<void> withHullDragField(
       );
       await pumpHullDragFrames(tester);
     }
-    // Put the saved triangle in view at 1:1 scale, as after a user zooms
-    // and pans to it. All subsequent input goes through the Field widget.
-    final viewer = tester.widget<InteractiveViewer>(
-      find.byType(InteractiveViewer),
-    );
-    viewer.transformationController!.value = Matrix4.identity()
-      ..setTranslationRaw(
-        surface.width / 2 - kConstellationCanvasCentre,
-        surface.height / 2 - kConstellationCanvasCentre - 100,
-        0,
+    if (!useDefaultCamera) {
+      // Put the saved triangle in view at 1:1 scale, as after a user zooms
+      // and pans to it. All subsequent input goes through the Field widget.
+      final viewer = tester.widget<InteractiveViewer>(
+        find.byType(InteractiveViewer),
       );
-    await pumpHullDragFrames(tester);
+      viewer.transformationController!.value = Matrix4.identity()
+        ..setTranslationRaw(
+          surface.width / 2 - kConstellationCanvasCentre,
+          surface.height / 2 - kConstellationCanvasCentre - 100,
+          0,
+        );
+      await pumpHullDragFrames(tester);
+    }
     expect(
       sent.map((request) => request.operationName),
       containsAll([
