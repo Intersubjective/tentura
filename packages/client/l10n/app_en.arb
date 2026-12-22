@@ -10861,9 +10861,9 @@
   "@constellationPresenceOnline": {
     "context": "Field legend: the soft green pulsing halo around a person who is online now"
   },
-  "constellationPresenceOnlineHint": "A soft green pulse around a friend means they are online now.",
+  "constellationPresenceOnlineHint": "A soft green pulse means this person is online. Text view and the person panel also show Online.",
   "@constellationPresenceOnlineHint": {
-    "context": "Field legend: one-sentence hint for the online presence halo; only friends and people you share a Request chat with show it"
+    "context": "Field legend: how to spot online status on the map, in Text view, and in the person panel"
   },
   "constellationFieldNewChip": "New",
   "@constellationFieldNewChip": {

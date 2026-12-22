@@ -6865,7 +6865,7 @@
   "constellationTrustContactOnly": "Вы доверяете · Вне вашего видимого поля",
   "constellationTrustContactOnlyHint": "Вы доверяете этому человеку, но контакт вне вашего видимого поля.",
   "constellationPresenceOnline": "Сейчас в сети",
-  "constellationPresenceOnlineHint": "Мягкое зелёное свечение вокруг друга значит, что он сейчас в сети.",
+  "constellationPresenceOnlineHint": "Мягкое зелёное свечение означает, что человек в сети. Статус «В сети» также виден в текстовом виде и в карточке человека.",
   "constellationFieldNewChip": "Новый",
   "constellationFieldNewLegend": "Новый на вашем поле",
   "constellationFieldNewLegendHint": "Человек, который появился на вашем поле за последнюю неделю и которого вы ещё не открывали.",

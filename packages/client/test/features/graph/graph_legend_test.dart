@@ -465,7 +465,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.text(
-        'A soft green pulse around a friend means they are online now.',
+        'A soft green pulse means this person is online. '
+        'Text view and the person panel also show Online.',
       ),
       findsOneWidget,
     );
@@ -514,7 +515,8 @@ void main() {
       'Joins a request to the person who asked for help.',
       "You and this person see each other through the trust network, but the Field can't show the path between you.",
       'Shown while someone is selected: a double line joins them to each person on the Field they trust both ways.',
-      'A soft green pulse around a friend means they are online now.',
+      'A soft green pulse means this person is online. '
+          'Text view and the person panel also show Online.',
       'Someone who appeared on your Field in the last week and you have not opened yet.',
       "Something new here: a Request or Post you haven't opened, or new messages in it.",
     ]);

@@ -28,6 +28,7 @@ import 'constellation_anchor_controls.dart';
 import '../../domain/entity/constellation_field_target_kind.dart';
 import 'constellation_no_contacts.dart';
 import 'constellation_overflow_group.dart';
+import 'constellation_presence_halo_layer.dart';
 import 'constellation_request_label.dart';
 import 'constellation_request_status_marker.dart';
 
@@ -669,12 +670,17 @@ class _PersonRow extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ConstellationPersonPresenceBuilder(
+    personId: isViewer || profile == null ? null : id,
+    builder: _buildRow,
+  );
+
+  Widget _buildRow(BuildContext context, bool online) {
     final tt = context.tt;
     final theme = Theme.of(context);
     final l10n = L10n.of(context)!;
     final profile = this.profile;
-    final status = this.status;
+    final status = this.status ?? (online ? l10n.chatPresenceOnline : null);
     final label = Text(
       name,
       style: theme.textTheme.titleSmall?.copyWith(

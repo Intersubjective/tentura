@@ -48,6 +48,19 @@ bond/temporary peers, then trust depth and id. Performance measurements are
 deferred by the
 [owner's release decision](../plans/people-tags-implementation-journal.md).
 
+### Online status
+
+A soft green halo on the map means a person is online. The same **Online**
+status appears in their Text view row and under their name in the open person
+panel. It disappears when they go offline; the Field shows neither an offline
+label nor a last-seen time.
+
+The Field sends one watch for its mapped contacts, mutual-trust peers and bond
+peers, including indirect bond peers. The server decides whose status it may
+return. The watch excludes the viewer, temporary and account-less people, and
+people not on the map. The client replaces the watch only when that set changes
+and drops it while the Field is hidden.
+
 ### Semantic zoom (phase 3)
 
 Client **7.56.0** enables one shared zoom level across the map and overlay:
