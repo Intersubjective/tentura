@@ -11,6 +11,7 @@ import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_overflow_menu.dart';
 import 'package:tentura/features/beacon_threads/ui/bloc/room_cubit.dart';
+import 'package:tentura/features/beacon_plan/domain/entity/beacon_plan.dart';
 import 'package:tentura/features/beacon_plan/ui/bloc/plan_cubit.dart';
 import 'package:tentura/features/beacon_plan/ui/widget/beacon_plan_page.dart';
 import 'package:tentura/features/beacon_threads/ui/widget/beacon_room_body.dart'
@@ -266,6 +267,15 @@ VoidCallback? beaconViewRoomUpdatePlanAction({
       unawaited(showBeaconRoomUpdatePlanSheet(context, roomCubit, l10n));
 }
 
+/// Overflow «Update plan» only when the Request already has plan steps (#1632).
+VoidCallback? beaconViewOverflowUpdatePlanAction({
+  required VoidCallback? roomUpdatePlanAction,
+  required BeaconPlan? plan,
+}) {
+  if (roomUpdatePlanAction == null) return null;
+  return beaconPlanHasSteps(plan) ? roomUpdatePlanAction : null;
+}
+
 Widget beaconViewAppBarOverflow({
   required BuildContext context,
   required BeaconViewState state,
@@ -321,7 +331,8 @@ Widget beaconViewAppBarOverflow({
     builder: (context, beaconState) => BlocBuilder<PlanCubit, PlanState>(
       bloc: planCubit,
       buildWhen: (p, c) =>
-          canAddPlan(beaconState, p) != canAddPlan(beaconState, c),
+          canAddPlan(beaconState, p) != canAddPlan(beaconState, c) ||
+          beaconPlanHasSteps(p.plan) != beaconPlanHasSteps(c.plan),
       builder: (context, planState) => menu(
         onAddPlan: canAddPlan(beaconState, planState)
             ? () => pages.open(BeaconPlanPage.edit)
@@ -362,10 +373,13 @@ Widget _beaconViewAppBarOverflowMenu({
     onSaved: onItemsTabRefresh,
     inRoomSurface: showRoomActions,
   );
-  final onUpdatePlan = beaconViewRoomUpdatePlanAction(
-    context: context,
-    roomCubit: roomCubit,
-    inRoomSurface: showRoomActions,
+  final onUpdatePlan = beaconViewOverflowUpdatePlanAction(
+    roomUpdatePlanAction: beaconViewRoomUpdatePlanAction(
+      context: context,
+      roomCubit: roomCubit,
+      inRoomSurface: showRoomActions,
+    ),
+    plan: planCubit?.state.plan,
   );
   // Overflow is only mounted when request content is loaded (see call sites).
   final onForward = beaconViewForwardOverflowAction(

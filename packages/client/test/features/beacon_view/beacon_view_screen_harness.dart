@@ -36,6 +36,7 @@ import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_capabilities.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_page.dart';
@@ -234,7 +235,7 @@ class BeaconViewRecordingRoomCubit extends Mock implements RoomCubit {
          firstLoadDone: true,
        );
 
-  final RoomState _state;
+  RoomState _state;
   final Completer<void> closeCompleter;
   int closeCallCount = 0;
   bool _isClosed = false;
@@ -270,6 +271,17 @@ class BeaconViewRecordingRoomCubit extends Mock implements RoomCubit {
   void prepareThreadScroll({String? messageId, String? coordinationItemId}) {
     prepareThreadScrollCalls++;
     lastScrollMessageId = messageId;
+  }
+
+  @override
+  void syncBeaconStatus(BeaconStatus status, {String? authorId}) {
+    _state = _state.copyWith(
+      beaconStatus: status,
+      beaconAuthorId: authorId ?? _state.beaconAuthorId,
+      myUserId: _state.myUserId.isNotEmpty
+          ? _state.myUserId
+          : (authorId ?? _state.myUserId),
+    );
   }
 }
 
