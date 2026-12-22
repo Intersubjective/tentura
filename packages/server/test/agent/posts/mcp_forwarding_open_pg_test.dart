@@ -4,11 +4,12 @@ library;
 import 'package:test/test.dart';
 
 import '../mcp/mcp_knowledge_pg_fixture.dart'
-    show KnowledgeViewer, startKnowledgeHasura;
+    show KnowledgeViewer, knowledgeHasuraSkipReason, startKnowledgeHasura;
 import '../requests/mcp_forward_controls_fixture.dart';
 import 'mcp_post_lifecycle_pg_fixture.dart' show appClose, expire;
 
 Future<void> main() async {
+  final noHasura = await knowledgeHasuraSkipReason();
   await registerGrantTests('open_forwarding', (fixture) {
     late RequestPgFixture author;
     setUp(() async => author = await controlGrant(fixture()));
@@ -28,6 +29,10 @@ Future<void> main() async {
         before['beacon_forward_edge'],
       );
     }
+
+    test('an author can enable forwarding without sending the Post', () async {
+      await open(await controlPost(author));
+    });
 
     // The policy is exposed by the app's Hasura read, not postSummary.
     // This is required evidence, not an optional second check of the SQL.
@@ -50,6 +55,7 @@ Future<void> main() async {
         await open(id);
         expect(await policy(), 1);
       },
+      skip: noHasura,
       timeout: const Timeout(Duration(minutes: 2)),
     );
 

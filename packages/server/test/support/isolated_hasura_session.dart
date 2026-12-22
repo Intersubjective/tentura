@@ -46,6 +46,19 @@ final class IsolatedHasuraSession {
       ? null
       : 'Docker not available: the isolated Hasura reads of this test need it';
 
+  /// [skipReasonWithoutDocker] for a suite that is cited as evidence. CI's
+  /// Docker-less pg shards still run its other tests, with [evidence] reported
+  /// as not run; a local run must never claim complete evidence without
+  /// Hasura, so it throws.
+  static Future<String?> evidenceSkipReason(String evidence) async {
+    final noHasura = await skipReasonWithoutDocker();
+    if (noHasura == null) return null;
+    final reason = 'NOT RUN: $evidence: $noHasura';
+    if (Platform.environment['CI'] != 'true') throw StateError(reason);
+    stderr.writeln(reason);
+    return reason;
+  }
+
   static Future<IsolatedHasuraSession> start({
     required Env databaseEnv,
     required String jwtPublicPem,

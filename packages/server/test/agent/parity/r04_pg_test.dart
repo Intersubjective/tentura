@@ -3,6 +3,7 @@ library;
 
 import 'package:test/test.dart';
 
+import '../../support/isolated_hasura_session.dart';
 import '../mcp/mcp_forwarding_controls_inventory_test.dart' as inventory;
 import '../mcp/mcp_routing_mute_pg_test.dart' as routing;
 import '../posts/mcp_forwarding_open_pg_test.dart' as availability;
@@ -18,6 +19,9 @@ import '../requests/mcp_share_cancel_pg_test.dart' as cancellation;
 import '../requests/mcp_share_update_pg_test.dart' as update;
 
 Future<void> main() async {
+  await IsolatedHasuraSession.evidenceSkipReason(
+    'app read of an opened forwarding policy',
+  );
   await inventory.main();
   await update.main();
   await cancellation.main();

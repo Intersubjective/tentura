@@ -512,28 +512,43 @@ WHERE beacon_id = '$_request' AND user_id = '$_candB'
       expect(stamp.single[0], isNotNull);
     });
 
-    test('concurrent final answers notify the author exactly once', () async {
-      for (var round = 0; round < 10; round++) {
-        await _resetFixture(writer);
-        final baton = await createOnRequest();
+    // Needs overlapping transactions; the shared handle stays at the suite's
+    // pool size 1 for the rest of the file.
+    test(
+      'concurrent final answers notify the author exactly once',
+      tags: [
+        'multi-connection',
+      ],
+      () async {
+        final race = openMultiConnectionPgDatabase(target);
+        addTearDown(race.db.close);
+        final raceCase = _buildCase(race.db, race.env);
+        for (var round = 0; round < 10; round++) {
+          await _resetFixture(writer);
+          final baton = await createOnRequest();
 
-        await Future.wait([
-          batonCase.respond(actorId: _candA, batonId: baton.id, canHelp: true),
-          batonCase.respond(actorId: _candB, batonId: baton.id, canHelp: false),
-        ]);
+          await Future.wait([
+            raceCase.respond(actorId: _candA, batonId: baton.id, canHelp: true),
+            raceCase.respond(
+              actorId: _candB,
+              batonId: baton.id,
+              canHelp: false,
+            ),
+          ]);
 
-        expect(
-          await _receiptRecipients(writer, 'batonAllAnswered'),
-          [_author],
-          reason: 'round $round',
-        );
-        expect(
-          await _count(writer, 'notification_outbox'),
-          2 + 1,
-          reason: 'round $round: two batonAsked plus one batonAllAnswered',
-        );
-      }
-    });
+          expect(
+            await _receiptRecipients(writer, 'batonAllAnswered'),
+            [_author],
+            reason: 'round $round',
+          );
+          expect(
+            await _count(writer, 'notification_outbox'),
+            2 + 1,
+            reason: 'round $round: two batonAsked plus one batonAllAnswered',
+          );
+        }
+      },
+    );
 
     group('update', () {
       const newAsk = 'Who can bring the big ladder?';

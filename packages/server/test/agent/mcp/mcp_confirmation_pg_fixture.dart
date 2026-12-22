@@ -36,7 +36,15 @@ final class ConfirmationPgFixture {
   final Map<String, String> outwardTextFields;
   OAuthAuthorizeFixture oauth;
   late McpProbe probe;
-  DateTime now = DateTime.now();
+  DateTime? _fixedNow;
+
+  /// The time [call] runs at: the real time, until a test sets another one.
+  /// Reads through other fixtures run at the real time, and the burst limit
+  /// refuses a call from an earlier minute than the grant's last one, so a
+  /// clock frozen by default would fail a test that crosses a minute boundary.
+  DateTime get now => _fixedNow ?? DateTime.now();
+  set now(DateTime value) => _fixedNow = value;
+
   int toolInvocations = 0;
   void Function()? beforeOutwardEffect;
 
@@ -86,7 +94,7 @@ CREATE TABLE public.test_mcp_confirmation_effect (
         fixture
           ..toolInvocations = 0
           ..beforeOutwardEffect = null
-          ..now = DateTime.now();
+          .._fixedNow = null;
       });
       tests(() => fixture);
     }
