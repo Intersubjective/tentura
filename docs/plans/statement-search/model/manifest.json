@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "sourceCommit": "84263d2",
+  "encoderVersion": "gemma-mini20-int8a4-v1",
+  "backgroundVersion": "nl-en-ru-v1",
+  "distributionApproved": false,
+  "runtimeName": "onnxruntime",
+  "runtimeVersion": "1.32.0",
+  "pooling": "sentence_embedding",
+  "normalization": "l2",
+  "truncation": 256,
+  "dimension": 768,
+  "queryPrompt": "task: search result | query: ",
+  "passagePrompt": "title: none | text: ",
+  "files": [
+    {
+      "path": "onnx/model_quantized_acc4.onnx",
+      "sha256": "312a40106c1274e0719c350f00a6b8ab10b5b5f5b8572124ee936ac7e2079393",
+      "size": 499304
+    },
+    {
+      "path": "onnx/model_quantized.onnx_data",
+      "sha256": "40f2e0d8570038a731e81e4201b88e4f13e7fcce876cf1dfbe6e56c2bd101183",
+      "size": 224556704
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "35658dead2e1f34cc93a1d6e498e416da2e445743d2836d215d1905eb3743ea1",
+      "size": 7196791
+    }
+  ],
+  "license": {
+    "id": "Apache-2.0",
+    "source": "https://huggingface.co/ichorid/embeddinggemma-2-mini-ru-en-nl-ONNX",
+    "files": [
+      {
+        "path": "docs/plans/statement-search/model/LICENSE",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "path": "docs/plans/statement-search/model/NOTICE",
+        "sha256": "2cc72336a06a2f79372b5e0297945962a95d93844bf3d673064d603ef28ae0f3"
+      }
+    ]
+  },
+  "background": {
+    "path": "docs/plans/statement-search/model/background.json",
+    "sha256": "6e0ce4a75bea65e4428020f4110a54aa05265e2e4c0d06596de2abf155dc01b9"
+  }
+}

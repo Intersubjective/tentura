@@ -1,0 +1,12 @@
+EmbeddingGemma-2, Apache License 2.0
+
+Base model: Google DeepMind, https://huggingface.co/google/embeddinggemma-2
+Base license notice: https://ai.google.dev/gemma/docs/gemma_4_license
+ONNX export: https://huggingface.co/onnx-community/embeddinggemma-2-ONNX
+Local derivative: https://huggingface.co/ichorid/embeddinggemma-2-mini-ru-en-nl-ONNX
+
+The unofficial derivative retains the text encoder, trims and renumbers
+its vocabulary for Dutch, English and Russian, remaps the embeddings and
+replaces the quantized gather operation. The selected int8 graph uses
+MatMulNBits accuracy level 4 and shares its external weights with the
+standard quantized graph. No model files are included here.

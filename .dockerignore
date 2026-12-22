@@ -21,3 +21,5 @@
 packages/*/build
 packages/*/coverage
 packages/server/bin/cli-build
+
+packages/server/models/encoder/

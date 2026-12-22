@@ -1,0 +1,10 @@
+{
+  "manifest": "docs/plans/statement-search/model/manifest.json",
+  "reference": "docs/plans/statement-search/model/reference.json",
+  "cliContract": {
+    "usage": "bash scripts/statement_search/model_manifest.sh [--verify | --compare FILE] [--manifest FILE] [--bundle DIR]",
+    "--verify": "Check the manifest and supplied local bundle without encoding. Print the manifest SHA-256 on success.",
+    "--compare FILE": "Model-free comparison of observed reference-format JSON against the committed reference. No sibling or bundle. Compare every query, passage and passage mean. Exit 0 within CPU tolerance and print per-language query and passage counts and the largest absolute difference; exit 1 above tolerance and name the affected entry.",
+    "default": "Reproduce with the pinned checkout and local bundle and apply the same comparison. Exit 3 and report unavailable when required inputs are absent."
+  }
+}
