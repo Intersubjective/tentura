@@ -616,6 +616,7 @@ class RootRouter {
       GetIt.I<PeopleTagsCase>(),
     );
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
+    late final agentBeacons = AgentBeaconReadRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
       plans: GetIt.I<BeaconPlanCase>(),
       planAttention: GetIt.I<PlanAttentionCase>(),
@@ -662,7 +663,7 @@ class RootRouter {
       profileLookup: GetIt.I<UserProfileBatchLookup>(),
       forwardContext: GetIt.I<ForwardCandidateContextCase>(),
       candidateFamiliarity: familiarity,
-      beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
+      beacons: agentBeacons,
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),
       authorInvites: GetIt.I<AuthorInviteCase>(),
       room: GetIt.I<BeaconRoomCase>(),
@@ -674,6 +675,7 @@ class RootRouter {
     late final requestWrites = McpRequestWrites(
       GetIt.I<BeaconCase>(),
       GetIt.I<ClosureCase>(),
+      GetIt.I<CapabilityRoutingCase>(),
       GetIt.I<CommitmentQueryCase>(),
       GetIt.I<CoordinationCase>(),
       GetIt.I<HelpOfferCase>(),
@@ -687,6 +689,7 @@ class RootRouter {
       GetIt.I<BeaconRoomCase>(),
       candidates.allKnown,
       GetIt.I<BeaconPlanCase>(),
+      agentBeacons.setArchived,
     );
     late final mcp = McpStubController(
       resource: _mcpResource,

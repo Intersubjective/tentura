@@ -62,7 +62,7 @@ ORDER BY m.created_at NULLS FIRST, m.id
     String? after,
     int limit = 50,
   }) => _database.withTransaction(() async {
-    await _suppressNoteTextLogging();
+    await DbSpanDatabase.suppressPrivateTextLogging(_database);
     final escaped = query
         .replaceAll('!', '!!')
         .replaceAll('%', '!%')
@@ -113,7 +113,7 @@ LIMIT $4
     String body,
   ) async {
     requireOwnerGraphScope(_database, scope, ownerId);
-    await _suppressNoteTextLogging();
+    await DbSpanDatabase.suppressPrivateTextLogging(_database);
     // Lock the referenced rows through the write, including when an account
     // is being erased outside the owner scope.
     final count = await DbSpanDatabase.withoutStatementLogging(
@@ -140,15 +140,6 @@ SET body = EXCLUDED.body, revision = n.revision + 1, updated_at = now()
     );
     return count != 0;
   }
-
-  // Apply only within a transaction, so pooled connections retain their
-  // defaults after a save or a search that can contain private note text.
-  Future<void> _suppressNoteTextLogging() => _database.customStatement('''
-SELECT set_config('log_parameter_max_length', '0', true),
-       set_config('log_parameter_max_length_on_error', '0', true),
-       set_config('log_error_verbosity', 'terse', true),
-       set_config('auto_explain.log_min_duration', '-1', true)
-''');
 
   @override
   Future<bool> delete(

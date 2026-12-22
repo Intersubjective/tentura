@@ -138,10 +138,16 @@ WHERE beacon_id = $1 AND status = 2
     required int epoch,
   }) => _database.customUpdate(
     r'''
-UPDATE public.beacon_closure
-SET closes_at = closes_at + interval '7 days',
-    extensions_used = extensions_used + 1
-WHERE beacon_id = $1 AND epoch = $2
+WITH extended AS (
+  UPDATE public.beacon_closure
+  SET closes_at = closes_at + interval '7 days',
+      extensions_used = extensions_used + 1
+  WHERE beacon_id = $1 AND epoch = $2
+  RETURNING beacon_id
+)
+-- Refresh the Request through its normal entity-change trigger, just as
+-- opening, cancelling and finalizing a Final check do via status changes.
+UPDATE public.beacon SET updated_at = now() WHERE id IN (SELECT beacon_id FROM extended)
 ''',
     variables: [Variable<String>(beaconId), Variable<int>(epoch)],
   );

@@ -16,6 +16,7 @@ import 'package:tentura_server/domain/port/notification_outbox_repository_port.d
 import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/phantom_repository_port.dart';
 import 'package:tentura_server/domain/port/private_object_gc_port.dart';
+import 'package:tentura_server/domain/port/statement_moderation_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/port/verified_contact_rekey_port.dart';
 import 'package:tentura_server/domain/use_case/plan_step_sweep_case.dart';
@@ -80,6 +81,7 @@ final class TaskWorkerCase extends UseCaseBase {
     PostExpirySweepCase postExpirySweep,
     PostExpiryWarningSweepCase postExpiryWarningSweep,
     AttentionCaptureSettlementCase attentionCaptureSettlement, {
+    StatementModerationPort? statementModeration,
     PhantomRepositoryPort? phantomRepository,
     PhantomMergeCase? phantomMerge,
     PhantomForwardDeliveryCase? phantomForwardDelivery,
@@ -118,6 +120,7 @@ final class TaskWorkerCase extends UseCaseBase {
       postExpirySweep: postExpirySweep,
       postExpiryWarningSweep: postExpiryWarningSweep,
       attentionCaptureSettlement: attentionCaptureSettlement,
+      statementModeration: statementModeration,
       phantomRepository: phantomRepository,
       phantomMerge: phantomMerge,
       phantomForwardDelivery: phantomForwardDelivery,
@@ -161,6 +164,7 @@ final class TaskWorkerCase extends UseCaseBase {
     this._postExpirySweep,
     this._postExpiryWarningSweep,
     this._attentionCaptureSettlement,
+    this._statementModeration,
     this._phantomRepository,
     this._phantomMerge,
     this._phantomForwardDelivery,
@@ -202,6 +206,7 @@ final class TaskWorkerCase extends UseCaseBase {
   final PostExpirySweepCase? _postExpirySweep;
   final PostExpiryWarningSweepCase? _postExpiryWarningSweep;
   final AttentionCaptureSettlementCase? _attentionCaptureSettlement;
+  final StatementModerationPort? _statementModeration;
   final PhantomRepositoryPort? _phantomRepository;
   final PhantomMergeCase? _phantomMerge;
   final PhantomForwardDeliveryCase? _phantomForwardDelivery;
@@ -324,6 +329,10 @@ final class TaskWorkerCase extends UseCaseBase {
     _Job(
       const Duration(minutes: 10),
       (now) => _emailDigestCase.runDue(now: now),
+    ),
+    _Job(
+      const Duration(hours: 6),
+      (now) => _statementModeration?.deleteExpired(now),
     ),
     // Notification outbox retention (delete read+emailed rows older than 30d).
     _Job(

@@ -68,4 +68,4 @@ Future<void> main() => RequestPgFixture.register('request_reopen', (fixture) {
       );
     }
   });
-});
+}, grouped: true);

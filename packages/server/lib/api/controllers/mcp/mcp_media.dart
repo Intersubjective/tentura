@@ -26,7 +26,7 @@ const mcpAttachmentReadName = 'tentura_attachment_read';
 
 const _string = {'type': 'string'};
 const _integer = {'type': 'integer'};
-const _file = {
+const mcpInlineFileSchema = {
   'type': 'object',
   'properties': {
     'name': _string,
@@ -255,7 +255,7 @@ Map<String, McpPrincipalTool> mcpMedia(
         'properties': {
           'operation_id': _string,
           'post_id': _string,
-          'file': _file,
+          'file': mcpInlineFileSchema,
         },
         'required': ['operation_id', 'post_id', 'file'],
         'additionalProperties': false,
@@ -362,7 +362,7 @@ Map<String, McpPrincipalTool> mcpMedia(
           'operation_id': _string,
           'request_id': _string,
           'message_id': _string,
-          'file': _file,
+          'file': mcpInlineFileSchema,
           'confirm': {'type': 'boolean'},
         },
         'required': ['operation_id', 'request_id', 'message_id', 'file'],

@@ -18,6 +18,8 @@ const _discussionFields = {
 
 const _freeTextFields = {
   'roleLabel',
+  'offerText',
+  'story',
   'displayName',
   'fileName',
   'authorTitle',

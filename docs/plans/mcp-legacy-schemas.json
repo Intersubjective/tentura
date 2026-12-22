@@ -6782,6 +6782,41 @@
         }
       ]
     },
+    "tentura_request_archive": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-archive",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_author_invites": {
       "inputSchema": {
         "type": "object",
@@ -6854,6 +6889,43 @@
         }
       ]
     },
+    "tentura_request_cancel": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-cancel",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_close": {
       "inputSchema": {
         "type": "object",
@@ -6890,6 +6962,86 @@
       },
       "legacyCalls": [
         {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_close_now": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "expected_epoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_epoch"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-close_now",
+          "request_id": "B0a1b2c3d4e5f",
+          "expected_epoch": 1
+        }
+      ]
+    },
+    "tentura_request_delete": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-delete",
           "request_id": "B0a1b2c3d4e5f"
         }
       ]
@@ -7087,6 +7239,238 @@
         {
           "operation_id": "legacy-request-draft",
           "title": "Legacy-shaped draft"
+        }
+      ]
+    },
+    "tentura_request_edit": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 60
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "needs": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "transport",
+                "storage",
+                "pickup_delivery",
+                "tools",
+                "physical_help",
+                "calls",
+                "translation",
+                "writing",
+                "negotiation",
+                "introductions",
+                "local_knowledge",
+                "legal_navigation",
+                "medical_navigation",
+                "documents",
+                "verification",
+                "pets",
+                "childcare",
+                "eldercare",
+                "emotional_support",
+                "hosting",
+                "money",
+                "food",
+                "housing",
+                "equipment",
+                "workspace",
+                "tech_help",
+                "repair",
+                "manual_work",
+                "software",
+                "design",
+                "admin_paperwork",
+                "tank",
+                "healer",
+                "dps",
+                "support",
+                "scout",
+                "crafter",
+                "bard",
+                "summoner",
+                "raid_leader",
+                "gm",
+                "time",
+                "contact",
+                "orders",
+                "gig",
+                "job",
+                "other"
+              ]
+            }
+          },
+          "primary_need": {
+            "enum": [
+              "transport",
+              "storage",
+              "pickup_delivery",
+              "tools",
+              "physical_help",
+              "calls",
+              "translation",
+              "writing",
+              "negotiation",
+              "introductions",
+              "local_knowledge",
+              "legal_navigation",
+              "medical_navigation",
+              "documents",
+              "verification",
+              "pets",
+              "childcare",
+              "eldercare",
+              "emotional_support",
+              "hosting",
+              "money",
+              "food",
+              "housing",
+              "equipment",
+              "workspace",
+              "tech_help",
+              "repair",
+              "manual_work",
+              "software",
+              "design",
+              "admin_paperwork",
+              "tank",
+              "healer",
+              "dps",
+              "support",
+              "scout",
+              "crafter",
+              "bard",
+              "summoner",
+              "raid_leader",
+              "gm",
+              "time",
+              "contact",
+              "orders",
+              "gig",
+              "job",
+              "other"
+            ]
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deadline_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "context": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "long": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "address_label": {
+            "type": "string"
+          },
+          "is_discoverable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-edit",
+          "request_id": "B0a1b2c3d4e5f",
+          "title": "Library pickup"
+        }
+      ]
+    },
+    "tentura_request_extend": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "expected_epoch": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_epoch"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-extend",
+          "request_id": "B0a1b2c3d4e5f",
+          "expected_epoch": 1
         }
       ]
     },
@@ -7411,6 +7795,128 @@
       "legacyCalls": [
         {
           "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_media_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "image_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cover_image_id": {
+            "type": "string"
+          },
+          "cover_source": {
+            "enum": [
+              "photo",
+              "symbol"
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "image_ids",
+          "cover_source"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-media_set",
+          "request_id": "B0a1b2c3d4e5f",
+          "image_ids": [],
+          "cover_source": "photo"
+        }
+      ]
+    },
+    "tentura_request_media_stage": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "file": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "base64": {
+                "type": "string",
+                "contentEncoding": "base64"
+              }
+            },
+            "required": [
+              "name",
+              "mime_type",
+              "base64"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "image_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "image_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-media_stage",
+          "request_id": "B0a1b2c3d4e5f",
+          "file": {
+            "name": "sample.png",
+            "mime_type": "image/png",
+            "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+          }
         }
       ]
     },
@@ -8356,6 +8862,366 @@
         }
       ]
     },
+    "tentura_request_review": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "epoch": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "author",
+              "voter",
+              "member"
+            ]
+          },
+          "closesAt": {
+            "type": "string"
+          },
+          "earlyCloseAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extensionsUsed": {
+            "type": "integer"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "myMarks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "story": {
+            "type": "object"
+          },
+          "canCloseNow": {
+            "type": "boolean"
+          },
+          "canReopen": {
+            "type": "boolean"
+          },
+          "mySupport": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inCalcText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "result"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_review_act": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "expected_epoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "enum": [
+              "outcome",
+              "story",
+              "split",
+              "acknowledge",
+              "mark",
+              "support",
+              "done",
+              "skip"
+            ]
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "notDone",
+              "cantJudge",
+              "clear"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user_id": {
+                  "type": "string"
+                },
+                "pct": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "user_id",
+                "pct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "transport",
+                "storage",
+                "pickup_delivery",
+                "tools",
+                "physical_help",
+                "calls",
+                "translation",
+                "writing",
+                "negotiation",
+                "introductions",
+                "local_knowledge",
+                "legal_navigation",
+                "medical_navigation",
+                "documents",
+                "verification",
+                "pets",
+                "childcare",
+                "eldercare",
+                "emotional_support",
+                "hosting",
+                "money",
+                "food",
+                "housing",
+                "equipment",
+                "workspace",
+                "tech_help",
+                "repair",
+                "manual_work",
+                "software",
+                "design",
+                "admin_paperwork",
+                "tank",
+                "healer",
+                "dps",
+                "support",
+                "scout",
+                "crafter",
+                "bard",
+                "summoner",
+                "raid_leader",
+                "gm",
+                "time",
+                "contact",
+                "orders",
+                "gig",
+                "job",
+                "other"
+              ]
+            }
+          },
+          "attribution": {
+            "enum": [
+              "named",
+              "anonymous"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "expected_epoch",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "released": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-review",
+          "action": "done",
+          "expected_epoch": 1
+        }
+      ]
+    },
+    "tentura_request_review_revoke": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "tag": {
+            "enum": [
+              "transport",
+              "storage",
+              "pickup_delivery",
+              "tools",
+              "physical_help",
+              "calls",
+              "translation",
+              "writing",
+              "negotiation",
+              "introductions",
+              "local_knowledge",
+              "legal_navigation",
+              "medical_navigation",
+              "documents",
+              "verification",
+              "pets",
+              "childcare",
+              "eldercare",
+              "emotional_support",
+              "hosting",
+              "money",
+              "food",
+              "housing",
+              "equipment",
+              "workspace",
+              "tech_help",
+              "repair",
+              "manual_work",
+              "software",
+              "design",
+              "admin_paperwork",
+              "tank",
+              "healer",
+              "dps",
+              "support",
+              "scout",
+              "crafter",
+              "bard",
+              "summoner",
+              "raid_leader",
+              "gm",
+              "time",
+              "contact",
+              "orders",
+              "gig",
+              "job",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "user_id",
+          "tag"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-review-revoke",
+          "user_id": "U0a1b2c3d4e5f",
+          "tag": "transport"
+        }
+      ]
+    },
     "tentura_request_roster": {
       "inputSchema": {
         "type": "object",
@@ -8638,6 +9504,87 @@
             "links"
           ],
           "links_limit": 1
+        }
+      ]
+    },
+    "tentura_request_status_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "enough_help",
+              "open",
+              "needs_more_help"
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-status_set",
+          "request_id": "B0a1b2c3d4e5f",
+          "status": "needs_more_help"
+        }
+      ]
+    },
+    "tentura_request_unarchive": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-unarchive",
+          "request_id": "B0a1b2c3d4e5f"
         }
       ]
     },

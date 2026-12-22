@@ -196,7 +196,6 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
           final api = fixture();
           final abandoned = await AttentionFixture.create(api);
           final live = await AttentionFixture.create(api);
-          final expected = await live.threeChanges();
           final acknowledged = hasCheckpoint ? await abandoned.page() : null;
           if (acknowledged != null) await abandoned.ack(acknowledged);
           final stale = await abandoned.page();
@@ -210,6 +209,9 @@ Future<void> main() => McpPgFixture.register('attention_expiry', (fixture) {
           await _backdateWindows(abandoned, staleGrant);
           expect(await _windows(abandoned, staleGrant), [stale['window_id']]);
 
+          // Record receipts after the abandoned grant is stale so another grant's
+          // check-in cannot open under a conservative cutoff that predates them.
+          final expected = await live.threeChanges();
           final fresh = await live.page();
           expect(ids(fresh), expected);
           expect(await _grantForWindow(live, fresh), isNot(staleGrant));
