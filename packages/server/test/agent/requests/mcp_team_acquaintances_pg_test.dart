@@ -10,39 +10,92 @@ import '../mcp/mcp_people_read_pg_fixture.dart';
 import 'mcp_delegated_coordination_fixture.dart';
 
 Future<void> main() async {
+  final noHasura = await knowledgeHasuraSkipReason();
   await registerGrantTests('team_acquaintances', (fixture) {
+    Future<
+      ({
+        DelegatedRequest request,
+        KnowledgeViewer reader,
+        List<String> acquaintances,
+        String stranger,
+        String blocked,
+      })
+    >
+    seedTeam() async {
+      final r = await DelegatedRequest.seed(fixture());
+      // Do not admit the viewer to this Request: that would make every helper
+      // a teammate under shares_episode_with_viewer.
+      final reader = r.member;
+      await r.forward(reader.id);
+      final trusted = await r.people.createUser('Trusted');
+      final colleague = await r.people.createUser('Shared work');
+      final stranger = await r.people.createUser('New person');
+      final blocked = await r.people.createUser('Blocked teammate');
+      for (final helper in [trusted, colleague, stranger, blocked]) {
+        await r.volunteer(helper, admit: true);
+      }
+      await r.people.voteFor(reader.id, trusted);
+      final previous = await r.people.createRequest(
+        reader.id,
+        'Previous work',
+      );
+      for (final user in [colleague, blocked]) {
+        await fixture().oauth.query(
+          '''
+INSERT INTO public.beacon_participant (beacon_id,user_id,role,room_access)
+VALUES (@request,@user,2,3)''',
+          {'request': previous, 'user': user},
+        );
+      }
+      await r.block(reader.id, blocked);
+      return (
+        request: r,
+        reader: reader,
+        acquaintances: [trusted, colleague],
+        stranger: stranger,
+        blocked: blocked,
+      );
+    }
+
     test(
       'a reader sees only IDs of visible helpers trusted or met on a shared Request',
       () async {
-        final r = await DelegatedRequest.seed(fixture());
-        // Do not admit the viewer to this Request: that would make every helper
-        // a teammate under shares_episode_with_viewer.
-        final reader = r.member;
-        await r.forward(reader.id);
-        final trusted = await r.people.createUser('Trusted');
-        final colleague = await r.people.createUser('Shared work');
-        final stranger = await r.people.createUser('New person');
-        final blocked = await r.people.createUser('Blocked teammate');
-        for (final helper in [trusted, colleague, stranger, blocked]) {
-          await r.volunteer(helper, admit: true);
-        }
-        await r.people.voteFor(reader.id, trusted);
-        final previous = await r.people.createRequest(
-          reader.id,
-          'Previous work',
+        final team = await seedTeam();
+        final response = await team.reader.call(
+          DelegatedAction.team.tool,
+          team.request.request,
         );
-        for (final user in [colleague, blocked]) {
-          await fixture().oauth.query(
-            '''
-INSERT INTO public.beacon_participant (beacon_id,user_id,role,room_access)
-VALUES (@request,@user,2,3)''',
-            {'request': previous, 'user': user},
-          );
+        final result = readToolOutput(response);
+        final helpers = result.values.whereType<List<Object?>>().single;
+        expect(
+          helpers,
+          unorderedMatches([
+            for (final id in team.acquaintances)
+              anyOf(id, {'id': id}, {'user_id': id}, {'userId': id}),
+          ]),
+        );
+
+        // Inspect the entire result, including metadata outside structuredContent.
+        // readToolOutput also verifies that the text copy matches the payload.
+        for (final hidden in [
+          team.blocked,
+          team.stranger,
+          'Blocked teammate',
+          'New person',
+        ]) {
+          expect(response.body, isNot(contains(hidden)));
         }
-        await r.block(reader.id, blocked);
+        _expectNoRelationshipDetails(requireResult(response));
+      },
+    );
+
+    test(
+      'the app shows the same acquaintances through Hasura',
+      () async {
+        final team = await seedTeam();
         final graph = await startKnowledgeHasura(fixture());
         final app = await graph(
-          reader,
+          team.reader,
           r'''
 query BeaconTeamAcquaintances($id: String!) {
   beacon_by_pk(id: $id) {
@@ -52,46 +105,22 @@ query BeaconTeamAcquaintances($id: String!) {
     }
   }
 }''',
-          variables: {'id': r.id},
+          variables: {'id': team.request.id},
         );
         final request = app['beacon_by_pk']! as JsonObject;
         final users = jsonRows(
           request['admitted_helpers'],
         ).map((row) => row['user']).whereType<JsonObject>();
-        expect(users.map((row) => row['id']), contains(stranger));
+        expect(users.map((row) => row['id']), contains(team.stranger));
         final visible = [
           for (final user in users)
             if ((user['my_vote']! as int) > 0 ||
                 user['shares_episode_with_viewer'] == true)
               user['id'],
         ];
-        expect(visible, unorderedEquals([trusted, colleague]));
-        final response = await reader.call(
-          DelegatedAction.team.tool,
-          r.request,
-        );
-        final result = readToolOutput(response);
-        final helpers = result.values.whereType<List<Object?>>().single;
-        expect(
-          helpers,
-          unorderedMatches([
-            for (final id in visible)
-              anyOf(id, {'id': id}, {'user_id': id}, {'userId': id}),
-          ]),
-        );
-
-        // Inspect the entire result, including metadata outside structuredContent.
-        // readToolOutput also verifies that the text copy matches the payload.
-        for (final hidden in [
-          blocked,
-          stranger,
-          'Blocked teammate',
-          'New person',
-        ]) {
-          expect(response.body, isNot(contains(hidden)));
-        }
-        _expectNoRelationshipDetails(requireResult(response));
+        expect(visible, unorderedEquals(team.acquaintances));
       },
+      skip: noHasura,
     );
 
     test(

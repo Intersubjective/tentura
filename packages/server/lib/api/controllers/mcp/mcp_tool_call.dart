@@ -7,15 +7,18 @@ import 'package:uuid/uuid.dart';
 
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
+import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
+import 'mcp_forward_writes.dart';
 import 'mcp_invitation_writes.dart';
 import 'mcp_invites_prepare.dart';
 import 'mcp_knowledge_writes.dart';
@@ -90,6 +93,7 @@ final class McpToolCall {
     this._exfiltration,
     this._requests,
     this._people,
+    this._posts,
   }) : _mac = Hmac(
          sha256,
          Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
@@ -101,6 +105,7 @@ final class McpToolCall {
   final AgentExfiltrationPolicy? _exfiltration;
   final McpRequestWrites? _requests;
   final PhantomCase? _people;
+  final PostCase? _posts;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -141,7 +146,11 @@ final class McpToolCall {
     final invitation = invitationWrites[name];
     final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
     final post = mcpPostChanges[name];
-    final privateEdit = outwardEdit == false || post?.private == true;
+    final forward = forwardWrites[name];
+    final privateEdit =
+        outwardEdit == false ||
+        post?.private == true ||
+        forward?.private == true;
     if (!privateEdit &&
         (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
       final Map<String, Object?> output;
@@ -180,7 +189,7 @@ final class McpToolCall {
         : null;
     final echoedId = state?.group(1);
     final planWrite = name.startsWith(mcpPlanWritePrefix);
-    if ((outwardEdit != null || post != null || planWrite) &&
+    if ((outwardEdit != null || post != null || planWrite || forward != null) &&
         id == null &&
         echoedId == null) {
       throw const FormatException('Expected operation_id');
@@ -198,6 +207,7 @@ final class McpToolCall {
     late final operations = _openOperations();
     var business = agentBusinessArguments(arguments);
     invitation?.validate(business);
+    forward?.validate(business);
     if (name == mcpOfferWithdrawName) {
       // Do not request approval for a withdrawal the caller cannot make.
       final reason = business['reason'];
@@ -237,6 +247,28 @@ final class McpToolCall {
         );
       } on McpPrivateWriteRefusal catch (refusal) {
         return _result(refusal.output, error: true);
+      }
+    }
+    var attachedNames = const <String>[];
+    if (name == mcpPostPublishName) {
+      // The draft's files go out with the Post, so the confirmation and the
+      // private-text check cover them, never a caller-supplied list.
+      if (business.containsKey(mcpPostAttachmentIds)) {
+        throw const FormatException('Unexpected attachment_ids');
+      }
+      final files = await _publicationFiles(
+        principal.userId,
+        business['post_id'],
+      );
+      attachedNames = [for (final file in files) file.upload.displayName];
+      // Publishing empties the draft: a repeat is bound to the files it sent.
+      // Read after the draft, so a publication between the two is seen here.
+      final done = await operations.completedResult(key);
+      final ids = done == null
+          ? [for (final file in files) file.id]
+          : done.fields[mcpPostAttachmentIds];
+      if (ids is List<Object?> && ids.isNotEmpty) {
+        business = {...business, mcpPostAttachmentIds: ids};
       }
     }
     // Inline content is checked before it can claim the operation_id.
@@ -279,7 +311,10 @@ final class McpToolCall {
     // its notes and Post draft stay private and no text leaves Tentura.
     final privateMatch =
         tool.openWorldHint && !trustWrite && name != mcpOnboardingResumeName
-        ? await _checkOutwardText(principal.userId, business.values)
+        ? await _checkOutwardText(principal.userId, [
+            ...business.values,
+            attachedNames,
+          ])
         : null;
     final canPromptForm =
         supportsForm && !(exfiltrationConfirmId && privateMatch != null);
@@ -375,11 +410,18 @@ final class McpToolCall {
             await complete(output, batch);
             return (value: _result(output), forwardAlertCount: null);
           }
+          final declines = name == mcpDeclineRemainingName;
+          final reserved = declines
+              ? await _requests!.remainingDeclineCount(
+                  owner,
+                  business['request_id'],
+                )
+              : prepared?.units ?? units;
           return _budget.runOutward(
             principal: principal,
             now: clock.now(),
-            units: prepared?.units ?? units,
-            forward: recipientField != null,
+            units: reserved,
+            forward: recipientField != null || forward == ForwardWrite.confirm,
             perform: () async {
               final response =
                   prepared?.output ??
@@ -397,11 +439,17 @@ final class McpToolCall {
               final output = batch?.output ?? response;
               final performed = switch (output['performed_count']) {
                 final int count => count,
+                null when declines => output['declined_count']! as int,
                 null when recipientField == null => 1,
                 _ => throw StateError(
                   'MCP tool did not report affected people',
                 ),
               };
+              if (declines && performed > reserved) {
+                // An offer arrived after the count. Roll back: the budget
+                // must be reserved before people are declined.
+                throw const McpPrivateWriteRefusal({'code': 'conflict'});
+              }
               await complete(output, batch);
               return (
                 value: _resultWithNotice(tool, output),
@@ -470,6 +518,7 @@ final class McpToolCall {
           } else if (tool.openWorldHint &&
               !preparesInvites &&
               !shares &&
+              forward != ForwardWrite.confirm &&
               (invitation == null || invitation == InvitationWrite.accept)) {
             outcome = await dispatch();
           } else {
@@ -511,14 +560,18 @@ final class McpToolCall {
         } on McpPrivateWriteRefusal catch (refusal) {
           return _result(refusal.output, error: true);
         }
-      case AgentOperationDone(:final result)
-          when name == mcpDiscussionAttachName:
+      case AgentOperationDone() when name == mcpDiscussionAttachName:
         // The audit keeps the attachment ID; answer with its metadata.
         try {
-          return _result(await tool.invoke({'replay': result.fields}));
+          return _result(await tool.invoke({'replay': claim}));
         } on McpPrivateWriteRefusal catch (refusal) {
           return _result(refusal.output, error: true);
         }
+      case AgentOperationDone(:final result) when name == mcpPostPublishName:
+        return _resultWithNotice(
+          tool,
+          {...result.fields}..remove(mcpPostAttachmentIds),
+        );
       case AgentOperationDone(:final result):
         if (planWrite ||
             (invitation != null &&
@@ -601,6 +654,25 @@ final class McpToolCall {
 
   static Map<String, Object?> get _operationIdReused =>
       _result({'code': 'operation_id_reused'}, error: true);
+
+  /// Files on the caller's own Post draft; the publication itself refuses a
+  /// Post that is not theirs.
+  Future<List<PostDraftAttachment>> _publicationFiles(
+    String owner,
+    Object? post,
+  ) async {
+    final posts = _posts;
+    if (posts == null) throw StateError('Post tools unavailable');
+    if (post is! String) return const [];
+    try {
+      return await posts.publicationAttachments(
+        authorId: owner,
+        beaconId: post,
+      );
+    } on ExceptionBase {
+      return const [];
+    }
+  }
 
   Future<AgentPrivateTextMatch?> _checkOutwardText(
     String ownerId,

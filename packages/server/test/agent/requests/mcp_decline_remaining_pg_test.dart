@@ -8,7 +8,10 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 
+import '../../../tool/mcp_conformance/probe.dart';
+import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
 import '../grants/agent_grants_pg_fixture.dart';
+import '../mcp/mcp_confirmation_pg_fixture.dart';
 import '../mcp/mcp_knowledge_pg_fixture.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import 'mcp_admission_pg_fixture.dart';
@@ -99,5 +102,57 @@ Future<void> main() async {
         skip: valid ? noHasura : null,
       );
     }
+
+    test(
+      'each declined person costs one unit, a batch over the budget declines nobody and an empty batch is free',
+      () async {
+        final offer = await AdmissionOffer.create(fixture());
+        final data = offer.data;
+        final pending = [offer.helper, await offer.volunteer('Second')];
+        await offer.setStatus(BeaconStatus.enoughHelp);
+        final args = {'request_id': offer.id, 'reason': 'Enough help now'};
+        Future<void> budget(int units) => data.mcp.oauth.query(
+          'UPDATE public.agent_grant SET policy = jsonb_set(policy, '
+          "'{daily_outward_budget}', to_jsonb(@units::int)) "
+          'WHERE id = @grant::uuid',
+          {'units': units, 'grant': data.grant.id},
+        );
+        Future<int> charged() async => (await AgentBudgetPgFixture(
+          data.mcp.oauth,
+        ).usage(data.grant)).values.fold<int>(0, (a, b) => a + b);
+        Future<int> withdrawn() async => (await data.offers(
+          offer.id,
+        )).where((row) => row['status'] == withdrawnOffer).length;
+
+        await budget(pending.length - 1);
+        expectConfirmationRequired(await data.call(tool(), 'rest', args));
+        final refused = requireResult(
+          await data.call(tool(), 'rest', args, confirm: true),
+        );
+        expect(
+          refused['structuredContent'],
+          containsPair('code', 'rate_limited'),
+        );
+        expect(await withdrawn(), 0);
+        expect(await charged(), 0);
+
+        await budget(pending.length);
+        final result = await offer.confirm(tool(), args, operation: 'rest-2');
+        expect(
+          result['structuredContent'],
+          containsPair('declined_count', pending.length),
+        );
+        expect(await withdrawn(), pending.length);
+        expect(await charged(), pending.length);
+
+        // The budget is used up, and nobody is left to decline.
+        final empty = await offer.confirm(tool(), args, operation: 'rest-3');
+        expect(
+          empty['structuredContent'],
+          containsPair('declined_count', 0),
+        );
+        expect(await charged(), pending.length);
+      },
+    );
   });
 }

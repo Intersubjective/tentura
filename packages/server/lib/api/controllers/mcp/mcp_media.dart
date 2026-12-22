@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:tentura_root/utils/infer_image_mime_from_bytes.dart';
 
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
 import 'package:tentura_server/domain/exception.dart';
@@ -14,6 +15,7 @@ import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import 'mcp_post_writes.dart' show postUnavailable;
+import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
@@ -160,13 +162,18 @@ Map<String, McpPrincipalTool> mcpMedia(
   Future<String?> Function(String attachmentId) postOfDraftAttachment,
 ) {
   // A refused write leaves no operation behind, so the same operation_id
-  // can be retried.
+  // can be retried. A write given [complete] must call it inside its own
+  // transaction, so its effect and the finished operation commit together.
   Future<Map<String, Object?>> privateWrite(
     String tool,
     AuthenticatedAgent agent,
     Map<String, Object?> args,
-    Future<AgentOperationResult> Function() write,
-  ) async {
+    Future<AgentOperationResult> Function(
+      Future<void> Function(AgentOperationResult) complete,
+    )
+    write, {
+    bool completesInTransaction = false,
+  }) async {
     final operation = args['operation_id'];
     if (operation is! String) {
       throw const FormatException('Expected operation_id');
@@ -180,12 +187,14 @@ Map<String, McpPrincipalTool> mcpMedia(
       claim,
     ) async {
       try {
-        return await write();
+        return await write(
+          (result) => operations.complete(key, claim.fence, result),
+        );
       } catch (_) {
         await operations.withdraw(key, claim.fence);
         rethrow;
       }
-    });
+    }, completesInTransaction: completesInTransaction);
     return result.fields;
   }
 
@@ -202,15 +211,18 @@ Map<String, McpPrincipalTool> mcpMedia(
   );
 
   /// A message attachment the viewer may read, else an attachment of the
-  /// viewer's own Post draft.
+  /// viewer's own Post draft. Files on other members' messages need the same
+  /// permission as the messages.
   Future<({Map<String, Object?> attachment, Uint8List bytes})> read(
-    String viewer,
+    AgentPrincipal principal,
     String id,
   ) async {
+    final viewer = principal.userId;
     try {
       final (:attachment, :bytes, :authorId) = await room.readMessageAttachment(
         userId: viewer,
         attachmentId: id,
+        ownOnly: !principal.effectiveScopes.contains(mcpDiscussionReadScope),
       );
       return (
         attachment: _readView(_messageView(attachment), authorId),
@@ -261,15 +273,21 @@ Map<String, McpPrincipalTool> mcpMedia(
             mcpPostAttachName,
             agent,
             args,
-            () async => AgentOperationResult({
-              'attachment_id': await posts.addDraftAttachment(
-                authorId: owner,
-                beaconId: post,
-                bytes: Stream.value(file.bytes),
-                filename: file.name,
-                mimeType: file.mime,
-              ),
-            }),
+            (complete) async {
+              AgentOperationResult saved(String id) =>
+                  AgentOperationResult({'attachment_id': id});
+              return saved(
+                await posts.addDraftAttachment(
+                  authorId: owner,
+                  beaconId: post,
+                  bytes: Stream.value(file.bytes),
+                  filename: file.name,
+                  mimeType: file.mime,
+                  beforeCommit: (id) => complete(saved(id)),
+                ),
+              );
+            },
+            completesInTransaction: true,
           );
           final id = fields['attachment_id']! as String;
           return {
@@ -312,7 +330,7 @@ Map<String, McpPrincipalTool> mcpMedia(
           throw const FormatException('Expected post_id and attachment_id');
         }
         try {
-          return await privateWrite(mcpPostDetachName, agent, args, () async {
+          return await privateWrite(mcpPostDetachName, agent, args, (_) async {
             await posts.removeDraftAttachment(
               authorId: agent.principal.userId,
               beaconId: post,
@@ -355,7 +373,14 @@ Map<String, McpPrincipalTool> mcpMedia(
         final owner = agent.principal.userId;
         try {
           // A completed call answers with the attachment it saved.
-          if (args case {'replay': {'attachment_id': final String id}}) {
+          // Only the dispatcher can pass a claim; a submitted value is JSON.
+          if (args case {
+            'replay': AgentOperationDone(
+              result: AgentOperationResult(
+                fields: {'attachment_id': final String id},
+              ),
+            ),
+          }) {
             return {
               'attachment_id': id,
               'attachment': _messageView(
@@ -430,10 +455,9 @@ Map<String, McpPrincipalTool> mcpMedia(
         if (id is! String || args.length != 1) {
           throw const FormatException('Expected attachment_id');
         }
-        final viewer = agent.principal.userId;
         // Hidden, revoked and unknown attachments are refused alike.
         try {
-          final (:attachment, :bytes) = await read(viewer, id);
+          final (:attachment, :bytes) = await read(agent.principal, id);
           return {'attachment': attachment, 'base64': base64Encode(bytes)};
         } on ExceptionBase {
           throw const FormatException('Attachment is unavailable');

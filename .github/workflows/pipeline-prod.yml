@@ -72,7 +72,7 @@ jobs:
                   dart run build_runner build -d
                   bash ../../scripts/check-custom-lints.sh packages/server
                   bash ../../scripts/check-analyze-baseline.sh packages/server
-                  dart test --exclude-tags pg
+                  dart test --exclude-tags pg,toolchain
                   ! rg "package:tentura_server/data/repository" lib/domain
                   ! rg "package:tentura_server/data/(service|storage)/" lib/domain/use_case
                   ! rg "package:tentura_server/data/" lib/domain

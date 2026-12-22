@@ -240,20 +240,24 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
   test(
     'the documented refresh command rewrites the frozen snapshot from the live tools/list, keeping the recorded legacy calls',
     () async {
+      // Refresh a scratch copy: other suites read the checkout's snapshot
+      // while this one runs.
       final committed = _frozenTools(_readSnapshot());
-      final committedBytes = File(legacySchemaSnapshot).readAsBytesSync();
-      addTearDown(
-        () => File(legacySchemaSnapshot).writeAsBytesSync(committedBytes),
-      );
       // Blank one tool's schemas so the refresh has something to restore.
       final stale = _readSnapshot();
       final probe = _frozenTools(stale).keys.first;
       (_frozenTools(stale)[probe]! as Map)
         ..['inputSchema'] = <String, Object?>{'type': 'object'}
         ..['outputSchema'] = <String, Object?>{'type': 'object'};
-      File(legacySchemaSnapshot).writeAsStringSync(jsonEncode(stale));
+      final copy = File(writeScratchJson('snapshot.json', stale));
 
-      final command = documentedSnapshotRefresh();
+      const writeFlag = '--write-schema-snapshot';
+      final documented = documentedSnapshotRefresh();
+      expect(documented, contains(writeFlag));
+      final command = documented.replaceFirst(
+        writeFlag,
+        '$writeFlag $schemaSnapshotFlag=${copy.path}',
+      );
       final result = await Process.run(
         'bash',
         [
@@ -263,7 +267,9 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
         workingDirectory: command.startsWith('dart tool/') ? '.' : repoRoot,
       ).timeout(const Duration(minutes: 4));
       expectAccepted(result, 'the documented refresh: $command');
-      final refreshed = _readSnapshot();
+      final refreshed =
+          jsonDecode(copy.readAsStringSync()) as Map<String, Object?>;
+      expect(refreshed['revision'], legacyRevision);
       final tools = _frozenTools(refreshed);
       expect(tools.keys.toSet(), committed.keys.toSet());
       for (final MapEntry(key: name, value: entry) in committed.entries) {

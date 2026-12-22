@@ -91,13 +91,21 @@ void main() {
     });
 
     /// Runs the probe with a PATH that contains no `docker` binary.
-    Future<String> probeWithoutDocker({required bool required}) async {
+    Future<String> probeWithoutDocker({
+      required bool required,
+      bool evidence = false,
+      bool ci = false,
+    }) async {
       final result = await Process.run(
         Platform.resolvedExecutable,
-        ['test/support/docker_availability_probe.dart'],
+        [
+          'test/support/docker_availability_probe.dart',
+          if (evidence) 'evidence',
+        ],
         environment: {
           'PATH': emptyPathDir.path,
           'TENTURA_PG_TESTS_REQUIRED': required ? '1' : '0',
+          'CI': '$ci',
         },
       );
       expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
@@ -118,5 +126,16 @@ void main() {
         expect(await probeWithoutDocker(required: true), startsWith('threw:'));
       },
     );
+
+    test('an evidence suite skips its Hasura reads on CI only', () async {
+      expect(
+        await probeWithoutDocker(required: false, evidence: true, ci: true),
+        startsWith('returned:NOT RUN: the app read: Docker not available'),
+      );
+      expect(
+        await probeWithoutDocker(required: false, evidence: true),
+        startsWith('threw:Bad state: NOT RUN: the app read'),
+      );
+    });
   });
 }

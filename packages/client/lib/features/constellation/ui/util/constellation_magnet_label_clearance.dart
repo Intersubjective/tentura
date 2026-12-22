@@ -2,7 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 /// Moves [wanted] off every rect in [labels] it overlaps, by the shortest
-/// shift that clears them all, preferring a result inside [bounds].
+/// single-axis shift that clears them all inside [bounds]. With
+/// [allowDiagonal], also look for a free slot when both axes need to move.
 /// After fit-all, [fittedViewport] keeps the chip accessible.
 Rect clearMagnetOfLabels(
   Rect wanted,
@@ -10,6 +11,7 @@ Rect clearMagnetOfLabels(
   required Rect bounds,
   Rect? fittedViewport,
   double gap = 4,
+  bool allowDiagonal = false,
 }) {
   // Keep the entire control reachable for an in-view drop, but don't pin
   // the label to the edge when the user pans its anchor offscreen.
@@ -51,8 +53,56 @@ Rect clearMagnetOfLabels(
   for (final candidate in candidates) {
     if (inside(candidate) && clear(candidate)) return candidate;
   }
-  // Keep the menu accessible even if no clear spot fits.
-  return fittedPosition;
+  // In a crowded row or column, every single-axis escape can be blocked
+  // even though there is a free slot nearby. Sweep rows at obstacle edges
+  // and find the nearest usable horizontal gap on each row.
+  // Keep the control reachable even when no clear slot fits.
+  return (allowDiagonal ? _freeSlot(fittedPosition, obstacles, limit) : null) ??
+      fittedPosition;
+}
+
+Rect? _freeSlot(Rect wanted, List<Rect> obstacles, Rect bounds) {
+  final ordered = obstacles.where(bounds.overlaps).toList()
+    ..sort((a, b) => a.left.compareTo(b.left));
+  final rows = {
+    wanted.top,
+    bounds.top,
+    bounds.bottom - wanted.height,
+    for (final obstacle in ordered) ...[
+      obstacle.top - wanted.height,
+      obstacle.bottom,
+    ],
+  };
+  Rect? best;
+  var distance = double.infinity;
+  for (final y in rows) {
+    final bottom = y + wanted.height;
+    if (y < bounds.top ||
+        bottom > bounds.bottom ||
+        (y - wanted.top).abs() >= distance) {
+      continue;
+    }
+    void considerGap(double left, double right) {
+      final maxLeft = right - wanted.width;
+      if (maxLeft < left) return;
+      final x = wanted.left.clamp(left, maxLeft);
+      final candidate = Rect.fromLTWH(x, y, wanted.width, wanted.height);
+      final shift = _shift(wanted, candidate);
+      if (shift < distance) {
+        distance = shift;
+        best = candidate;
+      }
+    }
+
+    var left = bounds.left;
+    for (final obstacle in ordered) {
+      if (obstacle.bottom <= y || obstacle.top >= bottom) continue;
+      considerGap(left, obstacle.left);
+      left = math.max(left, obstacle.right);
+    }
+    considerGap(left, bounds.right);
+  }
+  return best;
 }
 
 double _shift(Rect from, Rect to) =>

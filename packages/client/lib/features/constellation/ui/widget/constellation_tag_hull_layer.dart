@@ -321,6 +321,7 @@ class ConstellationTagLabelLayout extends MultiChildLayoutDelegate {
         bounds: bounds,
         fittedViewport: bounds,
         gap: 0,
+        allowDiagonal: true,
       );
       positionChild(entry.key, placed.topLeft);
       occupied.add(placed);

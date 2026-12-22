@@ -749,7 +749,7 @@ jobs:
               flutter pub get
               ( cd packages/tentura_lints && dart test ) &&
               bash scripts/check-user-facing-terminology.sh &&
-              ( cd packages/server && dart run build_runner build -d && dart test --exclude-tags pg --coverage=coverage ) &&
+              ( cd packages/server && dart run build_runner build -d && dart test --exclude-tags pg,toolchain --coverage=coverage ) &&
               ( cd packages/client && flutter gen-l10n && dart run build_runner build -d && flutter test --dart-define=ENV=test --dart-define-from-file=env/test.env --coverage )
             '
 

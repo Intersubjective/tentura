@@ -7,6 +7,7 @@ import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 
+import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
@@ -267,11 +268,18 @@ McpPrincipalTool mcpDiscussionAct(
       }
     } on BeaconRoomNowLineConflictException catch (conflict) {
       // The caller may coordinate this Request: the line is theirs to see.
-      throw McpPrivateWriteRefusal({
-        'code': 'conflict',
-        'current_line': conflict.currentLine,
-        'current_line_revision': conflict.currentRevision,
-      });
+      // Another coordinator may have written it, so it is untrusted text.
+      throw McpPrivateWriteRefusal(
+        encodeMcpReadOutput({
+          'code': 'conflict',
+          'current_line': {
+            'text': conflict.currentLine,
+            'authorId': conflict.updatedBy,
+            'author': null,
+          },
+          'current_line_revision': conflict.currentRevision,
+        }, agent.principal),
+      );
     } on InvalidPollException {
       throw _invalid;
     } on PollDuplicateVariantException {

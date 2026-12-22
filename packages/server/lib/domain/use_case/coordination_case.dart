@@ -736,6 +736,20 @@ final class CoordinationCase extends UseCaseBase {
     );
   }
 
+  /// How many offers [declineRemainingHelpOffers] would decline now. Read
+  /// without its locks, so the decline itself can find a different number.
+  Future<int> remainingHelpOfferCount({
+    required String beaconId,
+    required String actorUserId,
+  }) async {
+    final beacon = await _ensureAuthorOrSteward(
+      beaconId: beaconId,
+      userId: actorUserId,
+    );
+    if (beacon.status != BeaconStatus.enoughHelp) return 0;
+    return (await _pendingOfferUserIds(beacon, actorUserId)).length;
+  }
+
   /// Offers on [beacon] still waiting for an answer; call under the Request
   /// locks. See [declineRemainingHelpOffers] for who is left out.
   Future<List<String>> _pendingOfferUserIds(
@@ -1068,6 +1082,10 @@ final class CoordinationCase extends UseCaseBase {
     required bool inviteToRoom,
     required bool removeFromRoom,
   }) async {
+    // Lock order (Arch §0): as [declineHelpOffer]. An agent's call runs in one
+    // transaction, so the response row must not be written before these locks.
+    await _hierarchyRepository.lockMutationScope();
+    await _closureCase?.lockRequest(beaconId);
     final beacon = await _ensureAuthor(
       beaconId: beaconId,
       userId: authorUserId,
@@ -1116,9 +1134,6 @@ final class CoordinationCase extends UseCaseBase {
       authorUserId: authorUserId,
       responseType: responseType,
     );
-    if (removeFromRoom || inviteToRoom) {
-      await _hierarchyRepository.lockMutationScope();
-    }
     if (removeFromRoom) {
       await _beaconRoomRepository.revokeOfferUserBeaconRoomAccess(
         beaconId: beaconId,

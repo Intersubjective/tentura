@@ -59,3 +59,16 @@ class ProdBuilderRecipeTest(unittest.TestCase):
             with self.subTest(workflow=name):
                 self.assertEqual(docker_run_image(run, image), recipe_ref)
                 self.assertNotIn(LATEST, run)
+
+
+class ServerSuiteSelectionTest(unittest.TestCase):
+    def test_no_server_run_selects_suites_that_need_local_assets(self):
+        # `toolchain` includes the native encoder suite, which needs a
+        # git-ignored model bundle that no CI container mounts.
+        for name in ('pipeline.yml', 'pipeline-prod.yml'):
+            text = (WORKFLOWS / name).read_text()
+            selectors = re.findall(r'dart test --exclude-tags (pg\S*)', text)
+            self.assertTrue(selectors, name)
+            for selector in selectors:
+                with self.subTest(workflow=name, selector=selector):
+                    self.assertIn('toolchain', selector.split(','))

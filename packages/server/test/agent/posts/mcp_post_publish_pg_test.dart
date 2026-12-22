@@ -5,8 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
+import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../budget/agent_budget_pg_fixture.dart' show AgentBudgetPgFixture;
@@ -323,6 +326,101 @@ WHERE id = @grant::uuid
       expect(await charged(), 0);
     },
   );
+
+  Future<void> attach(String name) => data.mcp.oauth.query(
+    '''
+INSERT INTO public.post_draft_attachment
+  (beacon_id, kind, file_url, mime, size_bytes, file_name, position)
+VALUES (@id, @kind, @key, 'application/pdf', 10, @name,
+  (SELECT count(*) FROM public.post_draft_attachment WHERE beacon_id = @id))
+''',
+    {
+      'id': id,
+      'kind': BeaconRoomMessageAttachmentKind.file,
+      'key': 'room_attachments/${name.hashCode}',
+      'name': name,
+    },
+  );
+
+  test(
+    'a file added after the approval request is not published by that approval; a repeat of the approved call replays',
+    () async {
+      await data.privacy.setMode(data.grant, AgentConfirmMode.allOutward);
+      final reader = await peer(data, 'Reader');
+      await attach('plan.pdf');
+      expectConfirmationRequired(await send([reader]));
+      await attach('private.pdf');
+      expect(
+        denied(await send([reader], confirm: true))['code'],
+        'operation_id_reused',
+      );
+      await expectPrivateDraft(data, id);
+      expect(await charged(), 0);
+
+      expectConfirmationRequired(await send([reader], operation: 'both'));
+      final first = applied(
+        await send([reader], operation: 'both', confirm: true),
+      );
+      expect(first, isNot(contains('attachment_ids')));
+      final sent = await data.mcp.oauth.query(
+        'SELECT file_name FROM public.beacon_room_message_attachment '
+        'WHERE message_id = @root ORDER BY position',
+        {'root': first['root_message_id']},
+      );
+      expect(sent.map((row) => row.single), ['plan.pdf', 'private.pdf']);
+      final counts = await effects(data, id);
+      expect(
+        applied(await send([reader], operation: 'both', confirm: true)),
+        first,
+      );
+      expect(await effects(data, id), counts);
+      expect(await charged(), 1);
+    },
+  );
+
+  test(
+    'a file added after the call was checked stops the publication under the Post lock',
+    () async {
+      await attach('late.pdf');
+      final publication = PostCase.forAgentPublication(
+        getIt<PostCase>(),
+        grantId: data.grant.id,
+        clientMessageId: 'late-file',
+        attachmentIds: const {},
+      );
+      await expectLater(
+        publication.publish(
+          authorId: data.owner,
+          beaconId: id,
+          body: postBody,
+          recipientIds: const [],
+          notes: const {},
+          mentionUserIds: const [],
+          mentionOffsets: const [],
+          mentionLengths: const [],
+        ),
+        throwsA(isA<PostDraftChangedException>()),
+      );
+      expect((await postRow(data, id))['post_root_message_id'], isNull);
+    },
+  );
+
+  test('private text in an attached file name requires confirmation', () async {
+    final reader = await peer(data, 'Reader');
+    final person = await PeopleReadPgFixture(
+      data.mcp,
+    ).createPhantom(data.owner, 'Librarian');
+    const note =
+        'Remember that the courtyard is locked until the caretaker arrives.';
+    await savePrivateNote(data.owner, PersonSubject.phantom(person), note);
+    final excerpt = note.substring(9, 50);
+    await attach('$excerpt.pdf');
+    expectPrivacyRefusal(await send([reader]), privateNoteReason, [
+      note,
+      excerpt,
+    ]);
+    await expectPrivateDraft(data, id);
+  });
 
   test('a confirmed publication delivers only after approval', () async {
     await data.privacy.setMode(data.grant, AgentConfirmMode.allOutward);

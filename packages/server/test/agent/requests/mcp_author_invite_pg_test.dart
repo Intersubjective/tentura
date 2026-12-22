@@ -16,6 +16,7 @@ import 'mcp_participants_fixture.dart';
 typedef _Action = DelegatedAction;
 
 Future<void> main() async {
+  final noHasura = await knowledgeHasuraSkipReason();
   await registerGrantTests('author_invites', (fixture) {
     late DelegatedRequest r;
     setUp(() async {
@@ -203,6 +204,24 @@ Future<void> main() async {
       );
     }
 
+    test('accept admits once on the author’s MCP roster', () async {
+      final invite = await r.invite();
+      await transition(_Action.accept, invite, 'accepted');
+      expect(await r.rows('beacon_commitment_event'), isNotEmpty);
+      final roster = participantRows(
+        readToolOutput(
+          await participantRead(r.author, ParticipantAction.roster, r.id),
+        ),
+        ParticipantAction.roster,
+      );
+      expect(
+        roster
+            .map((row) => field(row, 'userId'))
+            .where((id) => id == r.member.id),
+        hasLength(1),
+      );
+    });
+
     test(
       'accept admits once on both the Hasura roster and the author’s MCP roster',
       () async {
@@ -216,6 +235,7 @@ Future<void> main() async {
           admitted: true,
         );
       },
+      skip: noHasura,
     );
 
     test(

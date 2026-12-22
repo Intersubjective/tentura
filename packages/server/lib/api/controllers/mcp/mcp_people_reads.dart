@@ -57,6 +57,7 @@ import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.da
 import 'package:tentura_server/domain/use_case/constellation_mutual_trust_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_member_webs_case.dart';
 import 'package:tentura_server/domain/use_case/invite_seed_attestation_case.dart';
+import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_field_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -130,6 +131,7 @@ final class McpPeopleReads {
     required this._invitations,
     required this._invitationTTL,
     required this._memberships,
+    required this._routing,
     required this._forwards,
     required this._forwardCandidates,
     required this._forwardGraph,
@@ -209,6 +211,7 @@ final class McpPeopleReads {
   })
   _invitations;
   final Future<List<String>> Function(String) _memberships;
+  final CapabilityRoutingCase _routing;
   final ForwardCase _forwards;
   final ForwardCandidatesCase _forwardCandidates;
   final BeaconForwardGraphCase _forwardGraph;

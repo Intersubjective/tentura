@@ -40,6 +40,9 @@ final class UserPresenceCase extends UseCaseBase {
     return requested.where(allowed.contains).toList();
   }
 
+  Future<Set<(String, String)>> hiddenWatches(Set<(String, String)> watches) =>
+      _batches.hiddenWatches(watches);
+
   Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds) =>
       _batches.getMany(userIds);
 

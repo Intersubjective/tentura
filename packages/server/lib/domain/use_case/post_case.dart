@@ -58,15 +58,22 @@ class PostCase {
     PostCase source, {
     required String grantId,
     required String clientMessageId,
+    required Set<String> attachmentIds,
   }) : _injectedBeaconCase = source._injectedBeaconCase,
        _forwardCase = source._forwardCase,
        _roomCase = source._roomCase,
        _beaconRepository = source._beaconRepository,
        _postLock = source._postLock,
        _attention = source._attention,
-       _agentSend = (grantId: grantId, clientMessageId: clientMessageId);
+       _agentSend = (
+         grantId: grantId,
+         clientMessageId: clientMessageId,
+         attachmentIds: attachmentIds,
+       );
 
-  final ({String grantId, String clientMessageId})? _agentSend;
+  /// `attachmentIds` are the draft attachments the approved call covers.
+  final ({String grantId, String clientMessageId, Set<String> attachmentIds})?
+  _agentSend;
 
   /// Open Post conversations; the client chooses their ordering.
   Future<List<PostSummary>> myPosts(String viewerId) =>
@@ -209,6 +216,12 @@ class PostCase {
         final saved = await _publicationAttachments(beaconId, text);
         final String rootMessageId;
         if (agentSend != null) {
+          // The approval covers exactly these files; another session may have
+          // changed the draft since.
+          if (saved.length != agentSend.attachmentIds.length ||
+              !saved.every((r) => agentSend.attachmentIds.contains(r.id))) {
+            throw const PostDraftChangedException();
+          }
           rootMessageId = await _roomCase.createAgentMessage(
             beaconId: beaconId,
             userId: authorId,
@@ -247,6 +260,15 @@ class PostCase {
     );
   }
 
+  /// The files publishing the author's Post would send now.
+  Future<List<PostDraftAttachment>> publicationAttachments({
+    required String authorId,
+    required String beaconId,
+  }) async {
+    await postForPublication(authorId: authorId, beaconId: beaconId);
+    return _beaconRepository.postDraftAttachments(beaconId);
+  }
+
   /// Called with the Post lock held, before opening it or creating its root.
   Future<List<PostDraftAttachment>> _publicationAttachments(
     String beaconId,
@@ -264,12 +286,15 @@ class PostCase {
   /// Saves an upload on the author's Post draft, after its other
   /// attachments, up to the per-message attachment limit. The upload I/O
   /// runs before the transaction; a refused or failed save releases it.
+  /// [beforeCommit] settles the caller's own record of the save in the same
+  /// transaction; if it throws, nothing is saved.
   Future<String> addDraftAttachment({
     required String authorId,
     required String beaconId,
     required Stream<Uint8List> bytes,
     String? filename,
     String? mimeType,
+    Future<void> Function(String attachmentId)? beforeCommit,
   }) async {
     await _postDraft(authorId: authorId, beaconId: beaconId);
     final upload = await _roomCase.prepareMessageAttachment(
@@ -292,10 +317,12 @@ class PostCase {
           if (saved.length >= kMaxRoomMessageAttachments) {
             throw const AttachmentLimitReachedException();
           }
-          return _beaconRepository.insertPostDraftAttachment(
+          final id = await _beaconRepository.insertPostDraftAttachment(
             beaconId: beaconId,
             upload: upload,
           );
+          await beforeCommit?.call(id);
+          return id;
         },
       );
     } catch (_) {
@@ -602,4 +629,9 @@ class PostCase {
       await action(beaconId: beaconId, userId: userId);
     },
   );
+}
+
+/// The draft's attachments differ from the ones an agent's call approved.
+final class PostDraftChangedException implements Exception {
+  const PostDraftChangedException();
 }

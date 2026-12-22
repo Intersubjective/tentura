@@ -26,6 +26,9 @@ import 'statement_contract_fixture.dart';
 const _frameTimeout = Duration(seconds: 5);
 
 Future<void> main() async {
+  final noHasura = await IsolatedHasuraSession.evidenceSkipReason(
+    'startup replay of UserFetchById and ContextFetch',
+  );
   await fieldTests('statement_contract', LifecycleActors(), (owner) {
     // Only credit operations after their real response and shape assertions.
     // Deleting, commenting out or skipping a test leaves its citations unmet.
@@ -34,29 +37,44 @@ Future<void> main() async {
       String description,
       Future<void> Function(void Function(String) checked) exercise, {
       Timeout? timeout,
+      String? skip,
     }) {
-      test(description, () async {
-        final verified = <String>{};
-        await exercise(verified.add);
-        expect(verified, isNotEmpty, reason: description);
-        for (final name in verified) {
-          expect(
-            completed,
-            isNot(contains(name)),
-            reason: 'duplicate replay: $name',
-          );
-          completed[name] = description;
-        }
-      }, timeout: timeout);
+      test(
+        description,
+        () async {
+          final verified = <String>{};
+          await exercise(verified.add);
+          expect(verified, isNotEmpty, reason: description);
+          for (final name in verified) {
+            expect(
+              completed,
+              isNot(contains(name)),
+              reason: 'duplicate replay: $name',
+            );
+            completed[name] = description;
+          }
+        },
+        timeout: timeout,
+        skip: skip,
+      );
     }
 
     tearDownAll(() {
+      // Only the replay skipped for want of Hasura is excused, never another.
+      final excused = {
+        if (noHasura != null)
+          for (final MapEntry(:key, :value) in liveReplays.entries)
+            if (value == profileReplay) key,
+      };
       expect(
         completed.keys,
-        containsAll(liveReplays.keys),
+        containsAll(liveReplays.keys.toSet().difference(excused)),
         reason: 'Missing successful transport replays',
       );
-      final entries = rows(contract('operations'), 'fixtures');
+      final entries = rows(
+        contract('operations'),
+        'fixtures',
+      ).where((entry) => !excused.contains(entry['name'])).toList();
       expect(completed.keys, unorderedEquals(entries.map((r) => r['name'])));
       for (final entry in entries) {
         expect(
@@ -256,13 +274,6 @@ VALUES (@root, @post, @author, @body)
       profileReplay,
       (checked) async {
         final viewer = owner();
-        if (!await IsolatedHasuraSession.isDockerAvailable(
-          requiredForPg: false,
-        )) {
-          fail(
-            'UNAVAILABLE: startup replay of UserFetchById and ContextFetch requires isolated Hasura (Docker)',
-          );
-        }
         final fixtures = [
           liveOperation('UserFetchById'),
           liveOperation('ContextFetch'),
@@ -316,6 +327,7 @@ LANGUAGE sql STABLE AS
           checked(name);
         }
       },
+      skip: noHasura,
       timeout: const Timeout(Duration(minutes: 2)),
     );
 

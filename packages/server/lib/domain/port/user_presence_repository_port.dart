@@ -25,5 +25,9 @@ abstract interface class UserPresenceBatchPort
     required Set<String> friendsAndParticipants,
   });
 
+  /// The (viewer, peer) pairs among [watches] that a block now hides, in
+  /// either direction.
+  Future<Set<(String, String)>> hiddenWatches(Set<(String, String)> watches);
+
   Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds);
 }

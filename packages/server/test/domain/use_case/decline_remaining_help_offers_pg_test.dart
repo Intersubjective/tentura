@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/attention_dispatch_repository.dart';
@@ -68,6 +69,7 @@ import '../../support/disposable_pg_target.dart';
 import '../../support/fake_beacon_access_guard.dart';
 import '../../support/fake_beacon_child_create_port.dart';
 import '../../support/pg_test_public_keys.dart';
+import '../../support/pg_wait.dart';
 import '../../support/mocks/invite_seed_prompt_repository_mock.dart';
 
 const _author = 'Udeclremauth01';
@@ -309,6 +311,57 @@ WHERE beacon_id = '$_request' AND body LIKE '%enough help now%'
       expect(await offerStatus(_pendingA), _offerActive);
       expect(await offerStatus(_pendingB), _offerActive);
     });
+
+    test(
+      'a transactional response to an offer waits for the hierarchy lock before writing the row a decline needs',
+      () async {
+        await harness.helpOffers.offerHelp(
+          beaconId: _request,
+          userId: _pendingA,
+        );
+        Future<void> respond({required bool invite}) =>
+            harness.coordination.setCoordinationResponse(
+              beaconId: _request,
+              offerUserId: _pendingA,
+              authorUserId: _author,
+              responseType: CoordinationResponseType.useful.smallintValue,
+              inviteToRoom: invite,
+              removeFromRoom: false,
+            );
+        await respond(invite: false);
+        const key = "hashtextextended('tentura.beacon_hierarchy.v1', 0)";
+        // Stand in for a decline that already holds the hierarchy lock.
+        await writer.execute('SELECT pg_advisory_lock($key)');
+        late final Future<void> invited;
+        try {
+          invited = database.withMutatingUser(
+            _author,
+            () => respond(invite: true),
+          );
+          final deadline = DateTime.now().add(kStableStateWait);
+          while ((await writer.execute('''
+SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+''')).isEmpty) {
+            if (DateTime.now().isAfter(deadline)) {
+              fail('The response never waited for the hierarchy lock');
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          // Fails with lock_not_available if the response row is locked.
+          final row = await writer.execute('''
+SELECT 1 FROM public.beacon_help_offer_coordination
+WHERE offer_beacon_id = '$_request' AND offer_user_id = '$_pendingA'
+FOR UPDATE NOWAIT
+''');
+          expect(row, hasLength(1));
+        } finally {
+          await writer.execute('SELECT pg_advisory_unlock($key)');
+          await invited;
+        }
+        expect(await roomAccess(_pendingA), RoomAccessBits.admitted);
+      },
+    );
 
     test('only the author or a steward may do it', () async {
       await arrange();
