@@ -25,6 +25,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `operation_id_reused`: This operation ID already belongs to different arguments. Nothing happened; use a new operation ID for a different action.
 - `operation_in_progress`: The same operation is still running. Wait for the given seconds, then repeat the identical call.
 - `rate_limited`: The daily outward budget or call rate is used up. Nothing was sent; tell the user and retry after the given seconds.
+- `stale_cursor`: This page is no longer available. Start again without a cursor.
 - `stale_fence`: Another attempt of this operation took over. Nothing more was written; read the current state before retrying.
 - `credential_conflict`: That sign-in or contact detail already belongs to someone else. Tell the user and do not retry.
 - `invalid_withdraw_reason`: The reason for withdrawing an offer is not one of the allowed values. Pick an allowed reason and retry.

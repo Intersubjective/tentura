@@ -62,7 +62,14 @@ void _noScores(Object? value) {
   }
 }
 
-Future<void> main() => registerGrantTests('forward_choices', (fixture) {
+Future<void> main() async {
+  await _candidateContextReads();
+  await _recipientChoices();
+}
+
+Future<void> _recipientChoices() => registerGrantTests('forward_choices', (
+  fixture,
+) {
   group('Request recipient selection', () {
     late McpPgFixture api;
     late PeopleReadPgFixture people;
@@ -617,4 +624,106 @@ WHERE grant_id = @grant::uuid AND tool = @tool AND outcome = 'created'
       },
     );
   });
+});
+
+Future<void>
+_candidateContextReads() => registerGrantTests('candidate_routes', (
+  fixture,
+) {
+  setUpAll(() => PeopleReadPgFixture(fixture()).installForwardGraph());
+
+  for (final missing in [false, true]) {
+    test(
+      missing
+          ? 'an unresolved intermediary retains its position without identity or trust claims'
+          : 'candidate context preserves ordered ids and adds roles and untrusted names without scores',
+      () async {
+        final api = fixture();
+        final people = PeopleReadPgFixture(api);
+        final request = await ForwardShare.create(api);
+        await api.oauth.query(
+          'UPDATE public.beacon SET context = @context WHERE id = @id',
+          {'context': _context, 'id': request.id},
+        );
+        await api.oauth.query(
+          'UPDATE public."user" SET display_name = @name WHERE id = @id',
+          {'name': 'Me', 'id': grantOwner},
+        );
+        final peer = await people.createUser('Orchard assistant');
+        final token = await people.token(grantOwner);
+        Future<JsonObject> context() async {
+          final response = await callPeopleReadTool(api, token, _candidates, {
+            'request_id': request.id,
+            'candidate_id': peer,
+          });
+          final output = readToolOutput(response);
+          _noScores(output);
+          expect(
+            jsonEncode(output),
+            isNot(
+              matches(
+                RegExp(
+                  r'\b(trust(?:ed|worthy|s)?|merit|reliable)\b|"(?:isTrusted|trustLevel|trustScore)"',
+                  caseSensitive: false,
+                ),
+              ),
+            ),
+          );
+          return requireJsonMap(output['context']);
+        }
+
+        final unavailable = await context();
+        expect(unavailable['status'], 'unavailable');
+        expect(unavailable['nodes'], <Object?>[]);
+        await people.voteFor(grantOwner, peer);
+        await people.voteFor(peer, grantOwner);
+        final beyond = await context();
+        expect(beyond['status'], 'long_path');
+        expect(beyond['nodes'], <Object?>[]);
+
+        // Only substitute the external graph boundary. Its snapshot may
+        // reference a person no longer present in the local user projection.
+        final middle = missing
+            ? generateId('U')
+            : await people.createUser('Orchard coordinator');
+        await api.oauth.query('''
+CREATE OR REPLACE FUNCTION public.mr_graph(
+  ego text, focus text, context text DEFAULT '',
+  positive_only boolean DEFAULT false, index bigint DEFAULT 0, count bigint DEFAULT 16
+) RETURNS TABLE (
+  src text, dst text, weight double precision,
+  score_value_of_dst double precision, score_value_of_ego double precision,
+  score_cluster_of_dst integer, score_cluster_of_ego integer
+) LANGUAGE sql STABLE AS \$route\$
+  SELECT hop.a, hop.b, 1::double precision, 0::double precision,
+         0::double precision, 0, 0
+  FROM (VALUES (ego, '$middle'::text), ('$middle'::text, '$peer'::text)) hop(a, b)
+  WHERE context = '$_context' AND focus = '$peer'
+\$route\$
+''');
+        final path = await context();
+        expect(path['status'], 'path');
+        final nodes = jsonRows(path['nodes']);
+        expect(nodes.map((n) => n['id']), [
+          grantOwner,
+          if (missing) null else middle,
+          peer,
+        ]);
+        expect(nodes.map((n) => n['kind']), [
+          'viewer',
+          if (missing) 'unavailable' else 'person',
+          'candidate',
+        ]);
+        expect(nodes.first['displayName'], readText('Me'));
+        expect(nodes.last['displayName'], readText('Orchard assistant'));
+        if (missing) {
+          expect(nodes[1], containsPair('id', null));
+          expect(nodes[1], containsPair('displayName', null));
+          expect(jsonEncode(path), isNot(contains(middle)));
+        } else {
+          expect(nodes[1]['displayName'], readText('Orchard coordinator'));
+        }
+      },
+    );
+  }
 });

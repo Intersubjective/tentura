@@ -41,6 +41,7 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
     required this.offerStatus,
     super.parentEdgeId,
     super.batchId,
+    this.note,
     this.readAt,
     this.declinedInvite,
     this.preapprovedAt,
@@ -56,6 +57,9 @@ class ForwardTreeEdgeResult extends ForwardGraphEdgeResult {
   /// The recipient forwarded the beacon on (has live child edges).
   final bool forwardedOn;
   final ForwardRecipientOfferStatus offerStatus;
+
+  /// Private to the two visible endpoints of this delivery.
+  final String? note;
   final DateTime? readAt;
   final bool? declinedInvite;
   final DateTime? preapprovedAt;

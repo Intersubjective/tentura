@@ -18,7 +18,13 @@ import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
 import 'package:tentura_server/data/repository/field_search_reader.dart';
 import 'package:tentura_server/data/repository/agent_context_repository.dart';
+import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
+import 'package:tentura_server/domain/port/user_block_repository_port.dart';
+import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
+import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/invite_genealogy_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_trust_chain_case.dart';
@@ -65,7 +71,6 @@ import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
-import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_projection_case.dart';
@@ -640,6 +645,12 @@ class RootRouter {
       memberships: userContexts.list,
       forwards: GetIt.I<ForwardCase>(),
       forwardCandidates: GetIt.I<ForwardCandidatesCase>(),
+      forwardGraph: GetIt.I<BeaconForwardGraphCase>(),
+      forwardPath: GetIt.I<BeaconHelpOffererForwardPathCase>(),
+      inbound: GetIt.I<ForwardInboundQueryCase>(),
+      forwardReasons: GetIt.I<PersonCapabilityEventRepositoryPort>(),
+      blocks: GetIt.I<UserBlockRepositoryPort>(),
+      profileLookup: GetIt.I<UserProfileBatchLookup>(),
       forwardContext: GetIt.I<ForwardCandidateContextCase>(),
       candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
