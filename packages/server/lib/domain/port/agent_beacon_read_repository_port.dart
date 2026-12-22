@@ -79,6 +79,7 @@ abstract interface class AgentBeaconReadRepositoryPort {
     required String beaconId,
     required String? after,
     required int limit,
+    bool acquaintancesOnly = false,
   });
 
   Future<List<({String userId, int status})>?> helpOffers({

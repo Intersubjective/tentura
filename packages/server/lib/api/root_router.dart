@@ -57,6 +57,7 @@ import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
 import 'package:tentura_server/domain/use_case/agent_onboarding_resume.dart';
@@ -643,6 +644,7 @@ class RootRouter {
       candidateFamiliarity: familiarity,
       beacons: AgentBeaconReadRepository(GetIt.I<TenturaDb>()),
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),
+      authorInvites: GetIt.I<AuthorInviteCase>(),
       room: GetIt.I<BeaconRoomCase>(),
       coordination: GetIt.I<CoordinationCase>(),
       settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
@@ -661,6 +663,9 @@ class RootRouter {
       GetIt.I<MutatingUnitOfWorkPort>(),
       BeaconRepository(GetIt.I<TenturaDb>()).copiedFactTextsForPublication,
       familiarity,
+      GetIt.I<AuthorInviteCase>(),
+      GetIt.I<BeaconRoomCase>(),
+      candidates.allKnown,
     );
     late final mcp = McpStubController(
       resource: _mcpResource,

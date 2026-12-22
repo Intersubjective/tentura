@@ -78,7 +78,9 @@
     "attachment_too_large",
     "attachment_limit_reached",
     "attachment_unavailable",
-    "attachment_exists"
+    "attachment_exists",
+    "invite_unavailable",
+    "invite_not_pending"
   ],
   "restrictions": [
     "scope",
@@ -2466,6 +2468,232 @@
         "rate_limited",
         "person_unavailable"
       ]
+    },
+    "tentura_author_invite_accept": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invite_unavailable",
+        "invite_not_pending"
+      ]
+    },
+    "tentura_author_invite_create": {
+      "kind": "outward",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
+    "tentura_author_invite_decline": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invite_unavailable",
+        "invite_not_pending"
+      ]
+    },
+    "tentura_author_invite_revert_decline": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invite_unavailable",
+        "invite_not_pending"
+      ]
+    },
+    "tentura_author_invite_withdraw": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invite_unavailable",
+        "invite_not_pending"
+      ]
+    },
+    "tentura_request_author_invites": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_questions_access": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_questions_ban": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable"
+      ]
+    },
+    "tentura_questions_unban": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable"
+      ]
+    },
+    "tentura_steward_promote": {
+      "kind": "outward",
+      "scopes": [
+        "admission.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "admission_not_allowed"
+      ]
+    },
+    "tentura_team_acquaintances": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_my_author_invites": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     }
   },
   "rows": [
@@ -2945,15 +3173,22 @@
       "operation": "AuthorInviteAccept",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteAccept",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AuthorInviteAccept in packages/client/lib/features/beacon/data/gql/author_invite_accept.graphql",
-      "outputSchema": "selection set of AuthorInviteAccept (beaconAuthorInviteAccept) in packages/client/lib/features/beacon/data/gql/author_invite_accept.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteAccept; MCP tentura_author_invite_accept (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; invitee only; open Request",
+      "inputSchema": "variables of mutation AuthorInviteAccept in packages/client/lib/features/beacon/data/gql/author_invite_accept.graphql; tools/list inputSchema of tentura_author_invite_accept",
+      "outputSchema": "selection set of AuthorInviteAccept (beaconAuthorInviteAccept) in packages/client/lib/features/beacon/data/gql/author_invite_accept.graphql; tools/list outputSchema of tentura_author_invite_accept",
+      "tools": [
+        "tentura_author_invite_accept"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AuthorInviteCreate",
@@ -2962,15 +3197,22 @@
       "operation": "AuthorInviteCreate",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteCreate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AuthorInviteCreate in packages/client/lib/features/beacon/data/gql/author_invite_create.graphql",
-      "outputSchema": "selection set of AuthorInviteCreate (beaconAuthorInviteCreate) in packages/client/lib/features/beacon/data/gql/author_invite_create.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteCreate; MCP tentura_author_invite_create (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only; earlier Post member; admission policy",
+      "inputSchema": "variables of mutation AuthorInviteCreate in packages/client/lib/features/beacon/data/gql/author_invite_create.graphql; tools/list inputSchema of tentura_author_invite_create",
+      "outputSchema": "selection set of AuthorInviteCreate (beaconAuthorInviteCreate) in packages/client/lib/features/beacon/data/gql/author_invite_create.graphql; tools/list outputSchema of tentura_author_invite_create",
+      "tools": [
+        "tentura_author_invite_create"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AuthorInviteDecline",
@@ -2979,15 +3221,22 @@
       "operation": "AuthorInviteDecline",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteDecline",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AuthorInviteDecline in packages/client/lib/features/beacon/data/gql/author_invite_decline.graphql",
-      "outputSchema": "selection set of AuthorInviteDecline (beaconAuthorInviteDecline) in packages/client/lib/features/beacon/data/gql/author_invite_decline.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteDecline; MCP tentura_author_invite_decline (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; invitee only",
+      "inputSchema": "variables of mutation AuthorInviteDecline in packages/client/lib/features/beacon/data/gql/author_invite_decline.graphql; tools/list inputSchema of tentura_author_invite_decline",
+      "outputSchema": "selection set of AuthorInviteDecline (beaconAuthorInviteDecline) in packages/client/lib/features/beacon/data/gql/author_invite_decline.graphql; tools/list outputSchema of tentura_author_invite_decline",
+      "tools": [
+        "tentura_author_invite_decline"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AuthorInviteRevertDecline",
@@ -2996,15 +3245,22 @@
       "operation": "AuthorInviteRevertDecline",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteRevertDecline",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AuthorInviteRevertDecline in packages/client/lib/features/beacon/data/gql/author_invite_revert_decline.graphql",
-      "outputSchema": "selection set of AuthorInviteRevertDecline (beaconAuthorInviteRevertDecline) in packages/client/lib/features/beacon/data/gql/author_invite_revert_decline.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/domain/use_case/author_invite_case_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteRevertDecline; MCP tentura_author_invite_revert_decline (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; invitee only; open Request",
+      "inputSchema": "variables of mutation AuthorInviteRevertDecline in packages/client/lib/features/beacon/data/gql/author_invite_revert_decline.graphql; tools/list inputSchema of tentura_author_invite_revert_decline",
+      "outputSchema": "selection set of AuthorInviteRevertDecline (beaconAuthorInviteRevertDecline) in packages/client/lib/features/beacon/data/gql/author_invite_revert_decline.graphql; tools/list outputSchema of tentura_author_invite_revert_decline",
+      "tools": [
+        "tentura_author_invite_revert_decline"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AuthorInviteWithdraw",
@@ -3013,15 +3269,22 @@
       "operation": "AuthorInviteWithdraw",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteWithdraw",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AuthorInviteWithdraw in packages/client/lib/features/beacon/data/gql/author_invite_withdraw.graphql",
-      "outputSchema": "selection set of AuthorInviteWithdraw (beaconAuthorInviteWithdraw) in packages/client/lib/features/beacon/data/gql/author_invite_withdraw.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_author_invite.dart#MutationAuthorInvite.beaconAuthorInviteWithdraw; MCP tentura_author_invite_withdraw (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; inviter only",
+      "inputSchema": "variables of mutation AuthorInviteWithdraw in packages/client/lib/features/beacon/data/gql/author_invite_withdraw.graphql; tools/list inputSchema of tentura_author_invite_withdraw",
+      "outputSchema": "selection set of AuthorInviteWithdraw (beaconAuthorInviteWithdraw) in packages/client/lib/features/beacon/data/gql/author_invite_withdraw.graphql; tools/list outputSchema of tentura_author_invite_withdraw",
+      "tools": [
+        "tentura_author_invite_withdraw"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconActivityEventList",
@@ -3105,15 +3368,22 @@
       "operation": "BeaconAuthorInvites",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.beaconAuthorInvites",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconAuthorInvites in packages/client/lib/features/beacon/data/gql/beacon_author_invites.graphql",
-      "outputSchema": "selection set of BeaconAuthorInvites (beaconAuthorInvites) in packages/client/lib/features/beacon/data/gql/beacon_author_invites.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.beaconAuthorInvites; MCP tentura_request_author_invites (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; author only; empty for other readers",
+      "inputSchema": "variables of query BeaconAuthorInvites in packages/client/lib/features/beacon/data/gql/beacon_author_invites.graphql; tools/list inputSchema of tentura_request_author_invites",
+      "outputSchema": "selection set of BeaconAuthorInvites (beaconAuthorInvites) in packages/client/lib/features/beacon/data/gql/beacon_author_invites.graphql; tools/list outputSchema of tentura_request_author_invites",
+      "tools": [
+        "tentura_request_author_invites"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconBudObservers",
@@ -3864,15 +4134,22 @@
       "operation": "BeaconLobbyAccess",
       "uiEntry": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_lobby.dart#QueryBeaconLobby.beaconLobbyAccess",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconLobbyAccess in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "outputSchema": "selection set of BeaconLobbyAccess (BeaconLobbyAccess) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_lobby.dart#QueryBeaconLobby.beaconLobbyAccess; MCP tentura_questions_access (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; own standing from questions_access_levels",
+      "inputSchema": "variables of query BeaconLobbyAccess in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list inputSchema of tentura_questions_access",
+      "outputSchema": "selection set of BeaconLobbyAccess (BeaconLobbyAccess) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list outputSchema of tentura_questions_access",
+      "tools": [
+        "tentura_questions_access"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconLobbyBan",
@@ -3881,15 +4158,22 @@
       "operation": "BeaconLobbyBan",
       "uiEntry": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_lobby.dart#MutationBeaconLobby.ban",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconLobbyBan in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "outputSchema": "selection set of BeaconLobbyBan (BeaconLobbyBan) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_lobby_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_lobby.dart#MutationBeaconLobby.ban; MCP tentura_questions_ban (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; author only; cannot target self",
+      "inputSchema": "variables of mutation BeaconLobbyBan in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list inputSchema of tentura_questions_ban",
+      "outputSchema": "selection set of BeaconLobbyBan (BeaconLobbyBan) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list outputSchema of tentura_questions_ban",
+      "tools": [
+        "tentura_questions_ban"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconLobbyUnban",
@@ -3898,15 +4182,22 @@
       "operation": "BeaconLobbyUnban",
       "uiEntry": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_lobby.dart#MutationBeaconLobby.unban",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconLobbyUnban in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "outputSchema": "selection set of BeaconLobbyUnban (BeaconLobbyUnban) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_lobby_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_lobby.dart#MutationBeaconLobby.unban; MCP tentura_questions_unban (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth requests.write; author only",
+      "inputSchema": "variables of mutation BeaconLobbyUnban in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list inputSchema of tentura_questions_unban",
+      "outputSchema": "selection set of BeaconLobbyUnban (BeaconLobbyUnban) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list outputSchema of tentura_questions_unban",
+      "tools": [
+        "tentura_questions_unban"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconMemberWebs",
@@ -4413,15 +4704,22 @@
       "operation": "BeaconStewardPromote",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.beaconStewardPromote",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconStewardPromote in packages/client/lib/features/beacon_threads/data/gql/beacon_steward_promote.graphql",
-      "outputSchema": "selection set of BeaconStewardPromote (BeaconStewardPromote) in packages/client/lib/features/beacon_threads/data/gql/beacon_steward_promote.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.beaconStewardPromote; MCP tentura_steward_promote (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth admission.write; author only; admitted helper; admission policy",
+      "inputSchema": "variables of mutation BeaconStewardPromote in packages/client/lib/features/beacon_threads/data/gql/beacon_steward_promote.graphql; tools/list inputSchema of tentura_steward_promote",
+      "outputSchema": "selection set of BeaconStewardPromote (BeaconStewardPromote) in packages/client/lib/features/beacon_threads/data/gql/beacon_steward_promote.graphql; tools/list outputSchema of tentura_steward_promote",
+      "tools": [
+        "tentura_steward_promote"
+      ],
+      "visibleUnder": [
+        "full",
+        "admission.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconTeamAcquaintances",
@@ -4430,15 +4728,22 @@
       "operation": "BeaconTeamAcquaintances",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_by_pk` over packages/server/lib/data/database/table/beacons.dart#Beacons",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query BeaconTeamAcquaintances in packages/client/lib/features/beacon/data/gql/beacon_team_acquaintances.graphql",
-      "outputSchema": "selection set of BeaconTeamAcquaintances (beacon_by_pk) in packages/client/lib/features/beacon/data/gql/beacon_team_acquaintances.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/client/test/features/beacon_view/request_access_explanation_wire_test.dart"
+      "liveHandler": "Hasura `beacon_by_pk` over packages/server/lib/data/database/table/beacons.dart#Beacons; MCP tentura_team_acquaintances (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth tentura.read; visible admitted helpers with positive trust or shared work",
+      "inputSchema": "variables of query BeaconTeamAcquaintances in packages/client/lib/features/beacon/data/gql/beacon_team_acquaintances.graphql; tools/list inputSchema of tentura_team_acquaintances",
+      "outputSchema": "selection set of BeaconTeamAcquaintances (beacon_by_pk) in packages/client/lib/features/beacon/data/gql/beacon_team_acquaintances.graphql; tools/list outputSchema of tentura_team_acquaintances",
+      "tools": [
+        "tentura_team_acquaintances"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconThreadsList",
@@ -6895,15 +7200,22 @@
       "operation": "MyPendingAuthorInvites",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.myPendingAuthorInvites",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MyPendingAuthorInvites in packages/client/lib/features/beacon/data/gql/my_pending_author_invites.graphql",
-      "outputSchema": "selection set of MyPendingAuthorInvites (myPendingAuthorInvites) in packages/client/lib/features/beacon/data/gql/my_pending_author_invites.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.myPendingAuthorInvites; MCP tentura_my_author_invites (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth tentura.read; own pending invitations",
+      "inputSchema": "variables of query MyPendingAuthorInvites in packages/client/lib/features/beacon/data/gql/my_pending_author_invites.graphql; tools/list inputSchema of tentura_my_author_invites",
+      "outputSchema": "selection set of MyPendingAuthorInvites (myPendingAuthorInvites) in packages/client/lib/features/beacon/data/gql/my_pending_author_invites.graphql; tools/list outputSchema of tentura_my_author_invites",
+      "tools": [
+        "tentura_my_author_invites"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyPosts",

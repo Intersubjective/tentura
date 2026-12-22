@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 162 |
+| full | 174 |
 | partial | 47 |
-| missing | 162 |
+| missing | 150 |
 | excluded | 122 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 140, partial 30, missing 148, excluded 19
+- GraphQL: full 152, partial 30, missing 136, excluded 19
 - REST/media: full 7, partial 2, missing 4, excluded 44
 - non-GQL: full 10, partial 15, missing 10, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -194,6 +194,23 @@ Evidence: `packages/server/test/agent/parity/p01_pg_test.dart` compares HTTP MCP
 - `gql.SetCoordinationResponse` full: Set Coordination Response (mutation, beacon_view) — `tentura_coordination_response_set` (admission.write; author only)
 
 Evidence: `packages/server/test/agent/parity/r01_pg_test.dart` compares HTTP MCP decisions and reads against GraphQL and Hasura under the same identities. Run `scripts/run_tests.sh server-files test/agent/parity/r01_pg_test.dart` with Docker. The schemas are the tools/list `inputSchema` and `outputSchema` for each named tool in `mcp-legacy-schemas.json`. Admission decisions use the current grant and author check, including on confirmation. A backup on standby is not admitted.
+
+## R02 Complete delegated coordination
+
+- `gql.AuthorInviteAccept` full: Author Invite Accept (mutation, beacon) — `tentura_author_invite_accept` (requests.write; invitee only; open Request)
+- `gql.AuthorInviteCreate` full: Author Invite Create (mutation, beacon) — `tentura_author_invite_create` (admission.write; author only; earlier Post member; admission policy)
+- `gql.AuthorInviteDecline` full: Author Invite Decline (mutation, beacon) — `tentura_author_invite_decline` (requests.write; invitee only)
+- `gql.AuthorInviteRevertDecline` full: Author Invite Revert Decline (mutation, beacon) — `tentura_author_invite_revert_decline` (requests.write; invitee only; open Request)
+- `gql.AuthorInviteWithdraw` full: Author Invite Withdraw (mutation, beacon) — `tentura_author_invite_withdraw` (requests.write; inviter only)
+- `gql.BeaconAuthorInvites` full: Beacon Author Invites (query, beacon) — `tentura_request_author_invites` (tentura.read; author only; empty for other readers)
+- `gql.BeaconLobbyAccess` full: Beacon Lobby Access (query, beacon_lobby) — `tentura_questions_access` (tentura.read; own standing from questions_access_levels)
+- `gql.BeaconLobbyBan` full: Beacon Lobby Ban (mutation, beacon_lobby) — `tentura_questions_ban` (requests.write; author only; cannot target self)
+- `gql.BeaconLobbyUnban` full: Beacon Lobby Unban (mutation, beacon_lobby) — `tentura_questions_unban` (requests.write; author only)
+- `gql.BeaconStewardPromote` full: Beacon Steward Promote (mutation, beacon_threads) — `tentura_steward_promote` (admission.write; author only; admitted helper; admission policy)
+- `gql.BeaconTeamAcquaintances` full: Beacon Team Acquaintances (query, beacon) — `tentura_team_acquaintances` (tentura.read; visible admitted helpers with positive trust or shared work)
+- `gql.MyPendingAuthorInvites` full: My Pending Author Invites (query, beacon) — `tentura_my_author_invites` (tentura.read; own pending invitations)
+
+Evidence: `packages/server/test/agent/parity/r02_pg_test.dart` compares HTTP MCP with GraphQL, Hasura and PostgreSQL policy and events. Run `scripts/run_tests.sh server-files test/agent/parity/r02_pg_test.dart` with Docker and Hasura. See each named tool’s `inputSchema` and `outputSchema` in `mcp-legacy-schemas.json`. Each write costs one outward unit. Preapproval grants neither stewardship nor a Questions exception.
 
 ## N03 Complete Field and tags
 
@@ -418,21 +435,6 @@ Evidence: `packages/server/test/agent/parity/m02_pg_test.dart` (HTTP MCP and Pos
 Rows `gql.RoomMessageCreate` and `gql.RoomMessageEdit` are full through `tentura_discussion_post` (`discussions.write`, an outward write through `BeaconRoomCase.createMessage` and `BeaconRoomCase.editMessage`): an optional `reply_to_message_id` names a visible message of the same Request and scope, and optional `mentions` (`user_id`, `offset`, `length` over `@<name>` in the body) are the app's explicit mentions. Mentions of people who are not eligible in that scope are dropped as the app drops them, and an edit without `mentions` keeps the stored ones. A retry with the same `operation_id` returns the same message. `gql.RoomMessageReactionToggle`, `gql.RoomMessageMarkSemanticDone`, `gql.RoomNowLineUpdate` and `gql.MarkThreadSeen` are full through `tentura_discussion_act` actions `react` (optional `scope`, default `discussion`), `semantic_done` (General Discussion messages only), `now_line` (`text` and `base_revision`; a stale revision is refused as `conflict` with the current line and revision, and the app's coordination rule decides who may set it) and `mark_read`. A reply, reaction or semantic-done target in another Request, in the other scope, hidden from the caller or unknown gets the same `discussion_unavailable` and writes nothing. `gql.BeaconRoomReadWatermarks` is full through `tentura_discussion_watermarks` (`discussions.read`), the General room's peer read watermarks for a room member, read through `BeaconRoomCase.listMainRoomReadWatermarks`; outside the room it reads as `-32602`. No read marks anything seen; only `mark_read` does. Each write takes the app's path, so it sends the app's `entity_changes` invalidation to the other members.
 
 Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and PostgreSQL) runs the discussion post, edit, delete, act, reply, mention, cross-scope, now-line, semantic-done, watermark, read-receipt, invalidation and legacy-payload tests and `mcp_discussion_actions_inventory_test.dart`.
-
-### R02 Complete delegated coordination
-
-- `gql.AuthorInviteAccept` missing: Author Invite Accept (mutation, beacon)
-- `gql.AuthorInviteCreate` missing: Author Invite Create (mutation, beacon)
-- `gql.AuthorInviteDecline` missing: Author Invite Decline (mutation, beacon)
-- `gql.AuthorInviteRevertDecline` missing: Author Invite Revert Decline (mutation, beacon)
-- `gql.AuthorInviteWithdraw` missing: Author Invite Withdraw (mutation, beacon)
-- `gql.BeaconAuthorInvites` missing: Beacon Author Invites (query, beacon)
-- `gql.BeaconLobbyAccess` missing: Beacon Lobby Access (query, beacon_lobby)
-- `gql.BeaconLobbyBan` missing: Beacon Lobby Ban (mutation, beacon_lobby)
-- `gql.BeaconLobbyUnban` missing: Beacon Lobby Unban (mutation, beacon_lobby)
-- `gql.BeaconStewardPromote` missing: Beacon Steward Promote (mutation, beacon_threads)
-- `gql.BeaconTeamAcquaintances` missing: Beacon Team Acquaintances (query, beacon)
-- `gql.MyPendingAuthorInvites` missing: My Pending Author Invites (query, beacon)
 
 ### R03 Explain scoped forwarding
 

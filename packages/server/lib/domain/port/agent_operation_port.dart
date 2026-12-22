@@ -1,5 +1,8 @@
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
+import '../entity/author_invite.dart';
+import '../entity/post_bud.dart';
+
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 final _entityId = RegExp(r'^[A-Z]{1,4}[0-9a-f]{12}$');
 final _tool = RegExp(r'^[a-z][a-z0-9_]{0,95}$');
@@ -172,7 +175,7 @@ final class AgentOperationEffect {
 
 /// The durable result is an audit summary, not arbitrary tool output.
 /// Keep only IDs, counts, bounded row indexes, revisions, canonical read
-/// receipt or expiry timestamps, and one-way invitation fingerprints.
+/// receipt or expiry timestamps, author-invite enums and invitation fingerprints.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -194,6 +197,12 @@ final class AgentOperationResult {
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
+    if (field == 'outcome' &&
+            PostBudInviteOutcome.values.any((e) => e.name == value) ||
+        field == 'status' &&
+            AuthorInviteStatus.values.any((e) => e.name == value)) {
+      return value;
+    }
     if (const {
           'changed_email_rows',
           'shared_address_rows',
