@@ -58,9 +58,11 @@ final class McpPgFixture {
     // Lets a suite resolve people by email (contact checks hash with it).
     String? contactMatchHmacKeys,
   }) async {
+    // Keep readable group descriptions separate from PostgreSQL identifiers.
+    final databaseKey = name.replaceAll(' ', '_');
     final target = DisposablePgTarget.fromNamedEnvironment(
-      envVarName: 'TENTURA_MCP_${name.toUpperCase()}_TEST_DB',
-      defaultNamePrefix: 'tentura_test_mcp_$name',
+      envVarName: 'TENTURA_MCP_${databaseKey.toUpperCase()}_TEST_DB',
+      defaultNamePrefix: 'tentura_test_mcp_$databaseKey',
     );
     final skip = await pgSkipReason(target);
     if (skip != null) {

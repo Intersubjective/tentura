@@ -63,7 +63,13 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `invalid_tie_endpoints`: A tie needs at least one person not on Tentura and must start with the user or their own contact. Check both IDs.
 - `tie_unavailable`: One of the people in the tie is not available. Refresh the people list.
 - `tie_exists`: This tie already exists. Nothing was changed.
-- `conflict`: The Field changed since you read it. Read the Field again and redo the change.
+- `invalid_plan`: Check step IDs, titles, times and the number of steps.
+- `step_unavailable`: The step is unavailable here. Read the Plan again.
+- `plan_action_stale`: The step or assignment changed. Check the current Plan.
+- `revision_not_found`: Select an available revision from Plan history.
+- `plan_not_editable`: This Request does not allow this Plan change now.
+- `assignee_unavailable`: Choose a participant admitted to this Request.
+- `conflict`: Read the current Field or Plan again and reapply only the intended change.
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.

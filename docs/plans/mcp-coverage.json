@@ -80,7 +80,13 @@
     "attachment_unavailable",
     "attachment_exists",
     "invite_unavailable",
-    "invite_not_pending"
+    "invite_not_pending",
+    "invalid_plan",
+    "step_unavailable",
+    "plan_action_stale",
+    "revision_not_found",
+    "plan_not_editable",
+    "assignee_unavailable"
   ],
   "restrictions": [
     "scope",
@@ -2730,6 +2736,129 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_request_plan_ack": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_plan",
+        "plan_not_editable"
+      ]
+    },
+    "tentura_request_plan_restore": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_plan",
+        "plan_not_editable",
+        "conflict",
+        "revision_not_found"
+      ]
+    },
+    "tentura_request_plan_save": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_plan",
+        "plan_not_editable",
+        "conflict",
+        "assignee_unavailable"
+      ]
+    },
+    "tentura_request_plan_step_cant_make": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_plan",
+        "plan_not_editable",
+        "step_unavailable",
+        "plan_action_stale",
+        "assignee_unavailable"
+      ]
+    },
+    "tentura_request_plan_step_done": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_plan",
+        "plan_not_editable",
+        "step_unavailable"
+      ]
     }
   },
   "rows": [
@@ -4421,15 +4550,22 @@
       "operation": "BeaconPlanAck",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanAck",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconPlanAck in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_ack.graphql",
-      "outputSchema": "selection set of BeaconPlanAck (beaconPlanAck) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_ack.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanAck; MCP tentura_request_plan_ack (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "variables of mutation BeaconPlanAck in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_ack.graphql; tools/list inputSchema of tentura_request_plan_ack in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "selection set of BeaconPlanAck (beaconPlanAck) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_ack.graphql; tools/list outputSchema of tentura_request_plan_ack in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_ack"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPlanGet",
@@ -4462,15 +4598,22 @@
       "operation": "BeaconPlanRestore",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanRestore",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconPlanRestore in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_restore.graphql",
-      "outputSchema": "selection set of BeaconPlanRestore (beaconPlanRestore) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_restore.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanRestore; MCP tentura_request_plan_restore (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "variables of mutation BeaconPlanRestore in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_restore.graphql; tools/list inputSchema of tentura_request_plan_restore in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "selection set of BeaconPlanRestore (beaconPlanRestore) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_restore.graphql; tools/list outputSchema of tentura_request_plan_restore in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_restore"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPlanRevision",
@@ -4527,15 +4670,22 @@
       "operation": "BeaconPlanSave",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanSave",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconPlanSave in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_save.graphql",
-      "outputSchema": "selection set of BeaconPlanSave (beaconPlanSave) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_save.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/client/test/features/beacon_plan/issue_804_plan_readonly_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanSave; MCP tentura_request_plan_save (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "variables of mutation BeaconPlanSave in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_save.graphql; tools/list inputSchema of tentura_request_plan_save in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "selection set of BeaconPlanSave (beaconPlanSave) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_save.graphql; tools/list outputSchema of tentura_request_plan_save in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_save"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPlanStepCantMake",
@@ -4544,15 +4694,22 @@
       "operation": "BeaconPlanStepCantMake",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanStepCantMake",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconPlanStepCantMake in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_cant_make.graphql",
-      "outputSchema": "selection set of BeaconPlanStepCantMake (beaconPlanStepCantMake) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_cant_make.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanStepCantMake; MCP tentura_request_plan_step_cant_make (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "variables of mutation BeaconPlanStepCantMake in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_cant_make.graphql; tools/list inputSchema of tentura_request_plan_step_cant_make in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "selection set of BeaconPlanStepCantMake (beaconPlanStepCantMake) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_cant_make.graphql; tools/list outputSchema of tentura_request_plan_step_cant_make in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_step_cant_make"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPlanStepSetDone",
@@ -4561,15 +4718,22 @@
       "operation": "BeaconPlanStepSetDone",
       "uiEntry": "packages/client/lib/features/beacon_plan/data/repository/beacon_plan_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanStepSetDone",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconPlanStepSetDone in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_set_done.graphql",
-      "outputSchema": "selection set of BeaconPlanStepSetDone (beaconPlanStepSetDone) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_set_done.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_plan.dart#MutationBeaconPlan.beaconPlanStepSetDone; MCP tentura_request_plan_step_done (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "variables of mutation BeaconPlanStepSetDone in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_set_done.graphql; tools/list inputSchema of tentura_request_plan_step_done in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "selection set of BeaconPlanStepSetDone (beaconPlanStepSetDone) in packages/client/lib/features/beacon_plan/data/gql/beacon_plan_step_set_done.graphql; tools/list outputSchema of tentura_request_plan_step_done in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_step_done"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPromotionSource",
@@ -10380,20 +10544,28 @@
     },
     {
       "id": "route.post.api-v2-push-action",
-      "action": "Run a Plan push button action (done, cannot make it)",
+      "action": "Run a Plan push button action (done, acknowledge changes)",
       "surface": "REST/media",
       "route": "POST /api/v2/push-action",
       "uiEntry": "packages/server/lib/api/root_router.dart#RootRouter.routeHandler (POST /api/v2/push-action)",
       "transport": "HTTP POST /api/v2/push-action",
-      "liveHandler": "packages/server/lib/api/controllers/push_action_controller.dart#PushActionController.handler",
-      "authorization": "route middleware (session cookie or bearer JWT)",
-      "inputSchema": "HTTP request to POST /api/v2/push-action",
-      "outputSchema": "HTTP response of PushActionController.handler",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/push_action_controller.dart#PushActionController.handler; MCP tentura_request_plan_step_done, tentura_request_plan_ack (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "route middleware (session cookie or bearer JWT); MCP OAuth scope requests.write, admitted Request participant",
+      "inputSchema": "HTTP request to POST /api/v2/push-action; tools/list inputSchema of tentura_request_plan_step_done, tentura_request_plan_ack in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "HTTP response of PushActionController.handler; tools/list outputSchema of tentura_request_plan_step_done, tentura_request_plan_ack in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_request_plan_step_done",
+        "tentura_request_plan_ack"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "route.get.api-v2-push-action",
@@ -10408,9 +10580,10 @@
       "outputSchema": "HTTP response of PushActionController.methodNotAllowed",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
-      "owner": "L02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "status": "excluded",
+      "testPath": "packages/server/test/agent/parity/l02_pg_test.dart",
+      "exclusion": "internal/dev",
+      "exclusionReason": "The device push button is POST-only. GET is rejected with HTTP 405 and performs no action."
     },
     {
       "id": "route.post.api-v2-invite-code-accept-as-existing",

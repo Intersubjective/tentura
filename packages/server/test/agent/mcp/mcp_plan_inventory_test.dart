@@ -59,30 +59,7 @@ Future<void> main() async {
     );
   }
 
-  test(
-    'the live coverage audit recognizes Plan reads without counting Plan edits as delivered',
-    () async {
-      final inventory = readInventory();
-      for (final suffix in [
-        'Ack',
-        'Restore',
-        'Save',
-        'StepCantMake',
-        'StepSetDone',
-      ]) {
-        final row = rowById(inventory, 'gql.BeaconPlan$suffix');
-        expect(row['status'], 'missing');
-        expect(row['owner'], 'L02');
-      }
-      expectAccepted(await checkCoverage(), 'Plan read coverage');
-      expect(
-        coverageArtifact('md').contains(_evidence),
-        isTrue,
-        reason: 'Missing $_evidence in coverage report',
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 4)),
-  );
+  registerPlanCoverageAudit();
 
   for (final language in ['en', 'ru']) {
     test(
@@ -265,4 +242,34 @@ VALUES (@id, @author, 'Recorded Plan', '', 0, 0, false, now())
       },
     );
   });
+}
+
+void registerPlanCoverageAudit() {
+  test(
+    'the live coverage audit recognizes Plan reads and writes',
+    () async {
+      expectAccepted(await checkCoverage(), 'Plan read and write coverage');
+      final inventory = readInventory();
+      for (final suffix in [
+        'Ack',
+        'Restore',
+        'Save',
+        'StepCantMake',
+        'StepSetDone',
+      ]) {
+        final row = rowById(inventory, 'gql.BeaconPlan$suffix');
+        expect(row['status'], 'full', reason: suffix);
+        expect(
+          row['testPath'],
+          'packages/server/test/agent/parity/l02_pg_test.dart',
+        );
+      }
+      expect(
+        coverageArtifact('md').contains(_evidence),
+        isTrue,
+        reason: 'Missing $_evidence in coverage report',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }

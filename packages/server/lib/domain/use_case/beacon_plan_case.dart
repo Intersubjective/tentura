@@ -52,7 +52,10 @@ class BeaconPlanCase extends UseCaseBase {
     required String beaconId,
     required String viewerId,
   }) async {
-    final request = await _readable(beaconId: beaconId, viewerId: viewerId);
+    final request = await requireReadable(
+      beaconId: beaconId,
+      viewerId: viewerId,
+    );
     final head = await _repo.getHead(beaconId);
     final steps = await _repo.liveSteps(beaconId);
     final members = await _repo.listMembers(beaconId);
@@ -289,7 +292,7 @@ class BeaconPlanCase extends UseCaseBase {
     int? beforeSeq,
     int limit = 30,
   }) async {
-    await _readable(beaconId: beaconId, viewerId: viewerId);
+    await requireReadable(beaconId: beaconId, viewerId: viewerId);
     final page = await _repo.listRevisions(
       beaconId,
       beforeSeq: beforeSeq,
@@ -328,7 +331,7 @@ class BeaconPlanCase extends UseCaseBase {
     required String viewerId,
     required int seq,
   }) async {
-    await _readable(beaconId: beaconId, viewerId: viewerId);
+    await requireReadable(beaconId: beaconId, viewerId: viewerId);
     final r =
         await _repo.getRevision(beaconId, seq) ??
         (throw const PlanRestoreSourceMissingException());
@@ -340,7 +343,7 @@ class BeaconPlanCase extends UseCaseBase {
     };
   }
 
-  Future<PlanRequestInfo> _readable({
+  Future<PlanRequestInfo> requireReadable({
     required String beaconId,
     required String viewerId,
   }) async {
@@ -367,6 +370,24 @@ class BeaconPlanCase extends UseCaseBase {
     String comment = '',
   }) {
     final draft = _parseDraft(stepsJson);
+    return saveDraft(
+      actorId: actorId,
+      beaconId: beaconId,
+      baseSeq: baseSeq,
+      draftFrom: (_) => draft,
+      comment: comment,
+    );
+  }
+
+  /// Resolve omitted fields against the exact base used by the merge, never
+  /// against a newer head or a text-filtered read projection.
+  Future<PlanSaveOutcome> saveDraft({
+    required String actorId,
+    required String beaconId,
+    required int baseSeq,
+    required PlanSnapshot Function(PlanSnapshot base) draftFrom,
+    String comment = '',
+  }) {
     _validateComment(comment);
     return _attention.runAction(
       actorUserId: actorId,
@@ -380,18 +401,23 @@ class BeaconPlanCase extends UseCaseBase {
         final head = await _repo.lockHead(beaconId);
         final theirs = await _currentSnapshot(beaconId);
 
-        var merged = draft;
-        var theirStepIds = const <String>{};
+        var base = theirs;
         if (head.revisionSeq != baseSeq) {
           if (baseSeq > head.revisionSeq || baseSeq < 0) {
             throw PlanEditConflictException(currentSeq: head.revisionSeq);
           }
-          final base = baseSeq == 0
+          base = baseSeq == 0
               ? PlanSnapshot.empty
               : (await _repo.getRevision(beaconId, baseSeq))?.snapshot ??
                     (throw PlanEditConflictException(
                       currentSeq: head.revisionSeq,
                     ));
+        }
+        final draft = draftFrom(base);
+        _validateSnapshot(draft);
+        var merged = draft;
+        var theirStepIds = const <String>{};
+        if (head.revisionSeq != baseSeq) {
           switch (PlanMerge.threeWay(base, theirs, draft)) {
             case PlanMergeConflict(:final stepIds):
               throw PlanEditConflictException(
@@ -525,17 +551,28 @@ class BeaconPlanCase extends UseCaseBase {
     },
   );
 
+  Future<PlanStepRecord> _requireStep(
+    String stepId,
+    String? expectedBeaconId,
+  ) async {
+    final step = await _repo.getStep(stepId);
+    if (step == null ||
+        (expectedBeaconId != null && step.beaconId != expectedBeaconId)) {
+      throw const PlanStepNotFoundException();
+    }
+    return step;
+  }
+
   /// Ticks ([done]) or unticks a step. Any admitted member may do it.
   Future<void> setDone({
     required String actorId,
     required String stepId,
     required bool done,
+    String? expectedBeaconId,
   }) => _attention.runAction(
     actorUserId: actorId,
     action: (transaction) async {
-      final found =
-          await _repo.getStep(stepId) ??
-          (throw const PlanStepNotFoundException());
+      final found = await _requireStep(stepId, expectedBeaconId);
       final request = await _preflight(
         beaconId: found.beaconId,
         actorId: actorId,
@@ -635,12 +672,11 @@ class BeaconPlanCase extends UseCaseBase {
     DateTime? newEndAt,
     String? toUserId,
     String excerpt = '',
+    String? expectedBeaconId,
   }) => _attention.runAction(
     actorUserId: actorId,
     action: (transaction) async {
-      final found =
-          await _repo.getStep(stepId) ??
-          (throw const PlanStepNotFoundException());
+      final found = await _requireStep(stepId, expectedBeaconId);
       final beaconId = found.beaconId;
       final request = await _preflight(beaconId: beaconId, actorId: actorId);
       final head = await _repo.lockHead(beaconId);
@@ -1169,14 +1205,11 @@ class BeaconPlanCase extends UseCaseBase {
   }
 
   static PlanSnapshot _parseDraft(String stepsJson) {
-    final PlanSnapshot draft;
     try {
-      draft = PlanSnapshot.fromJson(stepsJson);
+      return PlanSnapshot.fromJson(stepsJson);
     } on Object {
       throw const PlanInvalidException(description: 'Malformed plan');
     }
-    _validateSnapshot(draft);
-    return draft;
   }
 
   static void _validateSnapshot(PlanSnapshot draft) {

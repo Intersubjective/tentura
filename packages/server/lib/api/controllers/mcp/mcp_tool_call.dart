@@ -179,7 +179,8 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
-    if ((outwardEdit != null || post != null) &&
+    final planWrite = name.startsWith(mcpPlanWritePrefix);
+    if ((outwardEdit != null || post != null || planWrite) &&
         id == null &&
         echoedId == null) {
       throw const FormatException('Expected operation_id');
@@ -519,10 +520,14 @@ final class McpToolCall {
           return _result(refusal.output, error: true);
         }
       case AgentOperationDone(:final result):
-        if (invitation != null &&
-            (invitation.personalLink || invitation.bearerId)) {
+        if (planWrite ||
+            (invitation != null &&
+                (invitation.personalLink || invitation.bearerId))) {
           try {
-            return _result(await tool.invoke({...business, 'replay': claim}));
+            final output = await tool.invoke({...business, 'replay': claim});
+            return planWrite
+                ? _resultWithNotice(tool, output)
+                : _result(output);
           } on McpPrivateWriteRefusal catch (refusal) {
             return _result(refusal.output, error: true);
           }

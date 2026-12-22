@@ -670,6 +670,7 @@ class RootRouter {
       GetIt.I<AuthorInviteCase>(),
       GetIt.I<BeaconRoomCase>(),
       candidates.allKnown,
+      GetIt.I<BeaconPlanCase>(),
     );
     late final mcp = McpStubController(
       resource: _mcpResource,

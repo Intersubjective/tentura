@@ -2,6 +2,8 @@ import 'package:collection/collection.dart';
 
 import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/plan/plan.dart';
+import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
@@ -10,6 +12,7 @@ import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/beacon_plan.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
@@ -19,6 +22,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
@@ -30,6 +34,8 @@ import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
+
+part 'mcp_plan_writes.dart';
 
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
@@ -121,9 +127,11 @@ final class McpRequestWrites {
     this._invites,
     this._room,
     this._allKnown,
+    this._plans,
   );
 
   final BeaconCase _beacons;
+  final BeaconPlanCase _plans;
   final ClosureCase _closure;
   final CommitmentQueryCase _commitments;
   final CoordinationCase _coordination;
@@ -139,6 +147,7 @@ final class McpRequestWrites {
   final Future<bool> Function(String, List<String>) _allKnown;
 
   Map<String, McpPrincipalTool> get tools => {
+    ..._planWrites,
     _invite: _tool(
       'Invite a prior Post member to my Request with advance admission approval',
       const {..._outward, 'user_id': _string, 'note': _string},
@@ -941,33 +950,32 @@ _Timing? _readTiming(Map<String, Object?> args) {
     null when !args.containsKey(key) => null,
     _ => throw const FormatException('Invalid Request timing'),
   };
-  DateTime? calendarDay(String? day) {
-    if (day == null) return null;
-    final parsed = _dayPattern.hasMatch(day)
-        ? DateTime.tryParse('${day}T00:00:00Z')
-        : null;
-    // DateTime.parse normalizes impossible months and days.
-    if (parsed?.toIso8601String().substring(0, 10) != day) {
-      throw const FormatException('Invalid Request timing');
-    }
-    return parsed;
-  }
-
-  DateTime? instant(String key) {
-    final value = text(key);
-    if (value == null) return null;
-    if (!_instantPattern.hasMatch(value)) {
-      throw const FormatException('Invalid Request timing');
-    }
-    // Validate the local calendar date before applying the zone offset.
-    calendarDay(value.substring(0, 10));
-    return DateTime.parse(value).toUtc();
-  }
-
-  final deadline = calendarDay(text('deadline_date'));
+  final deadline = _calendarDay(text('deadline_date'));
   return (
-    startAt: instant('start_at'),
-    endAt: instant('end_at'),
+    startAt: _instant(text('start_at')),
+    endAt: _instant(text('end_at')),
     deadlineDate: deadline,
   );
+}
+
+DateTime? _calendarDay(String? day) {
+  if (day == null) return null;
+  final parsed = _dayPattern.hasMatch(day)
+      ? DateTime.tryParse('${day}T00:00:00Z')
+      : null;
+  // DateTime.parse normalizes impossible months and days.
+  if (parsed?.toIso8601String().substring(0, 10) != day) {
+    throw const FormatException('Invalid Request timing');
+  }
+  return parsed;
+}
+
+DateTime? _instant(String? value) {
+  if (value == null) return null;
+  if (!_instantPattern.hasMatch(value)) {
+    throw const FormatException('Invalid Request timing');
+  }
+  // Validate the local calendar date before applying the zone offset.
+  _calendarDay(value.substring(0, 10));
+  return DateTime.parse(value).toUtc();
 }

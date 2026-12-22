@@ -1,6 +1,7 @@
 import 'package:tentura_root/domain/contact_import_limits.dart';
 
 import '../entity/author_invite.dart';
+import '../entity/beacon_plan.dart';
 import '../entity/post_bud.dart';
 
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
@@ -175,7 +176,7 @@ final class AgentOperationEffect {
 
 /// The durable result is an audit summary, not arbitrary tool output.
 /// Keep only IDs, counts, bounded row indexes, revisions, canonical read
-/// receipt or expiry timestamps, author-invite enums and invitation fingerprints.
+/// receipt or expiry timestamps, Plan and author-invite enums and invitation fingerprints.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -198,7 +199,8 @@ final class AgentOperationResult {
 
   static Object? _auditField(String field, Object? value) {
     if (field == 'outcome' &&
-            PostBudInviteOutcome.values.any((e) => e.name == value) ||
+            (PostBudInviteOutcome.values.any((e) => e.name == value) ||
+                PlanSaveOutcomeKind.values.any((e) => e.name == value)) ||
         field == 'status' &&
             AuthorInviteStatus.values.any((e) => e.name == value)) {
       return value;
@@ -232,7 +234,11 @@ final class AgentOperationResult {
         return value;
       }
     }
-    final fieldKind = _resultField.stringMatch(field)?.split('_').last;
+    final fieldKind = switch (field) {
+      'revisionSeq' => 'count',
+      'theirActorIds' || 'theirStepIds' => 'ids',
+      _ => _resultField.stringMatch(field)?.split('_').last,
+    };
     return switch ((fieldKind, value)) {
       ('id', final String id) when _isEntityId(id) => id,
       ('ids', final List<Object?> ids)
