@@ -8,9 +8,39 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/menu_item_label_expectations.dart';
+import '../../support/people_tags_widget_harness.dart';
 import '../../support/phone_surface.dart';
+import '../../support/tag_participants_harness.dart';
 
 void main() {
+  testWidgets('participant tagging is opt-in on the shared menu', (
+    tester,
+  ) async {
+    final state = tagParticipantsState();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BeaconOverflowMenu(beacon: state.beacon, onActivityLog: () {}),
+        ),
+      ),
+    );
+    await openRequestOverflow(tester);
+    expect(find.byType(PopupMenuItem<String>), findsOneWidget);
+    expect(find.text(tagParticipantsEn), findsNothing);
+
+    await tester.tapAt(const Offset(2, 450));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<String>), findsNothing);
+    registerEmptyPeopleTags();
+    await pumpTagParticipantsOverflow(tester, state: state);
+    await openRequestOverflow(tester);
+    await selectTagParticipants(tester, tagParticipantsEn);
+  });
+
   testWidgets(
     'Request overflow keeps action keys and uses shared labels with the proper tone',
     (tester) async {

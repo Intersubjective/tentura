@@ -11,11 +11,11 @@ import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.
 import 'package:tentura/features/people_tags/domain/port/people_tags_repository_port.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tag_suggestion_case.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
-import 'package:tentura/features/people_tags/ui/widget/tag_from_participants_button.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/tag_participants_harness.dart';
 import '../../support/test_realtime_sync.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -42,7 +42,7 @@ final class _FakeRepository implements PeopleTagsRepositoryPort {
   final appliedOps = <List<PersonTagMemberOp>>[];
   final createdFromBeacon = <String?>[];
   List<PersonTagMembers> memberList = [];
-  List<String> participants = ['Uann', 'Ubob'];
+  List<String> participants = [];
 
   @override
   Future<PersonTagSuggestionState> personTagSuggestionState() async => state;
@@ -171,7 +171,7 @@ void main() {
     );
   });
 
-  group('suggestion card and Tag from participants widgets', () {
+  group('suggestion cards and participant tagging', () {
     late _FakeRepository repository;
     late _RecordingAttention attention;
     late FakeUiEffectPort effects;
@@ -296,65 +296,27 @@ void main() {
       expect(effects.emitted, isEmpty);
     });
 
-    const buttonKey = ValueKey('tag-from-participants');
-    const nameField = ValueKey('tag-editor-name');
-    const saveButton = ValueKey('tag-editor-save');
-
-    testWidgets('Tag from participants is offered to a member of a Request', (
+    testWidgets('creating a participant tag does not emit attention effects', (
       tester,
     ) async {
-      await pump(
+      repository.participants = [tagAnn.id, tagCarol.id, tagEve.id];
+      await pumpTagParticipantsOverflow(
         tester,
-        const TagFromParticipantsButton(
-          beaconId: 'B1',
-          isRequest: true,
-          viewerIsMember: true,
-        ),
+        state: tagParticipantsState(id: 'B1'),
       );
-      expect(find.byKey(buttonKey), findsOneWidget);
-    });
-
-    for (final (request, member) in [
-      (true, false),
-      (false, true),
-      (false, false),
-    ]) {
-      testWidgets(
-        'Tag from participants is hidden for request=$request member=$member',
-        (tester) async {
-          await pump(
-            tester,
-            TagFromParticipantsButton(
-              beaconId: 'B1',
-              isRequest: request,
-              viewerIsMember: member,
-            ),
-          );
-          expect(find.byKey(buttonKey), findsNothing);
-        },
-      );
-    }
-
-    testWidgets('using Tag from participants creates a tag from that Request', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        const TagFromParticipantsButton(
-          beaconId: 'B1',
-          isRequest: true,
-          viewerIsMember: true,
-        ),
-      );
-      await tester.tap(find.byKey(buttonKey));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(nameField), 'Crew2');
+      await openRequestOverflow(tester);
+      await selectTagParticipants(tester, tagParticipantsEn);
+      await tester.enterText(tagNameField, 'Crew2');
       await tester.pump();
-      await tester.tap(find.byKey(saveButton));
+      await tester.tap(tagSave);
       await tester.pumpAndSettle();
 
       expect(repository.createdFromBeacon, ['B1']);
-      expect(peopleTags.peopleInTag('Tnew'), {'Uann', 'Ubob'});
+      expect(peopleTags.peopleInTag('Tnew'), {
+        tagAnn.id,
+        tagCarol.id,
+        tagEve.id,
+      });
       expect(attention.calls, 0);
       expect(effects.emitted, isEmpty);
     });

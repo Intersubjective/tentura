@@ -14,6 +14,7 @@ import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.da
 import 'package:tentura/features/people_tags/ui/widget/add_to_tag_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/tag_participants_harness.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _person = 'Uzed';
@@ -234,24 +235,35 @@ void main() {
   });
 
   group('creating a tag from the add-to-tag sheet', () {
-    testWidgets('creates the tag and shows it already checked', (
-      tester,
-    ) async {
-      await _openSheet(tester);
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'creates a plain tag and shows it already checked ($language)',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          await _openSheet(tester, locale: locale);
 
-      await _createTag(tester, 'Hikers');
+          await _createTag(
+            tester,
+            'Hikers',
+            locale: locale,
+            verifyPlainEditor: true,
+          );
 
-      expect(repository.createdNames, ['Hikers']);
-      // The editor is gone and the new tag sits last, checked.
-      expect(find.byKey(_nameField), findsNothing);
-      expect(_tagRowsInOrder(tester), [
-        'Neighbours',
-        'Climbers',
-        'Cooks',
-        'Hikers',
-      ]);
-      expect(_checked(tester), [false, false, false, true]);
-    });
+          expect(repository.createdNames, ['Hikers']);
+          // The editor is gone and the new tag sits last, checked.
+          expect(find.byKey(_nameField), findsNothing);
+          expect(_tagRowsInOrder(tester), [
+            'Neighbours',
+            'Climbers',
+            'Cooks',
+            'Hikers',
+          ]);
+          expect(_checked(tester), [false, false, false, true]);
+        },
+      );
+    }
 
     for (final way in _CloseWay.values) {
       testWidgets('closing by ${way.name} adds the person to the new tag', (
@@ -388,9 +400,15 @@ Future<void> _closeSheet(
 }
 
 /// "+ Tag" → type [name] → save.
-Future<void> _createTag(WidgetTester tester, String name) async {
-  await tester.tap(find.text('+ Tag'));
+Future<void> _createTag(
+  WidgetTester tester,
+  String name, {
+  Locale locale = const Locale('en'),
+  bool verifyPlainEditor = false,
+}) async {
+  await tester.tap(find.text(lookupL10n(locale).peopleTagsNewTag));
   await tester.pumpAndSettle();
+  if (verifyPlainEditor) expectPlainTagEditor(tester);
   await tester.enterText(find.byKey(_nameField), name);
   await tester.pump();
   await tester.tap(find.byKey(_saveButton));

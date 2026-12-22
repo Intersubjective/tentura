@@ -23,6 +23,7 @@ import 'package:tentura/features/profile/domain/port/profile_repository_port.dar
 import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../../support/fake_clock_port.dart';
+import '../../support/tag_participants_harness.dart';
 import '../../support/fake_wake_up_port.dart';
 import '../../support/mock_stack_router_scope.dart';
 import '../../support/person_list_row_expectations.dart';
@@ -335,29 +336,38 @@ void main() {
       expect(name.controller!.text, 'Neighbours');
     });
 
-    testWidgets('renaming and recolouring saves one update and shows it', (
-      tester,
-    ) async {
-      await pumpScreen(tester);
+    for (final language in ['en', 'ru']) {
+      testWidgets(
+        'renaming and recolouring in the plain editor saves one update ($language)',
+        (
+          tester,
+        ) async {
+          final locale = Locale(language);
+          await pumpScreen(tester, locale: locale);
 
-      await tester.tap(find.byKey(_editButton));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(_nameField), 'Locals');
-      await tester.pump();
-      await tester.tap(find.bySemanticsLabel('Blue'));
-      await tester.pump();
-      await tester.tap(find.byKey(_saveButton));
-      await tester.pumpAndSettle();
+          await tester.tap(find.byKey(_editButton));
+          await tester.pumpAndSettle();
+          expectPlainTagEditor(tester);
+          await tester.enterText(find.byKey(_nameField), 'Locals');
+          await tester.pump();
+          await tester.tap(
+            find.bySemanticsLabel(lookupL10n(locale).peopleTagsColorBlue),
+          );
+          await tester.pump();
+          await tester.tap(find.byKey(_saveButton));
+          await tester.pumpAndSettle();
 
-      expect(repository.updates, hasLength(1));
-      expect(repository.updates.single.id, 'Ta');
-      expect(repository.updates.single.name, 'Locals');
-      expect(repository.updates.single.color, 5);
-      expect(find.byKey(_nameField), findsNothing);
-      expect(find.text('Locals'), findsWidgets);
-      expect(find.text('Neighbours'), findsNothing);
-      expect(peopleTags.tags.single.color, 5);
-    });
+          expect(repository.updates, hasLength(1));
+          expect(repository.updates.single.id, 'Ta');
+          expect(repository.updates.single.name, 'Locals');
+          expect(repository.updates.single.color, 5);
+          expect(find.byKey(_nameField), findsNothing);
+          expect(find.text('Locals'), findsWidgets);
+          expect(find.text('Neighbours'), findsNothing);
+          expect(peopleTags.tags.single.color, 5);
+        },
+      );
+    }
   });
 
   group('people tag screen Add people', () {

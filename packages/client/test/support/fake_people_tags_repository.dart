@@ -16,7 +16,23 @@ final class FakePeopleTagsRepository implements PeopleTagsRepositoryPort {
     this.tagList = const [],
     this.memberList = const [],
     this.autoByPerson = const {},
+    this.createTag,
   });
+
+  final PersonTag Function(String name, String? fromBeaconId)? createTag;
+
+  @override
+  Future<PersonTag> personTagCreate({
+    required String name,
+    required String clientOpId,
+    String? glyph,
+    int? color,
+    int? fromAutoKind,
+    String? fromBeaconId,
+  }) async =>
+      (createTag ??
+      (name, fromBeaconId) =>
+          throw UnimplementedError('personTagCreate'))(name, fromBeaconId);
 
   List<PersonTag> tagList;
   List<PersonTagMembers> memberList;

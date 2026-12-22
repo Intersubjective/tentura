@@ -5,7 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura/consts.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/coordination_item.dart';
+import 'package:tentura/domain/entity/coordination_participant_profile.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_delete_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lifecycle_ui.dart';
 import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
@@ -32,6 +36,9 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/navigation/app_navigator.dart';
 import 'package:tentura/ui/presenter/beacon_phase_presenter.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
+import 'package:tentura/features/people_tags/ui/widget/tag_editor_dialog.dart';
+import 'package:tentura/ui/util/ui_utils.dart';
 
 import 'beacon_hud_author_confirm_sheets.dart';
 import 'package:tentura/ui/beacon/beacon_surface.dart';
@@ -294,6 +301,7 @@ Widget beaconViewAppBarOverflow({
   /// Expanded split (#168): a single header ⋮ serves both the request pane
   /// and the discussion pane, so it carries both action sets.
   bool combineSplitPanes = false,
+  bool peopleTagsEnabled = kPeopleTagsEnabled,
 }) {
   Widget menu({VoidCallback? onAddPlan}) => _beaconViewAppBarOverflowMenu(
     context: context,
@@ -309,6 +317,9 @@ Widget beaconViewAppBarOverflow({
     onPreviewAsOthers: onPreviewAsOthers,
     combineSplitPanes: combineSplitPanes,
     onAddPlan: onAddPlan,
+    onTagParticipants: peopleTagsEnabled
+        ? _tagParticipantsAction(context, state, cubit)
+        : null,
   );
 
   // #546: a Request without a plan step has no Plan tab; an editor of the
@@ -356,6 +367,7 @@ Widget _beaconViewAppBarOverflowMenu({
   required VoidCallback? onPreviewAsOthers,
   required bool combineSplitPanes,
   required VoidCallback? onAddPlan,
+  required Future<void> Function()? onTagParticipants,
 }) {
   final b = state.beacon;
   final beaconId = b.id;
@@ -439,6 +451,7 @@ Widget _beaconViewAppBarOverflowMenu({
       onUpdatePlan: onUpdatePlan,
       onAddPlan: onAddPlan,
       onForward: onForward,
+      onTagParticipants: onTagParticipants,
       onArchive: showBeaconManagementOverflow && deleteBlocked
           ? () => archiveBeaconFromDetail(beaconId)
           : null,
@@ -477,6 +490,7 @@ Widget _beaconViewAppBarOverflowMenu({
     onUpdatePlan: onUpdatePlan,
     onAddPlan: onAddPlan,
     onForward: onForward,
+    onTagParticipants: onTagParticipants,
     onOfferHelp: !hideOfferHelpWithdraw && state.canOfferHelp
         ? () async {
             await beaconViewRunOfferHelpDialog(context, cubit, l10n);
@@ -523,4 +537,64 @@ Widget _beaconViewAppBarOverflowMenu({
         : null,
     onComplaint: () => screenCubit.showComplaint(beaconId),
   );
+}
+
+Future<void> Function()? _tagParticipantsAction(
+  BuildContext context,
+  BeaconViewState state,
+  BeaconViewCubit cubit,
+) {
+  if (!PeopleTagsCase.allowsParticipantTagging(
+    viewerIsMember: state.isInsideRequest,
+    isRequest: state.beacon.isRequest,
+  )) {
+    return null;
+  }
+  return () async {
+    final peopleTags = GetIt.I<PeopleTagsCase>();
+    if (!cubit.state.roomParticipantsLoaded) {
+      await cubit.retryPeopleMembership();
+      if (!context.mounted) return;
+      if (cubit.state.membershipRead.error case final error?) {
+        showSnackBar(context, isError: true, text: error.toString());
+        return;
+      }
+    }
+    try {
+      await peopleTags.ensureLoaded();
+    } catch (error, stackTrace) {
+      if (context.mounted) {
+        showSnackBar(
+          context,
+          isError: true,
+          text: error.toString(),
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    final current = cubit.state;
+    final author = current.beacon.author;
+    final members = <String, Profile>{if (!author.isEmpty) author.id: author};
+    for (final row in current.roomParticipants) {
+      if (row.userId.isNotEmpty &&
+          (row.role == BeaconParticipantRoleBits.steward ||
+              row.roomAccess == RoomAccessBits.admitted)) {
+        members.putIfAbsent(row.userId, () => profileForBeaconParticipant(row));
+      }
+    }
+    members.remove(current.myProfile.id);
+    await showTagEditorDialog(
+      context,
+      participantPreview: (people: members.values.toList(), tags: peopleTags),
+      onSave: (name, glyph, color) => peopleTags.createTag(
+        name: name,
+        glyph: glyph,
+        color: color,
+        fromBeaconId: current.beacon.id,
+      ),
+    );
+  };
 }

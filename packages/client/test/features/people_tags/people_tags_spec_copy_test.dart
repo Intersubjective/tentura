@@ -13,7 +13,7 @@ const _specCopy = <String, Map<String, String>>{
     'peopleTagsNewTag': '+ Tag',
     'peopleTagsSuggestionTitle': 'Tag {names}?',
     'peopleTagsSuggestionNotNow': 'Not now',
-    'peopleTagsFromParticipants': 'Tag from participants',
+    'peopleTagsFromParticipants': 'Tag participants',
     'peopleTagsForwardNote':
         "Each person gets the forward individually. Recipients don't see the tag name.",
     'peopleTagsForwardOutsideTag': 'Outside the tag, could help',
@@ -42,7 +42,7 @@ const _specCopy = <String, Map<String, String>>{
     'peopleTagsNewTag': '+ Тег',
     'peopleTagsSuggestionTitle': '{names} — добавить в тег?',
     'peopleTagsSuggestionNotNow': 'Не сейчас',
-    'peopleTagsFromParticipants': 'Тег из участников',
+    'peopleTagsFromParticipants': 'Отметить участников',
     'peopleTagsForwardNote':
         'Каждый получит пересылку лично. Название тега получатели не видят.',
     'peopleTagsForwardOutsideTag': 'Вне тега, но может помочь',

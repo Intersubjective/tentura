@@ -11857,9 +11857,13 @@
   "@peopleTagsSuggestEnable": {
     "description": "People tags screen switch that turns the Tag them suggestions on or off"
   },
-  "peopleTagsFromParticipants": "Tag from participants",
+  "peopleTagsFromParticipants": "Tag participants",
   "@peopleTagsFromParticipants": {
     "description": "Creates a tag from the members of a Request"
+  },
+  "peopleTagsParticipantsExplanation": "A personal tag will be created and added to every other participant in this Request. Only you can see it. Nobody will be notified.",
+  "@peopleTagsParticipantsExplanation": {
+    "description": "Scope and privacy of creating a private tag for the other Request participants"
   },
   "peopleTagsEditorTitle": "New tag",
   "@peopleTagsEditorTitle": {
