@@ -1,3 +1,12 @@
+import 'statement_repository_port.dart';
+
+/// The stored current revision must still match both supplied identities.
+typedef StatementCandidate = ({
+  String authorId,
+  String subjectId,
+  String revisionId,
+});
+
 typedef SharedContext = ({String beaconId, String title});
 
 abstract class PersonVisibilityRepositoryPort {
@@ -10,6 +19,34 @@ abstract class PersonVisibilityRepositoryPort {
     required String viewerId,
     required Iterable<String> peerIds,
     required String context,
+  });
+
+  /// Approved attributions visible to both subject and seeker.
+  Future<List<StatementRevisionView>> discoverStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// The author retains access to their submissions even after a block.
+  Future<List<StatementRevisionView>> readOwnedStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// A publisher manages their own descriptions without a self check.
+  Future<List<StatementRevisionView>> readSelfDescriptions({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  });
+
+  /// Only the subject can review a currently visible author.
+  Future<List<StatementRevisionView>> readStatementsForReview({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
   });
 
   /// Peers sharing an active request (open / reviewOpen / needsMoreHelp /
