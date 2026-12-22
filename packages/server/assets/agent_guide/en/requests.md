@@ -24,6 +24,26 @@ Use closure to record the outcome of work that took place. Use cancellation when
 
 Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions` and `links`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, such as `edit`, `close` and `forward`. `links` lists the child Requests you can see. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section may be filled in a later version.
 
+## Managing a forward
+
+Use `tentura.read` for the two lists below and `requests.write` for changes. Choose one target the user approved. Use a new `operation_id` for each change and reuse it with identical arguments on retry. If confirmation is requested, show the effect and wait for approval.
+
+Use `tentura_share_update` with `request_id`, `recipient_id` and `note` to edit your live forward. Omit `reasons` to keep the capability tags, supply the replacement list or pass `[]` to clear them. `tentura_share_cancel` can retract an unread Request share and its pre-approval only before the recipient declines, forwards or offers help.
+
+The author can request `preapprove: true` when sharing only with `admission.write` and a grant that permits it. Use `tentura_share_preapproval_revoke` with the same two IDs to withdraw unused pre-approval without cancelling the share. It cannot remove a helper already admitted.
+
+Use `tentura_request_pending_forwards` with `request_id` to list pending deliveries and linked account offers. Continue with `nextCursor` as `cursor`. A closed Request shows outstanding rows as `lapsed`. Before signup, revoking the personal invitation with `tentura_invitation_delete` invalidates the link and lapses **all** pending deliveries to that person. It cannot undo signup.
+
+For an `offered` row, check the linked account with the user before sending. `tentura_offered_forward_confirm` delivers the saved note with the Request. Pass `request_id`, the row’s `id` as `pending_id` and its current `mergeId` as `merge_id`. If the link changed, check again rather than substituting another account.
+
+Use `tentura_offered_forward_cancel` with `pending_id` and `merge_id` to dismiss just the Activity prompt. This sends nothing and leaves the offer available for later confirmation.
+
+Use `tentura_forward_mark_read` with `request_id` to mark all your live incoming forwards for that Request as read. This preserves the first read time and prevents sender cancellation. Looking up the Request or its forwards does not do this.
+
+Use `tentura_forwarding_open` with `post_id` to enable forwarding on your own open Post. It sends nothing and cannot close forwarding again.
+
+`tentura_routing_mutes` lists the capability slugs you muted for routing. Use `tentura_routing_mute_set` with one `slug` and `muted: true` to mute that capability or `false` to unmute it.
+
 ## Reading conversations
 
 With `discussions.read`, read a discussion with `tentura_discussion_read`, passing `request_id` and `scope`: `discussion` for the members' chat (or a Post's chat, with the Post id as `request_id`) and `questions` for Questions. Items come newest first in pages; pass `nextCursor` back as `cursor`. Reading never marks anything as seen. To open one message, add its `message_id` with the same `request_id` and `scope`: you get that single item and `nextCursor` is `null`. A message you cannot see returns the same error as one that does not exist.

@@ -47,8 +47,72 @@ _Json _forwardNode(HelpPathNode node) => {
   'anonymousCount': node.anonymousCount,
 };
 
+const _pendingFields = {
+  'id': {'type': 'string'},
+  'phantomId': {'type': 'string'},
+  'displayName': _untrustedText,
+  'state': {'type': 'string'},
+  'mergeId': _nullableId,
+  'isAccount': {'type': 'boolean'},
+};
+
 extension _ForwardReads on McpPeopleReads {
   Map<String, McpPrincipalTool> get _forwardReads => {
+    'tentura_routing_mutes': _readTool(
+      'List the capability slugs I muted for routing',
+      (agent, args) async {
+        if (args.isNotEmpty) throw const FormatException('Unexpected argument');
+        final muted = await _routing.myRoutingTags(actorId: agent.user.id);
+        return {'slugs': muted.toList()..sort()};
+      },
+      closed: true,
+      outputFields: const ['slugs'],
+      outputProperties: const {
+        'slugs': {
+          'type': 'array',
+          'items': {'type': 'string'},
+        },
+      },
+    ),
+    'tentura_request_pending_forwards': _readTool(
+      'List my pending Request deliveries and linked account offers',
+      (agent, args) async {
+        final id = _requestId(args);
+        final page = _pageRequest(agent, args, 'mcp-pending-forwards:$id');
+        final rows = await _phantoms.pendingForRequest(
+          viewerId: agent.user.id,
+          beaconId: id,
+        );
+        final (:items, :nextCursor) = _anchoredPage(
+          page,
+          rows,
+          (row) => row.id,
+          stale: _staleForwardCursor,
+        );
+        return {
+          'items': [
+            for (final row in items)
+              {
+                'id': row.id,
+                'phantomId': row.phantomId,
+                'displayName': row.displayName,
+                'state': row.state.name,
+                'mergeId': row.mergeId,
+                'isAccount': row.isAccount,
+              },
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      properties: const {
+        'request_id': {'type': 'string'},
+        ...McpPeopleReads._pageProperties,
+      },
+      requiredFields: const ['request_id'],
+      closed: true,
+      outputFields: const ['items', 'nextCursor'],
+      outputProperties: _participantPage(_pendingFields),
+    ),
     'tentura_request_forward_tree': _participantTool(
       'Read visible Request forwards or the route to an active helper',
       _tree,

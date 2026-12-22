@@ -2520,6 +2520,84 @@
         }
       ]
     },
+    "tentura_forward_mark_read": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-forward-mark-read"
+        }
+      ]
+    },
+    "tentura_forwarding_open": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-forwarding-open"
+        }
+      ]
+    },
     "tentura_guide": {
       "inputSchema": {
         "type": "object",
@@ -3699,6 +3777,96 @@
         {
           "request_id": "B0a1b2c3d4e5f",
           "reason": "timing"
+        }
+      ]
+    },
+    "tentura_offered_forward_cancel": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pending_id": {
+            "type": "string"
+          },
+          "merge_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          }
+        },
+        "required": [
+          "operation_id",
+          "pending_id",
+          "merge_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pending_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pending_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "pending_id": "PF0a1b2c3d4e5f",
+          "merge_id": "PM0a1b2c3d4e5f",
+          "operation_id": "legacy-offered-forward-cancel"
+        }
+      ]
+    },
+    "tentura_offered_forward_confirm": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "pending_id": {
+            "type": "string"
+          },
+          "merge_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "pending_id",
+          "merge_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "pending_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pending_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "pending_id": "PF0a1b2c3d4e5f",
+          "merge_id": "PM0a1b2c3d4e5f",
+          "operation_id": "legacy-offered-forward-confirm"
         }
       ]
     },
@@ -7440,6 +7608,77 @@
         }
       ]
     },
+    "tentura_request_pending_forwards": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "phantomId": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "object"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "mergeId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isAccount": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_publish": {
       "inputSchema": {
         "type": "object",
@@ -7878,6 +8117,119 @@
         {}
       ]
     },
+    "tentura_routing_mute_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "enum": [
+              "transport",
+              "storage",
+              "pickup_delivery",
+              "tools",
+              "physical_help",
+              "calls",
+              "translation",
+              "writing",
+              "negotiation",
+              "introductions",
+              "local_knowledge",
+              "legal_navigation",
+              "medical_navigation",
+              "documents",
+              "verification",
+              "pets",
+              "childcare",
+              "eldercare",
+              "emotional_support",
+              "hosting",
+              "money",
+              "food",
+              "housing",
+              "equipment",
+              "workspace",
+              "tech_help",
+              "repair",
+              "manual_work",
+              "software",
+              "design",
+              "admin_paperwork",
+              "tank",
+              "healer",
+              "dps",
+              "support",
+              "scout",
+              "crafter",
+              "bard",
+              "summoner",
+              "raid_leader",
+              "gm",
+              "time",
+              "contact",
+              "orders",
+              "gig",
+              "job",
+              "other"
+            ]
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          }
+        },
+        "required": [
+          "operation_id",
+          "slug",
+          "muted"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "muted_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "muted_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "slug": "transport",
+          "muted": true,
+          "operation_id": "legacy-routing-mute-set"
+        }
+      ]
+    },
+    "tentura_routing_mutes": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "slugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "slugs"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
     "tentura_seed_routing_attestation": {
       "inputSchema": {
         "type": "object",
@@ -7964,6 +8316,157 @@
         {
           "request_id": "B0a1b2c3d4e5f",
           "recipient_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_share_preapproval_revoke": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "recipient_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "recipient_id": "U0a1b2c3d4e5f",
+          "operation_id": "legacy-share-preapproval-revoke"
+        }
+      ]
+    },
+    "tentura_share_update": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "recipient_id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "transport",
+                "storage",
+                "pickup_delivery",
+                "tools",
+                "physical_help",
+                "calls",
+                "translation",
+                "writing",
+                "negotiation",
+                "introductions",
+                "local_knowledge",
+                "legal_navigation",
+                "medical_navigation",
+                "documents",
+                "verification",
+                "pets",
+                "childcare",
+                "eldercare",
+                "emotional_support",
+                "hosting",
+                "money",
+                "food",
+                "housing",
+                "equipment",
+                "workspace",
+                "tech_help",
+                "repair",
+                "manual_work",
+                "software",
+                "design",
+                "admin_paperwork",
+                "tank",
+                "healer",
+                "dps",
+                "support",
+                "scout",
+                "crafter",
+                "bard",
+                "summoner",
+                "raid_leader",
+                "gm",
+                "time",
+                "contact",
+                "orders",
+                "gig",
+                "job",
+                "other"
+              ]
+            }
+          },
+          "operation_id": {
+            "type": "string",
+            "description": "Replay with the same operation_id to repeat the first outcome without new effects; it returns the current link, even after a rotation."
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "recipient_id",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "recipient_id": "U0a1b2c3d4e5f",
+          "note": "Can you help?",
+          "reasons": [
+            "transport"
+          ],
+          "operation_id": "legacy-share-update"
         }
       ]
     },
