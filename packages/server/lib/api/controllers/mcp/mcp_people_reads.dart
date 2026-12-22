@@ -34,6 +34,7 @@ import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
@@ -125,6 +126,7 @@ final class McpPeopleReads {
     required this._candidateFamiliarity,
     required this._beacons,
     required this._hierarchy,
+    required this._authorInvites,
     required this._room,
     required this._plans,
     required this._planAttention,
@@ -197,6 +199,7 @@ final class McpPeopleReads {
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
   final BeaconHierarchyRepositoryPort _hierarchy;
+  final AuthorInviteCase _authorInvites;
   final BeaconRoomCase _room;
   final BeaconPlanCase _plans;
   final PlanAttentionCase _planAttention;

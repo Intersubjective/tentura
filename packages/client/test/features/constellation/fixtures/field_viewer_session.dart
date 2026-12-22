@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,8 +150,10 @@ class _DelayedField implements ConstellationRepositoryPort {
 /// The same account-owned store and placement case stay mounted on both
 /// sides. Route all requests by the actual bearer, not the current profile.
 class FieldViewerSession {
-  FieldViewerSession(this.tester);
+  FieldViewerSession(this.tester, {this.presence, this.fieldResponse});
   final WidgetTester tester;
+  final PresenceRepository? presence;
+  final Map<String, dynamic> Function()? fieldResponse;
   final _profile = _Profile();
   final remote = RemoteApiService(
     const Env(),
@@ -204,6 +207,7 @@ class FieldViewerSession {
     requests.add((viewer: viewer, operation: operation));
     switch (operation) {
       case 'ConstellationFieldFetch':
+        if (fieldResponse case final respond?) return json({'data': respond()});
         final now = _clock.now();
         return json({
           'data': constellationFieldWire(
@@ -287,6 +291,11 @@ class FieldViewerSession {
     await pump();
   }
 
+  Future<void> refreshField() async {
+    unawaited(field.load());
+    await pump();
+  }
+
   // Simulate a full refresh in the new session even if the old route
   // failed to rebind. This isolates shell leaks from a missing initial load.
   Future<void> refreshBob() async {
@@ -298,6 +307,7 @@ class FieldViewerSession {
   Future<void> run(
     Future<void> Function() body, {
     bool compact = false,
+    RootStackRouter Function(Widget home)? routeHome,
   }) => http.runWithClient(() async {
     // Allow idle layout slices while the fake frame clock is paused between pumps.
     final previous = tester.binding.schedulingStrategy;
@@ -336,7 +346,7 @@ class FieldViewerSession {
     get
       ..registerSingleton<ProfileCubit>(_profile)
       ..registerSingleton(buildTestForwardCase(_Audience(this)))
-      ..registerSingleton<PresenceRepository>(_Presence())
+      ..registerSingleton<PresenceRepository>(presence ?? _Presence())
       ..registerSingleton<ClockPort>(_clock)
       ..registerSingleton<WakeUpPort>(_wake)
       ..registerSingleton<UiEffectPort>(FakeUiEffectPort())
@@ -386,24 +396,35 @@ class FieldViewerSession {
       compact ? const Size(375, 667) : const Size(1280, 800),
     );
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpPeopleTagsWidget(
-      MaterialApp(
-        locale: Locale(compact ? 'ru' : 'en'),
-        theme: TenturaTheme.light(),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: MediaQuery(
-          data: MediaQueryData(
-            size: compact ? const Size(375, 667) : const Size(1280, 800),
-          ),
-          child: TenturaResponsiveScope(
-            child: BlocProvider(
-              create: (_) => HomeTabReselectCubit(),
-              child: Builder(builder: const ConstellationScreen().wrappedRoute),
-            ),
-          ),
+    final locale = Locale(compact ? 'ru' : 'en');
+    final home = MediaQuery(
+      data: MediaQueryData(
+        size: compact ? const Size(375, 667) : const Size(1280, 800),
+      ),
+      child: TenturaResponsiveScope(
+        child: BlocProvider(
+          create: (_) => HomeTabReselectCubit(),
+          child: Builder(builder: const ConstellationScreen().wrappedRoute),
         ),
       ),
+    );
+    final router = routeHome?.call(home);
+    await tester.pumpPeopleTagsWidget(
+      router == null
+          ? MaterialApp(
+              locale: locale,
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              home: home,
+            )
+          : MaterialApp.router(
+              locale: locale,
+              theme: TenturaTheme.light(),
+              localizationsDelegates: L10n.localizationsDelegates,
+              supportedLocales: L10n.supportedLocales,
+              routerConfig: router.config(),
+            ),
     );
     await pump();
     try {
@@ -411,6 +432,7 @@ class FieldViewerSession {
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
+      router?.dispose();
     }
   }, () => MockClient(_request));
 }

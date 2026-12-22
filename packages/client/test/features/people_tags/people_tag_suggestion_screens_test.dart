@@ -26,6 +26,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/tag_participants_harness.dart';
 import '../../support/test_realtime_sync.dart';
 
 const _tagA = PersonTag(id: 'Ta', name: 'Crew', glyph: 'C', color: 0, ord: 0);
@@ -198,8 +199,6 @@ void main() {
       WidgetTester tester, {
       required BeaconKind kind,
       required BeaconAccessLevel? accessLevel,
-      bool enabled = true,
-      String viewerId = 'auth',
     }) async {
       final t = DateTime.utc(2025);
       final state = BeaconViewState(
@@ -212,7 +211,7 @@ void main() {
           updatedAt: t,
           accessLevel: accessLevel,
         ),
-        myProfile: Profile(id: viewerId, displayName: 'Viewer'),
+        myProfile: const Profile(id: 'auth', displayName: 'Viewer'),
       );
       final cubit = _MockBeaconViewCubit(state);
       await tester.pumpWidget(
@@ -232,7 +231,6 @@ void main() {
                 state: state,
                 beaconViewCubit: cubit,
                 l10n: lookupL10n(const Locale('en')),
-                peopleTagsEnabled: enabled,
               ),
             ),
           ),
@@ -241,7 +239,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('Tag from participants shows on a Request for a member', (
+    testWidgets('the People tab has no bulk tag action for a Request member', (
       tester,
     ) async {
       await pumpPeople(
@@ -249,31 +247,37 @@ void main() {
         kind: BeaconKind.request,
         accessLevel: BeaconAccessLevel.member,
       );
-      expect(find.byKey(_button), findsOneWidget);
+      expect(find.byType(BeaconPeopleTabBody), findsOneWidget);
+      expect(find.byKey(_button), findsNothing);
+      for (final label in [
+        'Tag from participants',
+        'Tag participants',
+        'Тег из участников',
+        'Отметить участников',
+      ]) {
+        expect(find.text(label), findsNothing);
+      }
     });
 
-    testWidgets('Tag from participants is hidden from a non-member', (
+    testWidgets('the Request overflow does not offer tagging to observers', (
       tester,
     ) async {
-      await pumpPeople(
+      await pumpTagParticipantsOverflow(
         tester,
-        kind: BeaconKind.request,
-        accessLevel: BeaconAccessLevel.observer,
-        viewerId: 'other',
+        state: tagParticipantsState(
+          access: BeaconAccessLevel.observer,
+          viewer: const Profile(id: 'observer', displayName: 'Observer'),
+        ),
       );
-      expect(find.byKey(_button), findsNothing);
-    });
-
-    testWidgets('Tag from participants is hidden behind the gate', (
-      tester,
-    ) async {
-      await pumpPeople(
-        tester,
-        kind: BeaconKind.request,
-        accessLevel: BeaconAccessLevel.member,
-        enabled: false,
-      );
-      expect(find.byKey(_button), findsNothing);
+      await openRequestOverflow(tester);
+      final items = find.byType(PopupMenuItem<String>);
+      expect(items, findsWidgets);
+      for (final label in [tagParticipantsEn, tagParticipantsRu]) {
+        expect(
+          find.descendant(of: items, matching: find.text(label)),
+          findsNothing,
+        );
+      }
     });
   });
 }

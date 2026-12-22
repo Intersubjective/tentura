@@ -2,19 +2,24 @@ import 'package:collection/collection.dart';
 
 import 'package:tentura_root/consts.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
+import 'package:tentura_server/domain/entity/author_invite.dart';
 import 'package:tentura_server/domain/entity/beacon_entity.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
+import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
@@ -36,6 +41,10 @@ const _declineRemaining = 'tentura_offer_decline_remaining';
 const _roleLabel = 'tentura_offer_role_label_set';
 const _response = 'tentura_coordination_response_set';
 const _release = 'tentura_commitment_release';
+const _invite = 'tentura_author_invite_create';
+const _promote = 'tentura_steward_promote';
+const _ban = 'tentura_questions_ban';
+const _unban = 'tentura_questions_unban';
 const _admissionTools = {
   _declineRemaining: 'Decline remaining pending offers after Enough help',
   _roleLabel: 'Set or clear a helper’s role label',
@@ -109,6 +118,9 @@ final class McpRequestWrites {
     this._work,
     this._copiedFactTextsForPublication,
     this._familiarity,
+    this._invites,
+    this._room,
+    this._allKnown,
   );
 
   final BeaconCase _beacons;
@@ -122,8 +134,45 @@ final class McpRequestWrites {
   final MutatingUnitOfWorkPort _work;
   final Future<List<String>> Function(String) _copiedFactTextsForPublication;
   final CandidateFamiliarityCase _familiarity;
+  final AuthorInviteCase _invites;
+  final BeaconRoomCase _room;
+  final Future<bool> Function(String, List<String>) _allKnown;
 
   Map<String, McpPrincipalTool> get tools => {
+    _invite: _tool(
+      'Invite a prior Post member to my Request with advance admission approval',
+      const {..._outward, 'user_id': _string, 'note': _string},
+      const ['request_id', 'user_id'],
+      _createInvite,
+      scope: 'admission.write',
+      resultFields: {
+        'outcome': {
+          'enum': PostBudInviteOutcome.values.map((e) => e.name).toList(),
+        },
+      },
+      optionalResults: const {'invite_id': _string},
+    ),
+    'tentura_author_invite_accept': _transition(
+      'Accept a Request invitation and join',
+      _invites.accept,
+    ),
+    'tentura_author_invite_decline': _transition(
+      'Decline a Request invitation',
+      _invites.decline,
+      destructive: true,
+    ),
+    'tentura_author_invite_revert_decline': _transition(
+      'Undo my decline of a Request invitation',
+      _invites.revertDecline,
+    ),
+    'tentura_author_invite_withdraw': _transition(
+      'Withdraw a Request invitation I sent',
+      _invites.withdraw,
+      destructive: true,
+    ),
+    _promote: _manage(_promote, 'Promote a helper to steward'),
+    _ban: _manage(_ban, 'Remove a reader from Questions'),
+    _unban: _manage(_unban, 'Restore a reader’s standing in Questions'),
     _draft: _tool(
       'Save a private Request draft',
       _draftFields,
@@ -295,6 +344,7 @@ final class McpRequestWrites {
     bool destructive = false,
     bool reportStatus = false,
     _Json resultFields = const {},
+    _Json optionalResults = const {},
   }) => (
     title: title,
     requiredScopes: [scope],
@@ -313,6 +363,7 @@ final class McpRequestWrites {
         'request_id': _string,
         if (reportStatus) 'status': _string,
         ...resultFields,
+        ...optionalResults,
       },
       'required': [
         'request_id',
@@ -337,8 +388,120 @@ final class McpRequestWrites {
     },
   );
 
+  Future<_Json> _createInvite(AuthenticatedAgent agent, _Json args) async {
+    if (args case {
+      'request_id': final String id,
+      'user_id': final String user,
+    }) {
+      try {
+        final result = await _invites.create(
+          actorUserId: agent.user.id,
+          beaconId: id,
+          inviteeId: user,
+          note: args['note'] as String?,
+        );
+        return {
+          'request_id': id,
+          'outcome': result.outcome.name,
+          'invite_id': ?result.inviteId,
+        };
+      } on AuthorInviteNotFoundException {
+        throw _unavailable;
+      } on AuthorInviteRequestNotOpenException {
+        throw _unavailable;
+      }
+    }
+    throw const FormatException('Expected request_id and user_id');
+  }
+
+  McpPrincipalTool _transition(
+    String title,
+    Future<AuthorInvite> Function({
+      required String actorUserId,
+      required String inviteId,
+    })
+    run, {
+    bool destructive = false,
+  }) => _tool(
+    title,
+    const {
+      'operation_id': _string,
+      'confirm': {'type': 'boolean'},
+      'invite_id': _string,
+    },
+    const ['invite_id'],
+    (agent, args) async {
+      final id = args['invite_id'];
+      if (id is! String || args.length != 1) {
+        throw const FormatException('Expected invite_id');
+      }
+      try {
+        final invite = await run(actorUserId: agent.user.id, inviteId: id);
+        return {
+          'request_id': invite.beaconId,
+          'invite_id': invite.id,
+          'status': invite.status.name,
+        };
+      } on AuthorInviteNotFoundException {
+        throw const McpPrivateWriteRefusal({'code': 'invite_unavailable'});
+      } on AuthorInviteNotPendingException {
+        throw const McpPrivateWriteRefusal({'code': 'invite_not_pending'});
+      } on AuthorInviteRequestNotOpenException {
+        throw _unavailable;
+      }
+    },
+    destructive: destructive,
+    reportStatus: true,
+    resultFields: const {'invite_id': _string},
+  );
+
+  McpPrincipalTool _manage(String name, String title) => _tool(
+    title,
+    const {..._outward, 'user_id': _string},
+    const ['request_id', 'user_id'],
+    (agent, args) async {
+      final id = args['request_id'];
+      final user = args['user_id'];
+      if (id is! String || user is! String) {
+        throw const FormatException('Expected request_id and user_id');
+      }
+      final owner = agent.user.id;
+      if (name == _promote) {
+        final access = await _room.participantRoomAccess(
+          beaconId: id,
+          viewerId: owner,
+          userId: user,
+        );
+        if (access != RoomAccessBits.admitted) throw _unavailable;
+        await _room.stewardPromote(
+          beaconId: id,
+          authorUserId: owner,
+          stewardUserId: user,
+        );
+      } else {
+        final moderate = name == _ban
+            ? _room.banFromLobby
+            : _room.unbanFromLobby;
+        try {
+          await moderate(beaconId: id, userId: owner, bannedUserId: user);
+        } on IdWrongException {
+          throw _unavailable;
+        }
+      }
+      return {'request_id': id};
+    },
+    scope: name == _promote ? 'admission.write' : 'requests.write',
+    destructive: name == _ban,
+  );
+
+  static bool _requiresAdmission(String name) =>
+      _admissionTools.containsKey(name) || name == _invite || name == _promote;
+
   static bool requiresAuthor(String name) =>
-      name == mcpRequestPublishName || _admissionTools.containsKey(name);
+      name == mcpRequestPublishName ||
+      _requiresAdmission(name) ||
+      name == _ban ||
+      name == _unban;
 
   // Check before confirmation and again on the confirmed call. The app allows
   // stewards to decide on offers, but the agent may only act for the author.
@@ -349,13 +512,17 @@ final class McpRequestWrites {
     Map<String, Object?> args,
   ) async {
     if (name != mcpRequestPublishName) {
-      if (principal.policy.admissionMode == AgentAdmissionMode.off) {
+      if (_requiresAdmission(name) &&
+          principal.policy.admissionMode == AgentAdmissionMode.off) {
         throw _admissionDenied;
       }
       if (name != _declineRemaining && args['user_id'] is! String) {
         throw const FormatException('Expected user_id');
       }
       final valid = switch (name) {
+        _invite =>
+          args.length == 2 || (args.length == 3 && args['note'] is String),
+        _promote || _ban || _unban => args.length == 2,
         _accept =>
           args.length == 2 || (args.length == 3 && args['standby'] is bool),
         _roleLabel => args.length == 3 && args['role_label'] is String,
@@ -386,6 +553,12 @@ final class McpRequestWrites {
         filterByUserId: principal.userId,
       );
       if (request.kind != BeaconKind.request) throw _unavailable;
+      if (args['user_id'] case final String target
+          when (name == _invite || name == _promote) &&
+              principal.policy.admissionMode == AgentAdmissionMode.knownOnly &&
+              !await _allKnown(principal.userId, [target])) {
+        throw _admissionDenied;
+      }
       if (name != mcpRequestPublishName) return args;
 
       // Publish takes only an ID. Bind the privacy scan and confirmation hash

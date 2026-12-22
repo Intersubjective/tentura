@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
+import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tags_entities.dart';
 import 'package:tentura/features/people_tags/domain/people_tags_exception.dart';
+import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/util/ui_utils.dart';
 
@@ -13,6 +15,8 @@ import 'package:tentura/ui/util/ui_utils.dart';
 typedef TagEditorSave =
     Future<PersonTag> Function(String name, String? glyph, int color);
 
+typedef _ParticipantPreview = ({List<Profile> people, PeopleTagsCase tags});
+
 /// Name, glyph (a letter or an emoji from the platform keyboard) and one of
 /// the eight colours of a new tag, or of the [initial] tag being edited. Pops
 /// with the saved tag, null on cancel.
@@ -20,16 +24,26 @@ Future<PersonTag?> showTagEditorDialog(
   BuildContext context, {
   required TagEditorSave onSave,
   PersonTag? initial,
+  ({List<Profile> people, PeopleTagsCase tags})? participantPreview,
 }) => showDialog<PersonTag>(
   context: context,
-  builder: (_) => _TagEditorDialog(onSave: onSave, initial: initial),
+  builder: (_) => _TagEditorDialog(
+    onSave: onSave,
+    initial: initial,
+    participantPreview: participantPreview,
+  ),
 );
 
 class _TagEditorDialog extends StatefulWidget {
-  const _TagEditorDialog({required this.onSave, this.initial});
+  const _TagEditorDialog({
+    required this.onSave,
+    required this.initial,
+    required this.participantPreview,
+  });
 
   final TagEditorSave onSave;
   final PersonTag? initial;
+  final _ParticipantPreview? participantPreview;
 
   @override
   State<_TagEditorDialog> createState() => _TagEditorDialogState();
@@ -99,10 +113,18 @@ class _TagEditorDialogState extends State<_TagEditorDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.participantPreview case final preview?) ...[
+              Text(l10n.peopleTagsParticipantsExplanation),
+              if (preview.people.isNotEmpty) ...[
+                SizedBox(height: tt.rowGap),
+                _participantStack(context, l10n, preview),
+              ],
+              SizedBox(height: tt.rowGap),
+            ],
             TextField(
               key: const ValueKey('tag-editor-name'),
               controller: _name,
-              autofocus: true,
+              autofocus: widget.participantPreview == null,
               maxLength: 32,
               buildCounter: tenturaCounterNearLimit,
               textInputAction: TextInputAction.done,
@@ -159,6 +181,65 @@ class _TagEditorDialogState extends State<_TagEditorDialog> {
   }
 }
 
+Widget _participantStack(
+  BuildContext context,
+  L10n l10n,
+  _ParticipantPreview preview,
+) {
+  final tt = context.tt;
+  final size = TenturaAvatar.resolveSize(context, TenturaAvatarSize.small);
+  final overlap = tt.tightGap;
+  final stack = TenturaAvatarStack(
+    profiles: preview.people,
+    size: size,
+    overlap: overlap,
+    semanticsLabel: preview.people
+        .map((person) => person.displayLabel(l10n.unknownPerson))
+        .join(', '),
+  );
+  final visibleTags = [
+    for (final person in preview.people.take(stack.max))
+      [
+        for (final tag in preview.tags.tags)
+          if (preview.tags.peopleInTag(tag.id).contains(person.id)) tag,
+      ],
+  ];
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      stack,
+      if (visibleTags.any((tags) => tags.isNotEmpty)) ...[
+        SizedBox(height: tt.tightGap),
+        Padding(
+          padding: EdgeInsetsDirectional.only(start: overlap / 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final tags in visibleTags)
+                SizedBox(
+                  width: size - overlap,
+                  child: Column(
+                    spacing: tt.tightGap,
+                    children: [
+                      for (final tag in tags)
+                        Tooltip(
+                          message: tag.name,
+                          child: TagGlyph(
+                            glyph: tag.glyph,
+                            colorIndex: tag.color,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+}
+
 String _colorName(L10n l10n, int index) => switch (index) {
   0 => l10n.peopleTagsColorRed,
   1 => l10n.peopleTagsColorOrange,
@@ -196,7 +277,7 @@ class _ColorSwatchButton extends StatelessWidget {
         onTap: onTap,
         radius: tt.buttonHeight / 2,
         child: SizedBox.square(
-          dimension: tt.buttonHeight,
+          dimension: kMinInteractiveDimension,
           child: Center(
             child: TagGlyph(
               glyph: selected ? '✓' : '',

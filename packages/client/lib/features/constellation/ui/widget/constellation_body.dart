@@ -1539,6 +1539,12 @@ class _ConstellationBodyState extends State<ConstellationBody>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              ConstellationPersonPresenceBuilder(
+                personId: personId,
+                builder: (context, online) => online
+                    ? TenturaStatusText(l10n.chatPresenceOnline, maxLines: null)
+                    : const SizedBox.shrink(),
+              ),
               if (mergedPhantom?.removalRequested ?? false)
                 TenturaStatusText(
                   l10n.personPanelRemovalRequested,

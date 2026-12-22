@@ -19,6 +19,7 @@ final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
     required String beaconId,
     required String? after,
     required int limit,
+    bool acquaintancesOnly = false,
   }) async {
     final rows = await _db
         .customSelect(
@@ -27,6 +28,10 @@ SELECT h.user_id FROM public.beacon b
 LEFT JOIN public.beacon_admitted_helper h ON h.beacon_id = b.id
   AND NOT public.block_hides($1, h.user_id)
   AND ($3::text IS NULL OR h.user_id COLLATE "C" > $3)
+  AND (NOT $5::boolean OR EXISTS (
+    SELECT FROM public."user" u, json_build_object('x-hasura-user-id', $1::text) AS session
+    WHERE u.id = h.user_id AND (public.user_get_my_vote(u, session) > 0
+      OR public.user_get_shares_episode_with_viewer(u, session))))
 WHERE b.id = $2 AND b.kind = 0 AND public.beacon_can_read_admitted_helpers(b.id, $1)
 ORDER BY h.user_id COLLATE "C" LIMIT $4
 ''',
@@ -35,6 +40,7 @@ ORDER BY h.user_id COLLATE "C" LIMIT $4
             Variable.withString(beaconId),
             Variable<String>(after),
             Variable.withInt(limit),
+            Variable.withBool(acquaintancesOnly),
           ],
         )
         .get();

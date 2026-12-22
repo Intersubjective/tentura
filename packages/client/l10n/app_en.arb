@@ -10861,9 +10861,9 @@
   "@constellationPresenceOnline": {
     "context": "Field legend: the soft green pulsing halo around a person who is online now"
   },
-  "constellationPresenceOnlineHint": "A soft green pulse around a friend means they are online now.",
+  "constellationPresenceOnlineHint": "A soft green pulse means this person is online. Text view and the person panel also show Online.",
   "@constellationPresenceOnlineHint": {
-    "context": "Field legend: one-sentence hint for the online presence halo; only friends and people you share a Request chat with show it"
+    "context": "Field legend: how to spot online status on the map, in Text view, and in the person panel"
   },
   "constellationFieldNewChip": "New",
   "@constellationFieldNewChip": {
@@ -11857,9 +11857,13 @@
   "@peopleTagsSuggestEnable": {
     "description": "People tags screen switch that turns the Tag them suggestions on or off"
   },
-  "peopleTagsFromParticipants": "Tag from participants",
+  "peopleTagsFromParticipants": "Tag participants",
   "@peopleTagsFromParticipants": {
     "description": "Creates a tag from the members of a Request"
+  },
+  "peopleTagsParticipantsExplanation": "A personal tag will be created and added to every other participant in this Request. Only you can see it. Nobody will be notified.",
+  "@peopleTagsParticipantsExplanation": {
+    "description": "Scope and privacy of creating a private tag for the other Request participants"
   },
   "peopleTagsEditorTitle": "New tag",
   "@peopleTagsEditorTitle": {

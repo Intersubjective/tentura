@@ -34,8 +34,107 @@ _Json _offerState(HelpOfferWithCoordinationRow row) => {
   'backupDecisionPending': row.backupDecisionPending,
 };
 
+const _inviteFields = {
+  'inviteId': {'type': 'string'},
+  'note': {
+    'type': ['object', 'null'],
+  },
+  'createdAt': {
+    'type': ['string', 'null'],
+    'format': 'date-time',
+  },
+};
+
 extension _ParticipantReads on McpPeopleReads {
   Map<String, McpPrincipalTool> get _participantReads => {
+    'tentura_my_author_invites': _readTool(
+      'List my pending invitations from Request authors',
+      (agent, args) async {
+        final page = _pageRequest(agent, args, 'mcp-my-author-invites');
+        final rows = await _authorInvites.myPendingInvites(
+          actorUserId: agent.user.id,
+        );
+        final (:items, :nextCursor) = _page(page, rows, (i) => i.inviteId);
+        return {
+          'items': [
+            for (final i in items)
+              {
+                'inviteId': i.inviteId,
+                'requestId': i.beaconId,
+                'beaconTitle': _authored(i.beaconTitle, i.inviterId, null),
+                'inviterId': i.inviterId,
+                'sourcePostId': i.sourcePostId,
+                'note': switch (i.note) {
+                  final text? => _authored(text, i.inviterId, null),
+                  null => null,
+                },
+                'createdAt': i.createdAt.toUtc().toIso8601String(),
+              },
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      properties: McpPeopleReads._pageProperties,
+      closed: true,
+      outputFields: const ['items', 'nextCursor'],
+      outputProperties: _participantPage(const {
+        ..._inviteFields,
+        'requestId': {'type': 'string'},
+        'beaconTitle': _untrustedText,
+        'inviterId': {'type': 'string'},
+        'sourcePostId': {
+          'type': ['string', 'null'],
+        },
+      }),
+    ),
+    'tentura_request_author_invites': _participantTool(
+      'List the invitations I sent as Request author',
+      (viewer, id, args, page) async {
+        final rows = await _authorInvites.beaconInvites(
+          actorUserId: viewer,
+          beaconId: id,
+        );
+        final (:items, :nextCursor) = _page(page, rows, (i) => i.id);
+        return {
+          'items': [
+            for (final i in items)
+              {
+                'inviteId': i.id,
+                'inviteeId': i.inviteeId,
+                'status': i.status.name,
+                'note': switch (i.note) {
+                  final text? => _authored(text, i.inviterId, null),
+                  null => null,
+                },
+                'createdAt': i.createdAt?.toUtc().toIso8601String(),
+              },
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      itemFields: const {
+        ..._inviteFields,
+        'inviteeId': {'type': 'string'},
+        'status': {'type': 'string'},
+      },
+    ),
+    'tentura_questions_access': _participantTool(
+      'Read my Questions standing without opening the conversation',
+      (viewer, id, args, page) =>
+          _room.beaconLobbyAccess(beaconId: id, userId: viewer),
+      output: const {
+        'beaconId': {'type': 'string'},
+        'canRead': {'type': 'boolean'},
+        'canPost': {'type': 'boolean'},
+        'messageCount': {'type': 'integer'},
+        'unreadCount': {'type': 'integer'},
+        'readOnlyReason': {
+          'type': ['string', 'null'],
+        },
+        'isHelper': {'type': 'boolean'},
+        'takesOffers': {'type': 'boolean'},
+      },
+    ),
     'tentura_request_offers': _participantTool(
       'List offers with their visible coordination state',
       (viewer, id, args, page) async {
@@ -91,28 +190,41 @@ extension _ParticipantReads on McpPeopleReads {
         'status': {'type': 'integer'},
       },
     ),
-    'tentura_request_roster': _participantTool(
-      'List admitted helper IDs on a Request',
-      (viewer, id, args, page) async {
-        final rows = await _beacons.admittedHelpers(
-          viewerId: viewer,
-          beaconId: id,
-          after: page.after,
-          limit: page.limit + 1,
-        );
-        if (rows == null) throw requestShareUnavailable;
-        final (:items, :nextCursor) = _page(page, rows, (user) => user);
-        return {
-          'items': [
-            for (final user in items) {'userId': user},
-          ],
-          'nextCursor': nextCursor,
-        };
-      },
-      itemFields: const {
-        'userId': {'type': 'string'},
-      },
-    ),
+    for (final (name, title, acquaintances) in [
+      (
+        'tentura_request_roster',
+        'List admitted helper IDs on a Request',
+        false,
+      ),
+      (
+        'tentura_team_acquaintances',
+        'List admitted helpers I trust or have worked with',
+        true,
+      ),
+    ])
+      name: _participantTool(
+        title,
+        (viewer, id, args, page) async {
+          final rows = await _beacons.admittedHelpers(
+            acquaintancesOnly: acquaintances,
+            viewerId: viewer,
+            beaconId: id,
+            after: page.after,
+            limit: page.limit + 1,
+          );
+          if (rows == null) throw requestShareUnavailable;
+          final (:items, :nextCursor) = _page(page, rows, (user) => user);
+          return {
+            'items': [
+              for (final user in items) {'userId': user},
+            ],
+            'nextCursor': nextCursor,
+          };
+        },
+        itemFields: const {
+          'userId': {'type': 'string'},
+        },
+      ),
     'tentura_request_participants': _participantTool(
       'List participants in my Request room',
       (viewer, id, args, page) async {
@@ -161,17 +273,7 @@ extension _ParticipantReads on McpPeopleReads {
     _Json? itemFields,
     _Json? output,
   }) {
-    final fields =
-        output ??
-        {
-          'items': {
-            'type': 'array',
-            'items': {'type': 'object', 'properties': itemFields},
-          },
-          'nextCursor': {
-            'type': ['string', 'null'],
-          },
-        };
+    final fields = output ?? _participantPage(itemFields);
     return _readTool(
       title,
       (agent, args) async {
@@ -202,3 +304,13 @@ extension _ParticipantReads on McpPeopleReads {
     );
   }
 }
+
+_Json _participantPage(_Json? itemFields) => {
+  'items': {
+    'type': 'array',
+    'items': {'type': 'object', 'properties': itemFields},
+  },
+  'nextCursor': {
+    'type': ['string', 'null'],
+  },
+};

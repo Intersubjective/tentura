@@ -129,6 +129,239 @@
         }
       ]
     },
+    "tentura_author_invite_accept": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "invite_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "invite_id": "BI0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_author_invite_create": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "invited",
+              "notEligible",
+              "alreadyInvited",
+              "recipientPaused",
+              "blocked"
+            ]
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "outcome"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_author_invite_decline": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "invite_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "invite_id": "BI0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_author_invite_revert_decline": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "invite_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "invite_id": "BI0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_author_invite_withdraw": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invite_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "invite_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "invite_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "invite_id": "BI0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_block": {
       "inputSchema": {
         "type": "object",
@@ -2983,6 +3216,79 @@
           "user_id": "U0a1b2c3d4e5f",
           "reason": "Legacy-shaped call"
         }
+      ]
+    },
+    "tentura_my_author_invites": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "inviteId": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "requestId": {
+                  "type": "string"
+                },
+                "beaconTitle": {
+                  "type": "object"
+                },
+                "inviterId": {
+                  "type": "string"
+                },
+                "sourcePostId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {}
       ]
     },
     "tentura_my_help_offer": {
@@ -6165,6 +6471,221 @@
         }
       ]
     },
+    "tentura_questions_access": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "beaconId": {
+            "type": "string"
+          },
+          "canRead": {
+            "type": "boolean"
+          },
+          "canPost": {
+            "type": "boolean"
+          },
+          "messageCount": {
+            "type": "integer"
+          },
+          "unreadCount": {
+            "type": "integer"
+          },
+          "readOnlyReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isHelper": {
+            "type": "boolean"
+          },
+          "takesOffers": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "beaconId",
+          "canRead",
+          "canPost",
+          "messageCount",
+          "unreadCount",
+          "readOnlyReason",
+          "isHelper",
+          "takesOffers"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_questions_ban": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_questions_unban": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_author_invites": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "inviteId": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "createdAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "inviteeId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_close": {
       "inputSchema": {
         "type": "object",
@@ -7392,6 +7913,47 @@
         }
       ]
     },
+    "tentura_steward_promote": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "user_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "user_id": "U0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_tags_apply": {
       "inputSchema": {
         "type": "object",
@@ -7513,6 +8075,59 @@
       },
       "legacyCalls": [
         {}
+      ]
+    },
+    "tentura_team_acquaintances": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
       ]
     },
     "tentura_ties_set": {

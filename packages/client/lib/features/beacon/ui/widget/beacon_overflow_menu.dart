@@ -35,6 +35,7 @@ class BeaconOverflowMenu extends StatelessWidget {
     this.onArchive,
     this.onForward,
     this.onForwardsGraph,
+    this.onTagParticipants,
     this.onWatch,
     this.onStopWatching,
     this.onCantHelp,
@@ -71,6 +72,7 @@ class BeaconOverflowMenu extends StatelessWidget {
   final Future<void> Function()? onArchive;
   final VoidCallback? onForward;
   final VoidCallback? onForwardsGraph;
+  final Future<void> Function()? onTagParticipants;
   final VoidCallback? onWatch;
   final VoidCallback? onStopWatching;
   final Future<void> Function()? onCantHelp;
@@ -232,6 +234,13 @@ class BeaconOverflowMenu extends StatelessWidget {
         l10n.forwardsGraphMenuTitle,
       );
     }
+    if (onTagParticipants != null) {
+      add(
+        'tag_participants',
+        Icons.group_add_outlined,
+        l10n.peopleTagsFromParticipants,
+      );
+    }
     if (onWatch != null) {
       add(
         'watch',
@@ -320,6 +329,9 @@ class BeaconOverflowMenu extends StatelessWidget {
           'withdraw' => unawaited(_deferPopupAction(context, onWithdraw)),
           'forward' => onForward?.call(),
           'forwards_graph' => onForwardsGraph?.call(),
+          'tag_participants' => unawaited(
+            _deferPopupAction(context, onTagParticipants),
+          ),
           'watch' => onWatch?.call(),
           'stop_watch' => onStopWatching?.call(),
           'cant_help' => unawaited(_deferPopupAction(context, onCantHelp)),

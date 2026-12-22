@@ -1806,3 +1806,21 @@ Deferred, non-blocking, explicitly product-scoped items (the UNIT 19
 view-surface toggle mount) are documented in
 `docs/features/constellation.md`'s limitations list for a future decision,
 not silently dropped.
+
+## #1613 — Field framing on portrait phones — 2026-12-22
+
+R3 did not contribute to the five-person obstruction. On the smaller phone the
+hold hint covered two bodies before R3. The height constraint added in
+`a84379af8` limits the hint to 52 px instead of the observed 104 px there.
+The same fixture ran unchanged on both exports (`python3 scripts/test_constellation_framing_journal.py --replay`).
+
+| Cold entry (viewer + 4 contacts) | Window | Bodies outside safe bounds | Max vertical hint overlap |
+| --- | --- | --- | --- |
+| Pre-R3 (`2b7e851fa^`) `acc567c8e341a33b042cdd6bb5e525b9f4febe04` | 375×667 | 0/5 | 0.00 px |
+| Pre-R3 `acc567c8e341a33b042cdd6bb5e525b9f4febe04` | 320×568 | 2/5 | 10.48 px |
+| Task start `1a0d53e31102175087a3778a2b62de7b16b469f8` | 375×667 | 0/5 | 0.00 px |
+| Task start `1a0d53e31102175087a3778a2b62de7b16b469f8` | 320×568 | 0/5 | 0.00 px |
+
+First-run framing inside the safe bounds is fixed for 5 and 60 people in both tested windows (RU, text scale 1.0, zero system padding). The task-start camera already passed all 12 geometry checks: cold entry, fit-all with the hint visible, and dismissal. Each check excludes camera insets and the visible hint rectangle, with 0.5 px tolerance.
+
+With 60 people in a single ring on a portrait phone, bodies may overlap one another. This layout limitation predates R3. The ring layout redesign is deferred; keeping every body in view does not separate adjacent bodies.

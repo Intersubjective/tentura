@@ -31,7 +31,6 @@ import 'package:tentura/features/forward/domain/use_case/forward_case.dart';
 import 'package:tentura/features/people_tags/domain/entity/people_tag_suggestion_event.dart';
 import 'package:tentura/features/people_tags/domain/use_case/people_tags_case.dart';
 import 'package:tentura/features/people_tags/ui/widget/person_menu.dart';
-import 'package:tentura/features/people_tags/ui/widget/tag_from_participants_button.dart';
 import 'package:tentura/features/people_tags/ui/widget/tag_suggestion_card.dart';
 import 'package:tentura/features/capability/ui/widget/forward_capability_chips.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_sheet.dart';
@@ -907,19 +906,6 @@ class _BeaconPeopleTabBodyState extends State<BeaconPeopleTabBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?offerAcceptedEvent,
-        if (peopleTagsEnabled)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Flexible(
-                child: TagFromParticipantsButton(
-                  beaconId: beacon.id,
-                  isRequest: beacon.isRequest,
-                  viewerIsMember: state.isInsideRequest,
-                ),
-              ),
-            ],
-          ),
         if (pendingOffers.isNotEmpty ||
             offerFailure != null ||
             showPendingFooter)

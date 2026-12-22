@@ -694,7 +694,8 @@ final class McpToolCall {
     McpTool tool,
     Map<String, Object?> output,
   ) => _result({
-    ...output,
+    // PostgreSQL jsonb reorders keys. Keep the text echo identical on replay.
+    for (final key in output.keys.toList()..sort()) key: output[key],
     if (tool.outputSchema case {
       'properties': {'notice': {'const': final String notice}},
     })

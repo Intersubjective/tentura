@@ -12,6 +12,7 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/beacon.dart';
+import 'package:tentura/domain/entity/beacon_room_consts.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_cubit.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_people_tab_body.dart';
@@ -24,7 +25,9 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import '../../support/add_to_tag_sheet_probe.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../support/optional_gate_call.dart';
+import '../../support/people_tags_widget_harness.dart';
 import '../../support/person_menu_open_way.dart';
+import '../../support/tag_participants_harness.dart';
 
 const _author = Profile(id: 'U-author', displayName: 'Olga Author');
 const _helper = Profile(id: 'U-helper', displayName: 'Helen Helper');
@@ -100,7 +103,7 @@ void main() {
     required Profile viewer,
     required Widget Function(BeaconViewCubit cubit) body,
     BeaconViewState? state,
-    TextDirection direction = TextDirection.ltr,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.binding.setSurfaceSize(const Size(500, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -110,11 +113,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: TenturaTheme.light(),
-        locale: const Locale('en'),
-        builder: (_, child) => Directionality(
-          textDirection: direction,
-          child: child!,
-        ),
+        locale: locale,
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
         home: MultiBlocProvider(
@@ -135,7 +134,6 @@ void main() {
   Future<void> pumpPeopleTab(
     WidgetTester tester, {
     bool? peopleTagsEnabled,
-    TextDirection direction = TextDirection.ltr,
   }) {
     final state = _state(
       viewer: _author,
@@ -144,7 +142,6 @@ void main() {
     return pumpWith(
       tester,
       viewer: _author,
-      direction: direction,
       state: state,
       body: (cubit) =>
           callWithPeopleTagsGate(
@@ -204,45 +201,57 @@ void main() {
     matching: find.byIcon(Icons.more_vert),
   );
 
-  group('Trailing participant tag action', () {
-    for (final direction in TextDirection.values) {
-      testWidgets('Tag from participants opens the tag editor from the '
-          'trailing header edge in ${direction.name}', (tester) async {
-        await pumpPeopleTab(
+  group('Request People tab keeps participant tagging off the surface', () {
+    for (final (role, viewer, access) in [
+      (BeaconParticipantRoleBits.author, tagAnn, BeaconAccessLevel.author),
+      (BeaconParticipantRoleBits.steward, tagBob, BeaconAccessLevel.member),
+      (BeaconParticipantRoleBits.helper, tagBob, BeaconAccessLevel.member),
+    ]) {
+      final member = switch (role) {
+        BeaconParticipantRoleBits.author => 'author',
+        BeaconParticipantRoleBits.steward => 'steward',
+        _ => 'admitted helper',
+      };
+      for (final language in ['en', 'ru']) {
+        testWidgets('no bulk tag action for the $member ($language)', (
           tester,
-          peopleTagsEnabled: true,
-          direction: direction,
-        );
-        final button = find.widgetWithText(TextButton, 'Tag from participants');
-        expect(button, findsOneWidget);
-        final headerRow = find.ancestor(of: button, matching: find.byType(Row));
-        expect(
-          headerRow,
-          findsWidgets,
-          reason: 'The label belongs in a header row',
-        );
-        final row = tester.getRect(headerRow.first);
-        final action = tester.getRect(button);
-        expect(row.width, greaterThan(action.width));
-        expect(
-          action.center.dx,
-          direction == TextDirection.ltr
-              ? greaterThan(row.center.dx)
-              : lessThan(row.center.dx),
-        );
-        final offersHeader = find.byWidgetPredicate(
-          (w) => w is TenturaSectionHeader && w.label == 'Offers to review',
-        );
-        expect(
-          tester.getBottomLeft(headerRow.first).dy,
-          lessThanOrEqualTo(tester.getTopLeft(offersHeader).dy),
-        );
-
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-        expect(find.text('New tag'), findsOneWidget);
-        expect(find.byType(TextField), findsWidgets);
-      });
+        ) async {
+          registerEmptyPeopleTags();
+          final locale = Locale(language);
+          final base = tagParticipantsState(viewer: viewer, access: access);
+          final state = base.copyWith(
+            helpOffers: [_offerBy(_helper)],
+            roomParticipants: [
+              for (final row in base.roomParticipants)
+                if (row.userId == viewer.id) row.copyWith(role: role) else row,
+            ],
+          );
+          await pumpWith(
+            tester,
+            viewer: viewer,
+            state: state,
+            locale: locale,
+            body: (cubit) => BeaconPeopleTabBody(
+              state: state,
+              beaconViewCubit: cubit,
+              l10n: lookupL10n(locale),
+            ),
+          );
+          expect(find.byType(BeaconPeopleTabBody), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('tag-from-participants')),
+            findsNothing,
+          );
+          for (final label in [
+            'Tag from participants',
+            tagParticipantsEn,
+            'Тег из участников',
+            tagParticipantsRu,
+          ]) {
+            expect(find.text(label), findsNothing);
+          }
+        });
+      }
     }
   });
 

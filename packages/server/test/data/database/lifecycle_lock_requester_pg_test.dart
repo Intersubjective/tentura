@@ -17,6 +17,10 @@ const _probe =
 const _migration =
     'test/data/database/m0148_user_availability_migration_test.dart';
 
+/// The outer probe must compile and run before the wrapper hits [main]; that
+/// is honest one-shot startup, not lock polling ([kStableStateWait]).
+const _nestedMigrationStartBarrierWait = Duration(minutes: 2);
+
 Future<void> main() async {
   final target = DisposablePgTarget.fromNamedEnvironment(
     envVarName: 'TENTURA_TEST_LIFECYCLE_REQUESTER_DB',
@@ -71,6 +75,7 @@ Future<void> main() async {
         await _until(
           () async => ready.existsSync() || result != null,
           'the migration suite to reach the start barrier',
+          budget: _nestedMigrationStartBarrierWait,
         );
         expect(
           result,
@@ -150,18 +155,20 @@ Future<Directory> _stageMigration(
   }
   final wrapper = File('${cwd.path}/$_migration');
   await wrapper.create(recursive: true);
+  final migrationUri = server.uri.resolve(_migration);
   await wrapper.writeAsString('''
 @Tags(['pg'])
 library;
 import 'dart:io';
 import 'package:test/test.dart';
-import '${server.uri.resolve(_migration)}' as migration;
+import '$migrationUri' deferred as migration;
 
 Future<void> main() async {
   await File('migration-ready').writeAsString('ready');
   while (!await File('migration-proceed').exists()) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
+  await migration.loadLibrary();
   await migration.main();
 }
 ''');
@@ -238,11 +245,12 @@ WHERE datname = current_database() AND pid <> pg_backend_pid()
 
 Future<void> _until(
   Future<bool> Function() condition,
-  String description,
-) async {
+  String description, {
+  Duration budget = kStableStateWait,
+}) async {
   final clock = Stopwatch()..start();
   while (!await condition()) {
-    if (clock.elapsed >= kStableStateWait) {
+    if (clock.elapsed >= budget) {
       fail('Timed out waiting for $description');
     }
     await Future<void>.delayed(const Duration(milliseconds: 10));

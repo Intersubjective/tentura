@@ -1119,6 +1119,7 @@ class BasicChatBodyState extends State<BasicChatBody> {
 
     return SafeArea(
       child: Material(
+        type: MaterialType.transparency,
         child: Padding(
           padding: kPaddingH.add(kPaddingSmallV),
           child: Row(
