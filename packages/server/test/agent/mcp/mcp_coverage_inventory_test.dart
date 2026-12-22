@@ -309,7 +309,7 @@ void main({bool auditLiveCoverage = false}) {
           'tentura_discussion_delete':
               '747ef93aa6cca1879a9be64a2f761274acf3115517988d5ccaa15a18666b80c9',
           'tentura_discussion_post':
-              'ac531cfe447942acd2b6e3b5035118d340058d8147a4f53c3c5cb7896fde134a',
+              '815d0d2a7a346c835135777a73883ccf464394ded1b09db5c4b622b782cd476a',
           // Attachment filenames use the same untrusted-text envelope as body.
           'tentura_discussion_read':
               'b5f4662a29139cdda5c48f01d63708765d432a5f43df9dcd4e726736e832eeb4',
@@ -1466,7 +1466,7 @@ void main({bool auditLiveCoverage = false}) {
         };
         // The 56 tools frozen before onboarding resume (with the reviewed
         // person_get shared entry, the discussion_read filename envelope and the
-        // additive conversation-action fields of discussion_post and
+        // additive conversation-action and Fact quote fields of discussion_post and
         // discussion_act),
         // and SHA-256 of their
         // sorted-key [inputSchema, outputSchema] pairs together.
@@ -1494,7 +1494,7 @@ void main({bool auditLiveCoverage = false}) {
             'tentura_requests_list,tentura_share_cancel,tentura_tags_apply,'
             'tentura_tags_list,tentura_ties_set,tentura_unblock';
         const digest =
-            '4436114cfea911fab62c4665dfc747646dc33faeaae0e0c6820262413db82cc6';
+            '7897368ad60b60c29b7fc7aab349022d0004529392b903fcb2d063f47d1183d7';
         final tools = earlier.split(',');
         expect(registry.keys, containsAll(tools));
         final frozen = {

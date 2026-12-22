@@ -169,7 +169,7 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
     timeout: const Timeout(Duration(minutes: 4)),
   );
   test(
-    'adding network tools preserves every previous tool schema and legacy call',
+    'network tools preserve legacy calls and schemas including the optional Fact quote fields',
     () async {
       // Last revision of the published plan before the network reads, with both
       // delivery lanes merged. Never compare to HEAD: on a committed branch that
@@ -186,8 +186,17 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
               as JsonObject;
       final oldTools = before['tools']! as JsonObject;
       final tools = after['tools']! as JsonObject;
-      // Semantic diff: no metadata, schema or legacy call may change. The
-      // only differences permitted are additional entries in the tools map.
+      // The pinned revision predates Fact quotes. Extend the expected input
+      // only; required fields, outputs and every legacy call stay frozen.
+      if (oldTools['tentura_discussion_post'] case {
+        'inputSchema': {'properties': final JsonObject properties},
+      }) {
+        properties['quoted_fact_id'] = {'type': 'string'};
+        properties['quoted_fact_revision_seq'] = {
+          'type': 'integer',
+          'minimum': 1,
+        };
+      }
       for (final entry in oldTools.entries) {
         expect(tools, containsPair(entry.key, entry.value), reason: entry.key);
       }

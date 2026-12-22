@@ -260,7 +260,7 @@ Object? _canonical(Object? value) => switch (value) {
 
 // Freeze just the pre-existing input/output pairs, not replay examples or future additions.
 const _digest =
-    'eedb049e5acee496d09e2f225a89ca3081afb2da924d7b2a3023db27b4723e93';
+    '1fa50a474b4a98185da155aacd1bb0485d6f8d6a9630165a3cf2940394d4c7c7';
 const _priorNames = '''
 tentura_attachment_read tentura_attention tentura_attention_ack
 tentura_author_invite_accept tentura_author_invite_create

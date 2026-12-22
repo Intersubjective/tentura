@@ -51,8 +51,9 @@ const _guideTerms = {
 
 // sha256 of jsonEncode(snapshot.tools[name]) for every tool that existed
 // before the media tools. Adding media tools must leave these unchanged. The
-// discussion_act (polls), discussion_read (file name envelope) and
-// field_restore (skipped) digests include those reviewed changes.
+// discussion_act (polls), discussion_read (file name envelope),
+// discussion_post (Fact quotes) and field_restore (skipped) digests
+// include those reviewed changes.
 const _legacyDigests = {
   'tentura_attention':
       '9bd5ec927b28b4e37f41052ce52ca9407c20acce38a79b64f8e4122b7197dc79',
@@ -75,7 +76,7 @@ const _legacyDigests = {
   'tentura_discussion_delete':
       'f71d427a00f4dea3044a60ed6fc76ee0ccb5be2c221e64627c6e4e186ac3534f',
   'tentura_discussion_post':
-      '7ff85ac39aef66db84ef0b9594618727dea3d139fbde01fb459e1d76693ea4fc',
+      '98fdf84a1e9cc8add3b60b8647bb52d0e76a5378ebf15174667350f895752592',
   'tentura_discussion_read':
       '59d39fa2b36551ecfcbc957e0958b03f1e0a5d77cb156473780cd6c410ea5e3e',
   'tentura_field_arrange':

@@ -717,9 +717,17 @@ class BeaconRoomCase extends UseCaseBase {
     required String clientMessageId,
     required String grantId,
     String? replyToMessageId,
+    ({String id, int seq})? quotedFact,
     List<ExplicitMentionProposal> mentions = const [],
     List<UploadedRoomAttachment> savedAttachments = const [],
   }) async {
+    if (quotedFact != null) {
+      final access = await _factCards.loadRoomAccess(
+        beaconId: beaconId,
+        userId: userId,
+      );
+      if (!access.canUseRoom || access.isDraft) throw kRoomReadOnlyException;
+    }
     final threadId = switch (scope) {
       RoomHistoryScope.discussion => null,
       RoomHistoryScope.questions => (await _openQuestions(
@@ -736,6 +744,8 @@ class BeaconRoomCase extends UseCaseBase {
         userId: userId,
         body: body,
         replyToMessageId: replyToMessageId,
+        quotedFactCardId: quotedFact?.id,
+        quotedFactRevisionSeq: quotedFact?.seq,
         threadItemId: threadId,
         clientMessageId: clientMessageId,
         savedAttachments: savedAttachments,

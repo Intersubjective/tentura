@@ -162,7 +162,7 @@ Future<void> main() async {
         };
         expect(
           sha256.convert(utf8.encode(jsonEncode(_sorted(prior)))).toString(),
-          'e5b6ab352f083d14c8de2bf8b9fd078e7891e6bc86e9b7b823dd2b5b1198e1b1',
+          '40fac5d2f77f4dce37b853ee56837af21bd0ba52afabd6a89041eb3b0c2e3bf7',
           reason: 'A previously frozen input or output contract changed',
         );
         for (final entry in frozen.entries) {

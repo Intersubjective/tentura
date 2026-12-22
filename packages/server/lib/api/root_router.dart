@@ -150,6 +150,7 @@ import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_discussion_act.dart';
 import 'controllers/mcp/mcp_discussion_writes.dart';
+import 'controllers/mcp/mcp_fact_writes.dart';
 import 'controllers/mcp/mcp_media.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_onboarding_resume.dart';
@@ -773,6 +774,8 @@ class RootRouter {
             operations,
           ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
+          for (final write in FactWrite.values)
+            write.name: write.tool(GetIt.I<BeaconFactCardCase>()),
           ...mcpMedia(
             GetIt.I<PostCase>(),
             GetIt.I<BeaconRoomCase>(),
@@ -839,6 +842,7 @@ class RootRouter {
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
+        factRevisionText: agentBeacons.factRevisionText,
         people: GetIt.I<PhantomCase>(),
         posts: GetIt.I<PostCase>(),
         exfiltration: AgentExfiltrationPolicy(

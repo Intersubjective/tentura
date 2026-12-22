@@ -18,6 +18,7 @@ import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
 import 'mcp_discussion_writes.dart';
+import 'mcp_fact_writes.dart';
 import 'mcp_forward_writes.dart';
 import 'mcp_invitation_writes.dart';
 import 'mcp_invites_prepare.dart';
@@ -94,6 +95,7 @@ final class McpToolCall {
     this._requests,
     this._people,
     this._posts,
+    this._factRevisionText,
   }) : _mac = Hmac(
          sha256,
          Hmac(sha256, secret).convert(utf8.encode('mcp-confirmation-v1')).bytes,
@@ -106,6 +108,13 @@ final class McpToolCall {
   final McpRequestWrites? _requests;
   final PhantomCase? _people;
   final PostCase? _posts;
+  final Future<String?> Function(
+    String userId,
+    String requestId,
+    String factId,
+    int seq,
+  )?
+  _factRevisionText;
   final Hmac _mac;
 
   static final _statePattern = RegExp(
@@ -188,6 +197,7 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
+    final fact = factWrites[name];
     final planWrite = name.startsWith(mcpPlanWritePrefix);
     final reviewWrite = name == mcpReviewAct || name == mcpReviewRevoke;
     // Persist only the released member ID. A missing ID replays as null,
@@ -196,6 +206,7 @@ final class McpToolCall {
     if ((outwardEdit != null ||
             post != null ||
             planWrite ||
+            fact != null ||
             reviewWrite ||
             forward != null) &&
         id == null &&
@@ -282,8 +293,11 @@ final class McpToolCall {
     // Inline content is checked before it can claim the operation_id.
     final McpInlineFile? upload;
     try {
-      upload = name == mcpDiscussionAttachName
-          ? readMcpInlineFile(business['file'])
+      upload = name == mcpDiscussionAttachName || fact == FactWrite.attach
+          ? readMcpInlineFile(
+              business['file'],
+              imageOnly: fact == FactWrite.attach,
+            )
           : null;
     } on McpPrivateWriteRefusal catch (refusal) {
       return _result(refusal.output, error: true);
@@ -315,6 +329,27 @@ final class McpToolCall {
       proof = confirm == true ? const AgentConfirmIdProof() : null;
     }
 
+    // A restore or quote sends immutable revision text not present in the
+    // arguments. Check it without putting private text into the audit.
+    String? revisionText;
+    if (fact == FactWrite.restore || name == mcpDiscussionPostName) {
+      final request = business['request_id'];
+      final id =
+          business[fact == FactWrite.restore ? 'fact_id' : 'quoted_fact_id'];
+      final seq =
+          business[fact == FactWrite.restore
+              ? 'from_seq'
+              : 'quoted_fact_revision_seq'];
+      if (request is String &&
+          id is String &&
+          seq is int &&
+          seq > 0 &&
+          seq <= 0x7fffffff) {
+        final read = _factRevisionText;
+        if (read == null) throw StateError('Fact tools unavailable');
+        revisionText = await read(principal.userId, request, id, seq);
+      }
+    }
     // The onboarding resume only returns links, like preparing invitations:
     // its notes and Post draft stay private and no text leaves Tentura.
     final privateMatch =
@@ -322,6 +357,7 @@ final class McpToolCall {
         ? await _checkOutwardText(principal.userId, [
             ...business.values,
             attachedNames,
+            revisionText,
           ])
         : null;
     final canPromptForm =

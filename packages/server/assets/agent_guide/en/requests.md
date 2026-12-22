@@ -34,6 +34,20 @@ With the same two IDs, participants in the Request discussion or Post chat can r
 
 Use `tentura_fact_origin` with both IDs for the direct source of a copy. If `available` is false, do not infer why. Only participants in the source discussion or chat can see the copied revision number. `tentura_fact_copy_destinations` takes just `fact_id` and lists writable destinations without copying anything.
 
+## Maintaining Facts
+
+With `discussions.write`, use `request_id` and a stable `operation_id` for each approved write. In an open discussion, `tentura_fact_pin` takes `text` and `visibility` (0 with the Request, 1 discussion only). An optional `source_message_id` links a discussion message and carries over its files. On `already_pinned`, use the returned `fact_id` instead. `tentura_fact_set_visibility` changes the audience without changing the revision. Post chat Facts are always discussion only.
+
+Use `fact_id` and the current `revisionSeq` as `base_revision_seq` for these edits:
+
+- `tentura_fact_correct`: send `text`. Omit `attachment_ids` to keep files, list their IDs in order, or send `[]` to clear them.
+- `tentura_fact_attachment_add`: append one image as `file` with `name`, `mime_type` and `base64` (ten attachments total).
+- `tentura_fact_restore`: choose `from_seq` from history to restore that text and its files as a new revision. For `revision_not_found`, check history again.
+
+On `conflict`, reread `tentura_fact_get`, reconcile the changes and reapply only the intended edit with the new base and a new operation ID. Stop on `fact_not_editable`. `tentura_fact_remove` is permanent, including for a copy in your own draft. After `fact_removed`, you cannot restore the Fact; pin the source again only if requested.
+
+For an exact quote, send both `quoted_fact_id` and `quoted_fact_revision_seq` in a new `tentura_discussion_post` with `scope: discussion`; `body` may be empty. Never quote in an edit or in Questions, or pin from Questions.
+
 ## Plans and obligations
 
 With `tentura.read`, the author, stewards and admitted participants can read a Request's Plan using `tentura_request_plan` with `request_id`. Add `step_id` to inspect one current step, for example after a completion message. The `links` page lists visible child Requests and, with `discussions.read`, open and taken Batons. Page with `links_limit` and `links_cursor`. Use a Baton's `messageId` as `message_id` in `tentura_discussion_read`.

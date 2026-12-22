@@ -157,6 +157,12 @@ abstract class BeaconFactCardRepositoryPort {
     required Duration quietWindow,
   });
 
+  /// Serialize an append with edits and removal before storing any bytes.
+  Future<({int seq, int status, String text})?> lockForAttachment({
+    required String factCardId,
+    required String beaconId,
+  });
+
   /// Head revision `attachments_json` per fact id (`'[]'` when missing).
   Future<Map<String, String>> headAttachmentsJsonByFactIds(
     Iterable<String> factCardIds,

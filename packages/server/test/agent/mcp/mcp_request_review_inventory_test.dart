@@ -256,7 +256,7 @@ Object? _canonical(Object? value) => switch (value) {
 
 // Pin only the pre-review tools so later additive registrations remain legal.
 const _digest =
-    '90d68113e1bcce35ccf0066e25e1dad17db1f90f8ab1f828e27075a42fc8f149';
+    'bbefa65f1a6a1457b664280f29c05cab5594af89dc2c16b0e2f1016b341551cf';
 const _previous = '''
 tentura_attachment_read tentura_attention tentura_attention_ack
 tentura_author_invite_accept tentura_author_invite_create

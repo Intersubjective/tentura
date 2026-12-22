@@ -77,7 +77,7 @@ const _maxBase64Length = (kMaxRoomMessageAttachmentBytes + 2) ~/ 3 * 4;
 /// Parses the `file` argument. A malformed value, or a reference such as a
 /// link or storage key instead of content, is invalid params; a size outside
 /// the limits is a refusal.
-McpInlineFile readMcpInlineFile(Object? value) {
+McpInlineFile readMcpInlineFile(Object? value, {bool imageOnly = false}) {
   if (value is! Map<String, Object?> ||
       value.length != 3 ||
       value['name'] is! String ||
@@ -98,13 +98,15 @@ McpInlineFile readMcpInlineFile(Object? value) {
   }
   if (bytes.length > kMaxRoomMessageAttachmentBytes) throw _tooLarge;
   final declared = (value['mime_type']! as String).trim();
+  final isImage = inferImageMimeFromLeadingBytes(bytes) != null;
+  if (imageOnly && !isImage) {
+    throw const McpPrivateWriteRefusal({'code': 'attachment_not_image'});
+  }
   return (
     name: value['name']! as String,
     // Only the bytes make a file an image; the attachment pipeline then
     // types a real image by its bytes, whatever was declared.
-    mime:
-        declared.toLowerCase().startsWith('image/') &&
-            inferImageMimeFromLeadingBytes(bytes) == null
+    mime: declared.toLowerCase().startsWith('image/') && !isImage
         ? 'application/octet-stream'
         : declared,
     bytes: bytes,

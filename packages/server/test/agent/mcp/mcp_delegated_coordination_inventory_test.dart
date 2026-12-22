@@ -170,7 +170,7 @@ Object? _canonical(Object? value) => switch (value) {
 // Pin only the pre-existing names and input/output schemas. New tools and
 // additional replay examples are free to extend the snapshot independently.
 const _baselineDigest =
-    '78fa1bf85c9db2bebb8c50660f145028cdf1e62f5686b82c586ed7d56c80bf43';
+    '0b5225624eed221a589c72fd1dfac6d438c950c9c98b1bad1c50c5096e48c452';
 const _baseline = '''
 tentura_attachment_read tentura_attention tentura_attention_ack tentura_block
 tentura_candidate_assess tentura_cant_help tentura_capability_set_viewer_visible

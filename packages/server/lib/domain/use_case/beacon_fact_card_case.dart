@@ -273,7 +273,10 @@ final class BeaconFactCardCase extends UseCaseBase {
         continue;
       }
       for (final imageId in copy.newImageIds) {
-        await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
+        await _tasksRepository.scheduleImageHashNonFatal(
+          imageId,
+          logger: logger,
+        );
       }
     }
   }
@@ -501,7 +504,9 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String userId,
   }) async {
     final source = await _requireReadableSource(
-      (await _facts.loadCopySources(factCardIds: [sourceFactCardId])).firstOrNull,
+      (await _facts.loadCopySources(
+        factCardIds: [sourceFactCardId],
+      )).firstOrNull,
       userId,
     );
     final rows = await _facts.listCopyDestinations(
@@ -856,6 +861,57 @@ final class BeaconFactCardCase extends UseCaseBase {
             description: 'Unknown attachment',
           ),
     ];
+  }
+
+  /// Append in the caller's write transaction. Check the locked head before
+  /// staging the upload: object storage cannot roll back a stale edit.
+  Future<int> appendImage({
+    required String beaconId,
+    required String factCardId,
+    required String actorUserId,
+    required int baseRevisionSeq,
+    required Uint8List bytes,
+    required String name,
+    required String mime,
+  }) async {
+    await _ensureWritableRoomAccess(beaconId: beaconId, userId: actorUserId);
+    final head = await _facts.lockForAttachment(
+      factCardId: factCardId,
+      beaconId: beaconId,
+    );
+    if (head == null) throw IdNotFoundException(id: factCardId);
+    if (head.status == BeaconFactCardStatusBits.removed) {
+      throw const BeaconFactCardRemovedException();
+    }
+    if (head.seq != baseRevisionSeq) {
+      throw BeaconFactCardEditConflictException(currentSeq: head.seq);
+    }
+    final snapshot = await _facts.attachmentsJsonForRevision(
+      factCardId: factCardId,
+      seq: head.seq,
+    );
+    final files = _parseClientAttachments(snapshot);
+    if (files.length >= kMaxRoomMessageAttachments) {
+      throw const AttachmentLimitReachedException();
+    }
+    final added = await uploadAttachment(
+      beaconId: beaconId,
+      actorUserId: actorUserId,
+      attachmentBytes: Stream.value(bytes),
+      attachmentFilename: name,
+      attachmentMimeType: mime,
+    );
+    return correct(
+      factCardId: factCardId,
+      beaconId: beaconId,
+      actorUserId: actorUserId,
+      newText: head.text,
+      baseRevisionSeq: baseRevisionSeq,
+      attachmentsJson: jsonEncode([
+        for (final file in files) file.fields,
+        jsonDecode(added),
+      ]),
+    );
   }
 
   /// Stages one image attachment for a later [correct] `attachmentsJson`.

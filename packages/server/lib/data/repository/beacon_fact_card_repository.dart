@@ -203,7 +203,7 @@ WITH src AS (
   SELECT (
     \$5::text IS NULL OR EXISTS (
       SELECT 1 FROM public.beacon_room_message m
-      WHERE m.id = \$5::text AND m.beacon_id = \$1::text
+      WHERE m.id = \$5::text AND m.beacon_id = \$1::text AND m.thread_item_id IS NULL
     )
   ) AS ok
 ),
@@ -929,6 +929,32 @@ WHERE i.id = ANY($5::uuid[]) AND i.author_id = $3::text
             ),
       },
     );
+  }
+
+  @override
+  Future<({int seq, int status, String text})?> lockForAttachment({
+    required String factCardId,
+    required String beaconId,
+  }) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT revision_seq, status, fact_text FROM public.beacon_fact_card
+WHERE id = $1::text AND beacon_id = $2::text FOR UPDATE
+''',
+          variables: [
+            Variable.withString(factCardId),
+            Variable.withString(beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            seq: row.read<int>('revision_seq'),
+            status: row.read<int>('status'),
+            text: row.read<String>('fact_text'),
+          );
   }
 
   @override

@@ -191,7 +191,7 @@ Object? _canonical(Object? value) => switch (value) {
 
 // Pin only earlier input/output pairs, independently of future additions.
 const _digest =
-    'a0f2157eccea3f4fac78174e04ebc9061e5e29e9c4ba8fee7ab557dc9b0ca91d';
+    'f77b420ce46881e7b03f44fc794d9c5fc292a8c5805a7363ea4e55f0f716bdd0';
 const _previous = '''
 tentura_attachment_read tentura_attention tentura_attention_ack
 tentura_author_invite_accept tentura_author_invite_create
