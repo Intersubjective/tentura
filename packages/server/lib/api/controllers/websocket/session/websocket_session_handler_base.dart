@@ -196,14 +196,12 @@ base class WebsocketSessionHandlerBase {
   ) async {
     getJwtBySession(session);
     setPresenceWatchPeers(session, peerIds.toSet());
-    final events = <Map<String, dynamic>>[];
-    for (final id in peerIds) {
-      final entity = await userPresenceCase.get(id) ?? _defaultPresence(id);
-      events.add(_presenceEventJson(entity));
-    }
-    if (events.isEmpty) {
-      return;
-    }
+    if (peerIds.isEmpty) return;
+    final rows = await userPresenceCase.getMany(peerIds);
+    final events = [
+      for (final id in peerIds)
+        _presenceEventJson(rows[id] ?? _defaultPresence(id)),
+    ];
     session.send(
       jsonEncode({
         'type': 'subscription',
@@ -233,13 +231,26 @@ base class WebsocketSessionHandlerBase {
   /// a live socket of theirs, this worker puts "online" back and announces
   /// that instead of showing a live person as gone (#533).
   Future<void> fanOutPresenceLocally(String userId) async {
-    final watchers = _sessionsWatchingUser(userId).toList();
-    final hasLocalSession = hasSessionsForUser(userId);
-    if (watchers.isEmpty && !hasLocalSession) return;
-    final entity =
-        await userPresenceCase.get(userId) ?? _defaultPresence(userId);
+    if (!hasSessionsForUser(userId) && _sessionsWatchingUser(userId).isEmpty) {
+      return;
+    }
+    await _deliverPresence(userId, await userPresenceCase.get(userId));
+  }
+
+  /// Recover missed NOTIFYs from one snapshot of all locally relevant users.
+  Future<void> recoverLocalPresence() async {
+    final ids = locallyRelevantPresenceUserIds.toList();
+    if (ids.isEmpty) return;
+    final rows = await userPresenceCase.getMany(ids);
+    await Future.wait([
+      for (final id in ids) _deliverPresence(id, rows[id]),
+    ]);
+  }
+
+  Future<void> _deliverPresence(String userId, UserPresenceEntity? row) async {
+    final entity = row ?? _defaultPresence(userId);
     if (entity.status == UserPresenceStatus.offline &&
-        hasLocalSession &&
+        hasSessionsForUser(userId) &&
         await _repairOnline(userId)) {
       await broadcastPresenceForUser(userId);
       return;

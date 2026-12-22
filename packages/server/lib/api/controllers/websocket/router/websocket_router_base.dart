@@ -90,9 +90,7 @@ base class WebsocketRouterBase extends WebsocketSessionHandlerBase
     }
     // Presence NOTIFYs sent while this worker was not listening are lost:
     // send watchers the stored status again.
-    for (final userId in locallyRelevantPresenceUserIds) {
-      unawaited(_fanOutPresenceQuietly(userId));
-    }
+    unawaited(_recoverPresenceQuietly());
     logger.info(
       '[RealtimeRecovery] realtime_event=listener_recovered '
       'sequence=${recovery.sequence} sessions=${sessions.length} '
@@ -182,11 +180,11 @@ base class WebsocketRouterBase extends WebsocketSessionHandlerBase
     }());
   }
 
-  Future<void> _fanOutPresenceQuietly(String userId) async {
+  Future<void> _recoverPresenceQuietly() async {
     try {
-      await fanOutPresenceLocally(userId);
+      await recoverLocalPresence();
     } on Object catch (e) {
-      logger.warning('[WebsocketRouterBase] presence fan-out failed: $e');
+      logger.warning('[WebsocketRouterBase] presence recovery failed: $e');
     }
   }
 

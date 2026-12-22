@@ -21,6 +21,28 @@ final class UserPresenceCase extends UseCaseBase {
   Future<UserPresenceEntity?> get(String userId) =>
       _userPresenceRepository.get(userId);
 
+  UserPresenceBatchPort get _batches {
+    final repository = _userPresenceRepository;
+    if (repository is UserPresenceBatchPort) return repository;
+    throw UnsupportedError('Presence watches require a batch repository');
+  }
+
+  Future<List<String>> watchablePeerIds({
+    required String viewerId,
+    required Set<String> requested,
+    required Set<String> friendsAndParticipants,
+  }) async {
+    final allowed = await _batches.watchablePeerIds(
+      viewerId: viewerId,
+      requested: requested,
+      friendsAndParticipants: friendsAndParticipants,
+    );
+    return requested.where(allowed.contains).toList();
+  }
+
+  Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds) =>
+      _batches.getMany(userIds);
+
   Future<void> touch({
     required String userId,
   }) => _userPresenceRepository.update(

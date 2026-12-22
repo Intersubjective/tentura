@@ -7,6 +7,8 @@ import 'package:tentura_server/domain/port/user_presence_repository_port.dart';
 import 'package:tentura_server/domain/use_case/user_presence_case.dart';
 import 'package:tentura_server/env.dart';
 
+import '../../support/presence_batch.dart';
+
 void main() {
   late FakeUserPresenceRepository repo;
   late UserPresenceCase case_;
@@ -45,6 +47,28 @@ void main() {
       expect(repo.getCalls, [userId]);
     });
   });
+
+  test(
+    'batch presence delegates once, omits missing rows and never reads per id',
+    () async {
+      final offline = presence.copyWith(
+        userId: 'Ubob',
+        status: UserPresenceStatus.offline,
+        lastSeenAt: DateTime.utc(2025, 7),
+      );
+      final ids = [userId, offline.userId, 'Uabsent'];
+      repo.batchResult = {userId: presence, offline.userId: offline};
+      final read = presenceBatch(case_);
+      final result = await read(ids);
+      expect(result, {userId: presence, offline.userId: offline});
+      expect(repo.batches, hasLength(1));
+      expect(repo.getCalls, isEmpty);
+      repo.batchResult = {};
+      final empty = await read([]);
+      expect(empty, isEmpty);
+      expect(repo.getCalls, isEmpty);
+    },
+  );
 
   group('UserPresenceCase.touch', () {
     test('updates lastSeenAt for the user', () async {
@@ -86,9 +110,16 @@ void main() {
   });
 }
 
-final class FakeUserPresenceRepository implements UserPresenceRepositoryPort {
+final class FakeUserPresenceRepository
+    with RecordingPresenceBatches
+    implements UserPresenceRepositoryPort {
   UserPresenceEntity? getResult;
   final getCalls = <String>[];
+  Map<String, UserPresenceEntity> batchResult = {};
+
+  @override
+  UserPresenceEntity? stored(String id) => batchResult[id];
+
   final updateCalls = <_UpdateCall>[];
 
   @override
