@@ -8862,6 +8862,366 @@
         }
       ]
     },
+    "tentura_request_review": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "epoch": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "role": {
+            "enum": [
+              "author",
+              "voter",
+              "member"
+            ]
+          },
+          "closesAt": {
+            "type": "string"
+          },
+          "earlyCloseAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extensionsUsed": {
+            "type": "integer"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "myMarks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "story": {
+            "type": "object"
+          },
+          "canCloseNow": {
+            "type": "boolean"
+          },
+          "canReopen": {
+            "type": "boolean"
+          },
+          "mySupport": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inCalcText": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "result"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_review_act": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "expected_epoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "enum": [
+              "outcome",
+              "story",
+              "split",
+              "acknowledge",
+              "mark",
+              "support",
+              "done",
+              "skip"
+            ]
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "notDone",
+              "cantJudge",
+              "clear"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "split": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "user_id": {
+                  "type": "string"
+                },
+                "pct": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "user_id",
+                "pct"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "transport",
+                "storage",
+                "pickup_delivery",
+                "tools",
+                "physical_help",
+                "calls",
+                "translation",
+                "writing",
+                "negotiation",
+                "introductions",
+                "local_knowledge",
+                "legal_navigation",
+                "medical_navigation",
+                "documents",
+                "verification",
+                "pets",
+                "childcare",
+                "eldercare",
+                "emotional_support",
+                "hosting",
+                "money",
+                "food",
+                "housing",
+                "equipment",
+                "workspace",
+                "tech_help",
+                "repair",
+                "manual_work",
+                "software",
+                "design",
+                "admin_paperwork",
+                "tank",
+                "healer",
+                "dps",
+                "support",
+                "scout",
+                "crafter",
+                "bard",
+                "summoner",
+                "raid_leader",
+                "gm",
+                "time",
+                "contact",
+                "orders",
+                "gig",
+                "job",
+                "other"
+              ]
+            }
+          },
+          "attribution": {
+            "enum": [
+              "named",
+              "anonymous"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "expected_epoch",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "released": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-review",
+          "action": "done",
+          "expected_epoch": 1
+        }
+      ]
+    },
+    "tentura_request_review_revoke": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "tag": {
+            "enum": [
+              "transport",
+              "storage",
+              "pickup_delivery",
+              "tools",
+              "physical_help",
+              "calls",
+              "translation",
+              "writing",
+              "negotiation",
+              "introductions",
+              "local_knowledge",
+              "legal_navigation",
+              "medical_navigation",
+              "documents",
+              "verification",
+              "pets",
+              "childcare",
+              "eldercare",
+              "emotional_support",
+              "hosting",
+              "money",
+              "food",
+              "housing",
+              "equipment",
+              "workspace",
+              "tech_help",
+              "repair",
+              "manual_work",
+              "software",
+              "design",
+              "admin_paperwork",
+              "tank",
+              "healer",
+              "dps",
+              "support",
+              "scout",
+              "crafter",
+              "bard",
+              "summoner",
+              "raid_leader",
+              "gm",
+              "time",
+              "contact",
+              "orders",
+              "gig",
+              "job",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "user_id",
+          "tag"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-review-revoke",
+          "user_id": "U0a1b2c3d4e5f",
+          "tag": "transport"
+        }
+      ]
+    },
     "tentura_request_roster": {
       "inputSchema": {
         "type": "object",

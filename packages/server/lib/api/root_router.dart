@@ -675,6 +675,7 @@ class RootRouter {
     late final requestWrites = McpRequestWrites(
       GetIt.I<BeaconCase>(),
       GetIt.I<ClosureCase>(),
+      GetIt.I<CapabilityRoutingCase>(),
       GetIt.I<CommitmentQueryCase>(),
       GetIt.I<CoordinationCase>(),
       GetIt.I<HelpOfferCase>(),

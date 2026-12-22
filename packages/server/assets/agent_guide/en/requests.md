@@ -141,3 +141,14 @@ Ask before each change. Use a fresh `operation_id` and reuse it only for the sam
 - `tentura_request_archive` and `tentura_request_unarchive` move a readable Request between your active My Work list and your archive, without changing its status or notifying anyone. These and staging are private; shared actions use the outward budget. Retry with the same `operation_id` and identical arguments.
 - `tentura_request_close` starts Final check. As author, read the current `epoch`, closing time and extension count with `tentura_request_state` and `expand: [timing]`. Pass that `expected_epoch` to `tentura_request_extend` (seven days, twice at most) or confirm `tentura_request_close_now` when ready. Each remaining member needs an outcome; at most two members, all voters committed or 48 hours elapsed. `tentura_request_reopen` cancels a live Final check once and returns to open, never after it ends.
 - Only if nobody ever committed: confirm `tentura_request_cancel` to cancel your open Request without Final check, or `tentura_request_delete` to remove your open or cancelled Request. Never substitute closing for cancellation. Drafts use `tentura_request_discard`.
+
+## Final check: contribution and review
+
+Read `tentura_request_review` with `request_id` (`tentura.read`) for your role, current `epoch`, private choices and personal result. Never infer a judgement, outcome or vote the user did not give. Ask first. After a stale check, read again rather than carrying decisions over.
+
+For `tentura_request_review_act` (`requests.write`) send `request_id`, `expected_epoch`, `action` and a fresh `operation_id` per decision. Retry only with identical arguments.
+- Author: `outcome` records `done`, `notDone` or `cantJudge` for `user_id`, or `clear` removes it. `story` saves a closing summary in `body` (empty clears it). `split` sets shares for every eligible helper as `[{user_id, pct}]`, in steps of 5 totaling 100; `[]` resets them.
+- Voter: `support` changes a draft choice (`user_id`, `on`); check `released` for a displaced choice. `done` commits the draft. `skip` submits without support.
+- `mark` toggles a private bookmark (`user_id`, `on`), the only action still available after finalization. `acknowledge` records contribution tags for another `user_id`: up to three `tags` from Request needs or that helper’s offered types, `[]` to clear, `attribution` named by default or anonymous.
+
+Confirm `tentura_request_review_revoke` to withdraw only your own finalized acknowledgement for `request_id`, `user_id` and `tag`, with a fresh `operation_id`.

@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 209 |
+| full | 220 |
 | partial | 51 |
-| missing | 110 |
+| missing | 99 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 184, partial 34, missing 100, excluded 19
+- GraphQL: full 195, partial 34, missing 89, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
 - non-GQL: full 12, partial 15, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -323,6 +323,24 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/c01_pg_test.dart`
 
 Run `scripts/run_tests.sh server-files test/agent/parity/r05_pg_test.dart` for HTTP MCP, PostgreSQL, app reads, closure races, invalidations, authorization, replay and the legacy audit. Staging is private; only attached images appear in Request state. Archive changes only the caller’s My Work. Shared actions use the outward budget. Confirm media replacement, cancellation, immediate closure and deletion. The author reads the current Final check epoch in `timing` before extending or closing now. A cancellation never substitutes for closing, and a draft still uses `tentura_request_discard`.
 
+## R06 Recognize contribution and review
+
+- `gql.ClosureDone` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart`.
+- `gql.ClosureResultForViewer` full: `tentura_request_review` (tentura.read). Evidence: `packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart`.
+- `gql.ClosureSaveAcknowledgements` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart`.
+- `gql.ClosureSaveAuthorSplit` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
+- `gql.ClosureSaveOutcome` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
+- `gql.ClosureSaveStory` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart`.
+- `gql.ClosureSetMark` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_marks_pg_test.dart`.
+- `gql.ClosureSkip` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart`.
+- `gql.ClosureState` full: `tentura_request_review` (tentura.read). Evidence: `packages/server/test/agent/requests/mcp_request_review_read_pg_test.dart`.
+- `gql.ClosureToggleSupport` full: `tentura_request_review_act` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart`.
+- `gql.RevokeAcknowledgement` full: `tentura_request_review_revoke` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_review_revoke_pg_test.dart`.
+
+Run `scripts/run_tests.sh server-files test/agent/parity/r06_pg_test.dart` for HTTP MCP, PostgreSQL and app GraphQL parity. The entrypoint also runs `mcp_request_review_denial_pg_test.dart` (role, grant and epoch boundaries), `mcp_request_review_replay_pg_test.dart` (audit, privacy and budget), `mcp_request_review_joiner_pg_test.dart` (existing proposal review) and `mcp_request_review_inventory_test.dart` (schemas and both guides). For the app result card run `scripts/run_client_integration_web_local.sh integration_test/closure_episode_e2e_test.dart` separately.
+
+Only the caller’s own draft support and marks are visible. Never infer decisions. Review writes use the outward budget and a stable operation ID on retry. Only marks may change on a finalized check; withdrawing one’s own finalized acknowledgement is a separate destructive action.
+
 ## Missing work
 
 Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
@@ -529,20 +547,6 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 
 - `gql.BeaconSetMedia` partial: `tentura_request_media_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_media_set_pg_test.dart`. MCP supports ordered images and photo or symbol covers; uploading a separate cropped thumbnail stays in the app.
 - `gql.SetBeaconStatus` partial: `tentura_request_status_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_status_pg_test.dart`. MCP is author-only; use reopen before selecting a help status in Final check.
-
-### R06 Recognize contribution and review
-
-- `gql.ClosureDone` missing: Closure Done (mutation, closure)
-- `gql.ClosureResultForViewer` missing: Closure Result For Viewer (query, closure)
-- `gql.ClosureSaveAcknowledgements` missing: Closure Save Acknowledgements (mutation, closure)
-- `gql.ClosureSaveAuthorSplit` missing: Closure Save Author Split (mutation, closure)
-- `gql.ClosureSaveOutcome` missing: Closure Save Outcome (mutation, closure)
-- `gql.ClosureSaveStory` missing: Closure Save Story (mutation, closure)
-- `gql.ClosureSetMark` missing: Closure Set Mark (mutation, closure)
-- `gql.ClosureSkip` missing: Closure Skip (mutation, closure)
-- `gql.ClosureState` missing: Closure State (query, closure)
-- `gql.ClosureToggleSupport` missing: Closure Toggle Support (mutation, closure)
-- `gql.RevokeAcknowledgement` missing: Revoke Acknowledgement (mutation, capability)
 
 ### F01 Read scoped Fact Cards
 

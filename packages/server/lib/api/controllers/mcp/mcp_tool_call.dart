@@ -185,7 +185,15 @@ final class McpToolCall {
         : null;
     final echoedId = state?.group(1);
     final planWrite = name.startsWith(mcpPlanWritePrefix);
-    if ((outwardEdit != null || post != null || planWrite || forward != null) &&
+    final reviewWrite = name == mcpReviewAct || name == mcpReviewRevoke;
+    // Persist only the released member ID. A missing ID replays as null,
+    // even if the draft has since changed.
+    final support = name == mcpReviewAct && arguments['action'] == 'support';
+    if ((outwardEdit != null ||
+            post != null ||
+            planWrite ||
+            reviewWrite ||
+            forward != null) &&
         id == null &&
         echoedId == null) {
       throw const FormatException('Expected operation_id');
@@ -342,6 +350,12 @@ final class McpToolCall {
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         AgentOperationResult audit(Map<String, Object?> output) {
+          if (support) {
+            return AgentOperationResult({
+              'request_id': output['request_id'],
+              'released_id': ?output['released'],
+            });
+          }
           if (invitation?.bearerId != true) {
             return AgentOperationResult.fromToolOutput(output);
           }
@@ -527,6 +541,12 @@ final class McpToolCall {
           return _result(refusal.output, error: true);
         }
       case AgentOperationDone(:final result):
+        if (support) {
+          return _resultWithNotice(tool, {
+            'request_id': result.fields['request_id'],
+            'released': result.fields['released_id'],
+          });
+        }
         if (planWrite ||
             (invitation != null &&
                 (invitation.personalLink || invitation.bearerId))) {

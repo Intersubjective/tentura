@@ -3244,6 +3244,61 @@
         "operation_in_progress",
         "request_unavailable"
       ]
+    },
+    "tentura_request_review": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable",
+        "invalid_request"
+      ]
+    },
+    "tentura_request_review_act": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_request"
+      ]
+    },
+    "tentura_request_review_revoke": {
+      "kind": "destructive",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "invalid_request"
+      ]
     }
   },
   "rows": [
@@ -5791,15 +5846,23 @@
       "operation": "ClosureDone",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureDone",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureDone in packages/client/lib/features/closure/data/gql/closure_done.graphql",
-      "outputSchema": "selection set of ClosureDone (closureDone) in packages/client/lib/features/closure/data/gql/closure_done.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureDone; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureDone in packages/client/lib/features/closure/data/gql/closure_done.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureDone (closureDone) in packages/client/lib/features/closure/data/gql/closure_done.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureResultForViewer",
@@ -5808,15 +5871,23 @@
       "operation": "ClosureResultForViewer",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_closure.dart#QueryClosure.closureResultForViewer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ClosureResultForViewer in packages/client/lib/features/closure/data/gql/closure_result_for_viewer.graphql",
-      "outputSchema": "selection set of ClosureResultForViewer (closureResultForViewer) in packages/client/lib/features/closure/data/gql/closure_result_for_viewer.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_closure.dart#QueryClosure.closureResultForViewer; MCP tentura_request_review (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ClosureResultForViewer in packages/client/lib/features/closure/data/gql/closure_result_for_viewer.graphql; tools/list inputSchema of tentura_request_review",
+      "outputSchema": "selection set of ClosureResultForViewer (closureResultForViewer) in packages/client/lib/features/closure/data/gql/closure_result_for_viewer.graphql; tools/list outputSchema of tentura_request_review",
+      "tools": [
+        "tentura_request_review"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSaveAcknowledgements",
@@ -5825,15 +5896,23 @@
       "operation": "ClosureSaveAcknowledgements",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAcknowledgements",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql",
-      "outputSchema": "selection set of ClosureSaveAcknowledgements (closureSaveAcknowledgements) in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAcknowledgements; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSaveAcknowledgements in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSaveAcknowledgements (closureSaveAcknowledgements) in packages/client/lib/features/closure/data/gql/closure_save_acknowledgements.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_credit_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSaveAuthorSplit",
@@ -5842,15 +5921,23 @@
       "operation": "ClosureSaveAuthorSplit",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAuthorSplit",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSaveAuthorSplit in packages/client/lib/features/closure/data/gql/closure_save_author_split.graphql",
-      "outputSchema": "selection set of ClosureSaveAuthorSplit (closureSaveAuthorSplit) in packages/client/lib/features/closure/data/gql/closure_save_author_split.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveAuthorSplit; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSaveAuthorSplit in packages/client/lib/features/closure/data/gql/closure_save_author_split.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSaveAuthorSplit (closureSaveAuthorSplit) in packages/client/lib/features/closure/data/gql/closure_save_author_split.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSaveOutcome",
@@ -5859,15 +5946,23 @@
       "operation": "ClosureSaveOutcome",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveOutcome",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSaveOutcome in packages/client/lib/features/closure/data/gql/closure_save_outcome.graphql",
-      "outputSchema": "selection set of ClosureSaveOutcome (closureSaveOutcome) in packages/client/lib/features/closure/data/gql/closure_save_outcome.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveOutcome; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSaveOutcome in packages/client/lib/features/closure/data/gql/closure_save_outcome.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSaveOutcome (closureSaveOutcome) in packages/client/lib/features/closure/data/gql/closure_save_outcome.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSaveStory",
@@ -5876,15 +5971,23 @@
       "operation": "ClosureSaveStory",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveStory",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSaveStory in packages/client/lib/features/closure/data/gql/closure_save_story.graphql",
-      "outputSchema": "selection set of ClosureSaveStory (closureSaveStory) in packages/client/lib/features/closure/data/gql/closure_save_story.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSaveStory; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSaveStory in packages/client/lib/features/closure/data/gql/closure_save_story.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSaveStory (closureSaveStory) in packages/client/lib/features/closure/data/gql/closure_save_story.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_author_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSetMark",
@@ -5893,15 +5996,23 @@
       "operation": "ClosureSetMark",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSetMark",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSetMark in packages/client/lib/features/closure/data/gql/closure_set_mark.graphql",
-      "outputSchema": "selection set of ClosureSetMark (closureSetMark) in packages/client/lib/features/closure/data/gql/closure_set_mark.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSetMark; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSetMark in packages/client/lib/features/closure/data/gql/closure_set_mark.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSetMark (closureSetMark) in packages/client/lib/features/closure/data/gql/closure_set_mark.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureSkip",
@@ -5910,15 +6021,23 @@
       "operation": "ClosureSkip",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSkip",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureSkip in packages/client/lib/features/closure/data/gql/closure_skip.graphql",
-      "outputSchema": "selection set of ClosureSkip (closureSkip) in packages/client/lib/features/closure/data/gql/closure_skip.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureSkip; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureSkip in packages/client/lib/features/closure/data/gql/closure_skip.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureSkip (closureSkip) in packages/client/lib/features/closure/data/gql/closure_skip.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureState",
@@ -5927,15 +6046,23 @@
       "operation": "ClosureState",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_closure.dart#QueryClosure.closureState",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ClosureState in packages/client/lib/features/closure/data/gql/closure_state.graphql",
-      "outputSchema": "selection set of ClosureState (closureState) in packages/client/lib/features/closure/data/gql/closure_state.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_closure.dart#QueryClosure.closureState; MCP tentura_request_review (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ClosureState in packages/client/lib/features/closure/data/gql/closure_state.graphql; tools/list inputSchema of tentura_request_review",
+      "outputSchema": "selection set of ClosureState (closureState) in packages/client/lib/features/closure/data/gql/closure_state.graphql; tools/list outputSchema of tentura_request_review",
+      "tools": [
+        "tentura_request_review"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_read_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ClosureToggleSupport",
@@ -5944,15 +6071,23 @@
       "operation": "ClosureToggleSupport",
       "uiEntry": "packages/client/lib/features/closure/data/repository/closure_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureToggleSupport",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation ClosureToggleSupport in packages/client/lib/features/closure/data/gql/closure_toggle_support.graphql",
-      "outputSchema": "selection set of ClosureToggleSupport (closureToggleSupport) in packages/client/lib/features/closure/data/gql/closure_toggle_support.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_closure.dart#MutationClosure.closureToggleSupport; MCP tentura_request_review_act (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation ClosureToggleSupport in packages/client/lib/features/closure/data/gql/closure_toggle_support.graphql; tools/list inputSchema of tentura_request_review_act",
+      "outputSchema": "selection set of ClosureToggleSupport (closureToggleSupport) in packages/client/lib/features/closure/data/gql/closure_toggle_support.graphql; tools/list outputSchema of tentura_request_review_act",
+      "tools": [
+        "tentura_request_review_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/closure_graphql_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_vote_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ConfirmOfferedRequestForward",
@@ -9888,15 +10023,23 @@
       "operation": "RevokeAcknowledgement",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.revokeAcknowledgement",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RevokeAcknowledgement in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql",
-      "outputSchema": "selection set of RevokeAcknowledgement (revokeAcknowledgement) in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_capability_routing.dart#MutationCapabilityRouting.revokeAcknowledgement; MCP tentura_request_review_revoke (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation RevokeAcknowledgement in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql; tools/list inputSchema of tentura_request_review_revoke",
+      "outputSchema": "selection set of RevokeAcknowledgement (revokeAcknowledgement) in packages/client/lib/features/capability/data/gql/revoke_acknowledgement.graphql; tools/list outputSchema of tentura_request_review_revoke",
+      "tools": [
+        "tentura_request_review_revoke"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "R06",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_capability_routing_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_request_review_revoke_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomBatonCancel",

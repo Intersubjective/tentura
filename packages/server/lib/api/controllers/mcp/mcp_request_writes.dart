@@ -7,7 +7,11 @@ import 'package:tentura_root/domain/entity/coordinates.dart';
 import 'package:tentura_root/domain/plan/plan.dart';
 import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/capability/capability_tag.dart';
+import 'package:tentura_server/domain/closure/closure_entities.dart';
+import 'package:tentura_server/domain/closure/closure_outcome.dart';
+import 'package:tentura_server/domain/closure/closure_view.dart';
 import 'package:tentura_server/domain/coordination/coordination_response_type.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
@@ -17,6 +21,7 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_plan.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
@@ -27,6 +32,7 @@ import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
+import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
 import 'package:tentura_server/domain/use_case/closure_case.dart';
 import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
@@ -35,12 +41,14 @@ import 'package:tentura_server/domain/use_case/help_offer_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'package:tentura_server/utils/private_photo_pipeline.dart';
 
+import '../closure_projection.dart';
 import 'mcp_media.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
 part 'mcp_plan_writes.dart';
 part 'mcp_request_lifecycle.dart';
+part 'mcp_request_review.dart';
 
 const mcpRequestPublishName = 'tentura_request_publish';
 const _draft = 'tentura_request_draft';
@@ -120,6 +128,7 @@ final class McpRequestWrites {
   const McpRequestWrites(
     this._beacons,
     this._closure,
+    this._routing,
     this._commitments,
     this._coordination,
     this._offers,
@@ -141,6 +150,7 @@ final class McpRequestWrites {
   final BeaconCase _beacons;
   final BeaconPlanCase _plans;
   final ClosureCase _closure;
+  final CapabilityRoutingCase _routing;
   final CommitmentQueryCase _commitments;
   final CoordinationCase _coordination;
   final HelpOfferCase _offers;
@@ -157,6 +167,7 @@ final class McpRequestWrites {
   Map<String, McpPrincipalTool> get tools => {
     ..._planWrites,
     ..._lifecycleWrites,
+    ..._reviewTools,
     _invite: _tool(
       'Invite a prior Post member to my Request with advance admission approval',
       const {..._outward, 'user_id': _string, 'note': _string},
@@ -358,6 +369,7 @@ final class McpRequestWrites {
     List<String> requiredFields,
     Future<_Json> Function(AuthenticatedAgent, _Json) invoke, {
     String scope = 'requests.write',
+    bool readOnly = false,
     bool outward = true,
     bool destructive = false,
     bool reportStatus = false,
@@ -366,7 +378,7 @@ final class McpRequestWrites {
   }) => (
     title: title,
     requiredScopes: [scope],
-    readOnlyHint: false,
+    readOnlyHint: readOnly,
     openWorldHint: outward,
     destructiveHint: destructive,
     inputSchema: {
