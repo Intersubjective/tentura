@@ -270,6 +270,7 @@ extension _ParticipantReads on McpPeopleReads {
     String title,
     Future<_Json> Function(String, String, _Json, _PageRequest) read, {
     bool target = false,
+    _Json optionalProperties = const {},
     _Json? itemFields,
     _Json? output,
   }) {
@@ -294,6 +295,7 @@ extension _ParticipantReads on McpPeopleReads {
       },
       properties: {
         'request_id': const {'type': 'string'},
+        ...optionalProperties,
         if (target) 'user_id': const {'type': 'string'},
         if (itemFields != null) ...McpPeopleReads._pageProperties,
       },

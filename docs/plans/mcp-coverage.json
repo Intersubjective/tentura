@@ -32,6 +32,7 @@
     "rate_limited",
     "credential_conflict",
     "invalid_withdraw_reason",
+    "stale_cursor",
     "stale_fence",
     "admission_not_allowed",
     "preapproval_not_allowed",
@@ -2193,6 +2194,32 @@
         "request_unavailable"
       ]
     },
+    "tentura_request_inbound_forwards": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable",
+        "stale_cursor"
+      ]
+    },
+    "tentura_request_forward_tree": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable",
+        "stale_cursor"
+      ]
+    },
     "tentura_request_get": {
       "kind": "read",
       "scopes": [
@@ -4074,15 +4101,22 @@
       "operation": "BeaconForwardGraph",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_graph.dart#QueryForwardGraph.beaconForwardGraph",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconForwardGraph in packages/client/lib/features/forward/data/gql/beacon_forward_graph.graphql",
-      "outputSchema": "selection set of BeaconForwardGraph (beaconForwardGraph) in packages/client/lib/features/forward/data/gql/beacon_forward_graph.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_forward_tree_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_graph.dart#QueryForwardGraph.beaconForwardGraph; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query BeaconForwardGraph in packages/client/lib/features/forward/data/gql/beacon_forward_graph.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of BeaconForwardGraph (beaconForwardGraph) in packages/client/lib/features/forward/data/gql/beacon_forward_graph.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconForwardMarkRead",
@@ -4173,15 +4207,22 @@
       "operation": "BeaconHelpOffererForwardPath",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_help_offerer_forward_path.dart#QueryHelpOffererForwardPath.beaconHelpOffererForwardPath",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconHelpOffererForwardPath in packages/client/lib/features/forward/data/gql/beacon_help_offerer_forward_path.graphql",
-      "outputSchema": "selection set of BeaconHelpOffererForwardPath (beaconHelpOffererForwardPath) in packages/client/lib/features/forward/data/gql/beacon_help_offerer_forward_path.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R03",
-      "testPath": "packages/server/test/domain/use_case/help_path_ordered_chain_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_help_offerer_forward_path.dart#QueryHelpOffererForwardPath.beaconHelpOffererForwardPath; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query BeaconHelpOffererForwardPath in packages/client/lib/features/forward/data/gql/beacon_help_offerer_forward_path.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of BeaconHelpOffererForwardPath (beaconHelpOffererForwardPath) in packages/client/lib/features/forward/data/gql/beacon_help_offerer_forward_path.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconHierarchyCapabilities",
@@ -4207,15 +4248,24 @@
       "operation": "BeaconInvolvementData",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_involvement.dart#QueryBeaconInvolvement.beaconInvolvement",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconInvolvementData in packages/client/lib/features/forward/data/gql/beacon_involvement_data.graphql",
-      "outputSchema": "selection set of BeaconInvolvementData (beaconInvolvement) in packages/client/lib/features/forward/data/gql/beacon_involvement_data.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_involvement.dart#QueryBeaconInvolvement.beaconInvolvement; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query BeaconInvolvementData in packages/client/lib/features/forward/data/gql/beacon_involvement_data.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of BeaconInvolvementData (beaconInvolvement) in packages/client/lib/features/forward/data/gql/beacon_involvement_data.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "R03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_involvements_batch_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "Watcher and withdrawn involvement lists are not part of the live delivery tree."
     },
     {
       "id": "gql.BeaconInvolvementsData",
@@ -4224,15 +4274,24 @@
       "operation": "BeaconInvolvementsData",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_involvement.dart#QueryBeaconInvolvement.beaconInvolvements",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconInvolvementsData in packages/client/lib/features/forward/data/gql/beacon_involvements_data.graphql",
-      "outputSchema": "selection set of BeaconInvolvementsData (beaconInvolvements) in packages/client/lib/features/forward/data/gql/beacon_involvements_data.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_involvement.dart#QueryBeaconInvolvement.beaconInvolvements; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query BeaconInvolvementsData in packages/client/lib/features/forward/data/gql/beacon_involvements_data.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of BeaconInvolvementsData (beaconInvolvements) in packages/client/lib/features/forward/data/gql/beacon_involvements_data.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "R03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_involvements_batch_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "No batch involvement lookup across Requests or watcher lists."
     },
     {
       "id": "gql.BeaconKindFetch",
@@ -6431,15 +6490,24 @@
       "operation": "ForwardEdgesFetch",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges; Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query ForwardEdgesFetch in packages/client/lib/features/forward/data/gql/forward_edges_fetch.graphql",
-      "outputSchema": "selection set of ForwardEdgesFetch (beacon_forward_edge, beacon_forward_edge) in packages/client/lib/features/forward/data/gql/forward_edges_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges; Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query ForwardEdgesFetch in packages/client/lib/features/forward/data/gql/forward_edges_fetch.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of ForwardEdgesFetch (beacon_forward_edge, beacon_forward_edge) in packages/client/lib/features/forward/data/gql/forward_edges_fetch.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "R03",
-      "testPath": "packages/client/test/features/beacon_view/people_tab_slice_retry_wire_test.dart"
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "Cancelled history and pending placeholder deliveries remain outside the live tree."
     },
     {
       "id": "gql.ForwardInboundSources",
@@ -6448,15 +6516,22 @@
       "operation": "ForwardInboundSources",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_inbound.dart#QueryForwardInbound.beaconEligibleInboundForwards",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ForwardInboundSources in packages/client/lib/features/forward/data/gql/forward_inbound_sources.graphql",
-      "outputSchema": "selection set of ForwardInboundSources (beaconEligibleInboundForwards) in packages/client/lib/features/forward/data/gql/forward_inbound_sources.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R03",
-      "testPath": "packages/server/test/api/controllers/graphql/private_people_read_visibility_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_inbound.dart#QueryForwardInbound.beaconEligibleInboundForwards; MCP tentura_request_inbound_forwards (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query ForwardInboundSources in packages/client/lib/features/forward/data/gql/forward_inbound_sources.graphql; tools/list inputSchema of tentura_request_inbound_forwards",
+      "outputSchema": "selection set of ForwardInboundSources (beaconEligibleInboundForwards) in packages/client/lib/features/forward/data/gql/forward_inbound_sources.graphql; tools/list outputSchema of tentura_request_inbound_forwards",
+      "tools": [
+        "tentura_request_inbound_forwards"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ForwardPreapprovalRevoke",
@@ -6482,15 +6557,24 @@
       "operation": "ForwardReasonsFetch",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_reasons.dart#QueryForwardReasons.forwardReasonsByBeacon; packages/server/lib/api/controllers/graphql/query/query_pending_forward.dart#QueryPendingForward.fieldForRequest",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ForwardReasonsFetch in packages/client/lib/features/forward/data/gql/forward_reasons_fetch.graphql",
-      "outputSchema": "selection set of ForwardReasonsFetch (forwardReasonsByBeacon, beaconPendingForwards) in packages/client/lib/features/forward/data/gql/forward_reasons_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_forward_reasons.dart#QueryForwardReasons.forwardReasonsByBeacon; packages/server/lib/api/controllers/graphql/query/query_pending_forward.dart#QueryPendingForward.fieldForRequest; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query ForwardReasonsFetch in packages/client/lib/features/forward/data/gql/forward_reasons_fetch.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of ForwardReasonsFetch (forwardReasonsByBeacon, beaconPendingForwards) in packages/client/lib/features/forward/data/gql/forward_reasons_fetch.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "R03",
-      "testPath": "packages/server/test/domain/use_case/blocked_placeholder_request_invite_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "Pending placeholder deliveries are not live edges."
     },
     {
       "id": "gql.ForwardRequestToPlaceholder",
@@ -9203,15 +9287,24 @@
       "operation": "ProfileForwardedToUser",
       "uiEntry": "packages/client/lib/features/profile_view/data/repository/profile_shared_beacons_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query ProfileForwardedToUser in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql",
-      "outputSchema": "selection set of ProfileForwardedToUser (beacon_forward_edge) in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `beacon_forward_edge` over packages/server/lib/data/database/table/beacon_forward_edges.dart#BeaconForwardEdges; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "variables of query ProfileForwardedToUser in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "selection set of ProfileForwardedToUser (beacon_forward_edge) in packages/client/lib/features/profile_view/data/gql/profile_shared_beacons_fetch.graphql; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "R03",
-      "testPath": "packages/client/test/features/profile_view/profile_shared_requests_see_all_wire_test.dart"
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "No cross-Request profile history lookup by recipient."
     },
     {
       "id": "gql.ProfileUpdate",
@@ -11576,15 +11669,22 @@
       "screen": "ForwardsGraphScreen",
       "uiEntry": "packages/client/lib/features/graph/ui/screen/forwards_graph_screen.dart#ForwardsGraphScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/graph/ui/screen/forwards_graph_screen.dart#ForwardsGraphScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "R03",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "liveHandler": "packages/client/lib/features/graph/ui/screen/forwards_graph_screen.dart#ForwardsGraphScreen; MCP tentura_request_forward_tree (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read and Request visibility",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_request_forward_tree",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_request_forward_tree",
+      "tools": [
+        "tentura_request_forward_tree"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/r03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.FriendsScreen",

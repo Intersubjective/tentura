@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "generateFromUnreviewedPrompts": false,
+  "generationPolicy": "No code may be generated from unreviewed prompts.",
+  "examples": {
+    "operations": {
+      "version": 1,
+      "owner": "G01",
+      "example": {
+        "name": "statementSubmit",
+        "status": "planned"
+      }
+    },
+    "ids": {
+      "version": 1,
+      "owner": "D01",
+      "example": {
+        "statement": "S000000000001",
+        "revision": "R000000000001"
+      }
+    },
+    "pagination": {
+      "version": 1,
+      "owner": "G01",
+      "example": {
+        "first": {
+          "cursor": null,
+          "nextCursor": "cDI"
+        },
+        "last": {
+          "cursor": "cDI",
+          "nextCursor": null
+        }
+      }
+    },
+    "errors": {
+      "version": 1,
+      "owner": "G01",
+      "example": {
+        "code": "STALE_REVISION",
+        "action": "reload"
+      }
+    },
+    "activity": {
+      "version": 1,
+      "owner": "G02",
+      "example": {
+        "kinds": [
+          "review",
+          "authorResponseNote",
+          "feedbackPrompt"
+        ]
+      }
+    },
+    "model": {
+      "version": 1,
+      "owner": "N04",
+      "example": {
+        "states": [
+          "disabled",
+          "unavailable",
+          "degraded",
+          "ready"
+        ]
+      }
+    },
+    "rollout": {
+      "version": 1,
+      "owner": "V05",
+      "example": {
+        "migratedStatements": 0,
+        "minimumClientVersion": "7.87.2",
+        "releaseFloor": "set at coordinated cutover"
+      }
+    }
+  },
+  "submission": {
+    "version": 1,
+    "owner": "D04",
+    "baseline": {
+      "receipt": "submitted",
+      "retry": "submitted",
+      "cooldownDays": 7,
+      "expiryDays": 30
+    },
+    "cases": {
+      "visible": {
+        "receipt": "submitted",
+        "retry": "submitted",
+        "cooldownDays": 7,
+        "expiryDays": 30
+      },
+      "invisible": {
+        "receipt": "submitted",
+        "retry": "submitted",
+        "cooldownDays": 7,
+        "expiryDays": 30
+      },
+      "blocked": {
+        "receipt": "submitted",
+        "retry": "submitted",
+        "cooldownDays": 7,
+        "expiryDays": 30
+      },
+      "silentlyDeclined": {
+        "receipt": "submitted",
+        "retry": "submitted",
+        "cooldownDays": 7,
+        "expiryDays": 30
+      },
+      "undecided": {
+        "receipt": "submitted",
+        "retry": "submitted",
+        "cooldownDays": 7,
+        "expiryDays": 30
+      }
+    },
+    "decisionExceptions": [
+      "intentionalReturnNote"
+    ],
+    "retryPolicy": "Replay the same submission key without consuming quota twice. Apply limits, cooling and expiry from submission time regardless of delivery or decision."
+  }
+}

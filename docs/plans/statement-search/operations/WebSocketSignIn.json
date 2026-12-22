@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "owner": "A01",
+  "status": "current",
+  "name": "WebSocketSignIn",
+  "request": {
+    "type": "auth",
+    "intent": "sign_in",
+    "token": "{token}",
+    "client_version": "{client_version}"
+  },
+  "responseShape": {
+    "accepted": "success",
+    "rejected": "upgrade_required",
+    "pong": "min_client_version",
+    "closeCode": 4406
+  }
+}

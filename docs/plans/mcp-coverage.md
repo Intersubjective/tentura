@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `l01_pg_test.dart`, `l02_pg_test.dart` (Plan editing and execution), `r02_pg_test.dart` (delegated coordination) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 183 |
-| partial | 47 |
-| missing | 140 |
+| full | 187 |
+| partial | 52 |
+| missing | 131 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 160, partial 30, missing 128, excluded 19
+- GraphQL: full 163, partial 35, missing 120, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
-- non-GQL: full 10, partial 15, missing 10, excluded 49
+- non-GQL: full 11, partial 15, missing 9, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -344,7 +344,7 @@ Every missing or partial row, grouped by its owning delivery ID. Assigned before
 - `screen.ForwardBeaconScreen` partial: Open Forward Beacon Screen (navigation)
 - `screen.PersonForwardScreen` missing: Open Person Forward Screen (navigation)
 
-`tentura_request_forward_candidates` (`tentura.read`) takes `request_id` and optional `limit`/`cursor`. For a forwardable Request it returns `items` in `ForwardCandidatesCase` order with ID, display name, reach reason and restrictions, plus `nextCursor`. Supply `candidate_id` instead of paging for the authorized `ForwardCandidateContextCase` status and path IDs in `context`. Both reads use the Request’s visibility context. The screen also uses `tentura_request_share` (`requests.write`) to recheck only the approved recipients. Evidence: `packages/server/test/agent/parity/b04_pg_test.dart` (HTTP and PostgreSQL, including share replay). Still partial: this Request-specific projection omits profile details, voucher previews and ranking signals; it does not reproduce the other suggestion and person-first flows above.
+`tentura_request_forward_candidates` (`tentura.read`) takes `request_id` and optional `limit`/`cursor`. For a forwardable Request it returns `items` in `ForwardCandidatesCase` order with ID, display name, reach reason and restrictions, plus `nextCursor`. Supply `candidate_id` instead of paging for the authorized `ForwardCandidateContextCase` status, node kinds, IDs and visible names in `context`. Both reads use the Request’s visibility context. The screen also uses `tentura_request_share` (`requests.write`) to recheck only the approved recipients. Evidence: `packages/server/test/agent/parity/b04_pg_test.dart` (HTTP and PostgreSQL, including share replay). Still partial: this Request-specific projection omits profile details, voucher previews and ranking signals; it does not reproduce the other suggestion and person-first flows above.
 
 ### B05 Prepare real Request drafts
 
@@ -458,15 +458,23 @@ Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and Pos
 
 ### R03 Explain scoped forwarding
 
-- `gql.BeaconForwardGraph` missing: Beacon Forward Graph (query, forward)
-- `gql.BeaconHelpOffererForwardPath` missing: Beacon Help Offerer Forward Path (query, forward)
-- `gql.BeaconInvolvementData` missing: Beacon Involvement Data (query, forward)
-- `gql.BeaconInvolvementsData` missing: Beacon Involvements Data (query, forward)
-- `gql.ForwardEdgesFetch` missing: Forward Edges Fetch (query, forward)
-- `gql.ForwardInboundSources` missing: Forward Inbound Sources (query, forward)
-- `gql.ForwardReasonsFetch` missing: Forward Reasons Fetch (query, forward)
-- `gql.ProfileForwardedToUser` missing: Profile Forwarded To User (query, profile_view)
-- `screen.ForwardsGraphScreen` missing: Open Forwards Graph Screen (navigation)
+`gql.BeaconForwardGraph` full: `tentura_request_forward_tree` (`tentura.read`)
+
+`gql.BeaconHelpOffererForwardPath` full: `tentura_request_forward_tree` (`tentura.read`)
+
+`gql.ForwardInboundSources` full: `tentura_request_inbound_forwards` (`tentura.read`)
+
+`screen.ForwardsGraphScreen` full: `tentura_request_forward_tree` (`tentura.read`)
+
+- `gql.BeaconInvolvementData` partial: `tentura_request_forward_tree` (`tentura.read`). R03: Watcher and withdrawn involvement lists are not part of the live delivery tree.
+- `gql.BeaconInvolvementsData` partial: `tentura_request_forward_tree` (`tentura.read`). R03: No batch involvement lookup across Requests or watcher lists.
+- `gql.ForwardEdgesFetch` partial: `tentura_request_forward_tree` (`tentura.read`). R03: Cancelled history and pending placeholder deliveries remain outside the live tree.
+- `gql.ForwardReasonsFetch` partial: `tentura_request_forward_tree` (`tentura.read`). R03: Pending placeholder deliveries are not live edges.
+- `gql.ProfileForwardedToUser` partial: `tentura_request_forward_tree` (`tentura.read`). R03: No cross-Request profile history lookup by recipient.
+
+With `tentura.read`, the tree follows the viewer's live graph. Its optional `helper_id` selects a path instead of edges. `deadEnd` describes visible deliveries only. Inbound sources are the caller's own. Notes and reasons are private to the endpoints. `tentura_request_forward_candidates` preserves route status and IDs and adds each visible node's kind and name, not a trust assessment.
+
+Evidence: `packages/server/test/agent/parity/r03_pg_test.dart` (HTTP MCP and PostgreSQL), including graph parity, redaction, cycles, cursor binding, read-only effects, schemas and guides.
 
 ### R04 Complete manual forwarding controls
 

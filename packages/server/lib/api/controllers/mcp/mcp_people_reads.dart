@@ -21,6 +21,9 @@ import 'package:tentura_server/domain/entity/constellation_field.dart';
 import 'package:tentura_server/domain/entity/field_search_result.dart';
 import 'package:tentura_server/domain/entity/person_field_items_page.dart';
 import 'package:tentura_server/domain/entity/forward_candidate_context.dart';
+import 'package:tentura_server/domain/entity/forward_tree_edge.dart';
+import 'package:tentura_server/domain/entity/gql_public/forward_graph_result.dart';
+import 'package:tentura_server/domain/entity/help_path_node.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
@@ -31,15 +34,21 @@ import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dar
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
+import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
+import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
+import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
+import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
 import 'package:tentura_server/domain/use_case/people_list_meta_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
@@ -73,6 +82,7 @@ import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
 part 'mcp_field_reads.dart';
+part 'mcp_forward_reads.dart';
 part 'mcp_participant_reads.dart';
 part 'mcp_plan_reads.dart';
 part 'mcp_invitation_reads.dart';
@@ -122,6 +132,12 @@ final class McpPeopleReads {
     required this._memberships,
     required this._forwards,
     required this._forwardCandidates,
+    required this._forwardGraph,
+    required this._forwardPath,
+    required this._inbound,
+    required this._forwardReasons,
+    required this._blocks,
+    required this._profileLookup,
     required this._forwardContext,
     required this._candidateFamiliarity,
     required this._beacons,
@@ -195,6 +211,12 @@ final class McpPeopleReads {
   final Future<List<String>> Function(String) _memberships;
   final ForwardCase _forwards;
   final ForwardCandidatesCase _forwardCandidates;
+  final BeaconForwardGraphCase _forwardGraph;
+  final BeaconHelpOffererForwardPathCase _forwardPath;
+  final ForwardInboundQueryCase _inbound;
+  final PersonCapabilityEventRepositoryPort _forwardReasons;
+  final UserBlockRepositoryPort _blocks;
+  final UserProfileBatchLookup _profileLookup;
   final ForwardCandidateContextCase _forwardContext;
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
@@ -226,6 +248,7 @@ final class McpPeopleReads {
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
     ..._planReads,
+    ..._forwardReads,
     ..._networkReads,
     ..._invitationReads,
     ..._fieldReads,
@@ -797,7 +820,12 @@ final class McpPeopleReads {
             ForwardCandidateContextStatus.unavailable => 'unavailable',
           },
           'nodes': [
-            for (final node in path.nodes) {'id': node.id},
+            for (final node in path.nodes)
+              {
+                'id': node.id,
+                'kind': node.kind.name,
+                'displayName': node.displayName,
+              },
           ],
         },
       };
@@ -808,14 +836,7 @@ final class McpPeopleReads {
       viewerId: viewerId,
       context: context,
     );
-    // Keep the domain's order, not the ID sort used by _page.
-    final start = page.after == null
-        ? 0
-        : peers.indexWhere((p) => p.id == page.after) + 1;
-    if (page.after != null && start == 0) {
-      throw const FormatException('Stale cursor');
-    }
-    final items = peers.skip(start).take(page.limit).toList();
+    final (:items, :nextCursor) = _anchoredPage(page, peers, (peer) => peer.id);
     final (:alreadyShared, :dismissed) = await _forwards.recipientRestrictions(
       beaconId: beaconId,
       senderId: viewerId,
@@ -833,9 +854,7 @@ final class McpPeopleReads {
             ],
           },
       ],
-      'nextCursor': start + items.length < peers.length
-          ? _cursor(page.cursorDomain, page.grantId, items.last.id)
-          : null,
+      'nextCursor': nextCursor,
       'context': null,
     };
   }
@@ -1710,6 +1729,26 @@ final class McpPeopleReads {
       after: cursor == null ? null : _cursorId(cursorDomain, grantId, cursor),
       grantId: grantId,
       cursorDomain: cursorDomain,
+    );
+  }
+
+  /// Keep domain order (e.g. delivery time), rather than sorting by ID.
+  ({List<T> items, String? nextCursor}) _anchoredPage<T>(
+    _PageRequest page,
+    List<T> rows,
+    String Function(T) idOf, {
+    Exception stale = const FormatException('Stale cursor'),
+  }) {
+    final start = page.after == null
+        ? 0
+        : rows.indexWhere((row) => idOf(row) == page.after) + 1;
+    if (page.after != null && start == 0) throw stale;
+    final items = rows.skip(start).take(page.limit).toList();
+    return (
+      items: items,
+      nextCursor: start + items.length < rows.length
+          ? _cursor(page.cursorDomain, page.grantId, idOf(items.last))
+          : null,
     );
   }
 

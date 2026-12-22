@@ -362,12 +362,14 @@ class BeadProfilesNeverRunTimingTests(unittest.TestCase):
             self.assertIn(f"skipping timing-sensitive suite (timing-sweep / pre-push / CI): "
                           f"packages/server/test/{whole}_test.dart", output)
 
-    def test_a_selection_of_only_timing_suites_passes_without_running(self):
+    def test_only_automatic_selection_can_pass_with_all_timing_suites_filtered(self):
         fixture = Fixture(self, ["packages/server/test/whole_timing_test.dart"])
-        for arguments in (("server-files", "test/whole_timing_test.dart",
-                           "test/typed_timing_test.dart"), ("server-affected",)):
-            with self.subTest(profile=arguments[0]):
-                self.assert_ran(fixture.run("-j", "2", *arguments), set())
+        rc, output, ran = fixture.run("-j", "2", "server-files", "test/whole_timing_test.dart",
+                                      "test/typed_timing_test.dart")
+        self.assertNotEqual(rc, 0, output)
+        self.assertEqual(ran, set(), output)
+        self.assertIn("ALLOY_EVIDENCE component=server-files executed=0", output)
+        self.assert_ran(fixture.run("-j", "2", "server-affected"), set())
 
     def test_client_all(self):
         self.assert_ran(Fixture(self).run("-j", "2", "client-all"), {

@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "fixtures": [
+    {
+      "name": "SignIn",
+      "file": "operations/SignIn.json",
+      "version": 1,
+      "sha256": "c4226e6594b3be24d6aa06439be7fdd0f2d17345069b1c213a0f6daeb3a8e54f",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "the original seed sign-in document still issues credentials for its registered device"
+    },
+    {
+      "name": "FieldSearch",
+      "file": "operations/FieldSearch.json",
+      "version": 1,
+      "sha256": "19f5227dc7627c4a6b08da0dd3de14165ab3bb00962bde66e51dd4eaebbc5980",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "the frozen FieldSearch selection returns only visible people and Requests with the recorded shape"
+    },
+    {
+      "name": "UserFetchById",
+      "file": "operations/UserFetchById.json",
+      "version": 1,
+      "sha256": "41f1f34733bd6c54ffb362d1ba467d6b16312cd8554727f560252b1d8f5bb771",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "the frozen startup profile and contexts resolve through Hasura as the signed-in user"
+    },
+    {
+      "name": "ContextFetch",
+      "file": "operations/ContextFetch.json",
+      "version": 1,
+      "sha256": "d76f452e3a4e211186a1cf197267db914a305143b3d4903cdb4a93ce8ccfe594",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "the frozen startup profile and contexts resolve through Hasura as the signed-in user"
+    },
+    {
+      "name": "WebSocketSignIn",
+      "file": "operations/WebSocketSignIn.json",
+      "version": 1,
+      "sha256": "003db51897d5d703b0cb8be44fcf03c46b25f4df1fee18ed731747fab5820aae",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "the frozen WebSocket sign-in admits clients at and above the floor and announces it before closing an old client"
+    },
+    {
+      "name": "tools/list",
+      "file": "operations/tools-list.json",
+      "version": 1,
+      "sha256": "6efd7dc59ff46ca7bb59d5d040178c2a9df5fe47e8b6d5de1c3583779f06b934",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "tools/list matches the recorded schemas and accounts for every advertised tool"
+    },
+    {
+      "name": "statementSubmit",
+      "file": "operations/statementSubmit.json",
+      "version": 1,
+      "sha256": "011b3e710c9c1abf1a0ede88162d82a840899b1bbcbd12285aa6fbbbd34fe8a2",
+      "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
+      "replayName": "tools/list matches the recorded schemas and accounts for every advertised tool"
+    }
+  ]
+}

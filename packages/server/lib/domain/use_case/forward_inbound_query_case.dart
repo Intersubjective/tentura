@@ -1,6 +1,7 @@
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/coordination/resolve_forward_parent_edge.dart';
+import 'package:tentura_server/domain/entity/forward_edge_entity.dart';
 import 'package:tentura_server/domain/entity/gql_public/forward_inbound_edge_result.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/beacon_access_guard.dart';
@@ -30,29 +31,10 @@ final class ForwardInboundQueryCase extends UseCaseBase {
     required String beaconId,
     required String viewerId,
   }) async {
-    if (!await _guard.canReadInvolvement(
+    final (:inbound, :suggestedId) = await listSources(
       beaconId: beaconId,
       viewerId: viewerId,
-    )) {
-      throw const UnauthorizedException(
-        description: 'Viewer cannot read request involvement',
-      );
-    }
-
-    final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
-    final inbound = await _forwardEdgeRepository.fetchActiveInboundEdges(
-      beaconId: beaconId,
-      recipientId: viewerId,
     );
-    if (inbound.isEmpty) return const [];
-
-    final suggestedId = resolveForwardParentEdgeId(
-      clientParentEdgeId: null,
-      activeInboundEdges: inbound,
-      senderId: viewerId,
-      authorId: beacon.author.id,
-    );
-
     final senderIds = inbound.map((e) => e.senderId).toSet();
     final names = <String, String>{};
     for (final senderId in senderIds) {
@@ -71,5 +53,36 @@ final class ForwardInboundQueryCase extends UseCaseBase {
           ),
         )
         .toList();
+  }
+
+  /// Authorize and choose the suggested delivery before paging or resolving
+  /// names. An inbound edge is only ever returned to its recipient.
+  Future<({List<ForwardEdgeEntity> inbound, String? suggestedId})> listSources({
+    required String beaconId,
+    required String viewerId,
+  }) async {
+    if (!await _guard.canReadInvolvement(
+      beaconId: beaconId,
+      viewerId: viewerId,
+    )) {
+      throw const UnauthorizedException(
+        description: 'Viewer cannot read request involvement',
+      );
+    }
+
+    final beacon = await _beaconRepository.getBeaconById(beaconId: beaconId);
+    final inbound = await _forwardEdgeRepository.fetchActiveInboundEdges(
+      beaconId: beaconId,
+      recipientId: viewerId,
+    );
+
+    final suggestedId = resolveForwardParentEdgeId(
+      clientParentEdgeId: null,
+      activeInboundEdges: inbound,
+      senderId: viewerId,
+      authorId: beacon.author.id,
+    );
+
+    return (inbound: inbound, suggestedId: suggestedId);
   }
 }

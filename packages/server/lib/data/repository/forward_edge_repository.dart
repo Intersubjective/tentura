@@ -466,7 +466,7 @@ ORDER BY route.position
             e.recipientId.id(recipientId) &
             e.cancelledAt.isNull(),
       )
-      .orderBy((e) => e.createdAt.desc())
+      .orderBy((e) => e.createdAt.desc() & e.id.desc())
       .get()
       .then((rows) => rows.map(_toEntity).toList());
 

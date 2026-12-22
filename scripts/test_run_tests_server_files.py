@@ -117,6 +117,27 @@ class ServerFilesOptionsTest(unittest.TestCase):
         ]])
 
 
+class ServerFilesExecutionTest(unittest.TestCase):
+    def test_explicit_toolchain_file_must_run_at_least_one_test(self):
+        # Exercise Dart's actual no-match result and the profile's tag-filter
+        # handling. server-files owns the cleanup wrapper for both invocations.
+        canary = "test/statement_search/a01_toolchain_canary_test.dart"
+
+        def run(*options):
+            return subprocess.run(
+                ["scripts/run_tests.sh", "server-files", canary, *options],
+                cwd=ROOT, capture_output=True, text=True, timeout=600,
+            )
+
+        selected = run()
+        self.assertEqual(selected.returncode, 0, selected.stdout + selected.stderr)
+        self.assertIn("ALLOY_EVIDENCE component=server-files executed=1\n", selected.stderr)
+
+        filtered = run("--exclude-tags", "toolchain")
+        self.assertIn("ALLOY_EVIDENCE component=server-files executed=0\n", filtered.stderr)
+        self.assertNotEqual(filtered.returncode, 0, filtered.stdout + filtered.stderr)
+
+
 class ServerFilesDirectorySelectionTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()

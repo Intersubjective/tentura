@@ -1,0 +1,91 @@
+{
+  "pilotAccounts": {
+    "value": 50,
+    "unit": "accounts",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "pilotStatements": {
+    "value": 2000,
+    "unit": "approved statements",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "authorLimit": {
+    "value": 10,
+    "unit": "submissions per author per day",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "pairLimit": {
+    "value": 3,
+    "unit": "submissions per author-subject pair per 30 days",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "cooldown": {
+    "value": 7,
+    "unit": "days",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "pendingExpiry": {
+    "value": 30,
+    "unit": "days",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "undo": {
+    "value": 10,
+    "unit": "seconds",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "reportRetention": {
+    "value": 90,
+    "unit": "days",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "returnNoteRetention": {
+    "value": 90,
+    "unit": "days",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "keywordP95": {
+    "value": 300,
+    "unit": "ms maximum at pilot cap",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "hybridP95": {
+    "value": 800,
+    "unit": "ms maximum at pilot cap",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "encoderRss": {
+    "value": 600,
+    "unit": "MB maximum",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "usefulTopThree": {
+    "value": 70,
+    "unit": "percent minimum of answerable pilot questions",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "sqlBudget": {
+    "value": 8,
+    "unit": "SQL round trips maximum per search independent of candidate count",
+    "status": "proposed",
+    "review": "owner review required before release"
+  },
+  "moderationOwner": {
+    "role": "Tentura operator",
+    "status": "proposed",
+    "review": "owner review required before release"
+  }
+}

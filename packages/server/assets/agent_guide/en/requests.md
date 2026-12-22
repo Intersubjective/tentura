@@ -10,6 +10,12 @@ Before you start a new draft, search for existing work with `tentura_request_sea
 
 Use `tentura_request_forward_candidates` with `request_id` to preview recipients without sending anything. Pass `nextCursor` back as `cursor` for more. Each `reason` describes reach: `direct` means you trust the person directly, `via_connection` means a connection trusts them, `shared_request` means you share active work and `wider` means another route. None implies mutual trust. Add `candidate_id` to see one authorized path (`path`); `long_path` means no route was resolved in the bounded graph, and `unavailable` discloses no details.
 
+Use `tentura_request_inbound_forwards` with `request_id` to see your inbound sources, newest first. The suggested source is the author if they forwarded to you, otherwise the most recent sender.
+
+Use `tentura_request_forward_tree` with `request_id` for visible deliveries. Add `helper_id` instead to see the path to an active helper. `deadEnd` means no onward delivery is visible and there is no open or accepted offer. It does not indicate refusal or whether anyone read the Request. An anonymous node hides one or more names. A missing or anonymous person proves nothing about who else received the Request.
+
+Both lists take `limit` (1–100, default 50) and `cursor`. Reuse `nextCursor` only for the same tool, Request and grant. Only the sender and recipient can read a note and its capability reasons. Candidate path nodes show their role (`kind`) and visible name (`displayName`), not a trust rating.
+
 Check `restrictions`: `already_shared` means you already shared this Request with them; `dismissed` means they declined it. Do not resend to either group. Pass only the exact recipients the user approved to `tentura_request_share`. Eligibility is checked again at send time.
 
 Forwarding gives someone a chance to see the Request and offer help. People who receive it can use Questions to clarify what is needed. When the author accepts an offer, the helper can coordinate in the discussion. A share may be pre-approved by the author when available. It takes effect only when the recipient offers help and the admission rules allow it.
