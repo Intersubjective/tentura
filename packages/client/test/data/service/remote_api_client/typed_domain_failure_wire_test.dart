@@ -123,9 +123,7 @@ void main() {
             );
             expect(operations, ['ConstellationAnchorsApply']);
           }
-          expect(paths, [
-            family == 'baton' ? kPathGraphQLEndpoint : kPathGraphQLEndpointV2,
-          ]);
+          expect(paths, [kPathGraphQLEndpointV2]);
         } finally {
           await batons.dispose();
           await realtime.dispose();

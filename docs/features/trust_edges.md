@@ -17,7 +17,7 @@ User→user MeritRank weights are derived from a 5-bin Dirichlet model. Since mi
 
 **Math lives in SQL only** (`trust_edge_weight` for the posterior mean; projection/rebuild in `trust_rebuild_effective_edge`). Dart passes bin keys, evidence magnitude, and trust context; it does **not** pass half-life or epsilon (SQL reads `trust_policy`).
 
-**Dropped in m0122 (do not reference):** `trust_apply_evidence`, `meritrank_sweep`, `trust_recompute_all`, and the old two-argument `trust_resync_source(subject, half_life_seconds)`.
+**Dropped in m0122 (do not reference):** `trust_apply_evidence`, `meritrank_sweep`, `trust_recompute_all`, and the old two-argument `trust_resync_source(subject, half_life_seconds)`. The one-argument `trust_resync_source(subject)` followed in m0202.
 
 ### Dart call graph (production)
 
@@ -25,12 +25,11 @@ User→user MeritRank weights are derived from a 5-bin Dirichlet model. Since mi
 |------|----------------|
 | `TrustEvidenceRepository.record()` | Insert `trust_evidence_event` → `trust_apply_source_evidence` per item → `trust_rebuild_effective_edge` per affected pair. Used by votes (`UserTrustEdgeRepository`), review finalization (`ReviewFinalizationCase`), invite signup trust seeding (`UserRepository`), etc. |
 | `UserTrustEdgeRepository.setVoteAmount*` | Updates `vote_user`, then `TrustEvidenceRepository.record()` with `TrustContext.personal` / `TrustSourceType.userVote`. |
-| `UserTrustEdgeRepository.forceRefreshStar()` | `trust_resync_source(sourceUserId)` — rebuilds every outgoing pair for one star, epsilon bypass (`-1`). |
 | `TrustMaintenanceCase.runDue()` | `trust_rebuild_effective_batch` in time/batch-bounded loops (scheduled decay drift + tombstone drain). Registered on `TaskWorkerCase`. |
 | `UserTrustEdgeCase.forceRefreshAll()` | `TrustMaintenanceCase.forceRefreshAll()` — full bounded sweep with `epsilon_override = -1`. |
 | `UserBlockRepository` (block/unblock paths) | `trust_rebuild_effective_edge(subject, object, epsilon)` — m0137 publishes weight `0` when `user_block` exists. |
 | GraphQL `userVote` / `userSubscribe` / `userUnsubscribe` | `UserTrustEdgeCase` → repository chain above. |
-| GraphQL `trustForceRefreshStar` / `trustForceRefreshAll` | `UserTrustEdgeCase` (requires `mrInit` privilege or admin). |
+| GraphQL `trustForceRefreshAll` | `UserTrustEdgeCase` (requires `mrInit` privilege or admin). |
 | GraphQL `meritrankInit` | `MeritrankCase.init()` — cold-load MR from `user_trust_edge.prev_sent_weight` via `meritrank_init()`; does not write trust rows. |
 | App startup | `UserTrustEdgeCase.cutoverBackfillIfNeeded()` — one-time vote→ledger backfill if `user_trust_source_edge` is empty. |
 
@@ -70,15 +69,6 @@ Locks the pair, deflates and sums all source contexts (respecting `trust_context
 
 Batched pair iteration for maintenance sweeps. Returns `(last_subject, last_object, processed)`. Called from `TrustMaintenanceCase`.
 
-### `trust_resync_source(subject)` — **one star, admin**
-
-All distinct outgoing objects for `subject` in `user_trust_source_edge`: `trust_rebuild_effective_edge(..., -1)` for each (epsilon bypassed). GraphQL: `trustForceRefreshStar`.
-
-```sql
-SELECT trust_resync_source('U…');
--- returns: number of pairs rebuilt
-```
-
 ### `trust_pair_lock(subject, object)`
 
 Transaction-scoped advisory lock for a subject→object pair (used by apply/rebuild).
@@ -97,7 +87,6 @@ Bulk-loads MeritRank from `user_trust_edge.prev_sent_weight` (plus polling edges
 |------|-------------|
 | Normal evidence (vote / finalized review / forward attribution) | Automatic via app → `TrustEvidenceRepository.record()` |
 | Periodic decay → MeritRank | `TrustMaintenanceCase.runDue()` (TaskWorker; `trust_rebuild_effective_batch`) |
-| Debug / fix one user's star in MR | `trust_resync_source` or GraphQL `trustForceRefreshStar` |
 | Full realign all pairs + MR | GraphQL `trustForceRefreshAll` (`epsilon_override = -1` sweep + tombstone drain) |
 | Server cold start | `meritrankInit` / `meritrank_init()` only if MR graph empty |
 

@@ -4229,7 +4229,6 @@ type mutation_root {
   signOut: Boolean!
   signUp(authRequestToken: String!, displayName: String!, handle: String, discoverability: Boolean): v2_AuthResponse!
   trustForceRefreshAll: Boolean!
-  trustForceRefreshStar(sourceUserId: String!): Boolean!
 
   """
   update data of the table: "beacon_help_offer"
