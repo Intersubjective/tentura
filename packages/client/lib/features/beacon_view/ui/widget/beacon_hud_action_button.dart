@@ -38,8 +38,7 @@ class BeaconHudActionButton extends StatelessWidget {
             horizontal: TenturaSpacing.row,
             vertical: TenturaSpacing.row,
           ),
-          visualDensity: VisualDensity.compact,
-          minimumSize: minimumSize,
+          minimumSize: minimumSize ?? const Size(48, 48),
         ),
       );
     }
@@ -57,8 +56,7 @@ class BeaconHudActionButton extends StatelessWidget {
           horizontal: TenturaSpacing.row,
           vertical: TenturaSpacing.row,
         ),
-        visualDensity: VisualDensity.compact,
-        minimumSize: minimumSize,
+        minimumSize: minimumSize ?? const Size(48, 48),
       ),
     );
   }
@@ -91,12 +89,11 @@ class BeaconHudIconActionButton extends StatelessWidget {
           child: OutlinedButton(
             onPressed: onPressed,
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(44, 40),
+              minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(
                 horizontal: TenturaSpacing.row,
                 vertical: TenturaSpacing.row,
               ),
-              visualDensity: VisualDensity.compact,
             ),
             child: Icon(icon, size: 16),
           ),
