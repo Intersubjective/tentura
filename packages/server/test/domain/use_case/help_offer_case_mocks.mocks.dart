@@ -680,6 +680,73 @@ class MockBeaconRepositoryPort extends _i1.Mock
           >);
 
   @override
+  _i3.Future<
+    ({
+      List<
+        ({
+          String displayName,
+          String? imageId,
+          String mime,
+          int sizeBytes,
+          String? storagePath,
+        })
+      >
+      attachments,
+      String body,
+    })
+  >
+  postContent(String? beaconId) =>
+      (super.noSuchMethod(
+            Invocation.method(#postContent, [beaconId]),
+            returnValue:
+                _i3.Future<
+                  ({
+                    List<
+                      ({
+                        String displayName,
+                        String? imageId,
+                        String mime,
+                        int sizeBytes,
+                        String? storagePath,
+                      })
+                    >
+                    attachments,
+                    String body,
+                  })
+                >.value((
+                  attachments:
+                      <
+                        ({
+                          String displayName,
+                          String? imageId,
+                          String mime,
+                          int sizeBytes,
+                          String? storagePath,
+                        })
+                      >[],
+                  body: _i12.dummyValue<String>(
+                    this,
+                    Invocation.method(#postContent, [beaconId]),
+                  ),
+                )),
+          )
+          as _i3.Future<
+            ({
+              List<
+                ({
+                  String displayName,
+                  String? imageId,
+                  String mime,
+                  int sizeBytes,
+                  String? storagePath,
+                })
+              >
+              attachments,
+              String body,
+            })
+          >);
+
+  @override
   _i3.Future<String> insertPostDraftAttachment({
     required String? beaconId,
     required ({
