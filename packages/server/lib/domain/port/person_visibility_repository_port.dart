@@ -4,6 +4,17 @@ export 'statement_repository_port.dart' show StatementCandidate;
 
 typedef SharedContext = ({String beaconId, String title});
 
+/// Half-open UTF-16 offsets into the original revision, not the folded tokens.
+typedef StatementHighlight = ({int start, int end, String kind});
+
+typedef StatementSearchHit = ({
+  VisibleStatementRevision statement,
+  int matchedTerms,
+  int totalTerms,
+  bool exactPhrase,
+  List<StatementHighlight> highlights,
+});
+
 abstract class PersonVisibilityRepositoryPort {
   /// Peers in [peerIds] that are mutually visible to [viewerId] in [context],
   /// using the canonical `person_visibility_peers` SQL projection.
@@ -21,6 +32,13 @@ abstract class PersonVisibilityRepositoryPort {
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
+  });
+
+  /// One hit per discoverable revision matching any distinct query term.
+  Future<List<StatementSearchHit>> searchStatements({
+    required String viewerId,
+    required String context,
+    required String query,
   });
 
   /// The author retains access to their submissions even after a block.

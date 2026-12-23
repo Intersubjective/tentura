@@ -90,6 +90,15 @@ class StatementDecisions extends Table with _RevisionKey {
   String get tableName => 'statement_decision';
 }
 
+/// One document for the current approval. SQL owns the composite FK to the
+/// decision and refreshes the keys in the transaction changing eligibility.
+class StatementDocuments extends Table with _RevisionKey {
+  late final keys = customType(PgTypes.textArray)();
+
+  @override
+  String get tableName => 'statement_lexical';
+}
+
 class StatementResponses extends Table with _RevisionKey, _CreatedAt {
   late final body = text()();
 

@@ -46,6 +46,7 @@ const _b = 'Ustatement002';
 const _c = 'Ustatement003';
 const _d = 'Ustatement004';
 const _request = 'Bstatement001';
+const legacyLabelTable = 'person_capability_event';
 
 typedef _Rows = Map<String, List<String>>;
 
@@ -117,12 +118,12 @@ void main() {
     );
     addTearDown(() => tearDownDisposablePgWriter(session: old));
     upgraded = old.writer;
-    final previous = await _tables(upgraded);
+    final previous = await publicTableNames(upgraded);
     await _seedLegacy(upgraded);
     legacy = await _rows(upgraded, [
       'user',
       'person_note',
-      'person_capability_event',
+      legacyLabelTable,
     ]);
     // The Field migration adds a revision without changing any legacy value.
     // Compare the entire upgraded row, including the exact initial revision.
@@ -137,7 +138,7 @@ FROM public.beacon b ORDER BY 1
           fail('Invalid Request snapshot'),
     ];
     await migrateDbSchema(upgraded);
-    added = (await _tables(pg)).difference(previous).toList()..sort();
+    added = (await publicTableNames(pg)).difference(previous).toList()..sort();
   });
 
   void expectStorage() => expect(
@@ -151,12 +152,12 @@ FROM public.beacon b ORDER BY 1
     'fresh and upgraded storage have identical schema and Drift columns',
     () async {
       expectStorage();
-      expect(await _tables(upgraded), await _tables(pg));
+      expect(await publicTableNames(upgraded), await publicTableNames(pg));
       final drift = {for (final t in db.allTables) t.actualTableName: t};
       for (final table in added) {
         expect(
-          await _schema(upgraded, table),
-          await _schema(pg, table),
+          await statementTableSchema(upgraded, table),
+          await statementTableSchema(pg, table),
           reason: table,
         );
         expect(drift, contains(table));
@@ -985,7 +986,7 @@ VALUES ('${pair.statementId}', '${pair.revisionId}', '$input')
   }
 }
 
-Future<Set<String>> _tables(Connection pg) async => {
+Future<Set<String>> publicTableNames(Connection pg) async => {
   for (final row in await pg.execute(
     "SELECT tablename FROM pg_tables WHERE schemaname = 'public'",
   ))
@@ -1002,7 +1003,8 @@ Future<_Rows> _rows(Connection pg, Iterable<String> tables) async => {
     ],
 };
 
-Future<Result> _schema(Connection pg, String table) => pg.execute('''
+Future<Result> statementTableSchema(Connection pg, String table) =>
+    pg.execute('''
 SELECT 'column', attname::text, concat_ws('|',attnum,format_type(atttypid,atttypmod),
        attnotnull,attidentity,attgenerated,pg_get_expr(adbin,adrelid))
 FROM pg_attribute LEFT JOIN pg_attrdef ON attrelid = adrelid AND attnum = adnum
@@ -1045,10 +1047,20 @@ INSERT INTO public.person_note (owner_id, subject_user_id, body)
 VALUES ('$_a', '$_b', 'Personal reminder')
 ''',
   );
+  await seedLegacyLabel(pg, subject: _b, observer: _d, request: _request);
+}
+
+/// Shared pre-upgrade fixture: this label must never become a statement.
+Future<void> seedLegacyLabel(
+  Connection pg, {
+  required String subject,
+  required String observer,
+  required String request,
+}) async {
   await pg.execute('''
 INSERT INTO public.person_capability_event
   (id, subject_user_id, observer_user_id, tag_slug, source_type, beacon_id)
-VALUES ('CEstatement001', '$_b', '$_d', 'plumbing', 3, '$_request')
+VALUES ('CEstatement001', '$subject', '$observer', 'plumbing', 3, '$request')
 ''');
 }
 

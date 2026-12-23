@@ -137,6 +137,7 @@ part 'tentura_db.g.dart';
     StatementRevisions,
     StatementReservations,
     StatementDecisions,
+    StatementDocuments,
     StatementResponses,
     StatementReportCopies,
     StatementChanges,
