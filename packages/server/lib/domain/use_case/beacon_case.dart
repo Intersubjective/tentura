@@ -850,7 +850,122 @@ final class BeaconCase extends UseCaseBase {
     },
   );
 
-  /// Creates a DRAFT beacon from a visible source, copying reusable content only.
+  /// Copies a visible source into a new draft of the same kind: a Request as
+  /// [forkRequest] does, a Post by its text and attachments alone. A Post
+  /// takes no plan or facts; [copyPlan], [planStepTimes] and [factIds] are
+  /// ignored for it.
+  Future<BeaconEntity> fork({
+    required String sourceId,
+    required String userId,
+    bool copyPlan = false,
+    Map<String, ({DateTime? startAt, DateTime? endAt})> planStepTimes =
+        const {},
+    List<String> factIds = const [],
+  }) async {
+    final source = await _beaconRepository.getBeaconById(beaconId: sourceId);
+    return switch (source.kind) {
+      BeaconKind.post => _copyPost(sourceId: sourceId, userId: userId),
+      BeaconKind.request => forkRequest(
+        sourceId: sourceId,
+        userId: userId,
+        copyPlan: copyPlan,
+        planStepTimes: planStepTimes,
+        factIds: factIds,
+      ),
+    };
+  }
+
+  /// The copy is an ordinary new Post draft: it keeps no link to the source,
+  /// whose lineage would expose a private conversation, and its attachments
+  /// are stored again under [userId].
+  Future<BeaconEntity> _copyPost({
+    required String sourceId,
+    required String userId,
+  }) async {
+    await _enforceCreateRateLimit(userId);
+    await assertBeaconLineageSourceVisible(
+      guard: _guard,
+      beaconId: sourceId,
+      userId: userId,
+    );
+    final content = await _beaconRepository.postContent(sourceId);
+    final copies = <UploadedRoomAttachment>[];
+    final BeaconEntity draft;
+    try {
+      for (final attachment in content.attachments) {
+        copies.add(await _copyAttachment(attachment, userId: userId));
+      }
+      draft = await _attention!.runAction(
+        actorUserId: userId,
+        action: (_) async {
+          final draft = await _beaconRepository.createBeacon(
+            authorId: userId,
+            title: '',
+            description: content.body,
+            status: BeaconStatus.draft,
+            isDiscoverable: false,
+            kind: BeaconKind.post,
+          );
+          for (final upload in copies) {
+            await _beaconRepository.insertPostDraftAttachment(
+              beaconId: draft.id,
+              upload: upload,
+            );
+          }
+          return draft;
+        },
+      );
+    } catch (_) {
+      for (final copy in copies) {
+        if (copy.imageId case final imageId?) {
+          await _imageRepository.compensateOrphanedUpload(
+            imageId: imageId,
+            authorId: userId,
+          );
+        }
+      }
+      await _removeDraftFiles([for (final copy in copies) ?copy.storagePath]);
+      rethrow;
+    }
+    for (final copy in copies) {
+      if (copy.imageId case final imageId?) {
+        await _tasksRepository.scheduleImageHashNonFatal(
+          imageId,
+          logger: logger,
+        );
+      }
+    }
+    return draft;
+  }
+
+  /// Stores the bytes of [source] again as an upload of [userId].
+  Future<UploadedRoomAttachment> _copyAttachment(
+    UploadedRoomAttachment source, {
+    required String userId,
+  }) async {
+    String? imageId;
+    String? storagePath;
+    if (source.imageId case final id?) {
+      imageId = await _imageRepository.put(
+        authorId: userId,
+        bytes: Stream.value(await _imageRepository.get(id: id)),
+      );
+    } else if (source.storagePath case final path?) {
+      storagePath = await _imageRepository.copyFile(
+        path: path,
+        mime: source.mime,
+      );
+    }
+    return (
+      imageId: imageId,
+      storagePath: storagePath,
+      mime: source.mime,
+      sizeBytes: source.sizeBytes,
+      displayName: source.displayName,
+    );
+  }
+
+  /// Creates a DRAFT Request from a visible one, copying reusable content only.
   ///
   /// With [copyPlan] the source's plan steps come along (plan §4.10) when the
   /// caller is admitted on the source; otherwise they are silently skipped.
@@ -863,7 +978,7 @@ final class BeaconCase extends UseCaseBase {
   /// skipped (R1). The client compares the draft's facts with its ticks.
   ///
   /// [clientOpId] is stored on the draft, as for [create].
-  Future<BeaconEntity> fork({
+  Future<BeaconEntity> forkRequest({
     required String sourceId,
     required String userId,
     bool copyPlan = false,

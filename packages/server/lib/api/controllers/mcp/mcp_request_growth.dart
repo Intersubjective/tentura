@@ -99,7 +99,7 @@ extension _RequestGrowth on McpRequestWrites {
       try {
         final id =
             await _ownRequestByClientOp(owner, commandId) ??
-            (await _beacons.fork(
+            (await _beacons.forkRequest(
               sourceId: source,
               userId: owner,
               copyPlan: copyPlan,

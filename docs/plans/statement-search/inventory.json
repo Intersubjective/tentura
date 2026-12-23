@@ -1675,6 +1675,7 @@
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_case_publish_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_case_publish_without_meritrank_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_closed_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 4},
+    {"category": "tests", "path": "packages/server/test/domain/use_case/post_copy_into_draft_pg_test.dart", "symbol": "CapabilityEvidenceRepository", "owner": "X06", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_draft_attachment_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_expiry_warning_sweep_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/server/test/domain/use_case/post_first_response_pg_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X06", "decision": "remove", "hits": 2},

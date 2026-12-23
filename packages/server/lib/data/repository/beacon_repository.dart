@@ -931,6 +931,52 @@ WHERE id = $1 AND kind = 1''',
   }
 
   @override
+  Future<({String body, List<UploadedRoomAttachment> attachments})> postContent(
+    String beaconId,
+  ) async {
+    // Publishing moves the text and the attachments to the root message and
+    // clears the draft's.
+    final post = await _database
+        .customSelect(
+          r'''
+SELECT COALESCE(root.body, b.description) AS body
+FROM public.beacon b
+LEFT JOIN public.beacon_room_message root ON root.id = b.post_root_message_id
+WHERE b.id = $1 AND b.kind = 1''',
+          variables: [Variable<String>(beaconId)],
+        )
+        .getSingle();
+    final attachments = await _database
+        .customSelect(
+          '''
+SELECT $_draftAttachmentColumns
+FROM (
+  SELECT a.id, a.image_id, a.file_url, a.mime, a.size_bytes, a.file_name,
+         a.position
+  FROM public.beacon b
+  JOIN public.beacon_room_message_attachment a
+    ON a.message_id = b.post_root_message_id
+  WHERE b.id = \$1
+  UNION ALL
+  SELECT a.id, a.image_id, a.file_url, a.mime, a.size_bytes, a.file_name,
+         a.position
+  FROM public.post_draft_attachment a
+  WHERE a.beacon_id = \$1
+) a
+WHERE image_id IS NOT NULL OR file_url IS NOT NULL
+ORDER BY position, id''',
+          variables: [Variable<String>(beaconId)],
+        )
+        .get();
+    return (
+      body: post.read<String>('body'),
+      attachments: [
+        for (final row in attachments) _draftAttachment(row).upload,
+      ],
+    );
+  }
+
+  @override
   Future<String> insertPostDraftAttachment({
     required String beaconId,
     required UploadedRoomAttachment upload,
