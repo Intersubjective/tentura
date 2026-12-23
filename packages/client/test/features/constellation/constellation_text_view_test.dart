@@ -18,6 +18,7 @@ import 'package:tentura/domain/entity/lazy_write_notice.dart';
 import 'package:tentura/features/graph/domain/use_case/graph_trust_write_case.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../../ui/effect/fake_ui_effect_port.dart';
 
@@ -279,6 +280,63 @@ void main() {
         expect(count, 1);
       });
     });
+
+    testWidgets(
+      '#1645 request status list tooltips for open, needs more, and enough help',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (_) async {
+            final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+            for (final (id, tooltip) in [
+              ('anna-1', l10n.constellationRequestStatusOpen),
+              ('anna-2', l10n.constellationRequestStatusNeedsMoreHelp),
+              ('ivan-1', l10n.constellationRequestStatusEnoughHelp),
+            ]) {
+              expect(listRequest(id), findsOneWidget);
+              expect(
+                find.descendant(
+                  of: listRequest(id),
+                  matching: find.byTooltip(tooltip),
+                ),
+                findsOneWidget,
+              );
+            }
+          },
+          requestStatusById: {
+            'anna-2': BeaconStatus.needsMoreHelp.smallintValue,
+            'ivan-1': BeaconStatus.enoughHelp.smallintValue,
+          },
+        );
+      },
+    );
+
+    testWidgets(
+      '#1645 needs-more status tooltip renders in Russian on phone list',
+      (tester) async {
+        await withListSurface(
+          tester,
+          (_) async {
+            final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+            expect(
+              find.descendant(
+                of: listRequest('anna-1'),
+                matching: find.byTooltip(
+                  l10n.constellationRequestStatusNeedsMoreHelp,
+                ),
+              ),
+              findsOneWidget,
+            );
+          },
+          locale: const Locale('ru'),
+          size: const Size(375, 667),
+          contactRequestCount: 1,
+          requestStatusById: {
+            'anna-1': BeaconStatus.needsMoreHelp.smallintValue,
+          },
+        );
+      },
+    );
 
     testWidgets(
       'two Requests and a Post share a divided card with readable row text and previews',

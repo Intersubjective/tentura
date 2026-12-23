@@ -48,13 +48,14 @@ Map<String, dynamic> _request(
   String id,
   String author,
   String title,
-  DateTime now,
-) => {
+  DateTime now, {
+  int status = 0,
+}) => {
   '__typename': 'v2_ConstellationRequest',
   'id': id,
   'authorId': author,
   'title': title,
-  'status': 0,
+  'status': status,
   'needs': ['physical_help'],
   'primaryNeedSlug': 'physical_help',
   'lastActivityAt': now.toIso8601String(),
@@ -82,6 +83,7 @@ Future<void> withListSurface(
   bool capped = false,
   bool hint = false,
   bool list = true,
+  Map<String, int> requestStatusById = const {},
 }) async {
   final now = DateTime.now().toUtc();
   final response = constellationFieldWire(
@@ -98,8 +100,20 @@ Future<void> withListSurface(
     ..['requestsCapped'] = capped
     ..['requests'] = [
       for (var i = 1; i <= contactRequestCount; i++)
-        _request('anna-$i', listContactId, 'Нужна помощь $i', now),
-      _request('ivan-1', listOtherId, 'Нужны инструменты', now),
+        _request(
+          'anna-$i',
+          listContactId,
+          'Нужна помощь $i',
+          now,
+          status: requestStatusById['anna-$i'] ?? 0,
+        ),
+      _request(
+        'ivan-1',
+        listOtherId,
+        'Нужны инструменты',
+        now,
+        status: requestStatusById['ivan-1'] ?? 0,
+      ),
     ]
     ..['posts'] = [
       if (includePost)

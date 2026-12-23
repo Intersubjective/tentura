@@ -127,7 +127,7 @@ Future<void> _typeClearType(
   reset();
 }
 
-void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
+Future<void> _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) async {
   final field = capabilitySearchField(l10n);
   final clearGlyph = find.descendant(
     of: field,
@@ -169,6 +169,25 @@ void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
       (n) => n.getSemanticsData().tooltip == l10n.capabilitySearchClear,
     ),
     isEmpty,
+  );
+
+  await tester.showKeyboard(field);
+  tester.testTextInput.enterText(CapabilityTag.calls.labelOf(l10n));
+  await tester.pumpAndSettle();
+  final clear = find.ancestor(
+    of: clearGlyph,
+    matching: find.byType(IconButton),
+  );
+  final clearNode = tester.getSemantics(clear);
+  expect(editable, isNot(same(clearNode)));
+  flags.clear();
+  walk(node);
+  expect(flags, containsAll([editable, clearNode]));
+  expect(
+    flags.where(
+      (n) => n.getSemanticsData().tooltip == l10n.capabilitySearchClear,
+    ),
+    hasLength(1),
   );
   expectSharedSearch(field);
 }
@@ -262,7 +281,7 @@ void main() {
         ) async {
           final semantics = tester.ensureSemantics();
           await openRequirementsSearch(tester, locale, size.value, cubit);
-          _expectOwnSemanticsNode(tester, l10n);
+          await _expectOwnSemanticsNode(tester, l10n);
           semantics.dispose();
         });
       }
@@ -291,7 +310,7 @@ void main() {
         ) async {
           final semantics = tester.ensureSemantics();
           await openEditLabelsSearch(tester, locale, size.value);
-          _expectOwnSemanticsNode(tester, l10n);
+          await _expectOwnSemanticsNode(tester, l10n);
           semantics.dispose();
         });
       }
