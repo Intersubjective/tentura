@@ -135,7 +135,15 @@ class AttentionClearSnapshotToken {
     required this.receiptIds,
   });
 
-  factory AttentionClearSnapshotToken.decode(String value) {
+  factory AttentionClearSnapshotToken.decode(String value) =>
+      tryDecode(value) ??
+      (throw ArgumentError.value(
+        value,
+        'snapshotToken',
+        'invalid attention clear snapshot token',
+      ));
+
+  static AttentionClearSnapshotToken? tryDecode(String value) {
     try {
       final padding = '=' * ((4 - value.length % 4) % 4);
       final decoded = jsonDecode(
@@ -173,11 +181,7 @@ class AttentionClearSnapshotToken {
         receiptIds: [for (final id in receiptIds) id as String],
       );
     } on Object {
-      throw ArgumentError.value(
-        value,
-        'snapshotToken',
-        'invalid attention clear snapshot token',
-      );
+      return null;
     }
   }
 

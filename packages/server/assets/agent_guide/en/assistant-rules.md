@@ -84,6 +84,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `check_external_draft`: You reported that you do not know whether your own external draft for this person was created. Check your connector or ask the user before retrying; the personal link stays the same.
 - `invalid_window_cursor`: The attention cursor is unknown or expired. Start again without a cursor.
 - `invalid_receipt_id`: A receipt ID is empty or not text. Send the receipt IDs exactly as the attention read returned them.
+- `settlement_not_allowed`: This obligation cannot be put away by hand. Complete its own action instead.
 - `window_not_complete`: The attention window cannot be acknowledged yet. Read the window again to its end, then acknowledge it.
 - `attachment_not_image`: Supply a supported image, not arbitrary bytes.
 - `attachment_inline_required`: Send inline file content, not a link.

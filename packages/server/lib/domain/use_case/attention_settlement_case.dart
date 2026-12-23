@@ -27,6 +27,33 @@ final class AttentionSettlementCase extends UseCaseBase {
         kind != AttentionSettlementKind.dismissed) {
       throw ArgumentError.value(kind, 'kind', 'must be user-settleable');
     }
+    final eventType = await obligationEndingOtherwise(
+      accountId: accountId,
+      receiptId: receiptId,
+      kind: kind,
+    );
+    if (eventType != null) {
+      throw ArgumentError.value(
+        receiptId,
+        'receiptId',
+        '$eventType obligations are not user-settleable; '
+            'they end through their own domain transition',
+      );
+    }
+    return _settlements.settle(
+      accountId: accountId,
+      receiptId: receiptId,
+      kind: kind,
+    );
+  }
+
+  /// The event type of the live obligation [receiptId] if [kind] cannot end
+  /// it, or null when [settle] accepts the call.
+  Future<String?> obligationEndingOtherwise({
+    required String accountId,
+    required String receiptId,
+    required AttentionSettlementKind kind,
+  }) async {
     final eventType = await _settlements.liveObligationEventType(
       accountId: accountId,
       receiptId: receiptId,
@@ -45,18 +72,6 @@ final class AttentionSettlementCase extends UseCaseBase {
     final isOfferDismissal =
         eventType == 'helpOfferSubmitted' &&
         kind == AttentionSettlementKind.dismissed;
-    if (eventType != null && !isOfferDismissal) {
-      throw ArgumentError.value(
-        receiptId,
-        'receiptId',
-        '$eventType obligations are not user-settleable; '
-            'they end through their own domain transition',
-      );
-    }
-    return _settlements.settle(
-      accountId: accountId,
-      receiptId: receiptId,
-      kind: kind,
-    );
+    return isOfferDismissal ? null : eventType;
   }
 }

@@ -246,6 +246,33 @@ extension _ParticipantReads on McpPeopleReads {
       },
       itemFields: _participantFields,
     ),
+    'tentura_request_update_seen_by': _participantTool(
+      'List who has seen the latest update of a Request I run or wrote',
+      (viewer, id, args, page) async => {
+        'items': [
+          for (final reader in await _room.listLatestUpdateReaders(
+            beaconId: id,
+            userId: viewer,
+          ))
+            {
+              'userId': reader.userId,
+              'seenAt': reader.lastSeenAt.toUtc().toIso8601String(),
+            },
+        ],
+      },
+      output: const {
+        'items': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'userId': {'type': 'string'},
+              'seenAt': {'type': 'string'},
+            },
+          },
+        },
+      },
+    ),
     'tentura_participant_room_access': _participantTool(
       'Read visible room access for a Request participant',
       (viewer, id, args, page) async {

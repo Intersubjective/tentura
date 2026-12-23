@@ -13,6 +13,14 @@ const _activityTarget = {
   },
 };
 
+const _inboxItem = {
+  'requestId': _activityString,
+  'status': _activityString,
+  'latestForwardAt': _activityString,
+  'privateNote': _activityString,
+  'tombstoneDismissedAt': _activityNullableString,
+};
+
 /// The app's Activity log, or the viewer's own notifications.
 enum _ActivityView { log, receipts }
 
@@ -124,7 +132,126 @@ extension _ActivityReads on McpPeopleReads {
         },
       }),
     ),
+    'tentura_inbox': _readTool(
+      'List Requests forwarded to me by my answer, or read my answer to one',
+      _inboxRead,
+      properties: {
+        'request_id': _activityString,
+        'status': {'enum': AgentInboxStatus.values.asNameMap().keys.toList()},
+        ...McpPeopleReads._pageProperties,
+      },
+      closed: true,
+      outputFields: const [],
+      outputProperties: {..._participantPage(_inboxItem), ..._inboxItem},
+      outputShapes: [
+        const {
+          'required': ['items', 'nextCursor'],
+        },
+        {'required': _inboxItem.keys.toList()},
+      ],
+    ),
+    'tentura_offer_accepted_dismissals': _readTool(
+      'List Requests whose accepted-help card I put away',
+      (agent, args) async {
+        if (args.isNotEmpty) {
+          throw const FormatException('Expected no arguments');
+        }
+        final list = await _acceptedCards.list(userId: agent.user.id);
+        return {'requestIds': list['beaconIds']};
+      },
+      closed: true,
+      outputFields: const ['requestIds'],
+      outputProperties: const {
+        'requestIds': {'type': 'array', 'items': _activityString},
+      },
+    ),
+    'tentura_attention_clear_snapshot': _readTool(
+      'Capture which of my notifications one clear would cover',
+      _clearSnapshot,
+      properties: {
+        'request_id': _activityString,
+        'receipt_id': _activityString,
+        'kind': {'enum': _captureKinds.keys.toList()},
+      },
+      closed: true,
+      outputFields: const ['snapshotToken', 'receiptIds'],
+      outputProperties: const {
+        'snapshotToken': _activityString,
+        'receiptIds': {'type': 'array', 'items': _activityString},
+      },
+    ),
   };
+
+  Future<_Json> _inboxRead(AuthenticatedAgent agent, _Json args) async {
+    final userId = agent.user.id;
+    if (args.containsKey('request_id')) {
+      if (args.length != 1) {
+        throw const FormatException('Expected request_id alone');
+      }
+      final item = await _inbox.read(
+        userId: userId,
+        requestId: _requestId(args),
+      );
+      if (item == null) throw requestShareUnavailable;
+      return _inboxView(item);
+    }
+    final status =
+        _enumArgument(args, 'status', AgentInboxStatus.values.asNameMap()) ??
+        (throw const FormatException('Expected request_id or status'));
+    final page = _pageRequest(agent, args, 'mcp-inbox:${status.name}');
+    final rows = await _inbox.list(
+      userId: userId,
+      status: status,
+      after: _attentionCursor(page),
+      limit: page.limit + 1,
+    );
+    final items = rows.take(page.limit).toList();
+    return {
+      'items': items.map(_inboxView).toList(),
+      'nextCursor': _nextAttentionCursor(
+        page,
+        rows.length > items.length
+            ? AttentionCursor(
+                createdAt: items.last.latestForwardAt,
+                id: items.last.requestId,
+              )
+            : null,
+      ),
+    };
+  }
+
+  /// Writes nothing: the token carries the captured IDs to the clear.
+  Future<_Json> _clearSnapshot(AuthenticatedAgent agent, _Json args) async {
+    final kind = _enumArgument(args, 'kind', _captureKinds);
+    final receiptId = _stringArgument(args, 'receipt_id');
+    final requestId = receiptId == null ? _requestId(args) : null;
+    if (receiptId != null &&
+        (receiptId.isEmpty || args.containsKey('request_id'))) {
+      throw const FormatException('Expected request_id or receipt_id');
+    }
+    if (requestId != null &&
+        await _beacons.readRequest(
+              beaconId: requestId,
+              viewerId: agent.user.id,
+            ) ==
+            null) {
+      throw requestShareUnavailable;
+    }
+    final snapshot = await _clearing.captureSnapshot(
+      accountId: agent.user.id,
+      kind:
+          kind ??
+          (requestId == null
+              ? AttentionClearCaptureKind.explicit
+              : AttentionClearCaptureKind.requestOpen),
+      beaconId: requestId,
+      receiptId: receiptId,
+    );
+    return {
+      'snapshotToken': snapshot.token,
+      'receiptIds': snapshot.receiptIds,
+    };
+  }
 
   /// The one place that turns the [targets] of a page into links the grant
   /// can follow; a target it cannot open reads as null.
@@ -341,6 +468,18 @@ extension _ActivityReads on McpPeopleReads {
           jsonEncode([next.createdAt.toUtc().toIso8601String(), next.id]),
         );
 }
+
+final _captureKinds = {
+  for (final kind in AttentionClearCaptureKind.values) kind.wireName: kind,
+};
+
+_Json _inboxView(AgentInboxItem item) => {
+  'requestId': item.requestId,
+  'status': item.status.name,
+  'latestForwardAt': item.latestForwardAt.toUtc().toIso8601String(),
+  'privateNote': item.privateNote,
+  'tombstoneDismissedAt': item.tombstoneDismissedAt?.toUtc().toIso8601String(),
+};
 
 _Json _obligationView(
   AgentObligation obligation,

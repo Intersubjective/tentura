@@ -13,6 +13,7 @@ import 'package:tentura_server/data/database/tentura_db.dart'
 import 'package:tentura_server/data/repository/agent_attention_repository.dart';
 import 'package:tentura_server/data/repository/agent_beacon_read_repository.dart';
 import 'package:tentura_server/data/repository/agent_budget_repository.dart';
+import 'package:tentura_server/data/repository/agent_inbox_repository.dart';
 import 'package:tentura_server/data/repository/agent_operation_repository.dart';
 import 'package:tentura_server/data/repository/onboarding_run_repository.dart';
 import 'package:tentura_server/data/repository/agent_people_read_repository.dart';
@@ -65,6 +66,9 @@ import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/attention_clear_case.dart';
+import 'package:tentura_server/domain/use_case/attention_settlement_case.dart';
+import 'package:tentura_server/domain/use_case/attention_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/port/people_tags_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_person_update.dart';
@@ -76,6 +80,7 @@ import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart'
 import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_people_seen_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_routing_case.dart';
@@ -118,6 +123,8 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
+import 'package:tentura_server/domain/use_case/obligation_reconciliation_case.dart';
+import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
@@ -146,6 +153,7 @@ import 'controllers/invite_accept_existing_controller.dart';
 import 'controllers/invite_preview_controller.dart';
 import 'controllers/mcp/mcp_agent_guide.dart';
 import 'controllers/mcp/mcp_attention.dart';
+import 'controllers/mcp/mcp_attention_writes.dart';
 import 'controllers/mcp/mcp_contacts_check.dart';
 import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
@@ -621,6 +629,8 @@ class RootRouter {
     );
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final agentBeacons = AgentBeaconReadRepository(GetIt.I<TenturaDb>());
+    late final agentInbox = AgentInboxRepository(GetIt.I<TenturaDb>());
+    late final agentAttention = AgentAttentionRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
       facts: GetIt.I<BeaconFactCardCase>(),
       savedFacts: GetIt.I<SavedFactCase>(),
@@ -641,6 +651,9 @@ class RootRouter {
       contacts: GetIt.I<UserContactRepositoryPort>(),
       limits: GetIt.I<EffectiveLimitsService>(),
       attention: GetIt.I<AttentionQueryPort>(),
+      inbox: agentInbox,
+      acceptedCards: GetIt.I<OfferAcceptedDismissalCase>(),
+      clearing: GetIt.I<AttentionClearCase>(),
       contactChecksToday: peopleReadRepository.contactChecksToday,
       genealogy: GetIt.I<InviteGenealogyCase>(),
       trustChain: GetIt.I<ConstellationTrustChainCase>(),
@@ -835,12 +848,27 @@ class RootRouter {
           ...peopleReads.tools,
           ...mcpAttention(
             AgentAttentionCase(
-              AgentAttentionRepository(GetIt.I<TenturaDb>()),
+              agentAttention,
               GetIt.I<AttentionAckPort>(),
               GetIt.I<AttentionReconciliationPort>(),
               GetIt.I<MutatingUnitOfWorkPort>(),
             ),
             operations,
+          ),
+          ...mcpAttentionWrites(
+            operations: operations,
+            work: GetIt.I<MutatingUnitOfWorkPort>(),
+            beacons: agentBeacons,
+            sweeps: agentAttention,
+            inbox: agentInbox,
+            marks: GetIt.I<AttentionAckPort>(),
+            settlement: GetIt.I<AttentionSettlementCase>(),
+            clearing: GetIt.I<AttentionClearCase>(),
+            sweeping: GetIt.I<AttentionSweepCase>(),
+            reconciliation: GetIt.I<ObligationReconciliationCase>(),
+            room: GetIt.I<BeaconRoomCase>(),
+            people: GetIt.I<BeaconPeopleSeenCase>(),
+            accepted: GetIt.I<OfferAcceptedDismissalCase>(),
           ),
         },
       ),

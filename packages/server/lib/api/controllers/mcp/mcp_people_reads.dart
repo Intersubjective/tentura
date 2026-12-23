@@ -17,6 +17,7 @@ import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/domain/attention/activity_target.dart';
+import 'package:tentura_server/domain/attention/attention_clear_models.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
@@ -41,6 +42,7 @@ import 'package:tentura_server/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
+import 'package:tentura_server/domain/port/agent_inbox_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
@@ -50,6 +52,7 @@ import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
+import 'package:tentura_server/domain/use_case/attention_clear_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
@@ -79,6 +82,7 @@ import 'package:tentura_server/domain/use_case/constellation_field_requests_case
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
@@ -129,6 +133,9 @@ final class McpPeopleReads {
     required this._contacts,
     required this._limits,
     required this._attention,
+    required this._inbox,
+    required this._acceptedCards,
+    required this._clearing,
     required this._contactChecksToday,
     required this._genealogy,
     required this._trustChain,
@@ -193,6 +200,9 @@ final class McpPeopleReads {
   final UserContactRepositoryPort _contacts;
   final EffectiveLimitsService _limits;
   final AttentionQueryPort _attention;
+  final AgentInboxPort _inbox;
+  final OfferAcceptedDismissalCase _acceptedCards;
+  final AttentionClearCase _clearing;
   final Future<int> Function(String) _contactChecksToday;
   final Future<
     Map<String, ({int vote, bool trustsViewer, bool mutual, String createdAt})>

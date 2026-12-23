@@ -42,4 +42,8 @@ abstract interface class AgentAttentionPort {
 
   /// Returns false for an unknown or not fully fetched window.
   Future<bool> acknowledge(String grantId, String windowId);
+
+  /// Whether [operationId] is a Dismiss all this person started. Continuing
+  /// any other id would start a new sweep under it.
+  Future<bool> ownsSweep(String userId, String operationId);
 }

@@ -203,9 +203,12 @@ String _renderConsent(
   final receipts = consent.scopes.contains('tentura.read')
       ? (ru
             ? '<p><code>tentura.read</code> включает подтверждение получения '
-                  'уведомлений о внимании. Это действие изменяет данные.</p>'
+                  'уведомлений о внимании, а также отметки о просмотре, '
+                  'очистку и восстановление ваших уведомлений и карточек. Эти '
+                  'действия изменяют данные.</p>'
             : '<p><code>tentura.read</code> includes acknowledging attention '
-                  'receipts, which writes data.</p>')
+                  'receipts, and marking your notifications and cards seen, '
+                  'clearing them or restoring them. This writes data.</p>')
       : '';
   final confirm = AgentConfirmMode.values.map(
     (mode) => (

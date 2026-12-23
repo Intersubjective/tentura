@@ -223,6 +223,692 @@
         }
       ]
     },
+    "tentura_attention_clear": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshot_token": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "snapshot_token"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "appliedReceiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skippedReceiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deniedReceiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "undoToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "undoDeadline": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operationId",
+          "appliedReceiptIds",
+          "skippedReceiptIds",
+          "deniedReceiptIds",
+          "status"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-clear",
+          "snapshot_token": "eyJ2IjoxLCJhIjoiVTBhMWIyYzNkNGU1ZiIsImIiOiJCMGExYjJjM2Q0ZTVmIiwiayI6InJlcXVlc3Rfb3BlbiIsImciOjAsImQiOjAsInIiOlsiTjBhMWIyYzNkNGU1ZiJdfQ"
+        }
+      ]
+    },
+    "tentura_attention_clear_snapshot": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "receipt_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "explicit",
+              "request_open"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "snapshotToken": {
+            "type": "string"
+          },
+          "receiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "snapshotToken",
+          "receiptIds"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f",
+          "kind": "request_open"
+        },
+        {
+          "receipt_id": "N0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_attention_dismiss_all": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_outcomes": {
+            "type": "boolean"
+          },
+          "max_batches": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sweep_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "appliedReceiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "appliedOutcomeBeaconIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "receipt",
+                    "outcome"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "reason"
+              ]
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "receipt",
+                    "outcome"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "reason"
+              ]
+            }
+          },
+          "pendingCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "undoToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "undoDeadline": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operationId",
+          "appliedReceiptIds",
+          "appliedOutcomeBeaconIds",
+          "skipped",
+          "failed",
+          "pendingCount",
+          "status"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-dismiss"
+        },
+        {
+          "operation_id": "legacy-attention-dismiss-receipts",
+          "include_outcomes": false,
+          "max_batches": 1
+        }
+      ]
+    },
+    "tentura_attention_mark_all_seen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "surface": {
+            "enum": [
+              "myWork",
+              "activity",
+              "fieldPersonLinks"
+            ]
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-all"
+        },
+        {
+          "operation_id": "legacy-attention-surface",
+          "surface": "activity"
+        }
+      ]
+    },
+    "tentura_attention_mark_request_seen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-request",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_attention_mark_seen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "operation_id",
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-seen",
+          "ids": [
+            "N0a1b2c3d4e5f"
+          ]
+        }
+      ]
+    },
+    "tentura_attention_mark_unread": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "operation_id",
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-unread",
+          "ids": [
+            "N0a1b2c3d4e5f"
+          ]
+        }
+      ]
+    },
+    "tentura_attention_mark_unseen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "operation_id",
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-unseen",
+          "ids": [
+            "N0a1b2c3d4e5f"
+          ]
+        }
+      ]
+    },
+    "tentura_attention_reconcile": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "createdObligationCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "settledObligationCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unrepairableObligationCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "summary": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "createdObligationCount",
+          "settledObligationCount",
+          "unrepairableObligationCount",
+          "summary"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-reconcile"
+        }
+      ]
+    },
+    "tentura_attention_settle": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "receipt_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "resolved",
+              "dismissed"
+            ]
+          }
+        },
+        "required": [
+          "operation_id",
+          "receipt_id",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "changed"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-settle",
+          "receipt_id": "N0a1b2c3d4e5f",
+          "kind": "dismissed"
+        }
+      ]
+    },
+    "tentura_attention_undo": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "undo_token": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "target_operation_id",
+          "undo_token"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "restoredReceiptIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "restoredOutcomeBeaconIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "receipt",
+                    "outcome"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "reason"
+              ]
+            }
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "receipt",
+                    "outcome"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "reason"
+              ]
+            }
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refusal": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operationId",
+          "restoredReceiptIds",
+          "restoredOutcomeBeaconIds",
+          "skipped",
+          "failed",
+          "status"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-attention-undo",
+          "target_operation_id": "legacy-clear",
+          "undo_token": "eyJ2IjoxLCJhIjoiVTBhMWIyYzNkNGU1ZiIsIm8iOiJsZWdhY3ktY2xlYXIifQ"
+        }
+      ]
+    },
     "tentura_author_invite_accept": {
       "inputSchema": {
         "type": "object",
@@ -3693,6 +4379,211 @@
         }
       ]
     },
+    "tentura_inbox": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "needsMe",
+              "watching",
+              "rejected",
+              "closedBeforeResponse",
+              "deletedBeforeResponse"
+            ]
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "requestId": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "latestForwardAt": {
+                  "type": "string"
+                },
+                "privateNote": {
+                  "type": "string"
+                },
+                "tombstoneDismissedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "latestForwardAt": {
+            "type": "string"
+          },
+          "privateNote": {
+            "type": "string"
+          },
+          "tombstoneDismissedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [],
+        "oneOf": [
+          {
+            "required": [
+              "items",
+              "nextCursor"
+            ]
+          },
+          {
+            "required": [
+              "requestId",
+              "status",
+              "latestForwardAt",
+              "privateNote",
+              "tombstoneDismissedAt"
+            ]
+          }
+        ]
+      },
+      "legacyCalls": [
+        {
+          "status": "watching",
+          "limit": 1
+        },
+        {
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_inbox_set_status": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "needsMe",
+              "watching",
+              "rejected"
+            ]
+          },
+          "private_note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "requestId",
+          "status"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-inbox-reject",
+          "request_id": "B0a1b2c3d4e5f",
+          "status": "rejected",
+          "private_note": "Away that week"
+        }
+      ]
+    },
+    "tentura_inbox_tombstone_dismiss": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-inbox-dismiss",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_invitation_accept": {
       "inputSchema": {
         "type": "object",
@@ -4663,6 +5554,68 @@
           "request_id": "B0a1b2c3d4e5f",
           "user_id": "U0a1b2c3d4e5f"
         }
+      ]
+    },
+    "tentura_offer_accepted_dismiss": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "requestId"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-offer-accepted",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_offer_accepted_dismissals": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "requestIds"
+        ]
+      },
+      "legacyCalls": [
+        {}
       ]
     },
     "tentura_offer_decline": {
@@ -10191,6 +11144,44 @@
         }
       ]
     },
+    "tentura_request_people_seen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "seenAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "seenAt"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-people-seen",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_request_plan": {
       "inputSchema": {
         "type": "object",
@@ -11801,6 +12792,85 @@
         {
           "request_id": "B0a1b2c3d4e5f",
           "title": "Legacy-shaped title"
+        }
+      ]
+    },
+    "tentura_request_update_seen": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "seenAt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "seenAt"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy-update-seen",
+          "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_request_update_seen_by": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "seenAt": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "request_id": "B0a1b2c3d4e5f"
         }
       ]
     },

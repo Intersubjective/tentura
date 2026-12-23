@@ -1,15 +1,20 @@
 import 'package:tentura_root/domain/contact_import_limits.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import '../attention/attention_clear_models.dart';
+import '../attention/attention_sweep_models.dart';
+import '../attention/attention_undo_models.dart';
 import '../entity/author_invite.dart';
 import '../entity/beacon_plan.dart';
 import '../entity/fact_copy_outcome.dart';
 import '../entity/post_bud.dart';
+import 'agent_inbox_port.dart';
 
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
 final _entityId = RegExp(r'^[A-Z]{1,4}[0-9a-f]{12}$');
 final _tool = RegExp(r'^[a-z][a-z0-9_]{0,95}$');
 final _operationId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
+final _opaqueId = RegExp(r'^[A-Za-z0-9_-]{1,64}$');
 final _resultField = RegExp(r'^(?:[a-z][a-z0-9_]*_)?(?:id|ids|count)$');
 
 /// Whether the operation log can keep [value] as an entity ID.
@@ -180,6 +185,7 @@ final class AgentOperationEffect {
 /// The durable result is an audit summary, not arbitrary tool output.
 /// Keep only IDs, counts, bounded row indexes, revisions, canonical read
 /// receipt or expiry timestamps, Plan and author-invite enums and invitation fingerprints.
+/// Reconciling Activity adds receipt IDs, counters and its own closed words.
 final class AgentOperationResult {
   AgentOperationResult(Map<String, Object?> fields)
     : fields = Map.unmodifiable({
@@ -198,6 +204,7 @@ final class AgentOperationResult {
 
   static Object _validateField(String field, Object? value) =>
       _auditField(field, value) ??
+      _auditActivityField(field, value) ??
       (throw const FormatException('Invalid agent audit result field'));
 
   static Object? _auditField(String field, Object? value) {
@@ -231,13 +238,8 @@ final class AgentOperationResult {
         return value;
       }
     }
-    if ((field == 'seen_at' || field == 'expires_at') &&
-        value is String &&
-        value.length <= 27) {
-      final timestamp = DateTime.tryParse(value);
-      if (timestamp != null && timestamp.toUtc().toIso8601String() == value) {
-        return value;
-      }
+    if ((field == 'seen_at' || field == 'expires_at') && _isTimestamp(value)) {
+      return value;
     }
     final fieldKind = switch (field) {
       'revisionSeq' => 'count',
@@ -253,6 +255,74 @@ final class AgentOperationResult {
       _ => null,
     };
   }
+
+  static bool _isTimestamp(Object? value) =>
+      value is String &&
+      value.length <= 27 &&
+      DateTime.tryParse(value)?.toUtc().toIso8601String() == value;
+
+  /// What reconciling Activity did, spelled as the app's own operations
+  /// spell it. Titles, notes and undo tokens have no field here.
+  static Object? _auditActivityField(String field, Object? value) => switch ((
+    field,
+    value,
+  )) {
+    (
+      'changed' ||
+          'pendingCount' ||
+          'createdObligationCount' ||
+          'settledObligationCount' ||
+          'unrepairableObligationCount',
+      final int count,
+    )
+        when count >= 0 =>
+      count,
+    ('operationId' || 'requestId', final String id)
+        when _opaqueId.hasMatch(id) =>
+      id,
+    (
+      'appliedReceiptIds' ||
+          'skippedReceiptIds' ||
+          'deniedReceiptIds' ||
+          'appliedOutcomeBeaconIds' ||
+          'restoredReceiptIds' ||
+          'restoredOutcomeBeaconIds',
+      final List<Object?> ids,
+    )
+        when ids.every((id) => id is String && _opaqueId.hasMatch(id)) =>
+      List<Object?>.unmodifiable(ids),
+    ('seenAt' || 'undoDeadline', final String at) when _isTimestamp(at) => at,
+    ('status', final String status)
+        when AttentionClearStatus.values.any((e) => e.name == status) ||
+            AgentInboxStatus.values.any((e) => e.name == status) =>
+      status,
+    ('refusal', final String refusal)
+        when AttentionUndoRefusal.values.any(
+          (e) => e.wireName == refusal,
+        ) =>
+      refusal,
+    ('skipped' || 'failed', final List<Object?> members)
+        when members.every(_isActivityMember) =>
+      List<Object?>.unmodifiable(members),
+    ('summary', final Map<String, Object?> summary)
+        when summary.values.every((v) => v is bool || v is int) =>
+      Map<String, Object?>.unmodifiable(summary),
+    _ => null,
+  };
+
+  static bool _isActivityMember(Object? member) => switch (member) {
+    {
+      'kind': final String kind,
+      'id': final String id,
+      'reason': final String reason,
+    } =>
+      member.length == 3 &&
+          AttentionSweepMemberKind.values.any((e) => e.wireName == kind) &&
+          _opaqueId.hasMatch(id) &&
+          (AttentionSweepSkipReason.values.any((e) => e.wireName == reason) ||
+              AttentionUndoSkipReason.values.any((e) => e.wireName == reason)),
+    _ => false,
+  };
 }
 
 typedef AgentChunkTransaction =

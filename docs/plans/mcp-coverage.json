@@ -60,6 +60,7 @@
     "snapshot_not_found",
     "invalid_window_cursor",
     "invalid_receipt_id",
+    "settlement_not_allowed",
     "window_not_complete",
     "post_unavailable",
     "invalid_lifetime",
@@ -3760,6 +3761,289 @@
       "reasonCodes": [
         "request_unavailable"
       ]
+    },
+    "tentura_attention_mark_seen": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "invalid_receipt_id"
+      ]
+    },
+    "tentura_attention_mark_unseen": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "invalid_receipt_id"
+      ]
+    },
+    "tentura_attention_mark_unread": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "invalid_receipt_id"
+      ]
+    },
+    "tentura_attention_mark_request_seen": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_attention_mark_all_seen": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence"
+      ]
+    },
+    "tentura_request_update_seen": {
+      "kind": "private",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_people_seen": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_attention_settle": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "invalid_receipt_id",
+        "settlement_not_allowed"
+      ]
+    },
+    "tentura_attention_clear": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence"
+      ]
+    },
+    "tentura_attention_dismiss_all": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "not_found"
+      ]
+    },
+    "tentura_attention_undo": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence"
+      ]
+    },
+    "tentura_attention_reconcile": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence"
+      ]
+    },
+    "tentura_inbox_set_status": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_inbox_tombstone_dismiss": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_offer_accepted_dismiss": {
+      "kind": "private",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "stale_fence",
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_update_seen_by": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_attention_clear_snapshot": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_inbox": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_offer_accepted_dismissals": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
     }
   },
   "rows": [
@@ -3992,15 +4276,23 @@
       "operation": "AttentionClear",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionClear",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionClear in packages/client/lib/features/attention/data/gql/attention_clear.graphql",
-      "outputSchema": "selection set of AttentionClear (attentionClear) in packages/client/lib/features/attention/data/gql/attention_clear.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionClear; MCP tentura_attention_clear (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionClear in packages/client/lib/features/attention/data/gql/attention_clear.graphql; tools/list inputSchema of tentura_attention_clear",
+      "outputSchema": "selection set of AttentionClear (attentionClear) in packages/client/lib/features/attention/data/gql/attention_clear.graphql; tools/list outputSchema of tentura_attention_clear",
+      "tools": [
+        "tentura_attention_clear"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_clear_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionClearSnapshot",
@@ -4009,15 +4301,23 @@
       "operation": "AttentionClearSnapshot",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_attention.dart#QueryAttention.attentionClearSnapshot",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query AttentionClearSnapshot in packages/client/lib/features/attention/data/gql/attention_clear_snapshot.graphql",
-      "outputSchema": "selection set of AttentionClearSnapshot (attentionClearSnapshot) in packages/client/lib/features/attention/data/gql/attention_clear_snapshot.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_attention.dart#QueryAttention.attentionClearSnapshot; MCP tentura_attention_clear_snapshot (packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query AttentionClearSnapshot in packages/client/lib/features/attention/data/gql/attention_clear_snapshot.graphql; tools/list inputSchema of tentura_attention_clear_snapshot",
+      "outputSchema": "selection set of AttentionClearSnapshot (attentionClearSnapshot) in packages/client/lib/features/attention/data/gql/attention_clear_snapshot.graphql; tools/list outputSchema of tentura_attention_clear_snapshot",
+      "tools": [
+        "tentura_attention_clear_snapshot"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_clear_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionDismissAll",
@@ -4026,15 +4326,23 @@
       "operation": "AttentionDismissAll",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionDismissAll",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionDismissAll in packages/client/lib/features/attention/data/gql/attention_dismiss_all.graphql",
-      "outputSchema": "selection set of AttentionDismissAll (attentionDismissAll) in packages/client/lib/features/attention/data/gql/attention_dismiss_all.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionDismissAll; MCP tentura_attention_dismiss_all (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionDismissAll in packages/client/lib/features/attention/data/gql/attention_dismiss_all.graphql; tools/list inputSchema of tentura_attention_dismiss_all",
+      "outputSchema": "selection set of AttentionDismissAll (attentionDismissAll) in packages/client/lib/features/attention/data/gql/attention_dismiss_all.graphql; tools/list outputSchema of tentura_attention_dismiss_all",
+      "tools": [
+        "tentura_attention_dismiss_all"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_dismiss_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionFeed",
@@ -4091,15 +4399,23 @@
       "operation": "AttentionMarkAllSeen",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkAllSeen",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionMarkAllSeen in packages/client/lib/features/attention/data/gql/attention_mark_all_seen.graphql",
-      "outputSchema": "selection set of AttentionMarkAllSeen (attentionMarkAllSeen) in packages/client/lib/features/attention/data/gql/attention_mark_all_seen.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkAllSeen; MCP tentura_attention_mark_all_seen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionMarkAllSeen in packages/client/lib/features/attention/data/gql/attention_mark_all_seen.graphql; tools/list inputSchema of tentura_attention_mark_all_seen",
+      "outputSchema": "selection set of AttentionMarkAllSeen (attentionMarkAllSeen) in packages/client/lib/features/attention/data/gql/attention_mark_all_seen.graphql; tools/list outputSchema of tentura_attention_mark_all_seen",
+      "tools": [
+        "tentura_attention_mark_all_seen"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/history_closed_forward_mark_unread_pg_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionMarkSeen",
@@ -4108,11 +4424,12 @@
       "operation": "AttentionMarkSeen",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkSeen; MCP tentura_attention_ack (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention)",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkSeen; MCP tentura_attention_mark_seen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites); MCP tentura_attention_ack (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention)",
       "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
-      "inputSchema": "variables of mutation AttentionMarkSeen in packages/client/lib/features/attention/data/gql/attention_mark_seen.graphql; tools/list inputSchema of tentura_attention_ack",
-      "outputSchema": "selection set of AttentionMarkSeen (attentionMarkSeen) in packages/client/lib/features/attention/data/gql/attention_mark_seen.graphql; tools/list outputSchema of tentura_attention_ack",
+      "inputSchema": "variables of mutation AttentionMarkSeen in packages/client/lib/features/attention/data/gql/attention_mark_seen.graphql; tools/list inputSchema of tentura_attention_mark_seen",
+      "outputSchema": "selection set of AttentionMarkSeen (attentionMarkSeen) in packages/client/lib/features/attention/data/gql/attention_mark_seen.graphql; tools/list outputSchema of tentura_attention_mark_seen",
       "tools": [
+        "tentura_attention_mark_seen",
         "tentura_attention_ack"
       ],
       "visibleUnder": [
@@ -4122,9 +4439,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/attention/agent_attention_ack_pg_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart"
     },
     {
       "id": "gql.AttentionMarkSeenForBeacon",
@@ -4133,15 +4450,23 @@
       "operation": "AttentionMarkSeenForBeacon",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkSeenForBeacon",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionMarkSeenForBeacon in packages/client/lib/features/attention/data/gql/attention_mark_seen_for_beacon.graphql",
-      "outputSchema": "selection set of AttentionMarkSeenForBeacon (attentionMarkSeenForBeacon) in packages/client/lib/features/attention/data/gql/attention_mark_seen_for_beacon.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkSeenForBeacon; MCP tentura_attention_mark_request_seen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionMarkSeenForBeacon in packages/client/lib/features/attention/data/gql/attention_mark_seen_for_beacon.graphql; tools/list inputSchema of tentura_attention_mark_request_seen",
+      "outputSchema": "selection set of AttentionMarkSeenForBeacon (attentionMarkSeenForBeacon) in packages/client/lib/features/attention/data/gql/attention_mark_seen_for_beacon.graphql; tools/list outputSchema of tentura_attention_mark_request_seen",
+      "tools": [
+        "tentura_attention_mark_request_seen"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionMarkUnread",
@@ -4150,15 +4475,23 @@
       "operation": "AttentionMarkUnread",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkUnread",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionMarkUnread in packages/client/lib/features/attention/data/gql/attention_mark_unread.graphql",
-      "outputSchema": "selection set of AttentionMarkUnread (attentionMarkUnread) in packages/client/lib/features/attention/data/gql/attention_mark_unread.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkUnread; MCP tentura_attention_mark_unread (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionMarkUnread in packages/client/lib/features/attention/data/gql/attention_mark_unread.graphql; tools/list inputSchema of tentura_attention_mark_unread",
+      "outputSchema": "selection set of AttentionMarkUnread (attentionMarkUnread) in packages/client/lib/features/attention/data/gql/attention_mark_unread.graphql; tools/list outputSchema of tentura_attention_mark_unread",
+      "tools": [
+        "tentura_attention_mark_unread"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_mark_unread_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionMarkUnseen",
@@ -4167,15 +4500,23 @@
       "operation": "AttentionMarkUnseen",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkUnseen",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionMarkUnseen in packages/client/lib/features/attention/data/gql/attention_mark_unseen.graphql",
-      "outputSchema": "selection set of AttentionMarkUnseen (attentionMarkUnseen) in packages/client/lib/features/attention/data/gql/attention_mark_unseen.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionMarkUnseen; MCP tentura_attention_mark_unseen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionMarkUnseen in packages/client/lib/features/attention/data/gql/attention_mark_unseen.graphql; tools/list inputSchema of tentura_attention_mark_unseen",
+      "outputSchema": "selection set of AttentionMarkUnseen (attentionMarkUnseen) in packages/client/lib/features/attention/data/gql/attention_mark_unseen.graphql; tools/list outputSchema of tentura_attention_mark_unseen",
+      "tools": [
+        "tentura_attention_mark_unseen"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionMarkers",
@@ -4210,15 +4551,23 @@
       "operation": "AttentionReconcile",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionReconcile",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionReconcile in packages/client/lib/features/attention/data/gql/attention_reconcile.graphql",
-      "outputSchema": "selection set of AttentionReconcile (attentionReconcile) in packages/client/lib/features/attention/data/gql/attention_reconcile.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionReconcile; MCP tentura_attention_reconcile (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionReconcile in packages/client/lib/features/attention/data/gql/attention_reconcile.graphql; tools/list inputSchema of tentura_attention_reconcile",
+      "outputSchema": "selection set of AttentionReconcile (attentionReconcile) in packages/client/lib/features/attention/data/gql/attention_reconcile.graphql; tools/list outputSchema of tentura_attention_reconcile",
+      "tools": [
+        "tentura_attention_reconcile"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_reconcile_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionRequestHistory",
@@ -4251,15 +4600,23 @@
       "operation": "AttentionSettle",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionSettle",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionSettle in packages/client/lib/features/attention/data/gql/attention_settle.graphql",
-      "outputSchema": "selection set of AttentionSettle (attentionSettle) in packages/client/lib/features/attention/data/gql/attention_settle.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionSettle; MCP tentura_attention_settle (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionSettle in packages/client/lib/features/attention/data/gql/attention_settle.graphql; tools/list inputSchema of tentura_attention_settle",
+      "outputSchema": "selection set of AttentionSettle (attentionSettle) in packages/client/lib/features/attention/data/gql/attention_settle.graphql; tools/list outputSchema of tentura_attention_settle",
+      "tools": [
+        "tentura_attention_settle"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_settle_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AttentionSurfaceSummary",
@@ -4296,15 +4653,23 @@
       "operation": "AttentionUndo",
       "uiEntry": "packages/client/lib/data/repository/attention_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionUndo",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation AttentionUndo in packages/client/lib/features/attention/data/gql/attention_undo.graphql",
-      "outputSchema": "selection set of AttentionUndo (attentionUndo) in packages/client/lib/features/attention/data/gql/attention_undo.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_attention.dart#MutationAttention.attentionUndo; MCP tentura_attention_undo (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation AttentionUndo in packages/client/lib/features/attention/data/gql/attention_undo.graphql; tools/list inputSchema of tentura_attention_undo",
+      "outputSchema": "selection set of AttentionUndo (attentionUndo) in packages/client/lib/features/attention/data/gql/attention_undo.graphql; tools/list outputSchema of tentura_attention_undo",
+      "tools": [
+        "tentura_attention_undo"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/attention_graphql_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_dismiss_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.AuthorInviteAccept",
@@ -6350,15 +6715,23 @@
       "operation": "BeaconUpdateSeenBy",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconUpdateSeenBy",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconUpdateSeenBy in packages/client/lib/features/beacon_threads/data/gql/beacon_update_seen_by.graphql",
-      "outputSchema": "selection set of BeaconUpdateSeenBy (beaconUpdateSeenBy) in packages/client/lib/features/beacon_threads/data/gql/beacon_update_seen_by.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconUpdateSeenBy; MCP tentura_request_update_seen_by (packages/server/lib/api/controllers/mcp/mcp_participant_reads.dart#_ParticipantReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconUpdateSeenBy in packages/client/lib/features/beacon_threads/data/gql/beacon_update_seen_by.graphql; tools/list inputSchema of tentura_request_update_seen_by",
+      "outputSchema": "selection set of BeaconUpdateSeenBy (beaconUpdateSeenBy) in packages/client/lib/features/beacon_threads/data/gql/beacon_update_seen_by.graphql; tools/list outputSchema of tentura_request_update_seen_by",
+      "tools": [
+        "tentura_request_update_seen_by"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/request_update_seen_by_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconWithdraw",
@@ -7420,15 +7793,23 @@
       "operation": "DismissOfferAccepted",
       "uiEntry": "packages/client/lib/data/repository/offer_accepted_dismissal_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_offer_accepted_dismissal.dart#MutationOfferAcceptedDismissal.dismissOfferAccepted",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation DismissOfferAccepted in packages/client/lib/features/attention/data/gql/dismiss_offer_accepted.graphql",
-      "outputSchema": "selection set of DismissOfferAccepted (DismissOfferAccepted) in packages/client/lib/features/attention/data/gql/dismiss_offer_accepted.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_offer_accepted_dismissal.dart#MutationOfferAcceptedDismissal.dismissOfferAccepted; MCP tentura_offer_accepted_dismiss (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation DismissOfferAccepted in packages/client/lib/features/attention/data/gql/dismiss_offer_accepted.graphql; tools/list inputSchema of tentura_offer_accepted_dismiss",
+      "outputSchema": "selection set of DismissOfferAccepted (DismissOfferAccepted) in packages/client/lib/features/attention/data/gql/dismiss_offer_accepted.graphql; tools/list outputSchema of tentura_offer_accepted_dismiss",
+      "tools": [
+        "tentura_offer_accepted_dismiss"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/offer_accepted_dismissal_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_offer_accepted_dismissal_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.EmailDiscoverability",
@@ -8102,15 +8483,23 @@
       "operation": "InboxDismiss",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation InboxDismiss in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql",
-      "outputSchema": "selection set of InboxDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_inbox_set_status (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation InboxDismiss in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql; tools/list inputSchema of tentura_inbox_set_status",
+      "outputSchema": "selection set of InboxDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_dismiss.graphql; tools/list outputSchema of tentura_inbox_set_status",
+      "tools": [
+        "tentura_inbox_set_status"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InboxFetch",
@@ -8119,13 +8508,14 @@
       "operation": "InboxFetch",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_attention, tentura_activity_offers (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention, packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "liveHandler": "Hasura `inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_attention, tentura_activity_offers, tentura_inbox (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention, packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
       "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
       "inputSchema": "variables of query InboxFetch in packages/client/lib/features/inbox/data/gql/inbox_fetch.graphql; tools/list inputSchema of tentura_attention",
       "outputSchema": "selection set of InboxFetch (inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_fetch.graphql; tools/list outputSchema of tentura_attention",
       "tools": [
         "tentura_attention",
-        "tentura_activity_offers"
+        "tentura_activity_offers",
+        "tentura_inbox"
       ],
       "visibleUnder": [
         "full",
@@ -8137,7 +8527,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "reviewedReason": "T01 covers attention and For You offers; Watching, Rejected and other inbox statuses belong to T02."
+      "reviewedReason": "tentura_inbox lists every inbox status by Request ID; the Request card and forward provenance embedded in each item stay with tentura_request_get and the forwarding reads."
     },
     {
       "id": "gql.InboxItemStatusForBeacon",
@@ -8146,15 +8536,23 @@
       "operation": "InboxItemStatusForBeacon",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of query InboxItemStatusForBeacon in packages/client/lib/features/inbox/data/gql/inbox_item_status_for_beacon.graphql",
-      "outputSchema": "selection set of InboxItemStatusForBeacon (inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_item_status_for_beacon.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_inbox (packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query InboxItemStatusForBeacon in packages/client/lib/features/inbox/data/gql/inbox_item_status_for_beacon.graphql; tools/list inputSchema of tentura_inbox",
+      "outputSchema": "selection set of InboxItemStatusForBeacon (inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_item_status_for_beacon.graphql; tools/list outputSchema of tentura_inbox",
+      "tools": [
+        "tentura_inbox"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InboxRoomContextBatch",
@@ -8190,15 +8588,23 @@
       "operation": "InboxSetStatus",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation InboxSetStatus in packages/client/lib/features/inbox/data/gql/inbox_set_status.graphql",
-      "outputSchema": "selection set of InboxSetStatus (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_set_status.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_inbox_set_status (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation InboxSetStatus in packages/client/lib/features/inbox/data/gql/inbox_set_status.graphql; tools/list inputSchema of tentura_inbox_set_status",
+      "outputSchema": "selection set of InboxSetStatus (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_set_status.graphql; tools/list outputSchema of tentura_inbox_set_status",
+      "tools": [
+        "tentura_inbox_set_status"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InboxTombstoneDismiss",
@@ -8207,15 +8613,23 @@
       "operation": "InboxTombstoneDismiss",
       "uiEntry": "packages/client/lib/features/inbox/data/repository/inbox_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation InboxTombstoneDismiss in packages/client/lib/features/inbox/data/gql/inbox_tombstone_dismiss.graphql",
-      "outputSchema": "selection set of InboxTombstoneDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_tombstone_dismiss.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `update_inbox_item` over packages/server/lib/data/database/table/inbox_items.dart#InboxItems; MCP tentura_inbox_tombstone_dismiss (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation InboxTombstoneDismiss in packages/client/lib/features/inbox/data/gql/inbox_tombstone_dismiss.graphql; tools/list inputSchema of tentura_inbox_tombstone_dismiss",
+      "outputSchema": "selection set of InboxTombstoneDismiss (update_inbox_item) in packages/client/lib/features/inbox/data/gql/inbox_tombstone_dismiss.graphql; tools/list outputSchema of tentura_inbox_tombstone_dismiss",
+      "tools": [
+        "tentura_inbox_tombstone_dismiss"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_tombstone_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.InvitationAccept",
@@ -8665,15 +9079,23 @@
       "operation": "MarkBeaconPeopleSeen",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/coordination_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_people.dart#MutationBeaconPeople.markBeaconPeopleSeen",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation MarkBeaconPeopleSeen in packages/client/lib/features/beacon_view/data/gql/mark_beacon_people_seen.graphql",
-      "outputSchema": "selection set of MarkBeaconPeopleSeen (MarkBeaconPeopleSeen) in packages/client/lib/features/beacon_view/data/gql/mark_beacon_people_seen.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_people.dart#MutationBeaconPeople.markBeaconPeopleSeen; MCP tentura_request_people_seen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of mutation MarkBeaconPeopleSeen in packages/client/lib/features/beacon_view/data/gql/mark_beacon_people_seen.graphql; tools/list inputSchema of tentura_request_people_seen",
+      "outputSchema": "selection set of MarkBeaconPeopleSeen (MarkBeaconPeopleSeen) in packages/client/lib/features/beacon_view/data/gql/mark_beacon_people_seen.graphql; tools/list outputSchema of tentura_request_people_seen",
+      "tools": [
+        "tentura_request_people_seen"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/help_offer_author_seen_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MarkBeaconUpdateSeen",
@@ -8682,15 +9104,23 @@
       "operation": "MarkBeaconUpdateSeen",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.markBeaconUpdateSeen",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation MarkBeaconUpdateSeen in packages/client/lib/features/beacon_threads/data/gql/mark_beacon_update_seen.graphql",
-      "outputSchema": "selection set of MarkBeaconUpdateSeen (MarkBeaconUpdateSeen) in packages/client/lib/features/beacon_threads/data/gql/mark_beacon_update_seen.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_room.dart#MutationBeaconRoom.markBeaconUpdateSeen; MCP tentura_request_update_seen (packages/server/lib/api/controllers/mcp/mcp_attention_writes.dart#mcpAttentionWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation MarkBeaconUpdateSeen in packages/client/lib/features/beacon_threads/data/gql/mark_beacon_update_seen.graphql; tools/list inputSchema of tentura_request_update_seen",
+      "outputSchema": "selection set of MarkBeaconUpdateSeen (MarkBeaconUpdateSeen) in packages/client/lib/features/beacon_threads/data/gql/mark_beacon_update_seen.graphql; tools/list outputSchema of tentura_request_update_seen",
+      "tools": [
+        "tentura_request_update_seen"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_room_mutation_kind_table_test.dart"
+      "testPath": "packages/server/test/agent/attention/mcp_attention_marks_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MarkThreadSeen",
@@ -9102,15 +9532,23 @@
       "operation": "OfferAcceptedDismissals",
       "uiEntry": "packages/client/lib/data/repository/offer_accepted_dismissal_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_offer_accepted_dismissal.dart#QueryOfferAcceptedDismissal.offerAcceptedDismissals",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query OfferAcceptedDismissals in packages/client/lib/features/attention/data/gql/offer_accepted_dismissals.graphql",
-      "outputSchema": "selection set of OfferAcceptedDismissals (offerAcceptedDismissals) in packages/client/lib/features/attention/data/gql/offer_accepted_dismissals.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_offer_accepted_dismissal.dart#QueryOfferAcceptedDismissal.offerAcceptedDismissals; MCP tentura_offer_accepted_dismissals (packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query OfferAcceptedDismissals in packages/client/lib/features/attention/data/gql/offer_accepted_dismissals.graphql; tools/list inputSchema of tentura_offer_accepted_dismissals",
+      "outputSchema": "selection set of OfferAcceptedDismissals (offerAcceptedDismissals) in packages/client/lib/features/attention/data/gql/offer_accepted_dismissals.graphql; tools/list outputSchema of tentura_offer_accepted_dismissals",
+      "tools": [
+        "tentura_offer_accepted_dismissals"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/api/controllers/graphql/offer_accepted_dismissal_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_offer_accepted_dismissal_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.ParticipantRoomAccess",
@@ -13225,15 +13663,23 @@
       "screen": "InboxRejectedScreen",
       "uiEntry": "packages/client/lib/features/inbox/ui/screen/inbox_rejected_screen.dart#InboxRejectedScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_rejected_screen.dart#InboxRejectedScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_rejected_screen.dart#InboxRejectedScreen; MCP tentura_inbox (packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_inbox",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_inbox",
+      "tools": [
+        "tentura_inbox"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.InboxScreen",
@@ -13242,13 +13688,14 @@
       "screen": "InboxScreen",
       "uiEntry": "packages/client/lib/features/inbox/ui/screen/inbox_screen.dart#InboxScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_screen.dart#InboxScreen; MCP tentura_attention, tentura_activity_offers (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention, packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_screen.dart#InboxScreen; MCP tentura_attention, tentura_activity_offers, tentura_inbox (packages/server/lib/api/controllers/mcp/mcp_attention.dart#mcpAttention, packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
       "authorization": "signed-in client session; MCP OAuth scope tentura.read",
       "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_attention",
       "outputSchema": "rendered screen; tools/list outputSchema of tentura_attention",
       "tools": [
         "tentura_attention",
-        "tentura_activity_offers"
+        "tentura_activity_offers",
+        "tentura_inbox"
       ],
       "visibleUnder": [
         "full",
@@ -13260,7 +13707,7 @@
       "status": "partial",
       "owner": "T01",
       "testPath": "packages/server/test/agent/attention/mcp_activity_offers_pg_test.dart",
-      "reviewedReason": "MCP covers attention and For You offers; Watching and Rejected inbox tabs belong to T02."
+      "reviewedReason": "MCP covers attention, For You offers, Watching and Rejected; the composed cards with forward provenance stay in the app."
     },
     {
       "id": "screen.InboxWatchingScreen",
@@ -13269,15 +13716,23 @@
       "screen": "InboxWatchingScreen",
       "uiEntry": "packages/client/lib/features/inbox/ui/screen/inbox_watching_screen.dart#InboxWatchingScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_watching_screen.dart#InboxWatchingScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/inbox/ui/screen/inbox_watching_screen.dart#InboxWatchingScreen; MCP tentura_inbox (packages/server/lib/api/controllers/mcp/mcp_activity_reads.dart#_ActivityReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_inbox",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_inbox",
+      "tools": [
+        "tentura_inbox"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "T02",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/requests/mcp_inbox_status_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.IntroScreen",

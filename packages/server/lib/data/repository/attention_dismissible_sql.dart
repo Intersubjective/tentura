@@ -25,12 +25,13 @@ abstract final class AttentionDismissibleSql {
 
   /// Outcome visibility for inbox row `ii` and viewer `$1`, shared by the
   /// Activity feed, Dismiss all and undo (including refusal classification).
-  static final outcomeReadabilityGuard =
-      '''(
-      ${contentReadability('ii')}
+  /// Plain text, so that the raw SQL check can read the statements using it.
+  static const outcomeReadabilityGuard = r'''
+(
+      public.beacon_can_read_content(ii.beacon_id, $1)
       OR (
         ii.status IN (3, 4)
-        AND public.beacon_can_read_tombstone(ii.beacon_id, \$1)
+        AND public.beacon_can_read_tombstone(ii.beacon_id, $1)
       )
     )''';
 
@@ -459,7 +460,7 @@ OR EXISTS (SELECT 1 FROM activity_outcome_dismissible)''';
   /// unanswered forwards (here) and obligations (Set R). A prompt that later
   /// gains a live feed row must be excluded explicitly; it will not fall out
   /// of these predicates by itself.
-  static final dismissibleOutcomes =
+  static const dismissibleOutcomes =
       '''
 activity_outcome_dismissible AS (
   SELECT

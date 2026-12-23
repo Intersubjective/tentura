@@ -8,6 +8,7 @@ import 'package:tentura_server/domain/port/agent_attention_port.dart';
 import '../database/tentura_db.dart';
 import 'agent_beacon_read_repository.dart';
 import 'attention_dismissible_sql.dart';
+import 'attention_sweep_repository.dart';
 
 final class AgentAttentionRepository implements AgentAttentionPort {
   const AgentAttentionRepository(this._db);
@@ -244,6 +245,24 @@ SELECT 1 FROM finished
           variables: [
             Variable.withString(grantId),
             Variable.withString(windowId),
+          ],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  @override
+  Future<bool> ownsSweep(String userId, String operationId) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT 1 FROM public.attention_clear_operation
+WHERE id = $1 AND account_id = $2 AND surface = $3
+''',
+          variables: [
+            Variable.withString(operationId),
+            Variable.withString(userId),
+            Variable.withString(AttentionSweepRepository.surface),
           ],
         )
         .getSingleOrNull();
