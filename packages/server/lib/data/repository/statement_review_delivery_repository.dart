@@ -7,14 +7,18 @@ import 'package:tentura_server/domain/port/statement_review_delivery_port.dart';
 
 import '../database/tentura_db.dart';
 import 'attention_dispatch_repository.dart';
+import 'feedback_prompt_projection.dart';
 import 'person_visibility_repository.dart';
 import 'statement_revision_projection.dart';
 
-/// Projects pending statement reviews into Activity receipts.
+/// Projects pending statement reviews and feedback prompts into Activity
+/// receipts.
 ///
-/// The receipt is created when the author first becomes visible to the
+/// A review's receipt is created when the author first becomes visible to the
 /// subject, withheld while they are not, and deleted once the revision is
-/// decided, replaced, withdrawn or expired. Writers call this in their own
+/// decided, replaced, withdrawn or expired. A feedback card is created when
+/// there is somebody to write about and withheld while there is nobody, or while
+/// its viewer has put it away. Writers call this in their own
 /// transaction and readers before they read, so either alone is enough.
 @LazySingleton(as: StatementReviewDeliveryPort)
 class StatementReviewDeliveryRepository implements StatementReviewDeliveryPort {
@@ -25,19 +29,24 @@ class StatementReviewDeliveryRepository implements StatementReviewDeliveryPort {
   @override
   Future<void> reconcileAll() => _reconcile(null);
 
-  /// Reviews waiting for any of [subjectIds], whoever wrote them.
-  Future<void> reconcile(Iterable<String> subjectIds) =>
-      _reconcile(subjectIds.toSet().toList());
+  /// Everything waiting for any of [accountIds].
+  Future<void> reconcile(Iterable<String> accountIds) =>
+      _reconcile(accountIds.toSet().toList());
 
   Future<void> reconcileStatement(String statementId) async {
     final row = await _db
         .customSelect(
-          'SELECT subject_id FROM public.attributed_statement '
+          'SELECT subject_id, author_id FROM public.attributed_statement '
           r'WHERE id = $1 AND subject_id <> author_id',
           variables: [Variable.withString(statementId)],
         )
         .getSingleOrNull();
-    if (row != null) await reconcile([row.read<String>('subject_id')]);
+    if (row == null) return;
+    // The author's own feedback progress changes with a submission.
+    await reconcile([
+      row.read<String>('subject_id'),
+      row.read<String>('author_id'),
+    ]);
   }
 
   Future<bool> isShown(String receiptId) async {
@@ -94,7 +103,8 @@ ORDER BY subject_id, revision_id, receipt_id
           ],
         )
         .get();
-    if (rows.isEmpty) return;
+    final prompts = await feedbackCardChanges(_db, subjectIds);
+    if (rows.isEmpty && prompts.isEmpty) return;
 
     final ended = <String>[];
     final shown = <String>[];
@@ -109,6 +119,21 @@ ORDER BY subject_id, revision_id, receipt_id
           revisionId: revisionId!,
         ));
       } else if (revisionId == null) {
+        ended.add(receiptId);
+      } else {
+        (row.read<bool>('visible') ? shown : hidden).add(receiptId);
+      }
+    }
+    final invited = <({String accountId, String promptId})>[];
+    for (final row in prompts) {
+      final receiptId = row.readNullable<String>('receipt_id');
+      final promptId = row.readNullable<String>('prompt_id');
+      if (receiptId == null) {
+        invited.add((
+          accountId: row.read<String>('account_id'),
+          promptId: promptId!,
+        ));
+      } else if (promptId == null) {
         ended.add(receiptId);
       } else {
         (row.read<bool>('visible') ? shown : hidden).add(receiptId);
@@ -129,6 +154,12 @@ ORDER BY subject_id, revision_id, receipt_id
           await dispatch.recordStatementReview(
             subjectId: review.subjectId,
             revisionId: review.revisionId,
+          );
+        }
+        for (final prompt in invited) {
+          await dispatch.recordFeedbackPrompt(
+            accountId: prompt.accountId,
+            promptId: prompt.promptId,
           );
         }
       }),

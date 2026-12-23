@@ -18,6 +18,7 @@ import '../database/query_row_timestamp.dart';
 import '../database/sql/help_offer_settlement_sql.dart';
 import '../database/tentura_db.dart';
 import 'attention_dismissible_sql.dart';
+import 'feedback_prompt_projection.dart';
 import 'field_open_sql.dart';
 import 'statement_review_delivery_repository.dart';
 
@@ -871,6 +872,7 @@ page_stream AS (
     String? search,
     AttentionSurface? surface,
     int limit = 50,
+    String? receiptId,
   }) async {
     await StatementReviewDeliveryRepository(_database).reconcile([accountId]);
     final boundedLimit = limit.clamp(1, 100);
@@ -902,6 +904,10 @@ AND (
   OR ($streamAlias.created_at = \$5::timestamptz AND $streamAlias.id < \$6)
 )''',
       );
+    }
+    if (receiptId != null) {
+      variables.add(Variable<String>(receiptId));
+      cursorClause.write('AND $streamAlias.id = \$${variables.length}');
     }
     variables.add(Variable<int>(boundedLimit + 1));
     final limitParameter = '\$${variables.length}';
@@ -1011,6 +1017,7 @@ ORDER BY page.created_at DESC NULLS LAST, page.id DESC NULLS LAST
         items: items,
       );
     }
+    items = await attachFeedbackPeers(_database, items);
     items = await _attachBeaconTitles(accountId: accountId, items: items);
     final nextCursor = hasMore && items.isNotEmpty
         ? AttentionCursor(
@@ -1026,6 +1033,22 @@ ORDER BY page.created_at DESC NULLS LAST, page.id DESC NULLS LAST
       ),
       page: AttentionPage(items: items, nextCursor: nextCursor),
     );
+  }
+
+  /// One listed feedback card, exactly as the feed shows it.
+  Future<AttentionReceipt?> feedbackCard({
+    required String accountId,
+    required String receiptId,
+  }) async {
+    final feed = await attentionFeed(
+      accountId: accountId,
+      view: AttentionFeedView.all,
+      surface: AttentionSurface.activity,
+      receiptId: receiptId,
+    );
+    return feed.page.items
+        .where((i) => i.presentationKey == kFeedbackPromptPresentationKey)
+        .singleOrNull;
   }
 
   AttentionReceipt _mapRow(QueryRow row) {
@@ -2060,6 +2083,7 @@ targets AS (
   -- Post's receipt is never cleared here, so it is not a target once read.
   WHERE (seen_at IS NULL OR (${AttentionDismissibleSql.activeOptional('visible')}
       AND ${AttentionDismissibleSql.postLifecycleExcluded('visible')}))
+    AND NOT ${AttentionDismissibleSql.pendingPrompt('visible')}
     AND (\$2::text IS NULL OR surface = \$2)
 ),
 forward_outcomes AS (

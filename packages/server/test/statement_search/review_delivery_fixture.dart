@@ -63,8 +63,13 @@ final class ReviewDeliveryFixture extends StatementVisibilityFixture {
 
   static Future<ReviewDeliveryFixture> provision({
     bool scores = false,
+    String? lastInclusiveVersion,
   }) async {
-    final suffix = scores ? '_mr' : '';
+    final suffix = scores
+        ? '_mr'
+        : lastInclusiveVersion == null
+        ? ''
+        : '_upgrade';
     final target = DisposablePgTarget.fromNamedEnvironment(
       envVarName: 'TENTURA_REVIEW_DELIVERY${suffix.toUpperCase()}_TEST_DB',
       defaultNamePrefix: 'tentura_test_review_delivery$suffix',
@@ -73,6 +78,7 @@ final class ReviewDeliveryFixture extends StatementVisibilityFixture {
     final session = await setUpDisposablePgWriter(
       target: target,
       createPgmer2Extension: scores,
+      lastInclusiveVersion: lastInclusiveVersion,
     );
     final previous = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -124,8 +130,10 @@ TRUNCATE public.attention_channel_delivery, public.attention_channel_throttle,
 UPDATE public."user" SET display_name = '$authorName' WHERE id = '$a'
 ''');
     devices.sent.clear();
+    devices.pushTargets.clear();
+    devices.emailTargets.clear();
     devices
-      ..emails = 0
+      ..recipients = const {b}
       ..offline = false;
     submitted = DateTime.timestamp().subtract(statementCooldown);
     await drain();
@@ -360,7 +368,17 @@ final class _Devices extends Fake
         FcmBatchQueuePort,
         EmailNotificationPort {
   final sent = <FcmNotificationEntity>[];
-  int emails = 0;
+  Set<String> recipients = const {b};
+  // Record before assertions: delivery workers may catch a bad hand-off.
+  final pushTargets = <(String, String?, String?, NotificationKind?)>[];
+  final emailTargets = <(String, String, String)>[];
+  int get emails => emailTargets.length;
+
+  void _record(Iterable<String> tokens, FcmNotificationEntity message) {
+    final token = tokens.join(',');
+    pushTargets.add((token, message.actionUrl, message.beaconId, message.kind));
+    expect(recipients.map((id) => 'device-$id'), contains(token));
+  }
 
   /// Fails the hand-off the way an unreachable token store would.
   bool offline = false;
@@ -385,7 +403,8 @@ final class _Devices extends Fake
     required Iterable<String> fcmTokens,
     required FcmNotificationEntity message,
   }) async {
-    expect(fcmTokens, ['device-$b']);
+    _record(fcmTokens, message);
+    expect(fcmTokens, hasLength(1));
     sent.add(message);
     return const [];
   }
@@ -396,8 +415,9 @@ final class _Devices extends Fake
     required Set<String> fcmTokens,
     required FcmNotificationEntity message,
   }) {
-    expect(receiverId, b);
-    expect(fcmTokens, {'device-$b'});
+    _record(fcmTokens, message);
+    expect(recipients, contains(receiverId));
+    expect(fcmTokens, {'device-$receiverId'});
     sent.add(message);
   }
 
@@ -416,7 +436,7 @@ final class _Devices extends Fake
     required bool pushDelivered,
     NotificationCopy? copy,
   }) async {
-    emails++;
+    emailTargets.add((recipientUserId, actionUrl, channelCollapseKey));
   }
 
   @override
@@ -428,7 +448,7 @@ final class _Devices extends Fake
     required String actionUrl,
     required String categoryScope,
   }) async {
-    emails++;
+    emailTargets.add((recipientUserId, actionUrl, channelCollapseKey));
     return false;
   }
 }

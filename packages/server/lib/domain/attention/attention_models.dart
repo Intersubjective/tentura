@@ -16,6 +16,9 @@ const kRequestForwardOfferedPresentationKey = 'request_forward_offered';
 /// A statement about the recipient that waits for their approval.
 const kStatementReviewPresentationKey = 'statement_review_requested';
 
+/// Invites a participant of a finalized Request to write about the others.
+const kFeedbackPromptPresentationKey = 'feedback_prompt';
+
 /// Machine-checkable lifecycle for entries in `updates-event-contract.json`
 /// `eventClassifications` (schema ≥ 3).
 enum AttentionEventCatalogStatus {

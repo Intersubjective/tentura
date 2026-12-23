@@ -339,8 +339,8 @@ final class TaskWorkerCase extends UseCaseBase {
       const Duration(hours: 6),
       (now) => _statementModeration?.deleteExpired(now),
     ),
-    // Pending reviews whose visibility changed with the trust graph alone, and
-    // expired ones. Reads and pair changes do not wait for this.
+    // Pending reviews whose visibility changed with the trust graph alone,
+    // expired ones, and feedback prompts of newly finalized Requests. Reads and pair changes do not wait for this.
     _Job(
       const Duration(minutes: 5),
       (_) => _statementReviewDelivery?.reconcileAll(),

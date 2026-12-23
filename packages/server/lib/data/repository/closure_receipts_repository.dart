@@ -38,7 +38,24 @@ class ClosureReceiptsRepository implements ClosureReceiptsPort {
     // is open" and "Finish your review" are no longer true.
     await _retireEpochReceipts(beaconId, epoch);
     await _writeFinalized(beaconId, epoch);
+    await _writeFeedbackPrompts(beaconId, epoch);
   }
+
+  /// Everyone who took part may give feedback. Only the durable prompt is
+  /// written here: its Activity card is projected after the commit, so that
+  /// failing to show it cannot undo the closure.
+  Future<void> _writeFeedbackPrompts(String beaconId, int epoch) =>
+      _database.customStatement(
+        r'''
+INSERT INTO public.feedback_prompt (account_id, beacon_id, epoch)
+SELECT user_id, $1, $2::int FROM public.beacon WHERE id = $1
+UNION
+SELECT user_id, $1, $2::int FROM public.beacon_closure_member
+WHERE beacon_id = $1 AND epoch = $2::int
+ON CONFLICT DO NOTHING
+''',
+        [beaconId, epoch],
+      );
 
   Future<void> _writeFinalized(String beaconId, int epoch) => _write(
     beaconId,

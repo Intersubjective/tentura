@@ -29,7 +29,8 @@ class NotificationOutboxRepository implements NotificationOutboxRepositoryPort {
       "NOT ${AttentionDismissibleSql.fieldPersonLink('notification_outbox')} "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardLapsedPresentationKey' "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardOfferedPresentationKey' "
-      "AND presentation_key IS DISTINCT FROM '$kStatementReviewPresentationKey'";
+      "AND presentation_key IS DISTINCT FROM '$kStatementReviewPresentationKey' "
+      "AND presentation_key IS DISTINCT FROM '$kFeedbackPromptPresentationKey'";
 
   static const _columns = '''
 id, account_id, category, kind, priority,

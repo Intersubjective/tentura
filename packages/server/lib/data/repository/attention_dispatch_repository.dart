@@ -276,8 +276,27 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     ]);
   }
 
+  /// The Activity receipt of a feedback prompt. It is optional, so nothing is
+  /// queued for push or email. Who it is about is read when it is shown.
+  Future<void> recordFeedbackPrompt({
+    required String accountId,
+    required String promptId,
+  }) => _recordPersonalNotice(
+    actorUserId: null,
+    recipientId: accountId,
+    reason: 'participant',
+    eventType: 'feedbackPrompt',
+    eventId: promptId,
+    presentationKey: kFeedbackPromptPresentationKey,
+    targetEntityId: promptId,
+    placement: AttentionPlacement.primary,
+    title: 'Give feedback',
+    body: 'What did they help with?',
+    payload: const {'eventType': 'feedbackPrompt'},
+  );
+
   Future<void> _recordPersonalNotice({
-    required String actorUserId,
+    required String? actorUserId,
     required String recipientId,
     required String reason,
     required String eventType,
@@ -287,6 +306,8 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
     String? beaconId,
     String? targetEntityId,
     AttentionPlacement placement = AttentionPlacement.timelineOnly,
+    String title = '',
+    String body = '',
   }) async {
     final sourceEventKey = '$eventType:$eventId';
     final occurrence = await _recordOccurrence(
@@ -311,6 +332,8 @@ WHERE account_id = $1 AND beacon_id = $2 AND target_entity_id = $3
       sourceEventKey: sourceEventKey,
       actorUserId: actorUserId,
       kind: NotificationKind.coordinationChanged,
+      title: title,
+      body: body,
       beaconId: beaconId,
       placement: placement,
       rows: [
