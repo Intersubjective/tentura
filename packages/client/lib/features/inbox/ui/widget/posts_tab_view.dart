@@ -97,15 +97,13 @@ class _PostsTabViewState extends State<PostsTabView> {
       icon: Icons.forum_outlined,
       title: title,
       body: body,
-      actionLabel: showDraftsShortcut
+      actionLabel: canCreate ? l10n.postsTabNewPost : null,
+      onAction: canCreate ? widget.onCreatePost : null,
+      secondaryActionLabel: showDraftsShortcut
           ? l10n.myWorkEmptyDraftsShortcut(state.drafts.length)
-          : canCreate
-          ? l10n.postsTabNewPost
           : null,
-      onAction: showDraftsShortcut
+      onSecondaryAction: showDraftsShortcut
           ? () => cubit.setFilter(PostsFilter.drafts)
-          : canCreate
-          ? widget.onCreatePost
           : null,
     );
   }
