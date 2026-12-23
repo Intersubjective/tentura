@@ -205,9 +205,9 @@ Future<void> main() async {
         },
       );
       expect(previousFunctions, [
-        ['beacon_access_reasons', 100, 's', false, true],
-        ['beacon_can_read_content', 1000, 's', false, true],
-        ['beacon_readable_ids', 100, 's', false, true],
+        ['beacon_access_reasons', 100, 's', false, null],
+        ['beacon_can_read_content', 1000, 's', false, null],
+        ['beacon_readable_ids', 100, 's', false, null],
       ]);
     });
   });
@@ -338,12 +338,13 @@ SELECT public.beacon_effective_admission(@post, @viewer),
     test(
       'read functions are stable and retain their execution attributes',
       () async {
+        const genericPlan = '{plan_cache_mode=force_generic_plan}';
         expect(
           await _readFunctionAttributes(writer),
           [
-            ['beacon_access_reasons', 100, 's', false, true],
-            ['beacon_can_read_content', 1000, 's', false, true],
-            ['beacon_readable_ids', 100, 's', false, true],
+            ['beacon_access_reasons', 100, 's', false, genericPlan],
+            ['beacon_can_read_content', 1000, 's', false, genericPlan],
+            ['beacon_readable_ids', 100, 's', false, null],
           ],
         );
       },
@@ -354,12 +355,14 @@ SELECT public.beacon_effective_admission(@post, @viewer),
 Future<List<List<Object?>>> _readFunctionAttributes(Connection writer) async {
   final rows = await writer.execute('''
 SELECT p.proname, p.procost::double precision, p.provolatile::text, p.prosecdef,
-       p.proconfig IS NULL
+       p.proconfig::text
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
-  AND p.proname IN (
-    'beacon_can_read_content', 'beacon_access_reasons', 'beacon_readable_ids'
+  AND p.oid IN (
+    'public.beacon_can_read_content(text,text)'::regprocedure,
+    'public.beacon_access_reasons(text,text)'::regprocedure,
+    'public.beacon_readable_ids(text,text[])'::regprocedure
   )
 ORDER BY p.proname
 ''');
