@@ -50,6 +50,7 @@ import 'query_person_shared_contexts.dart';
 import 'query_notification_preferences.dart';
 import 'query_people_list_meta.dart';
 import 'query_people_tags.dart';
+import 'query_statement.dart';
 import 'query_trust_preference.dart';
 import 'query_user_block.dart';
 import 'query_version.dart';
@@ -114,6 +115,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryConstellationTagMagnets().all,
   ...QueryOfferAcceptedDismissal().all,
   ...QueryPersonSharedContexts().all,
+  ...QueryStatement().all,
   ...QueryTrustPreference().all,
   ...QueryUserBlock().all,
   queryVersion,

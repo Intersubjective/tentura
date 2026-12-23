@@ -273,7 +273,7 @@ def check_operations(root, manifest, owners):
     fields = {
         s.lower() for s in re.findall(r"^  (\w+)\s*[:(]", (root / SCHEMA).read_text(), re.MULTILINE)
     }
-    planned, advertised = set(), set()
+    statuses, advertised = {}, set()
     helper = (
         root / "packages/server/test/statement_search/statement_contract_fixture.dart"
     ).read_text()
@@ -312,8 +312,8 @@ def check_operations(root, manifest, owners):
                 entry["version"] > prior[name]["version"], f"{label}: increment reviewed version"
             )
         replay = local(root, entry["replayTest"]).read_text()
+        statuses[name] = fixture["status"]
         if fixture["status"] == "planned":
-            planned.add(name)
             require(name.lower() not in fields, f"{label}: already in schema")
             key = "discoveryReplay"
         else:
@@ -330,11 +330,12 @@ def check_operations(root, manifest, owners):
             for revision in fixture["responseShape"].values():
                 advertised.update(revision["tools"])
     require(not paths, f"unreviewed fixtures: {paths}")
-    require(planned and not planned & advertised, f"planned operations: {planned}")
-    return planned, advertised
+    planned = {name for name, status in statuses.items() if status == "planned"}
+    require(not planned & advertised, f"planned operations: {planned}")
+    return statuses, advertised
 
 
-def check_examples(contracts, policy, owners, planned):
+def check_examples(contracts, policy, owners, statuses):
     require(
         contracts["generateFromUnreviewedPrompts"] is False
         and "no code may be generated from unreviewed prompts"
@@ -345,9 +346,9 @@ def check_examples(contracts, policy, owners, planned):
         record = contracts["examples"].get(key, {})
         versioned(record, owners, f"examples.{key}")
         require(record.get("example"), f"examples.{key}")
-    require(
-        contracts["examples"]["operations"]["example"]["name"] in planned, "examples.operations"
-    )
+    # The example names a recorded operation and agrees with its status.
+    operation = contracts["examples"]["operations"]["example"]
+    require(operation["status"] == statuses.get(operation["name"]), "examples.operations")
     for key in [
         "pilotAccounts",
         "pilotStatements",
@@ -438,8 +439,8 @@ def check(root):
     check_rehearsal(root, read("rehearsal"))
     historical = check_baselines(root, read("baselines"))
     check_links(root, inventory, owners, plan)
-    planned, advertised = check_operations(root, read("operations"), owners)
-    check_examples(read("contracts"), read("policy"), owners, planned)
+    statuses, advertised = check_operations(root, read("operations"), owners)
+    check_examples(read("contracts"), read("policy"), owners, statuses)
     check_sources(root, inventory["rows"], owners, historical, advertised)
     print(
         f"Inventory: {len(inventory['rows'])} rows, {len(owners)} owners, {len(advertised)} tools"

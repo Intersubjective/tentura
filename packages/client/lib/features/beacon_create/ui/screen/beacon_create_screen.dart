@@ -177,6 +177,9 @@ class BeaconCreateScreen extends StatefulWidget implements AutoRouteWrapper {
 
   @override
   Widget wrappedRoute(BuildContext context) => MultiBlocProvider(
+    // The router reuses this page when the screen is pushed over itself to
+    // copy a source; the key gives that copy its own cubits and state.
+    key: ValueKey(forkSourceId),
     providers: [
       BlocProvider(
         create: (_) => ContextCubit(),

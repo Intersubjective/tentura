@@ -21,6 +21,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/widget/pending_attachments.dart';
 
 import '../bloc/beacon_create_cubit.dart';
+import '../widget/copy_existing_action.dart';
 import 'beacon_create_screen.dart'
     show popCreateAndOpenLiveBeacon, syncDraftIdToBrowserUrl;
 import 'package:tentura/features/beacon_threads/ui/widget/post_root_pin_card.dart';
@@ -39,11 +40,16 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
     this.initialRecipientIds = const <String>{},
     this.onRecipientsChanged,
     this.onPublished,
+    @QueryParam(kQueryBeaconForkFrom) this.forkSourceId = '',
     super.key,
   });
 
   /// Server draft id when reopening after reload (#1117).
   final String draftId;
+
+  /// The Post this composer copies (#493); the server copy is made only at
+  /// the first edit or save.
+  final String forkSourceId;
 
   /// Optional profile-route recipient to preselect.
   final String forwardToUserId;
@@ -65,11 +71,15 @@ class PostCreateScreen extends StatefulWidget implements AutoRouteWrapper {
 
   @override
   Widget wrappedRoute(BuildContext context) => MultiBlocProvider(
+    // The router reuses this page when the screen is pushed over itself to
+    // copy a source; the key gives that copy its own cubits and state.
+    key: ValueKey(forkSourceId),
     providers: [
       BlocProvider(
         create: (_) => BeaconCreateCubit(
           kind: BeaconKind.post,
           draftBeaconIdToLoad: draftId.isEmpty ? null : draftId,
+          forkSourceIdToLoad: forkSourceId.isEmpty ? null : forkSourceId,
         ),
       ),
       BlocProvider(
@@ -165,7 +175,8 @@ class _PostCreateScreenState extends State<PostCreateScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.hidden && _hasContent) {
+    // Only real edits: hiding an untouched copy must not create its draft.
+    if (state == AppLifecycleState.hidden && _createCubit.hasUnpersistedEdits) {
       unawaited(_createCubit.flushPostDraft());
     }
   }
@@ -437,6 +448,13 @@ class _PostCreateScreenState extends State<PostCreateScreen>
         vertical: tt.sectionGap,
       ),
       children: [
+        if (_createCubit.state.isBlankNew)
+          CopyExistingAction(
+            kind: BeaconKind.post,
+            onSelected: (context, sourceId) => context.router.root.push(
+              PostCreateRoute(forkSourceId: sourceId),
+            ),
+          ),
         PostRootPinCard(
           pin: pin,
           collapsed: false,

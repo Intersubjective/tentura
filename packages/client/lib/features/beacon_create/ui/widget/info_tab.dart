@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 
 import 'package:tentura/domain/entity/beacon_fact_card.dart';
+import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/widget/facts_to_bring_checklist.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/geo/data/repository/geo_repository.dart';
@@ -18,6 +19,7 @@ import 'package:tentura/ui/util/schedule_date_format.dart';
 import 'package:tentura/ui/util/string_input_validator.dart';
 import 'package:tentura/ui/test_ids.dart';
 import 'package:tentura/ui/widget/unfocus_sheet_body.dart';
+import 'package:tentura/features/beacon/ui/util/beacon_lineage_overflow_actions.dart';
 import 'package:tentura/features/beacon/ui/widget/beacon_discoverability_control.dart';
 import 'package:tentura/features/capability/ui/widget/capability_chip_set.dart';
 import 'package:tentura/features/context/ui/widget/context_drop_down.dart';
@@ -29,6 +31,7 @@ import 'package:tentura/ui/util/capability_tag_presenter.dart';
 
 import '../bloc/beacon_create_cubit.dart';
 import 'brought_facts_section.dart';
+import 'copy_existing_action.dart';
 import 'cover_block.dart';
 import 'cover_symbol_sheet.dart';
 import 'image_tab.dart';
@@ -581,6 +584,7 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
           // Floating labels on the first field sit above the border (#339).
           clipBehavior: Clip.none,
           children: [
+            _copyExistingAction(),
             _copiedFromBanner(tt),
             const BroughtFactsSection(),
             _childOfBanner(tt),
@@ -599,6 +603,21 @@ class _InfoTabState extends State<InfoTab> with StringInputValidator {
       ),
     );
   }
+
+  Widget _copyExistingAction() =>
+      BlocSelector<BeaconCreateCubit, BeaconCreateState, bool>(
+        bloc: _cubit,
+        selector: (state) => state.isBlankNew,
+        builder: (context, isBlankNew) => isBlankNew
+            ? CopyExistingAction(
+                kind: BeaconKind.request,
+                onSelected: (context, sourceId) => runBeaconCreateFromAction(
+                  context,
+                  sourceBeaconId: sourceId,
+                ),
+              )
+            : const SizedBox.shrink(),
+      );
 
   /// One line naming the request a «Create from this request» copy came
   /// from (#493); nothing for any other editor.

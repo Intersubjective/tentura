@@ -49,6 +49,8 @@ const profileReplay =
     'the frozen startup profile and contexts resolve through Hasura as the signed-in user';
 const socketReplay =
     'the frozen WebSocket sign-in admits clients at and above the floor and announces it before closing an old client';
+const statementReplay =
+    'the recorded statement submission runs as the signed-in author and returns only its receipt';
 const liveReplays = {
   'tools/list': discoveryReplay,
   'FieldSearch': fieldReplay,
@@ -56,6 +58,7 @@ const liveReplays = {
   'UserFetchById': profileReplay,
   'ContextFetch': profileReplay,
   'WebSocketSignIn': socketReplay,
+  'statementSubmit': statementReplay,
 };
 
 // Validate the exact archived bytes before using them on any transport, even
@@ -77,15 +80,12 @@ Json operationFixture(Json entry) {
   return document;
 }
 
-Set<String> plannedOperationNames() {
-  final names = rows(contract('operations'), 'fixtures')
-      .map(operationFixture)
-      .where((operation) => operation['status'] == 'planned')
-      .map((operation) => operation['name']! as String)
-      .toSet();
-  expect(names, isNotEmpty, reason: 'Missing planned operation examples');
-  return names;
-}
+// Empty once every recorded operation is live.
+Set<String> plannedOperationNames() => rows(contract('operations'), 'fixtures')
+    .map(operationFixture)
+    .where((operation) => operation['status'] == 'planned')
+    .map((operation) => operation['name']! as String)
+    .toSet();
 
 Json liveOperation(String name) {
   final entry = rows(contract('operations'), 'fixtures').singleWhere(

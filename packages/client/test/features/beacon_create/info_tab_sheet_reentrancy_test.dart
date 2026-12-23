@@ -124,6 +124,8 @@ void main() {
     int times = 3,
   }) async {
     await tester.ensureVisible(target);
+    // The scroll applies on the next frame.
+    await tester.pump();
     for (var i = 0; i < times; i++) {
       await tester.tap(target);
     }
