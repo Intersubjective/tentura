@@ -1,0 +1,167 @@
+import 'package:injectable/injectable.dart';
+import 'package:postgres/postgres.dart' show Type, TypedValue;
+
+import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/port/statement_review_delivery_port.dart';
+
+import '../database/tentura_db.dart';
+import 'attention_dispatch_repository.dart';
+import 'person_visibility_repository.dart';
+import 'statement_revision_projection.dart';
+
+/// Projects pending statement reviews into Activity receipts.
+///
+/// The receipt is created when the author first becomes visible to the
+/// subject, withheld while they are not, and deleted once the revision is
+/// decided, replaced, withdrawn or expired. Writers call this in their own
+/// transaction and readers before they read, so either alone is enough.
+@LazySingleton(as: StatementReviewDeliveryPort)
+class StatementReviewDeliveryRepository implements StatementReviewDeliveryPort {
+  const StatementReviewDeliveryRepository(this._db);
+
+  final TenturaDb _db;
+
+  @override
+  Future<void> reconcileAll() => _reconcile(null);
+
+  /// Reviews waiting for any of [subjectIds], whoever wrote them.
+  Future<void> reconcile(Iterable<String> subjectIds) =>
+      _reconcile(subjectIds.toSet().toList());
+
+  Future<void> reconcileStatement(String statementId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT subject_id FROM public.attributed_statement '
+          r'WHERE id = $1 AND subject_id <> author_id',
+          variables: [Variable.withString(statementId)],
+        )
+        .getSingleOrNull();
+    if (row != null) await reconcile([row.read<String>('subject_id')]);
+  }
+
+  Future<bool> isShown(String receiptId) async {
+    final row = await _db
+        .customSelect(
+          'SELECT 1 FROM public.notification_outbox '
+          r'WHERE id = $1 AND NOT withheld',
+          variables: [Variable.withString(receiptId)],
+        )
+        .getSingleOrNull();
+    return row != null;
+  }
+
+  Future<void> _reconcile(List<String>? subjectIds) async {
+    final rows = await _db
+        .customSelect(
+          '''
+WITH pending AS (
+  SELECT r.id AS revision_id, s.subject_id, s.author_id
+  FROM public.attributed_statement s
+  JOIN public.statement_revision r ON r.id = s.current_revision_id
+  WHERE (\$1::text[] IS NULL OR s.subject_id = ANY(\$1))
+    AND s.subject_id <> s.author_id
+    AND s.withdrawn_at IS NULL
+    AND r.created_at > \$2::timestamptz
+    AND NOT EXISTS (
+      SELECT 1 FROM public.statement_decision d WHERE d.revision_id = r.id
+    )
+), card AS (
+  SELECT id, target_entity_id AS revision_id, withheld
+  FROM public.notification_outbox
+  WHERE (\$1::text[] IS NULL OR account_id = ANY(\$1))
+    AND presentation_key = '$kStatementReviewPresentationKey'
+), wanted AS (
+  SELECT card.id AS receipt_id, card.withheld, pending.revision_id,
+         pending.subject_id,
+         CASE WHEN pending.revision_id IS NULL THEN false ELSE (
+           SELECT ${PersonVisibilityRepository.mutualPeer}
+           FROM (SELECT pending.subject_id AS ego, pending.author_id AS peer,
+                        \$3::text AS context) pair
+         ) END AS visible
+  FROM pending FULL JOIN card ON card.revision_id = pending.revision_id
+)
+SELECT receipt_id, revision_id, subject_id, visible FROM wanted
+WHERE revision_id IS NULL
+   OR (receipt_id IS NULL AND visible)
+   OR withheld = visible
+ORDER BY subject_id, revision_id, receipt_id
+''',
+          variables: [
+            Variable(TypedValue(Type.textArray, subjectIds)),
+            pendingCutoff(),
+            Variable.withString(kConstellationContext),
+          ],
+        )
+        .get();
+    if (rows.isEmpty) return;
+
+    final ended = <String>[];
+    final shown = <String>[];
+    final hidden = <String>[];
+    final arrived = <({String subjectId, String revisionId})>[];
+    for (final row in rows) {
+      final receiptId = row.readNullable<String>('receipt_id');
+      final revisionId = row.readNullable<String>('revision_id');
+      if (receiptId == null) {
+        arrived.add((
+          subjectId: row.read<String>('subject_id'),
+          revisionId: revisionId!,
+        ));
+      } else if (revisionId == null) {
+        ended.add(receiptId);
+      } else {
+        (row.read<bool>('visible') ? shown : hidden).add(receiptId);
+      }
+    }
+    await _db.withJoinedTransaction(
+      () => _withoutActor(() async {
+        if (ended.isNotEmpty) {
+          await _db.customStatement(
+            r'DELETE FROM public.notification_outbox WHERE id = ANY($1)',
+            [TypedValue(Type.textArray, ended)],
+          );
+        }
+        await _setWithheld(hidden, true);
+        await _setWithheld(shown, false);
+        final dispatch = AttentionDispatchRepository(_db);
+        for (final review in arrived) {
+          await dispatch.recordStatementReview(
+            subjectId: review.subjectId,
+            revisionId: review.revisionId,
+          );
+        }
+      }),
+    );
+  }
+
+  Future<void> _setWithheld(List<String> receiptIds, bool withheld) async {
+    if (receiptIds.isEmpty) return;
+    await _db.customStatement(
+      r'UPDATE public.notification_outbox SET withheld = $2 '
+      r'WHERE id = ANY($1) AND withheld <> $2',
+      [
+        TypedValue(Type.textArray, receiptIds),
+        TypedValue(Type.boolean, withheld),
+      ],
+    );
+  }
+
+  /// Realtime envelopes name the acting account. Here that can be the author
+  /// the subject has just lost sight of, so these writes are nobody's.
+  Future<void> _withoutActor(Future<void> Function() write) async {
+    final row = await _db
+        .customSelect(
+          "SELECT COALESCE(current_setting('tentura.mutating_user_id', true), '') AS actor",
+        )
+        .getSingle();
+    await _setActor('');
+    await write();
+    await _setActor(row.read<String>('actor'));
+  }
+
+  Future<void> _setActor(String actorId) => _db.customStatement(
+    r"SELECT set_config('tentura.mutating_user_id', $1, true)",
+    [actorId],
+  );
+}

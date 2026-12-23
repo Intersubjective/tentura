@@ -6,6 +6,7 @@ import 'package:tentura_server/domain/port/agent_attention_port.dart';
 
 import '../database/tentura_db.dart';
 import 'attention_dismissible_sql.dart';
+import 'statement_review_delivery_repository.dart';
 
 final class AgentAttentionRepository implements AgentAttentionPort {
   const AgentAttentionRepository(this._db);
@@ -113,6 +114,9 @@ ORDER BY live, CASE WHEN live THEN array_position(
     AgentAttentionCursor? after,
     int limit,
   ) async {
+    await StatementReviewDeliveryRepository(
+      _db,
+    ).reconcile([principal.userId]);
     final grant = Variable.withString(principal.grantId);
     final lag = Variable.withString('${_lag.inSeconds} seconds');
     final window = await _db

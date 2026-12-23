@@ -13,6 +13,9 @@ part 'attention_models.freezed.dart';
 const kRequestForwardLapsedPresentationKey = 'request_forward_lapsed';
 const kRequestForwardOfferedPresentationKey = 'request_forward_offered';
 
+/// A statement about the recipient that waits for their approval.
+const kStatementReviewPresentationKey = 'statement_review_requested';
+
 /// Machine-checkable lifecycle for entries in `updates-event-contract.json`
 /// `eventClassifications` (schema ≥ 3).
 enum AttentionEventCatalogStatus {

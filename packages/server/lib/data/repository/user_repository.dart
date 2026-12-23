@@ -34,6 +34,7 @@ import 'closure_repository.dart';
 import 'forward_parent_chain_lock.dart';
 import 'owner_graph_unit_of_work.dart';
 import 'post_lock_repository.dart';
+import 'statement_review_delivery_repository.dart';
 import 'vote_user_friendship_lookup.dart';
 
 export 'package:tentura_server/domain/entity/user_entity.dart';
@@ -1192,5 +1193,6 @@ WHERE m.user_id = $1 AND m.undone_at IS NULL
     const projection = r'SELECT public.trust_project_pair($1, $2)';
     await _database.customStatement(projection, subjects);
     await _database.customStatement(projection, subjects.reversed.toList());
+    await StatementReviewDeliveryRepository(_database).reconcile(subjects);
   }
 }

@@ -28,9 +28,9 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
     return row.read<bool>('present');
   }
 
-  // Reads the columns ego, peer and context of the enclosing query. Caller
-  // values (including context) are always bound.
-  static const _mutualPeer = '''
+  /// Reads the columns ego, peer and context of the enclosing query. Caller
+  /// values (including context) are always bound.
+  static const mutualPeer = '''
 ego <> peer
   AND public.person_are_mutually_visible(ego, peer, context)
   AND NOT public.block_hides(ego, peer)
@@ -58,7 +58,7 @@ ego <> peer
 SELECT DISTINCT peer AS peer_id
 FROM unnest(\$3::text[]) AS c(peer)
 CROSS JOIN (SELECT \$1::text AS ego, \$2::text AS context) v
-WHERE $_mutualPeer
+WHERE $mutualPeer
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -163,7 +163,7 @@ ${pairs == null ? 'SELECT * FROM candidates' : _visibleStatements(pairs)}
 ), visible AS MATERIALIZED (
   SELECT ego, peer FROM distinct_pairs
   CROSS JOIN (SELECT \$5::text AS context) v
-  WHERE $_mutualPeer
+  WHERE $mutualPeer
 )
 SELECT * FROM candidates WHERE id NOT IN (
   SELECT id FROM required_pairs LEFT JOIN visible USING (ego, peer)

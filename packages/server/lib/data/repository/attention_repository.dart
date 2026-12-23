@@ -19,6 +19,7 @@ import '../database/sql/help_offer_settlement_sql.dart';
 import '../database/tentura_db.dart';
 import 'attention_dismissible_sql.dart';
 import 'field_open_sql.dart';
+import 'statement_review_delivery_repository.dart';
 
 @Singleton(as: AttentionQueryPort)
 class AttentionRepository implements AttentionQueryPort {
@@ -259,6 +260,7 @@ ORDER BY beacon_id, created_at DESC, id DESC
   Future<AttentionSurfaceSummary> surfaceSummary({
     required String accountId,
   }) async {
+    await StatementReviewDeliveryRepository(_database).reconcile([accountId]);
     await _settleStaleHelpOfferObligations(accountId);
     final row = await _database
         .customSelect(
@@ -870,6 +872,7 @@ page_stream AS (
     AttentionSurface? surface,
     int limit = 50,
   }) async {
+    await StatementReviewDeliveryRepository(_database).reconcile([accountId]);
     final boundedLimit = limit.clamp(1, 100);
     final variables = <Variable>[
       Variable<String>(accountId),
@@ -1877,7 +1880,15 @@ WHERE ii.user_id = \$1
       '''
 UPDATE public.notification_outbox outbox
 SET
-  seen_at = COALESCE(outbox.seen_at, now())
+  seen_at = COALESCE(outbox.seen_at, now()),
+  -- A review stays listed until it is decided, so having seen it is all that
+  -- ends its count. Every other receipt is cleared separately (D02).
+  cleared_at = CASE
+    WHEN outbox.presentation_key = '$kStatementReviewPresentationKey'
+    THEN COALESCE(outbox.cleared_at, now()) ELSE outbox.cleared_at END,
+  clear_reason = CASE
+    WHEN outbox.presentation_key = '$kStatementReviewPresentationKey'
+    THEN COALESCE(outbox.clear_reason, 'explicit') ELSE outbox.clear_reason END
 WHERE outbox.account_id = \$1
   AND outbox.seen_at IS NULL
   AND outbox.id IN ($placeholders)

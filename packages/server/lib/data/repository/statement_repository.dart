@@ -10,6 +10,7 @@ import 'package:tentura_server/utils/id.dart';
 import '../database/db_pipeline_trace.dart';
 import '../database/postgres_advisory_lock.dart';
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 import 'statement_revision_projection.dart';
 
 @LazySingleton(as: StatementRepositoryPort)
@@ -302,6 +303,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
       r'INSERT INTO public.statement_change (statement_id, revision_id, kind) VALUES ($1, $2, $3)',
       [target.statementId, revisionId, target.change],
     );
+    await _deliverReview(target.statementId);
     return (statementId: target.statementId, revisionId: revisionId);
   });
 
@@ -443,7 +445,12 @@ WHERE statement_id = $1 AND id = $2 AND created_at > $4::timestamptz
       ],
     );
     if (inserted == 0) throw const IdNotFoundException();
+    await _deliverReview(statementId);
   }
+
+  /// Updates the subject's Activity with the change that caused it.
+  Future<void> _deliverReview(String statementId) =>
+      StatementReviewDeliveryRepository(_db).reconcileStatement(statementId);
 
   @override
   Future<void> respond({
@@ -496,5 +503,6 @@ SELECT id, current_revision_id, 'withdrawn' FROM withdrawn
 ''',
       [statementId, actorId],
     );
+    await _deliverReview(statementId);
   });
 }
