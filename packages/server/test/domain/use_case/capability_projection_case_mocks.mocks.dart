@@ -16,8 +16,10 @@ import 'package:tentura_server/domain/port/pair_block_query_port.dart' as _i9;
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart'
     as _i10;
 import 'package:tentura_server/domain/port/routing_mute_port.dart' as _i8;
-import 'package:tentura_server/domain/port/user_block_repository_port.dart'
+import 'package:tentura_server/domain/port/statement_repository_port.dart'
     as _i11;
+import 'package:tentura_server/domain/port/user_block_repository_port.dart'
+    as _i12;
 import 'package:tentura_server/domain/port/witness_window_port.dart' as _i4;
 
 // ignore_for_file: type=lint
@@ -369,6 +371,82 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i5.Future<Set<String>>);
 
   @override
+  _i5.Future<List<_i11.StatementRevisionView>> discoverStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#discoverStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
+              <_i11.StatementRevisionView>[],
+            ),
+          )
+          as _i5.Future<List<_i11.StatementRevisionView>>);
+
+  @override
+  _i5.Future<List<_i11.StatementRevisionView>> readOwnedStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readOwnedStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
+              <_i11.StatementRevisionView>[],
+            ),
+          )
+          as _i5.Future<List<_i11.StatementRevisionView>>);
+
+  @override
+  _i5.Future<List<_i11.StatementRevisionView>> readSelfDescriptions({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readSelfDescriptions, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
+              <_i11.StatementRevisionView>[],
+            ),
+          )
+          as _i5.Future<List<_i11.StatementRevisionView>>);
+
+  @override
+  _i5.Future<List<_i11.StatementRevisionView>> readStatementsForReview({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readStatementsForReview, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
+              <_i11.StatementRevisionView>[],
+            ),
+          )
+          as _i5.Future<List<_i11.StatementRevisionView>>);
+
+  @override
   _i5.Future<Set<String>> bondPeerIds({required String? viewerId}) =>
       (super.noSuchMethod(
             Invocation.method(#bondPeerIds, [], {#viewerId: viewerId}),
@@ -460,7 +538,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockUserBlockRepositoryPort extends _i1.Mock
-    implements _i11.UserBlockRepositoryPort {
+    implements _i12.UserBlockRepositoryPort {
   MockUserBlockRepositoryPort() {
     _i1.throwOnMissingStub(this);
   }

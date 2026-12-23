@@ -38,6 +38,8 @@ import 'package:tentura_server/domain/port/help_offer_repository_port.dart'
 import 'package:tentura_server/domain/port/inbox_repository_port.dart' as _i23;
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart'
     as _i25;
+import 'package:tentura_server/domain/port/statement_repository_port.dart'
+    as _i26;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -1983,6 +1985,82 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
             returnValue: _i3.Future<Set<String>>.value(<String>{}),
           )
           as _i3.Future<Set<String>>);
+
+  @override
+  _i3.Future<List<_i26.StatementRevisionView>> discoverStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#discoverStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.StatementRevisionView>>.value(
+              <_i26.StatementRevisionView>[],
+            ),
+          )
+          as _i3.Future<List<_i26.StatementRevisionView>>);
+
+  @override
+  _i3.Future<List<_i26.StatementRevisionView>> readOwnedStatements({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readOwnedStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.StatementRevisionView>>.value(
+              <_i26.StatementRevisionView>[],
+            ),
+          )
+          as _i3.Future<List<_i26.StatementRevisionView>>);
+
+  @override
+  _i3.Future<List<_i26.StatementRevisionView>> readSelfDescriptions({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readSelfDescriptions, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.StatementRevisionView>>.value(
+              <_i26.StatementRevisionView>[],
+            ),
+          )
+          as _i3.Future<List<_i26.StatementRevisionView>>);
+
+  @override
+  _i3.Future<List<_i26.StatementRevisionView>> readStatementsForReview({
+    required String? viewerId,
+    required String? context,
+    required List<({String authorId, String revisionId, String subjectId})>?
+    candidates,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#readStatementsForReview, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #candidates: candidates,
+            }),
+            returnValue: _i3.Future<List<_i26.StatementRevisionView>>.value(
+              <_i26.StatementRevisionView>[],
+            ),
+          )
+          as _i3.Future<List<_i26.StatementRevisionView>>);
 
   @override
   _i3.Future<Set<String>> bondPeerIds({required String? viewerId}) =>
