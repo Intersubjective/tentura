@@ -1,4 +1,9 @@
 {
+  "tentura-ma0nh": {
+    "cwd": ".",
+    "executor": "scripts/check-access-plan-migration-scope.sh",
+    "argv": []
+  },
   "tentura-lvsg": {
     "cwd": "packages/server",
     "executor": "scripts/run-alloy-verification-tentura-lvsg.sh",
