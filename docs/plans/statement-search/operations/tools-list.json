@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "owner": "X04",
   "status": "current",
   "name": "tools/list",
@@ -218,7 +218,11 @@
         "tentura_fact_pin": "e42e997f396a6dce38c38f7162721a8e5018e3b34a5647059f29cc75e9bfd849",
         "tentura_fact_remove": "ec18ef944a8a8625d8b0cda62f1fde03deb48dc3a8a3ed07552556cef8793448",
         "tentura_fact_restore": "d52fda883306ae7166136c8ba5f5e942589f0c28d5cdc95129b673ec0e3f4011",
-        "tentura_fact_set_visibility": "02ef8e4a7be3ec58a4e593e369f50b78c8d299b9a37253b253f4f4dfd0d56e6b"
+        "tentura_fact_set_visibility": "02ef8e4a7be3ec58a4e593e369f50b78c8d299b9a37253b253f4f4dfd0d56e6b",
+        "tentura_fact_copy": "fab6a66aef3f3b958ad6dbfdff5385e29ac56bbdb5f12addcc5b142fc596e286",
+        "tentura_fact_save": "3c89cb98679596389002c338ceda4e028c27c68921f96ce916cb79215d210709",
+        "tentura_fact_unsave": "e9ca4b19f5656ccc621804d25fe5e3cf659ed261091fe54bf9eda247c4f15c90",
+        "tentura_facts_saved": "f432e05f3741611d21d14aefa60cc0d9d0958a8876fb6b955220642ec65c7dc3"
       }
     },
     "2026-07-28": {
@@ -431,7 +435,11 @@
         "tentura_fact_pin": "e42e997f396a6dce38c38f7162721a8e5018e3b34a5647059f29cc75e9bfd849",
         "tentura_fact_remove": "ec18ef944a8a8625d8b0cda62f1fde03deb48dc3a8a3ed07552556cef8793448",
         "tentura_fact_restore": "d52fda883306ae7166136c8ba5f5e942589f0c28d5cdc95129b673ec0e3f4011",
-        "tentura_fact_set_visibility": "02ef8e4a7be3ec58a4e593e369f50b78c8d299b9a37253b253f4f4dfd0d56e6b"
+        "tentura_fact_set_visibility": "02ef8e4a7be3ec58a4e593e369f50b78c8d299b9a37253b253f4f4dfd0d56e6b",
+        "tentura_fact_copy": "fab6a66aef3f3b958ad6dbfdff5385e29ac56bbdb5f12addcc5b142fc596e286",
+        "tentura_fact_save": "3c89cb98679596389002c338ceda4e028c27c68921f96ce916cb79215d210709",
+        "tentura_fact_unsave": "e9ca4b19f5656ccc621804d25fe5e3cf659ed261091fe54bf9eda247c4f15c90",
+        "tentura_facts_saved": "f432e05f3741611d21d14aefa60cc0d9d0958a8876fb6b955220642ec65c7dc3"
       }
     }
   }

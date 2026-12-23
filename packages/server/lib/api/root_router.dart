@@ -775,7 +775,10 @@ class RootRouter {
           ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
           for (final write in FactWrite.values)
-            write.name: write.tool(GetIt.I<BeaconFactCardCase>()),
+            write.name: write.tool(
+              GetIt.I<BeaconFactCardCase>(),
+              GetIt.I<SavedFactCase>(),
+            ),
           ...mcpMedia(
             GetIt.I<PostCase>(),
             GetIt.I<BeaconRoomCase>(),
@@ -842,6 +845,7 @@ class RootRouter {
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
+        facts: GetIt.I<BeaconFactCardCase>(),
         factRevisionText: agentBeacons.factRevisionText,
         people: GetIt.I<PhantomCase>(),
         posts: GetIt.I<PostCase>(),

@@ -13,6 +13,7 @@ import 'package:tentura_server/domain/policy/agent_exfiltration_policy.dart';
 import 'package:tentura_server/domain/port/agent_budget_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
@@ -95,6 +96,7 @@ final class McpToolCall {
     this._requests,
     this._people,
     this._posts,
+    this._facts,
     this._factRevisionText,
   }) : _mac = Hmac(
          sha256,
@@ -108,6 +110,7 @@ final class McpToolCall {
   final McpRequestWrites? _requests;
   final PhantomCase? _people;
   final PostCase? _posts;
+  final BeaconFactCardCase? _facts;
   final Future<String?> Function(
     String userId,
     String requestId,
@@ -156,7 +159,9 @@ final class McpToolCall {
     final outwardEdit = invitation?.outward ?? knowledgeEditIsOutward(name);
     final post = mcpPostChanges[name];
     final forward = forwardWrites[name];
+    final fact = factWrites[name];
     final privateEdit =
+        fact?.private == true ||
         outwardEdit == false ||
         post?.private == true ||
         forward?.private == true;
@@ -197,7 +202,6 @@ final class McpToolCall {
         ? _statePattern.firstMatch(token)
         : null;
     final echoedId = state?.group(1);
-    final fact = factWrites[name];
     final planWrite = name.startsWith(mcpPlanWritePrefix);
     final reviewWrite = name == mcpReviewAct || name == mcpReviewRevoke;
     // Persist only the released member ID. A missing ID replays as null,
@@ -268,7 +272,32 @@ final class McpToolCall {
         return _result(refusal.output, error: true);
       }
     }
-    var attachedNames = const <String>[];
+    var outwardText = const <String>[];
+    if (fact == FactWrite.copy) {
+      // The client supplies only the two IDs. Sign the authorized head, not
+      // its text. A completed retry uses the original revision even if the
+      // source has since changed or disappeared.
+      final source = business['fact_id'];
+      if (business.length != 2 ||
+          source is! String ||
+          business['request_id'] is! String) {
+        throw const FormatException('Expected fact_id and request_id');
+      }
+      final done = await operations.completedResult(key);
+      if (done == null) {
+        final facts = _facts;
+        if (facts == null) throw StateError('Fact tools unavailable');
+        try {
+          final preview = await facts.copyPreview(source, principal.userId);
+          business = {...business, 'revisionSeq': preview.seq};
+          outwardText = preview.text;
+        } on FactCopySourceUnavailableException {
+          return _result(requestShareUnavailable.output, error: true);
+        }
+      } else {
+        business = {...business, 'revisionSeq': done.fields['revisionSeq']};
+      }
+    }
     if (name == mcpPostPublishName) {
       // The draft's files go out with the Post, so the confirmation and the
       // private-text check cover them, never a caller-supplied list.
@@ -279,7 +308,7 @@ final class McpToolCall {
         principal.userId,
         business['post_id'],
       );
-      attachedNames = [for (final file in files) file.upload.displayName];
+      outwardText = [for (final file in files) file.upload.displayName];
       // Publishing empties the draft: a repeat is bound to the files it sent.
       // Read after the draft, so a publication between the two is seen here.
       final done = await operations.completedResult(key);
@@ -356,7 +385,7 @@ final class McpToolCall {
         tool.openWorldHint && !trustWrite && name != mcpOnboardingResumeName
         ? await _checkOutwardText(principal.userId, [
             ...business.values,
-            attachedNames,
+            outwardText,
             revisionText,
           ])
         : null;
@@ -415,6 +444,12 @@ final class McpToolCall {
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         AgentOperationResult audit(Map<String, Object?> output) {
+          if (fact == FactWrite.copy) {
+            return AgentOperationResult({
+              ...output,
+              'revisionSeq': business['revisionSeq'],
+            });
+          }
           if (support) {
             return AgentOperationResult({
               'request_id': output['request_id'],
@@ -623,6 +658,12 @@ final class McpToolCall {
           {...result.fields}..remove(mcpPostAttachmentIds),
         );
       case AgentOperationDone(:final result):
+        if (fact == FactWrite.copy) {
+          return _resultWithNotice(
+            tool,
+            {...result.fields}..remove('revisionSeq'),
+          );
+        }
         if (support) {
           return _resultWithNotice(tool, {
             'request_id': result.fields['request_id'],

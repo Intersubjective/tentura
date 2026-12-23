@@ -93,6 +93,7 @@
     "attachment_inline_required",
     "already_pinned",
     "fact_removed",
+    "saved_fact_limit_reached",
     "fact_not_editable"
   ],
   "restrictions": [
@@ -3515,6 +3516,69 @@
         "request_unavailable",
         "fact_not_editable"
       ]
+    },
+    "tentura_fact_copy": {
+      "kind": "outward",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "fact_not_editable",
+        "attachment_unavailable"
+      ]
+    },
+    "tentura_fact_save": {
+      "kind": "private",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "request_unavailable",
+        "saved_fact_limit_reached"
+      ]
+    },
+    "tentura_facts_saved": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_fact_unsave": {
+      "kind": "private",
+      "scopes": [
+        "discussions.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress"
+      ]
     }
   },
   "rows": [
@@ -4488,16 +4552,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardCopy",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_fact_card.dart#MutationFactCard.beaconFactCardCopy",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconFactCardCopy in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_copy.graphql",
-      "outputSchema": "selection set of BeaconFactCardCopy (BeaconFactCardCopy) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_copy.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_copy_endpoint_pg_test.dart"
+      "authorization": "MCP discussions.write; BeaconFactCardCase checks readable source and writable destination",
+      "inputSchema": "tentura_fact_copy inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_copy outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_copy"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f03_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardCorrect",
@@ -4675,16 +4746,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardSave",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_saved_fact.dart#MutationSavedFact.beaconFactCardSave",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconFactCardSave in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_save.graphql",
-      "outputSchema": "selection set of BeaconFactCardSave (BeaconFactCardSave) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_save.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_save_endpoint_pg_test.dart"
+      "authorization": "MCP discussions.write; SavedFactCase checks current visibility and personal limit",
+      "inputSchema": "tentura_fact_save inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_save outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_save"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f03_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardSavedList",
@@ -4692,16 +4770,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardSavedList",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_saved_fact.dart#QuerySavedFact.beaconFactCardSavedList",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconFactCardSavedList in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_saved_list.graphql",
-      "outputSchema": "selection set of BeaconFactCardSavedList (BeaconFactCardSavedList) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_saved_list.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_saved_list_endpoint_pg_test.dart"
+      "authorization": "MCP tentura.read; SavedFactCase lists own pointers with current read access",
+      "inputSchema": "tentura_facts_saved inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_facts_saved outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_facts_saved"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f03_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCardSearch",
@@ -4757,16 +4842,23 @@
       "surface": "GraphQL",
       "operation": "BeaconFactCardUnsave",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_fact_card_repository.dart",
-      "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
+      "transport": "GraphQL POST /api/v2/graphql and MCP POST /mcp",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_saved_fact.dart#MutationSavedFact.beaconFactCardUnsave",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconFactCardUnsave in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_unsave.graphql",
-      "outputSchema": "selection set of BeaconFactCardUnsave (BeaconFactCardUnsave) in packages/client/lib/features/beacon_threads/data/gql/beacon_fact_card_unsave.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "F03",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_save_endpoint_pg_test.dart"
+      "authorization": "MCP discussions.write; SavedFactCase removes only the caller’s pointer",
+      "inputSchema": "tentura_fact_unsave inputSchema in docs/plans/mcp-legacy-schemas.json",
+      "outputSchema": "tentura_fact_unsave outputSchema in docs/plans/mcp-legacy-schemas.json",
+      "tools": [
+        "tentura_fact_unsave"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "testPath": "packages/server/test/agent/parity/f03_pg_test.dart"
     },
     {
       "id": "gql.BeaconFactCopyDestinations",

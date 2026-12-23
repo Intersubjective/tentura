@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `f01_pg_test.dart` (scoped Fact reads) and `f02_pg_test.dart` (Fact writes and quotes). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes) and `f03_pg_test.dart` (copying and saving Facts). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 231 |
+| full | 235 |
 | partial | 51 |
-| missing | 88 |
+| missing | 84 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 206, partial 34, missing 78, excluded 19
+- GraphQL: full 210, partial 34, missing 74, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
 - non-GQL: full 12, partial 15, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -362,6 +362,15 @@ Evidence: `packages/server/test/agent/parity/f01_pg_test.dart`. Run `scripts/run
 
 Evidence: `packages/server/test/agent/parity/f02_pg_test.dart`. Run `scripts/run_tests.sh server-files test/agent/parity/f02_pg_test.dart` for HTTP MCP, GraphQL and PostgreSQL parity, including immutable revision quotes in `tentura_discussion_post`, Questions isolation, confirmation and replay.
 
+## F03 Copy and save Facts
+
+- `gql.BeaconFactCardCopy` full: Beacon Fact Card Copy (mutation, beacon_threads) — `tentura_fact_copy` (discussions.write)
+- `gql.BeaconFactCardSave` full: Beacon Fact Card Save (mutation, beacon_threads) — `tentura_fact_save` (discussions.write)
+- `gql.BeaconFactCardSavedList` full: Beacon Fact Card Saved List (query, beacon_threads) — `tentura_facts_saved` (tentura.read)
+- `gql.BeaconFactCardUnsave` full: Beacon Fact Card Unsave (mutation, beacon_threads) — `tentura_fact_unsave` (discussions.write)
+
+Evidence: `packages/server/test/agent/parity/f03_pg_test.dart`. Run `scripts/run_tests.sh server-files test/agent/parity/f03_pg_test.dart` for HTTP MCP, PostgreSQL and app GraphQL comparisons. Personal saves spend no outward units; `saved_fact_limit_reached` means the list has 200 pointers. Unavailable entries retain only their ID and availability. Copying is outward, including into own drafts. The tests cover confirmation, replay, per-user limits, access loss, duplicate races, independent histories and attachment ownership.
+
 ## Missing work
 
 Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
@@ -568,13 +577,6 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 
 - `gql.BeaconSetMedia` partial: `tentura_request_media_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_media_set_pg_test.dart`. MCP supports ordered images and photo or symbol covers; uploading a separate cropped thumbnail stays in the app.
 - `gql.SetBeaconStatus` partial: `tentura_request_status_set` (requests.write). Evidence: `packages/server/test/agent/requests/mcp_request_status_pg_test.dart`. MCP is author-only; use reopen before selecting a help status in Final check.
-
-### F03 Copy and save Facts
-
-- `gql.BeaconFactCardCopy` missing: Beacon Fact Card Copy (mutation, beacon_threads)
-- `gql.BeaconFactCardSave` missing: Beacon Fact Card Save (mutation, beacon_threads)
-- `gql.BeaconFactCardSavedList` missing: Beacon Fact Card Saved List (query, beacon_threads)
-- `gql.BeaconFactCardUnsave` missing: Beacon Fact Card Unsave (mutation, beacon_threads)
 
 ### H01 Create and navigate child Requests
 

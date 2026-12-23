@@ -48,6 +48,14 @@ On `conflict`, reread `tentura_fact_get`, reconcile the changes and reapply only
 
 For an exact quote, send both `quoted_fact_id` and `quoted_fact_revision_seq` in a new `tentura_discussion_post` with `scope: discussion`; `body` may be empty. Never quote in an edit or in Questions, or pin from Questions.
 
+## Saving and copying Facts
+
+Use `discussions.write` and a fresh `operation_id` for each change. `tentura_fact_save` takes `request_id` and `fact_id` and privately saves a pointer, not a copy. `saved_fact_limit_reached` means the saved list is full (200 Facts). Use `tentura_fact_unsave` with `fact_id` and no `request_id` to free a slot, even after losing access.
+
+With `tentura.read`, `tentura_facts_saved` lists the latest text, newest save first. Page with `limit` (1–100) and `cursor` from `nextCursor`. An unavailable saved entry shows only `factCardId` and `available: false`, with no reason. Do not guess why.
+
+With approval, send the source `fact_id` and destination `request_id` to `tentura_fact_copy`. The discussion-only copy starts at revision 1 and does not follow changes to the source. `created` returns the new `fact_id`; `alreadyThere` returns the existing copy’s ID. Copying is outward even into your own draft. On `confirmation_required`, ask before retrying the same operation with `confirm: true`.
+
 ## Plans and obligations
 
 With `tentura.read`, the author, stewards and admitted participants can read a Request's Plan using `tentura_request_plan` with `request_id`. Add `step_id` to inspect one current step, for example after a completion message. The `links` page lists visible child Requests and, with `discussions.read`, open and taken Batons. Page with `links_limit` and `links_cursor`. Use a Baton's `messageId` as `message_id` in `tentura_discussion_read`.

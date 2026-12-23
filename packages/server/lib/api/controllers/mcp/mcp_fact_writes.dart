@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/entity/fact_copy_outcome.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
+import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 
 import 'mcp_media.dart';
 import 'mcp_registry.dart';
@@ -49,6 +51,15 @@ enum FactWrite {
     ..._edit,
     'from_seq': _seq,
   }),
+  copy('tentura_fact_copy', 'Copy a Fact into a Request, Post or own draft', {
+    'fact_id': _string,
+  }),
+  save('tentura_fact_save', 'Save a personal pointer to a Fact', {
+    'fact_id': _string,
+  }),
+  unsave('tentura_fact_unsave', 'Drop a personal Fact pointer', {
+    'fact_id': _string,
+  }),
   attach('tentura_fact_attachment_add', 'Append an image to a Fact', {
     ..._edit,
     'file': mcpInlineFileSchema,
@@ -65,26 +76,41 @@ enum FactWrite {
   final Map<String, Object?> inputs;
   final Map<String, Object?> optional;
 
-  McpPrincipalTool tool(BeaconFactCardCase facts) {
-    final properties = {'request_id': _string, ...inputs, ...optional};
+  bool get private => this == save || this == unsave;
+
+  McpPrincipalTool tool(BeaconFactCardCase facts, SavedFactCase saved) {
+    final properties = {
+      if (this != unsave) 'request_id': _string,
+      ...inputs,
+      ...optional,
+    };
     final output = {
       'fact_id': _string,
+      if (this == copy)
+        'outcome': {
+          'type': 'string',
+          'enum': [for (final value in FactCopyOutcome.values) value.name],
+        },
       if (inputs.containsKey('base_revision_seq')) 'revisionSeq': _seq,
     };
     return (
       title: title,
       requiredScopes: const ['discussions.write'],
       readOnlyHint: false,
-      openWorldHint: this != remove,
+      openWorldHint: !private && this != remove,
       destructiveHint: this == remove,
       inputSchema: {
         'type': 'object',
         'properties': {
           ...properties,
           'operation_id': _string,
-          'confirm': const {'type': 'boolean'},
+          if (!private) 'confirm': const {'type': 'boolean'},
         },
-        'required': ['operation_id', 'request_id', ...inputs.keys],
+        'required': [
+          'operation_id',
+          if (this != unsave) 'request_id',
+          ...inputs.keys,
+        ],
         'additionalProperties': false,
       },
       outputSchema: {
@@ -93,15 +119,40 @@ enum FactWrite {
         'required': output.keys.toList(),
       },
       invoke: (agent, args) async {
-        if (args.keys.any((key) => !properties.containsKey(key))) {
+        if (args.keys.any(
+          (key) =>
+              !properties.containsKey(key) &&
+              !(this == copy && key == 'revisionSeq'),
+        )) {
           throw const FormatException('Unexpected Fact argument');
         }
         final owner = agent.principal.userId;
-        final request = _stringArg(args, 'request_id');
+        late final request = _stringArg(args, 'request_id');
         try {
           late final id = _stringArg(args, 'fact_id');
           final int? seq;
           switch (this) {
+            case copy:
+              final result = await facts.copy(
+                sourceFactCardId: id,
+                destinationBeaconId: request,
+                actorUserId: owner,
+                expectedSourceRevision: _revision(args, 'revisionSeq'),
+              );
+              return {
+                'fact_id': result.factCardId,
+                'outcome': result.outcome.name,
+              };
+            case save:
+              await saved.save(
+                beaconId: request,
+                factCardId: id,
+                userId: owner,
+              );
+              seq = null;
+            case unsave:
+              await saved.unsave(factCardId: id, userId: owner);
+              seq = null;
             case pin:
               final result = await facts.pin(
                 beaconId: request,
@@ -173,6 +224,10 @@ enum FactWrite {
               'code': 'conflict',
               'revisionSeq': currentSeq,
             },
+            FactCopyAttachmentUnavailableException() => {
+              'code': 'attachment_unavailable',
+            },
+            SavedFactLimitException() => {'code': 'saved_fact_limit_reached'},
             BeaconFactCardRemovedException() => {'code': 'fact_removed'},
             BeaconFactCardRateLimitedException() ||
             RateLimitedException() => {'code': 'rate_limited'},

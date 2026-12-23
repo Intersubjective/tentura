@@ -3,6 +3,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../entity/author_invite.dart';
 import '../entity/beacon_plan.dart';
+import '../entity/fact_copy_outcome.dart';
 import '../entity/post_bud.dart';
 
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
@@ -200,7 +201,8 @@ final class AgentOperationResult {
 
   static Object? _auditField(String field, Object? value) {
     if (field == 'outcome' &&
-            (PostBudInviteOutcome.values.any((e) => e.name == value) ||
+            (FactCopyOutcome.values.any((e) => e.name == value) ||
+                PostBudInviteOutcome.values.any((e) => e.name == value) ||
                 PlanSaveOutcomeKind.values.any((e) => e.name == value)) ||
         field == 'status' &&
             (AuthorInviteStatus.values.any((e) => e.name == value) ||

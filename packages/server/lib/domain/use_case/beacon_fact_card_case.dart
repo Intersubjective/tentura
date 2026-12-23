@@ -29,6 +29,7 @@ import 'package:tentura_server/domain/port/image_repository_port.dart';
 import 'package:tentura_server/domain/port/task_repository_port.dart';
 import 'package:tentura_server/domain/request_context.dart';
 import 'package:tentura_server/domain/use_case/room_write_guard.dart';
+import 'package:tentura_server/domain/util/image_object_key.dart';
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/utils/id.dart';
 import 'package:tentura_server/utils/postgres_sql_state.dart';
@@ -165,6 +166,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String sourceFactCardId,
     required String destinationBeaconId,
     required String actorUserId,
+    int? expectedSourceRevision,
   }) async {
     await _ensureCopyDestination(
       beaconId: destinationBeaconId,
@@ -184,6 +186,7 @@ final class BeaconFactCardCase extends UseCaseBase {
       actorUserId: actorUserId,
       destinationBeaconId: destinationBeaconId,
       skipUnavailable: false,
+      expectedSourceRevision: expectedSourceRevision,
     );
     if (alreadyThere[sourceFactCardId] case final existingId?) {
       return (factCardId: existingId, outcome: FactCopyOutcome.alreadyThere);
@@ -299,6 +302,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required bool skipUnavailable,
     String? destinationBeaconId,
     String? requiredSourceBeaconId,
+    int? expectedSourceRevision,
   }) async {
     final ids = sourceFactCardIds.toSet().toList();
     if (ids.length > kMaxFactCopySourcesPerCall) {
@@ -313,6 +317,8 @@ final class BeaconFactCardCase extends UseCaseBase {
     for (final id in ids) {
       final source = loaded[id];
       if (source != null &&
+          (expectedSourceRevision == null ||
+              source.headRevisionSeq == expectedSourceRevision) &&
           await _canCopyFrom(
             source,
             actorUserId: actorUserId,
@@ -349,6 +355,13 @@ final class BeaconFactCardCase extends UseCaseBase {
 
         final factBlobs = <String>[];
         final factFiles = <String>[];
+        // If the enclosing operation rolls back, so does the image GC
+        // enqueue. Track every new storage object for immediate cleanup.
+        void trackObject(String key) {
+          factFiles.add(key);
+          createdFiles.add(key);
+        }
+
         final attachments = <Map<String, Object?>>[];
         var dropFact = false;
         for (final a in source.attachments) {
@@ -366,8 +379,7 @@ final class BeaconFactCardCase extends UseCaseBase {
               if (!skipUnavailable) rethrow;
               continue;
             }
-            factFiles.add(newKey);
-            createdFiles.add(newKey);
+            trackObject(newKey);
             attachments.add({
               ...a.fields,
               'id': generateId('A'),
@@ -401,6 +413,7 @@ final class BeaconFactCardCase extends UseCaseBase {
           imageCount++;
           factBlobs.add(newImageId);
           created.add(newImageId);
+          trackObject(imageObjectKey(actorUserId, newImageId));
           attachments.add({
             ...a.fields,
             'id': generateId('A'),
@@ -496,6 +509,29 @@ final class BeaconFactCardCase extends UseCaseBase {
     };
   }
 
+  Future<FactCopySource> _copySource(String factId, String userId) async =>
+      _requireReadableSource(
+        (await _facts.loadCopySources(factCardIds: [factId])).firstOrNull,
+        userId,
+      );
+
+  /// Text that would leave the source room. Bind approval to this revision;
+  /// [copy] checks it again before preparing any files.
+  Future<({int seq, List<String> text})> copyPreview(
+    String factId,
+    String userId,
+  ) async {
+    final source = await _copySource(factId, userId);
+    return (
+      seq: source.headRevisionSeq,
+      text: [
+        source.headText,
+        for (final item in source.attachments)
+          if (item.fields['fileName'] case final String name) name,
+      ],
+    );
+  }
+
   /// Plan §5.4 CopyDestinations: the published, writable Requests and
   /// Posts [userId] can copy the fact into, most recently active first. Throws
   /// [FactCopySourceUnavailableException] unless the source is available.
@@ -503,12 +539,7 @@ final class BeaconFactCardCase extends UseCaseBase {
     required String sourceFactCardId,
     required String userId,
   }) async {
-    final source = await _requireReadableSource(
-      (await _facts.loadCopySources(
-        factCardIds: [sourceFactCardId],
-      )).firstOrNull,
-      userId,
-    );
+    final source = await _copySource(sourceFactCardId, userId);
     final rows = await _facts.listCopyDestinations(
       userId: userId,
       excludeBeaconId: source.beaconId,

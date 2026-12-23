@@ -1703,6 +1703,57 @@
         }
       ]
     },
+    "tentura_fact_copy": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "created",
+              "alreadyThere"
+            ]
+          }
+        },
+        "required": [
+          "fact_id",
+          "outcome"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy_fact_copy",
+          "request_id": "B0a1b2c3d4e5f",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_fact_copy_destinations": {
       "inputSchema": {
         "type": "object",
@@ -2168,6 +2219,46 @@
         }
       ]
     },
+    "tentura_fact_save": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "fact_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "request_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy_fact_save",
+          "request_id": "B0a1b2c3d4e5f",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_fact_search": {
       "inputSchema": {
         "type": "object",
@@ -2256,6 +2347,41 @@
         }
       ]
     },
+    "tentura_fact_unsave": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "fact_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "fact_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "operation_id": "legacy_fact_unsave",
+          "fact_id": "F0a1b2c3d4e5f"
+        }
+      ]
+    },
     "tentura_facts_list": {
       "inputSchema": {
         "type": "object",
@@ -2301,6 +2427,48 @@
       "legacyCalls": [
         {
           "request_id": "B0a1b2c3d4e5f"
+        }
+      ]
+    },
+    "tentura_facts_saved": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "limit": 10
         }
       ]
     },

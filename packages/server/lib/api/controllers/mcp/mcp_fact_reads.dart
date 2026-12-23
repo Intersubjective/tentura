@@ -52,6 +52,38 @@ extension _FactReads on McpPeopleReads {
       optional: McpPeopleReads._pageProperties,
       output: _factPage,
     ),
+    'tentura_facts_saved': _factTool(
+      'List personal saved Facts, newest save first',
+      (agent, args) async {
+        final page = _pageRequest(agent, args, 'mcp-facts-saved');
+        final rows = await _savedFacts.list(userId: agent.user.id);
+        final (:items, :nextCursor) = _anchoredPage(
+          page,
+          rows,
+          (r) => r['factCardId'].toString(),
+        );
+        return {
+          'items': [
+            for (final row in items)
+              {
+                'factCardId': row['factCardId'],
+                'available': row['available'],
+                if (row['available'] == true) ...{
+                  'beaconId': row['beaconId'],
+                  'beaconKind': row['beaconKind'],
+                  if (row['factText'] case final String text)
+                    'factText': _authored(text, null, null),
+                  'attachments': _factAttachments(row),
+                },
+              },
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      inputs: const {},
+      optional: McpPeopleReads._pageProperties,
+      output: _factPage,
+    ),
     'tentura_fact_get': _factTool(
       'Read a current fact and its attachment metadata',
       (agent, args) async {
@@ -200,21 +232,25 @@ McpPrincipalTool _factTool(
 // Project only public fields: the app snapshot also includes storage locators
 // and the source message, neither of which belongs in a Fact read.
 _Json _factView(_Json row) {
-  final files = _decodedJson(row['attachmentsJson'], const <Object?>[]);
   final author = row['lastEditedBy'] ?? row['pinnedBy'];
   return {
     for (final key in _factFields.keys)
       if (key != 'attachments' && key != 'factText') key: row[key],
     if (row['factText'] case final String text)
       'factText': _authored(text, author is String ? author : null, null),
-    'attachments': [
-      if (files is List<Object?>)
-        for (final file in files.whereType<_Json>())
-          {
-            for (final key in _readAttachmentFields.keys) key: file[key],
-          },
-    ],
+    'attachments': _factAttachments(row),
   };
+}
+
+List<_Json> _factAttachments(_Json row) {
+  final files = _decodedJson(row['attachmentsJson'], const <Object?>[]);
+  return [
+    if (files is List<Object?>)
+      for (final file in files.whereType<_Json>())
+        {
+          for (final key in _readAttachmentFields.keys) key: file[key],
+        },
+  ];
 }
 
 _Json _factEntry(BeaconFactHistoryEntry entry) => {
