@@ -119,7 +119,7 @@ WHERE $_mutualPeer
         .customSelect(
           '''
 WITH candidates AS MATERIALIZED (
-${statementRevisionSelect(forReader: true)}
+$visibleStatementSelect
 JOIN unnest(\$2::text[], \$3::text[], \$4::text[]) AS input(revision, author, subject)
   ON (r.id, s.author_id, s.subject_id) = (input.revision, input.author, input.subject)
 JOIN public."user" author ON author.id = s.author_id

@@ -13,6 +13,7 @@ enum GeneralExceptionCode {
   rateLimitedException,
   phantomCapReached,
   phantomJoining,
+  statementRevisionStale,
 }
 
 class GeneralExceptionCodes extends ExceptionCodes {

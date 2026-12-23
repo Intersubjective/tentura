@@ -62,6 +62,53 @@ final class VisibleStatementRevision extends StatementRevisionView {
   final String? requestTitle;
 }
 
+enum OwnStatementStatus { submitted, published }
+
+/// All an author learns about a submission. It deliberately carries no
+/// review, delivery or visibility state.
+base class StatementReceipt {
+  const StatementReceipt({
+    required this.statementId,
+    required this.revisionId,
+    required this.subjectId,
+    required this.status,
+    required this.submittedAt,
+  });
+
+  final String statementId;
+  final String revisionId;
+
+  /// The reference the author supplied, whether or not it is an account.
+  final String subjectId;
+  final OwnStatementStatus status;
+  final DateTime submittedAt;
+
+  /// A published self-description awaits no review, so it does not expire.
+  DateTime? get expiresAt => switch (status) {
+    OwnStatementStatus.submitted => submittedAt.add(statementPendingExpiry),
+    OwnStatementStatus.published => null,
+  };
+}
+
+final class OwnStatement extends StatementReceipt {
+  OwnStatement(
+    StatementReceipt receipt, {
+    required this.text,
+    required this.request,
+  }) : super(
+         statementId: receipt.statementId,
+         revisionId: receipt.revisionId,
+         subjectId: receipt.subjectId,
+         status: receipt.status,
+         submittedAt: receipt.submittedAt,
+       );
+
+  final String text;
+
+  /// Absent when the pair no longer shares the linked Request.
+  final StatementRequest? request;
+}
+
 /// Internal storage primitives. Callers authorize the subject's decision and
 /// optional response together in the same unit of work.
 abstract interface class StatementRepositoryPort {
@@ -86,6 +133,18 @@ abstract interface class StatementRepositoryPort {
     required String subjectId,
     required String submissionKey,
   });
+
+  /// Makes the author's other writes wait for the current transaction, then
+  /// returns what an earlier one with this key has saved.
+  Future<StatementReceipt?> findSubmission({
+    required String authorId,
+    required String submissionKey,
+  });
+
+  Future<StatementReceipt> readReceipt(String revisionId);
+
+  /// Current, not withdrawn, newest submission first.
+  Future<List<OwnStatement>> listOwn(String authorId);
 
   Future<StatementIds> create({
     required String authorId,

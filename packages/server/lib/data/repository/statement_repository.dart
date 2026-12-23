@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
 import 'package:injectable/injectable.dart';
+import 'package:postgres/postgres.dart' show Type, TypedValue;
 
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
@@ -46,13 +47,14 @@ final class StatementRepository implements StatementRepositoryPort {
         .customSelect(
           '''
 SELECT b.id, b.title FROM public.beacon b
-WHERE ${sharedRequestPredicate(r'$1', r'$2')}
-  ${id == null ? 'ORDER BY b.created_at DESC, b.id' : r'AND b.id = $3'}
+CROSS JOIN (SELECT \$1::text AS author_id, \$2::text AS subject_id) s
+WHERE $sharedRequestPredicate AND (\$3::text IS NULL OR b.id = \$3)
+ORDER BY b.created_at DESC, b.id
 ''',
           variables: [
             Variable.withString(authorId),
             Variable.withString(subjectId),
-            if (id != null) Variable.withString(id),
+            Variable<String>(id),
           ],
         )
         .get();
@@ -70,7 +72,7 @@ WHERE ${sharedRequestPredicate(r'$1', r'$2')}
   }) => _db.withJoinedTransaction(() async {
     // Take the same author lock as _submit before reading the window. A
     // separate statement after the lock sees the previous writer's commit.
-    await lockAdvisoryScope(_db, 'statement:$authorId');
+    await _lockAuthor(authorId);
     final reservations = _db.statementReservations;
     final previous =
         await (_db.select(reservations)..where(
@@ -80,7 +82,9 @@ WHERE ${sharedRequestPredicate(r'$1', r'$2')}
             ))
             .getSingleOrNull();
     if (previous != null) {
-      if (previous.subjectId != subjectId) throw const IdWrongException();
+      if ((previous.subjectId ?? previous.unavailableSubjectId) != subjectId) {
+        throw const IdWrongException();
+      }
       return;
     }
     final now = clock.now().toUtc();
@@ -88,9 +92,10 @@ WHERE ${sharedRequestPredicate(r'$1', r'$2')}
         .customSelect(
           r'''
 SELECT count(*) FILTER (WHERE created_at > $3::timestamptz) AS daily,
-       count(*) FILTER (WHERE subject_id = $2) AS pair,
-       count(*) FILTER (WHERE subject_id = $2 AND created_at > $4::timestamptz) AS cooling
+       count(*) FILTER (WHERE subject = $2) AS pair,
+       count(*) FILTER (WHERE subject = $2 AND created_at > $4::timestamptz) AS cooling
 FROM public.statement_reservation
+CROSS JOIN LATERAL (SELECT COALESCE(subject_id, unavailable_subject_id) AS subject) reference
 WHERE author_id = $1 AND created_at > $5::timestamptz
 ''',
           variables: [
@@ -107,17 +112,86 @@ WHERE author_id = $1 AND created_at > $5::timestamptz
         counts.read<int>('cooling') != 0) {
       throw const RateLimitedException();
     }
+    final subject = await _resolveSubject(subjectId);
     await _db
         .into(reservations)
         .insert(
           StatementReservationsCompanion.insert(
             authorId: authorId,
-            subjectId: subjectId,
+            subjectId: Value(subject.accountId),
+            unavailableSubjectId: Value(subject.unavailableId),
             submissionKey: submissionKey,
             createdAt: Value(PgDateTime(now)),
           ),
         );
   });
+
+  // All writes of one author are serialized, so what one of them reads stays
+  // true until it commits.
+  Future<void> _lockAuthor(String authorId) =>
+      lockAdvisoryScope(_db, 'statement:$authorId');
+
+  // Lock the account so that it cannot be deleted before the insert.
+  Future<({String? accountId, String? unavailableId})> _resolveSubject(
+    String subjectId,
+  ) async {
+    final account = await _db
+        .customSelect(
+          r'SELECT id FROM public."user" WHERE id = $1 FOR KEY SHARE',
+          variables: [Variable.withString(subjectId)],
+        )
+        .getSingleOrNull();
+    return account == null
+        ? (accountId: null, unavailableId: subjectId)
+        : (accountId: subjectId, unavailableId: null);
+  }
+
+  @override
+  Future<StatementReceipt?> findSubmission({
+    required String authorId,
+    required String submissionKey,
+  }) => _db.withJoinedTransaction(() async {
+    await _lockAuthor(authorId);
+    final row = await _db
+        .customSelect(
+          '''
+$statementRevisionSelect
+WHERE r.author_id = \$1 AND r.submission_key = \$2
+''',
+          variables: [
+            Variable.withString(authorId),
+            Variable.withString(submissionKey),
+          ],
+        )
+        .getSingleOrNull();
+    return row == null ? null : statementReceiptFromRow(row);
+  });
+
+  @override
+  Future<StatementReceipt> readReceipt(String revisionId) async =>
+      statementReceiptFromRow(await _revision(revisionId).getSingle());
+
+  @override
+  Future<List<OwnStatement>> listOwn(String authorId) async {
+    final rows = await _db
+        .customSelect(
+          '''
+$visibleStatementSelect
+WHERE s.author_id = \$1 AND r.id = s.current_revision_id AND s.withdrawn_at IS NULL
+ORDER BY r.created_at DESC, r.id
+''',
+          variables: [Variable.withString(authorId)],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        OwnStatement(
+          statementReceiptFromRow(row),
+          text: row.read<String>('body'),
+          request: statementRequestFromRow(row),
+        ),
+    ];
+  }
 
   @override
   Future<StatementIds> create({
@@ -128,14 +202,26 @@ WHERE author_id = $1 AND created_at > $5::timestamptz
     String? requestId,
   }) => _submit(authorId, submissionKey, text, requestId, (revisionId) async {
     final id = generateId('S');
+    final subject = await _resolveSubject(subjectId);
     await _db.customStatement(
       r'''
-INSERT INTO public.attributed_statement (id, author_id, subject_id, current_revision_id)
-VALUES ($1, $2, $3, $4)
+INSERT INTO public.attributed_statement
+  (id, author_id, subject_id, unavailable_subject_id, current_revision_id)
+VALUES ($1, $2, $3, $4, $5)
 ''',
-      [id, authorId, subjectId, revisionId],
+      [
+        id,
+        authorId,
+        subject.accountId,
+        subject.unavailableId,
+        revisionId,
+      ],
     );
-    return (statementId: id, number: 1);
+    return (
+      statementId: id,
+      number: 1,
+      change: subjectId == authorId ? 'published' : 'submitted',
+    );
   });
 
   @override
@@ -165,6 +251,7 @@ RETURNING r.revision_number
     return (
       statementId: statementId,
       number: previous.read<int>('revision_number') + 1,
+      change: 'edited',
     );
   });
 
@@ -175,9 +262,10 @@ RETURNING r.revision_number
     String submissionKey,
     String text,
     String? requestId,
-    Future<({String statementId, int number})> Function(String) pointTo,
+    Future<({String statementId, int number, String change})> Function(String)
+    pointTo,
   ) => _privateWrite(() async {
-    await lockAdvisoryScope(_db, 'statement:$authorId');
+    await _lockAuthor(authorId);
     final previous =
         await (_db.select(_db.statementRevisions)..where(
               (r) =>
@@ -197,7 +285,7 @@ INSERT INTO public.statement_revision
 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
   SELECT created_at FROM public.statement_reservation
   WHERE author_id = $3 AND submission_key = $4
-), now()))
+), $8::timestamptz))
 ''',
       [
         revisionId,
@@ -207,7 +295,12 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
         target.number,
         text,
         requestId,
+        TypedValue(Type.timestampTz, clock.now().toUtc()),
       ],
+    );
+    await _db.customStatement(
+      r'INSERT INTO public.statement_change (statement_id, revision_id, kind) VALUES ($1, $2, $3)',
+      [target.statementId, revisionId, target.change],
     );
     return (statementId: target.statementId, revisionId: revisionId);
   });
@@ -222,7 +315,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
   Future<StatementRevisionView?> readCurrent(String statementId) => _readOne(
     _db.customSelect(
       '''
-${statementRevisionSelect(forReader: false)}
+$statementRevisionSelect
 WHERE s.id = \$1 AND r.id = s.current_revision_id
 ''',
       variables: [Variable.withString(statementId)],
@@ -230,14 +323,15 @@ WHERE s.id = \$1 AND r.id = s.current_revision_id
   );
 
   @override
-  Future<StatementRevisionView?> readRevision(String revisionId) => _readOne(
-    _db.customSelect(
-      '''
-${statementRevisionSelect(forReader: false)}
+  Future<StatementRevisionView?> readRevision(String revisionId) =>
+      _readOne(_revision(revisionId));
+
+  Selectable<QueryRow> _revision(String revisionId) => _db.customSelect(
+    '''
+$statementRevisionSelect
 WHERE r.id = \$1
 ''',
-      variables: [Variable.withString(revisionId)],
-    ),
+    variables: [Variable.withString(revisionId)],
   );
 
   Future<StatementRevisionView?> _readOne(Selectable<QueryRow> query) async {
@@ -304,11 +398,19 @@ WHERE r.revision_id = $1 AND s.author_id = $2
   Future<void> withdraw({
     required String statementId,
     required String actorId,
-  }) => _db.customStatement(
-    r'''
-UPDATE public.attributed_statement SET withdrawn_at = now()
-WHERE id = $1 AND author_id = $2 AND withdrawn_at IS NULL
+  }) => _db.withJoinedTransaction(() async {
+    await _lockAuthor(actorId);
+    await _db.customStatement(
+      r'''
+WITH withdrawn AS (
+  UPDATE public.attributed_statement SET withdrawn_at = now()
+  WHERE id = $1 AND author_id = $2 AND withdrawn_at IS NULL
+  RETURNING id, current_revision_id
+)
+INSERT INTO public.statement_change (statement_id, revision_id, kind)
+SELECT id, current_revision_id, 'withdrawn' FROM withdrawn
 ''',
-    [statementId, actorId],
-  );
+      [statementId, actorId],
+    );
+  });
 }

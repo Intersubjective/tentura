@@ -139,6 +139,7 @@ part 'tentura_db.g.dart';
     StatementDecisions,
     StatementResponses,
     StatementReportCopies,
+    StatementChanges,
     BeaconHelpOfferCoordinations,
     BeaconActivityEvents,
     BeaconFactCards,
