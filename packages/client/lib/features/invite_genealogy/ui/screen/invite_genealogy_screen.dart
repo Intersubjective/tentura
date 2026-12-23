@@ -50,8 +50,8 @@ class InviteGenealogyScreen extends StatelessWidget
     final compact = context.windowClass == WindowClass.compact;
     return GraphScaffold(
       leading: const AutoLeadingWithFallback(fallbackPath: kPathProfile),
-      minimumToolbarHeight:
-          compact && isBetween ? context.tt.appBarHeight + 24 : null,
+      // Beside the toolbar icons either title can take two lines on a phone.
+      minimumToolbarHeight: compact ? context.tt.appBarTwoLineHeight : null,
       title: InviteGenealogyTitle(
         text: isBetween
             ? l10n.inviteGenealogyBetweenTitle

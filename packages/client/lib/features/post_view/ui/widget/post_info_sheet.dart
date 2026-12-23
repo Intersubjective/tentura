@@ -58,8 +58,6 @@ class PostInfoSheet extends StatelessWidget {
   /// The participants block, for tests and for [scrollToParticipants].
   static const participantsKey = Key('PostInfoSheet.participants');
 
-  static const quickActionsKey = Key('PostInfoSheet.quickActions');
-
   final PostViewCubit cubit;
 
   /// Watched, not snapshotted: the room may still be opening when the sheet
@@ -275,60 +273,50 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
           _Fact(icon: Icons.notifications_off_outlined, text: muteLine),
         SizedBox(height: tt.rowGap),
         Padding(
-          key: PostInfoSheet.quickActionsKey,
           padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final largeText =
-                  MediaQuery.textScalerOf(context).scale(16) >= 24;
-              final tiles = <_QuickAction>[
-                if (canForward)
-                  _QuickAction(
-                    icon: Icons.north_east,
-                    label: l10n.postInfoActionForward,
-                    onTap: () => pick(PostAction.forward),
-                  ),
-                _QuickAction(
-                  icon: muted
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_off_outlined,
-                  label: muted
-                      ? l10n.postInfoActionUnmute
-                      : l10n.postInfoActionMute,
-                  onTap: () =>
-                      pick(muted ? PostAction.unmute : PostAction.mute),
-                ),
-                _QuickAction(
-                  icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
-                  label: pinned
-                      ? l10n.postInfoActionUnpin
-                      : l10n.postInfoActionPin,
-                  onTap: () => pick(pinned ? PostAction.unpin : PostAction.pin),
-                ),
-                _QuickAction(
-                  icon: Icons.bubble_chart_outlined,
-                  label: l10n.postInfoActionField,
-                  hint: l10n.postInfoActionFieldHint,
-                  onTap: () => pick(PostAction.showOnField),
-                ),
-              ];
-              if (largeText) {
-                const columns = 2;
-                final gap = tt.rowGap;
-                final width =
-                    (constraints.maxWidth - gap * (columns - 1)) / columns;
-                return Wrap(
-                  spacing: gap,
-                  runSpacing: tt.rowGap,
-                  children: [
-                    for (final tile in tiles)
-                      SizedBox(width: width, child: tile),
-                  ],
-                );
-              }
-              return Row(
+              final columns = MediaQuery.textScalerOf(context).scale(16) >= 24
+                  ? 2
+                  : 4;
+              final width = constraints.maxWidth / columns;
+              return Wrap(
+                runSpacing: tt.rowGap,
                 children: [
-                  for (final tile in tiles) Expanded(child: tile),
+                  if (canForward)
+                    _QuickAction(
+                      width: width,
+                      icon: Icons.north_east,
+                      label: l10n.postInfoActionForward,
+                      onTap: () => pick(PostAction.forward),
+                    ),
+                  _QuickAction(
+                    width: width,
+                    icon: muted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    label: muted
+                        ? l10n.postInfoActionUnmute
+                        : l10n.postInfoActionMute,
+                    onTap: () =>
+                        pick(muted ? PostAction.unmute : PostAction.mute),
+                  ),
+                  _QuickAction(
+                    width: width,
+                    icon: pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                    label: pinned
+                        ? l10n.postInfoActionUnpin
+                        : l10n.postInfoActionPin,
+                    onTap: () =>
+                        pick(pinned ? PostAction.unpin : PostAction.pin),
+                  ),
+                  _QuickAction(
+                    width: width,
+                    icon: Icons.bubble_chart_outlined,
+                    label: l10n.postInfoActionField,
+                    hint: l10n.postInfoActionFieldHint,
+                    onTap: () => pick(PostAction.showOnField),
+                  ),
                 ],
               );
             },
@@ -558,12 +546,14 @@ class _Fact extends StatelessWidget {
 /// A Post Details shortcut with an inset glyph and a wrapping label.
 class _QuickAction extends StatelessWidget {
   const _QuickAction({
+    required this.width,
     required this.icon,
     required this.label,
     required this.onTap,
     this.hint,
   });
 
+  final double width;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -598,9 +588,12 @@ class _QuickAction extends StatelessWidget {
       ),
     );
     final help = hint;
-    return Semantics(
-      button: true,
-      child: help == null ? action : Tooltip(message: help, child: action),
+    return SizedBox(
+      width: width,
+      child: Semantics(
+        button: true,
+        child: help == null ? action : Tooltip(message: help, child: action),
+      ),
     );
   }
 }

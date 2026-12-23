@@ -1,3 +1,4 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,13 +6,11 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/graph/domain/entity/graph_mode.dart';
 import 'package:tentura/features/graph/ui/bloc/graph_cubit.dart';
+import 'package:tentura/features/invite_genealogy/ui/screen/invite_genealogy_screen.dart';
 import 'package:tentura/features/invite_genealogy/ui/widget/invite_genealogy_title.dart';
-import 'package:tentura/features/graph/ui/widget/graph_app_bar_actions.dart';
-import 'package:tentura/features/graph/ui/widget/graph_scaffold.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
-import 'package:tentura/ui/l10n/l10n_en.dart';
 import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/test_ids.dart';
 
@@ -56,6 +55,8 @@ class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
   @override
   bool get canPopFocus => false;
 
+  int resets = 0;
+
   @override
   String get originNodeId => _viewer.id;
 
@@ -69,7 +70,7 @@ class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
   void popFocus() {}
 
   @override
-  void resetToEgo() {}
+  void resetToEgo() => resets++;
 
   @override
   void fitCurrentPath() {}
@@ -84,11 +85,7 @@ Finder _titleText(String text) => find.descendant(
   matching: find.text(text),
 );
 
-void _expectFullTitleLine(
-  WidgetTester tester,
-  String fullText, {
-  bool checkTitleFits = true,
-}) {
+void _expectFullTitle(WidgetTester tester, String fullText) {
   final title = _titleText(fullText);
   expect(title, findsOneWidget);
   expect(
@@ -99,27 +96,23 @@ void _expectFullTitleLine(
   expect(paragraph.text.toPlainText(), fullText);
   expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
   expect(paragraph.didExceedMaxLines, isFalse);
-  final last = TextSelection(
-    baseOffset: fullText.length - 1,
-    extentOffset: fullText.length,
-  );
-  expect(
-    paragraph.getBoxesForSelection(last),
-    isNotEmpty,
-    reason: 'the last title glyph must paint',
-  );
-  final lineTops = paragraph
-      .getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: fullText.length),
-      )
-      .map((box) => box.top)
-      .toSet();
-  expect(lineTops.length, lessThanOrEqualTo(2));
-  if (checkTitleFits) {
-    final bar = tester.getRect(find.byType(TenturaTopBar));
-    expect(titleFits(tester, title, bar), isTrue);
-  } else {
-    expect(lineTops, isNotEmpty);
+  final bar = tester.getRect(find.byType(TenturaTopBar));
+  expect(titleFits(tester, title, bar), isTrue);
+  // No glyph runs past the title box, under the toolbar icons.
+  var offset = 0;
+  for (final word in fullText.split(' ')) {
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: offset, extentOffset: offset + word.length),
+    );
+    expect(
+      boxes.map((box) => box.top).toSet(),
+      hasLength(1),
+      reason: '«$word» must not break in the middle',
+    );
+    for (final box in boxes) {
+      expect(box.right, lessThanOrEqualTo(paragraph.size.width + 0.5));
+    }
+    offset += word.length + 1;
   }
   final expectedSize = TenturaText.titleLarge(
     Theme.of(tester.element(title)).colorScheme.onSurface,
@@ -127,129 +120,138 @@ void _expectFullTitleLine(
   expect(paragraph.text.style?.fontSize, expectedSize);
 }
 
-Future<void> _pumpGenealogyBar(
+/// Pumps the real screen, so its own title and toolbar height are under test.
+Future<_StubGraphCubit> _pumpScreen(
   WidgetTester tester, {
-  required String titleText,
+  String? targetId,
   Size surface = kPhoneSurface,
   Locale locale = const Locale('ru'),
-  double? minimumToolbarHeight,
+  double textScale = 1,
 }) async {
-  await tester.binding.setSurfaceSize(surface);
-  addTearDown(() => tester.binding.setSurfaceSize(null));
+  useTitleTestViewport(tester, surface, textScale);
   final cubit = _StubGraphCubit();
   addTearDown(cubit.close);
+  final router = RootStackRouter.build(routes: []);
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
       theme: TenturaTheme.light(),
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
-      home: MediaQuery(
-        data: MediaQueryData(size: surface),
-        child: MultiBlocProvider(
-          providers: [
-            BlocProvider<GraphCubit>.value(value: cubit),
-            BlocProvider<ProfileCubit>(create: (_) => _ViewerCubit()),
-            BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
-          ],
-          child: GraphScaffold(
-            leading: const BackButton(),
-            minimumToolbarHeight: minimumToolbarHeight,
-            title: InviteGenealogyTitle(text: titleText),
+      builder: (_, child) => TenturaResponsiveScope(child: child!),
+      home: MultiBlocProvider(
+        providers: [
+          BlocProvider<GraphCubit>.value(value: cubit),
+          BlocProvider<ProfileCubit>(create: (_) => _ViewerCubit()),
+          BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
+        ],
+        child: RouterScope(
+          controller: router,
+          stateHash: 0,
+          inheritableObserversBuilder: () => const [],
+          child: StackRouterScope(
+            controller: router,
+            stateHash: 0,
+            child: InviteGenealogyScreen(targetId: targetId),
           ),
         ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  return cubit;
 }
+
+const _overflowKey = Key('invite_genealogy.toolbar.overflow');
 
 void main() {
   setUpAll(loadBundledBodyFont);
 
   group('Invite genealogy toolbar', () {
-    testWidgets(
-      'RU 375×667 shows the full author tree title without ellipsis',
-      (
+    for (final (view, targetId) in [('author', null), ('between', 'Uother')]) {
+      testWidgets(
+        'RU 375×667 $view view: full title beside the primary icons',
+        (tester) async {
+          final l10n = L10nRu();
+          await _pumpScreen(tester, targetId: targetId);
+          final text = targetId == null
+              ? l10n.showInviteGenealogy
+              : l10n.inviteGenealogyBetweenTitle;
+          _expectFullTitle(tester, text);
+
+          final title = tester.getRect(_titleText(text));
+          for (final control in [
+            find.byKey(TestIds.key(TestIds.graphBack)),
+            find.byKey(TestIds.key(TestIds.graphFit)),
+            find.byKey(_overflowKey),
+          ]) {
+            expect(control.hitTestable(), findsOneWidget);
+            final rect = tester.getRect(control);
+            expect(rect.left, greaterThanOrEqualTo(title.right - 0.5));
+            expect(rect.right, lessThanOrEqualTo(kPhoneSurface.width));
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    for (final (view, targetId) in [('author', null), ('between', 'Uother')]) {
+      testWidgets('RU 375×667 $view title still fits at text scale 1.3', (
         tester,
       ) async {
         final l10n = L10nRu();
-        await _pumpGenealogyBar(tester, titleText: l10n.showInviteGenealogy);
-        _expectFullTitleLine(tester, l10n.showInviteGenealogy);
-      },
-    );
+        await _pumpScreen(tester, targetId: targetId, textScale: 1.3);
+        _expectFullTitle(
+          tester,
+          targetId == null
+              ? l10n.showInviteGenealogy
+              : l10n.inviteGenealogyBetweenTitle,
+        );
+        // One primary icon here; back moves into the overflow.
+        expect(
+          find.byKey(TestIds.key(TestIds.graphFit)).hitTestable(),
+          findsOneWidget,
+        );
+        expect(find.byKey(TestIds.key(TestIds.graphBack)), findsNothing);
+        await tester.tap(find.byKey(_overflowKey));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.graphBack), findsOneWidget);
+      });
+    }
 
-    testWidgets('RU 375×667 shows the between-view title in full', (
+    testWidgets('overflow holds the remaining actions and runs them', (
       tester,
     ) async {
       final l10n = L10nRu();
-      await _pumpGenealogyBar(
-        tester,
-        titleText: l10n.inviteGenealogyBetweenTitle,
-        minimumToolbarHeight: 80,
-      );
-      _expectFullTitleLine(
-        tester,
-        l10n.inviteGenealogyBetweenTitle,
-        checkTitleFits: false,
-      );
+      final cubit = await _pumpScreen(tester);
+      expect(find.byKey(TestIds.key(TestIds.graphResetToEgo)), findsNothing);
+      expect(find.byIcon(Icons.legend_toggle), findsNothing);
+
+      await tester.tap(find.byKey(_overflowKey));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.graphBack), findsNothing);
+      expect(find.text(l10n.graphFitPath), findsNothing);
+      expect(find.text(l10n.graphLegendOpen), findsOneWidget);
+      await tester.tap(find.text(l10n.graphResetGenealogyOrigin));
+      await tester.pumpAndSettle();
+      expect(cubit.resets, 1);
+
+      await tester.tap(find.byKey(_overflowKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.graphLegendOpen));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_overflowKey));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.graphLegendClose), findsOneWidget);
     });
 
-    testWidgets(
-      'compact toolbar exposes overflow with localized graph actions',
-      (
-        tester,
-      ) async {
-        final l10n = L10nRu();
-        await _pumpGenealogyBar(tester, titleText: l10n.showInviteGenealogy);
-        final actionsContext = tester.element(find.byType(GraphAppBarActions));
-        expect(MediaQuery.sizeOf(actionsContext).width, kPhoneSurface.width);
-        expect(
-          actionsContext.read<GraphCubit>().mode,
-          GraphMode.genealogy,
-        );
-        expect(find.byKey(TestIds.key(TestIds.graphBack)), findsNothing);
-        expect(find.byKey(TestIds.key(TestIds.graphFit)), findsNothing);
-        expect(find.byIcon(Icons.legend_toggle), findsNothing);
-        await tester.tap(
-          find.byKey(const Key('invite_genealogy.toolbar.overflow')),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text(l10n.graphBack), findsOneWidget);
-        expect(find.text(l10n.graphFitPath), findsOneWidget);
-        expect(find.text(l10n.graphResetGenealogyOrigin), findsOneWidget);
-        expect(find.text(l10n.graphLegendOpen), findsOneWidget);
-      },
-    );
-
     testWidgets('wide layout keeps inline navigation icons', (tester) async {
-      final l10n = L10nEn();
-      await tester.binding.setSurfaceSize(const Size(1280, 800));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final cubit = _StubGraphCubit();
-      addTearDown(cubit.close);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: TenturaTheme.light(),
-          localizationsDelegates: L10n.localizationsDelegates,
-          supportedLocales: L10n.supportedLocales,
-          home: MultiBlocProvider(
-            providers: [
-              BlocProvider<GraphCubit>.value(value: cubit),
-              BlocProvider<ProfileCubit>(create: (_) => _ViewerCubit()),
-              BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
-            ],
-            child: GraphScaffold(
-              title: InviteGenealogyTitle(text: l10n.showInviteGenealogy),
-            ),
-          ),
-        ),
+      await _pumpScreen(
+        tester,
+        surface: const Size(1280, 800),
+        locale: const Locale('en'),
       );
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('invite_genealogy.toolbar.overflow')),
-        findsNothing,
-      );
+      expect(find.byKey(_overflowKey), findsNothing);
       expect(find.byKey(TestIds.key(TestIds.graphBack)), findsOneWidget);
       expect(find.byKey(TestIds.key(TestIds.graphFit)), findsOneWidget);
       expect(find.byKey(TestIds.key(TestIds.graphResetToEgo)), findsOneWidget);

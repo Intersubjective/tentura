@@ -18,7 +18,6 @@ import '../bloc/graph_cubit.dart';
 
 enum _GenealogyToolbarOverflowAction {
   back,
-  fit,
   reset,
   openDetails,
   legend,
@@ -190,36 +189,6 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
             mode == GraphMode.genealogy &&
             context.windowClass == WindowClass.compact;
 
-        if (compactGenealogy) {
-          return IconButton(
-            key: const Key('invite_genealogy.toolbar.overflow'),
-            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-            icon: const Icon(Icons.more_vert),
-            onPressed: () => unawaited(
-              _showGenealogyOverflowMenu(
-                context,
-                l10n: l10n,
-                tt: tt,
-                legendExpanded: widget.legendExpanded,
-                onToggleLegend: widget.onToggleLegend,
-                canGoBack: graphState.focusPathDepth > 1,
-                canFit: canFit,
-                openDetails: openDetails,
-                onBack: cubit.popFocus,
-                onFit: cubit.fitCurrentPath,
-                onReset: cubit.resetToEgo,
-                onOpenDetails: focused == null
-                    ? null
-                    : () => _openNodeDetails(focused),
-              ),
-            ),
-            constraints: BoxConstraints(
-              minWidth: tt.buttonHeight,
-              minHeight: tt.buttonHeight,
-            ),
-          );
-        }
-
         final navActions = <Widget>[];
         switch (mode) {
           case GraphMode.trust:
@@ -269,6 +238,47 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
             break;
         }
 
+        if (compactGenealogy) {
+          // Back and fit path stay one tap away, the rest moves into ⋮. With
+          // enlarged text the title needs the width, so back moves there too.
+          final largeText = MediaQuery.textScalerOf(context).scale(16) > 16;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ...navActions.sublist(largeText ? 1 : 0, 2),
+              Builder(
+                builder: (anchorContext) => IconButton(
+                  key: const Key('invite_genealogy.toolbar.overflow'),
+                  tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () => unawaited(
+                    _showGenealogyOverflowMenu(
+                      anchorContext,
+                      l10n: l10n,
+                      tt: tt,
+                      legendExpanded: widget.legendExpanded,
+                      onToggleLegend: widget.onToggleLegend,
+                      openDetails: openDetails,
+                      showBack: largeText,
+                      onBack: graphState.focusPathDepth > 1
+                          ? cubit.popFocus
+                          : null,
+                      onReset: cubit.resetToEgo,
+                      onOpenDetails: focused == null
+                          ? null
+                          : () => _openNodeDetails(focused),
+                    ),
+                  ),
+                  constraints: BoxConstraints(
+                    minWidth: tt.buttonHeight,
+                    minHeight: tt.buttonHeight,
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -299,11 +309,9 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
     required TenturaTokens tt,
     required bool legendExpanded,
     required VoidCallback onToggleLegend,
-    required bool canGoBack,
-    required bool canFit,
     required ({String tooltip, IconData icon})? openDetails,
-    required VoidCallback onBack,
-    required VoidCallback onFit,
+    required bool showBack,
+    required VoidCallback? onBack,
     required VoidCallback onReset,
     required VoidCallback? onOpenDetails,
   }) async {
@@ -340,20 +348,14 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
             label: openDetails.tooltip,
             key: TestIds.key(TestIds.graphOpenDetails),
           ),
-        item(
-          value: _GenealogyToolbarOverflowAction.back,
-          icon: Icons.undo,
-          label: l10n.graphBack,
-          key: TestIds.key(TestIds.graphBack),
-          enabled: canGoBack,
-        ),
-        item(
-          value: _GenealogyToolbarOverflowAction.fit,
-          icon: Icons.fit_screen_outlined,
-          label: l10n.graphFitPath,
-          key: TestIds.key(TestIds.graphFit),
-          enabled: canFit,
-        ),
+        if (showBack)
+          item(
+            value: _GenealogyToolbarOverflowAction.back,
+            icon: Icons.undo,
+            label: l10n.graphBack,
+            key: TestIds.key(TestIds.graphBack),
+            enabled: onBack != null,
+          ),
         item(
           value: _GenealogyToolbarOverflowAction.reset,
           icon: Icons.home_outlined,
@@ -375,9 +377,7 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
       case _GenealogyToolbarOverflowAction.openDetails:
         onOpenDetails?.call();
       case _GenealogyToolbarOverflowAction.back:
-        if (canGoBack) onBack();
-      case _GenealogyToolbarOverflowAction.fit:
-        if (canFit) onFit();
+        onBack?.call();
       case _GenealogyToolbarOverflowAction.reset:
         onReset();
       case _GenealogyToolbarOverflowAction.legend:

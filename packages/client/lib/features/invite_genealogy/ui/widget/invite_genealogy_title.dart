@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 
 /// Full-width invite-tree title for [TenturaTopBar] at its normal type size.
+///
+/// Not TenturaPageTitle (scrolls with page content, and the graph has none) or
+/// ProfileAppBarTitle (profile identity): this is a wrapping bar title.
 class InviteGenealogyTitle extends StatelessWidget {
   const InviteGenealogyTitle({required this.text, super.key});
 
@@ -18,6 +21,8 @@ class InviteGenealogyTitle extends StatelessWidget {
       text,
       style: style,
       maxLines: compact ? 2 : 1,
+      // AppBar turns soft wrap off for its whole title subtree.
+      softWrap: true,
       overflow: TextOverflow.clip,
     );
   }
