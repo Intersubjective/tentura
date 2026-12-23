@@ -1503,7 +1503,6 @@
     {"category": "fixtures", "path": "packages/server/test/agent/requests/mcp_child_fixture.dart", "symbol": "primaryNeedSlug", "owner": "X04", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/server/test/agent/requests/mcp_child_navigation_pg_test.dart", "symbol": "needs", "owner": "X04", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart", "symbol": "primary_need", "owner": "X04", "decision": "remove", "hits": 4},
-    {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_child_requests_inventory_test.dart", "symbol": "tentura_capability_set_viewer_visible", "owner": "X04", "decision": "remove", "hits": 9},
     {"category": "fixtures", "path": "packages/server/test/agent/requests/mcp_request_pg_fixture.dart", "symbol": "primary_need_slug", "owner": "X04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/server/test/agent/requests/mcp_share_update_pg_test.dart", "symbol": "forwardReasonsByBeacon", "owner": "X04", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart", "symbol": "InviteSeedPromptRepositoryMock", "owner": "X05", "decision": "remove", "hits": 2},
