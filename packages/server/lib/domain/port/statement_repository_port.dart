@@ -1,3 +1,10 @@
+/// The stored current revision must still match both supplied identities.
+typedef StatementCandidate = ({
+  String authorId,
+  String subjectId,
+  String revisionId,
+});
+
 typedef StatementIds = ({String statementId, String revisionId});
 
 typedef StatementRequest = ({String beaconId, String title});
@@ -164,6 +171,18 @@ abstract interface class StatementRepositoryPort {
 
   Future<StatementRevisionView?> readCurrent(String statementId);
   Future<StatementRevisionView?> readRevision(String revisionId);
+
+  /// IDs only. The visibility reader must authorize and recheck the batch.
+  Future<List<StatementCandidate>> currentCandidates(String subjectId);
+
+  /// Serialize a subject action against author writes, blocks and decisions.
+  /// Returns the current revision, which may differ from the requested one.
+  Future<({StatementRevisionView current, bool removed})> lockForReview({
+    required String subjectId,
+    required String revisionId,
+  });
+
+  Future<void> removeApproval(String revisionId);
 
   Future<void> decide({
     required String statementId,

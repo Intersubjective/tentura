@@ -331,14 +331,14 @@ ORDER BY v.object LIMIT 20
 /// Its self pair is omitted, never the seeker's check of that publisher.
 enum _StatementPolicy {
   discovery(
-    r"d.decision = 'approved' AND $1 NOT IN (s.author_id, s.subject_id)",
+    r"d.removed_at IS NULL AND d.decision = 'approved' AND $1 NOT IN (s.author_id, s.subject_id)",
     pairs:
         r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)',
   ),
   owner(r's.author_id = $1 AND s.subject_id <> $1'),
   self(r's.author_id = $1 AND s.subject_id = $1'),
   review(
-    r"s.subject_id = $1 AND s.author_id <> $1 AND ((d.decision IS NULL AND r.created_at > $6::timestamptz) OR d.decision = 'approved')",
+    r"s.subject_id = $1 AND s.author_id <> $1 AND d.removed_at IS NULL AND ((d.decision IS NULL AND r.created_at > $6::timestamptz) OR d.decision = 'approved')",
     pairs: '(s.subject_id, s.author_id)',
   );
 

@@ -80,6 +80,7 @@ mixin _RevisionKey on Table {
 }
 
 class StatementDecisions extends Table with _RevisionKey {
+  late final removedAt = customType(PgTypes.timestampWithTimezone).nullable()();
   late final decision = text()();
   late final decidedAt = customType(
     PgTypes.timestampWithTimezone,

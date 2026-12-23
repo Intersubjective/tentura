@@ -35,7 +35,7 @@ LEFT JOIN public.statement_decision d ON d.statement_id = s.id AND d.revision_id
 
 /// Storage needs the original identifier for revalidation, never the title.
 const statementRevisionSelect =
-    '$_revisionColumns, r.request_id $_revisionTables';
+    '$_revisionColumns, r.request_id, d.removed_at IS NOT NULL AS removed $_revisionTables';
 
 /// Projects only the ID and title of a Request that the pair still shares and
 /// the reader, bind 1, can read.

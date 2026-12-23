@@ -340,6 +340,90 @@ WHERE r.id = \$1
   }
 
   @override
+  Future<List<StatementCandidate>> currentCandidates(String subjectId) async {
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT author_id, current_revision_id FROM public.attributed_statement
+WHERE subject_id = $1 AND withdrawn_at IS NULL
+''',
+          variables: [Variable.withString(subjectId)],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (
+          authorId: row.read<String>('author_id'),
+          subjectId: subjectId,
+          revisionId: row.read<String>('current_revision_id'),
+        ),
+    ];
+  }
+
+  @override
+  Future<({StatementRevisionView current, bool removed})> lockForReview({
+    required String subjectId,
+    required String revisionId,
+  }) async {
+    // Serialize edits, withdrawal and other decisions on the statement row.
+    final locked = await _db
+        .customSelect(
+          r'''
+SELECT s.id, s.author_id, r.request_id
+FROM public.statement_revision r
+JOIN public.attributed_statement s ON s.id = r.statement_id
+WHERE r.id = $1 AND s.subject_id = $2 AND s.author_id <> $2
+FOR UPDATE OF s
+''',
+          variables: [
+            Variable.withString(revisionId),
+            Variable.withString(subjectId),
+          ],
+        )
+        .getSingleOrNull();
+    if (locked == null) throw const IdNotFoundException();
+    // Participant and steward writes take the hierarchy lock. Keep the same
+    // hierarchy-before-pair order as block, then re-read in a fresh snapshot.
+    if (locked.readNullable<String>('request_id') != null) {
+      await _db.customStatement(
+        'SELECT public.beacon_hierarchy_acquire_mutation_lock()',
+      );
+    }
+    await _db.customStatement(
+      r'SELECT public.user_block_pair_lock($1, $2)',
+      [locked.read<String>('author_id'), subjectId],
+    );
+    final row = await _db
+        .customSelect(
+          '''
+$statementRevisionSelect
+WHERE s.id = \$1 AND r.id = s.current_revision_id AND s.withdrawn_at IS NULL
+  AND (d.decision IS NOT NULL OR r.created_at > \$2::timestamptz)
+FOR SHARE OF r
+''',
+          variables: [
+            Variable.withString(locked.read<String>('id')),
+            pendingCutoff(),
+          ],
+        )
+        .getSingleOrNull();
+    if (row == null) throw const IdNotFoundException();
+    return (
+      current: statementRevisionFromRow(row),
+      removed: row.read<bool>('removed'),
+    );
+  }
+
+  @override
+  Future<void> removeApproval(String revisionId) => _db.customStatement(
+    r'''
+UPDATE public.statement_decision SET removed_at = now()
+WHERE revision_id = $1 AND decision = 'approved' AND removed_at IS NULL
+''',
+    [revisionId],
+  );
+
+  @override
   Future<void> decide({
     required String statementId,
     required String revisionId,

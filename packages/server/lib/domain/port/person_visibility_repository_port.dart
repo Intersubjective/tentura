@@ -1,11 +1,6 @@
 import 'statement_repository_port.dart';
 
-/// The stored current revision must still match both supplied identities.
-typedef StatementCandidate = ({
-  String authorId,
-  String subjectId,
-  String revisionId,
-});
+export 'statement_repository_port.dart' show StatementCandidate;
 
 typedef SharedContext = ({String beaconId, String title});
 
