@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dart_jsonwebtoken/dart_jsonwebtoken.dart'
     show EdDSAPrivateKey, EdDSAPublicKey, JWT, JWTAlgorithm;
@@ -398,6 +399,152 @@ LANGUAGE sql STABLE AS
         checked('WebSocketSignIn');
       },
     );
+
+    replay(
+      statementReplay,
+      (checked) async {
+        final viewer = owner();
+        final fixture = liveOperation('statementSubmit');
+        final request = fixture['request']! as Json;
+        expect(request['query'], isA<String>(), reason: 'No recorded document');
+        final variables = request['variables']! as Json;
+        expect(
+          variables.keys,
+          unorderedEquals(['subjectId', 'submissionKey', 'text']),
+        );
+        // The recorded account exists only in the fixture.
+        final subject = await viewer.people.createUser('Archive helper');
+        final result = await _graphql(viewer, {
+          ...request,
+          'variables': {...variables, 'subjectId': subject},
+        }, bearer: viewer.jwt);
+        final receipt = result['statementSubmit']! as Json;
+        final shape = fixture['responseShape']! as Json;
+        expect(receipt.keys, unorderedEquals(shape.keys));
+        expect(receipt['receipt'], 'submitted');
+        expect(receipt['receipt'], shape['receipt']);
+        final saved = await viewer.mcp.oauth.query(
+          '''
+SELECT s.author_id, s.subject_id, r.submission_key, r.body
+FROM public.attributed_statement s
+JOIN public.statement_revision r ON r.id = s.current_revision_id
+WHERE s.id = @statement
+''',
+          {'statement': receipt['statementId']},
+        );
+        expect(saved.map((row) => row.toList()), [
+          [viewer.id, subject, variables['submissionKey'], variables['text']],
+        ]);
+        checked('statementSubmit');
+      },
+    );
+
+    test(
+      'a submission gives the recorded receipt, retry, cooldown and expiry whatever the subject sees or decides',
+      () async {
+        final viewer = owner();
+        final recorded =
+            (contract('contracts')['submission']! as Json)['cases']! as Json;
+        final prepare = <String, Future<String> Function()>{
+          'visible': () => viewer.mutual('visible'),
+          'invisible': () => viewer.people.createUser('invisible'),
+          'blocked': () async {
+            final peer = await viewer.mutual('blocked');
+            await viewer.blockedBy(peer);
+            return peer;
+          },
+          'silentlyDeclined': () => viewer.mutual('silentlyDeclined'),
+          'undecided': () => viewer.mutual('undecided'),
+        };
+        expect(recorded.keys, unorderedEquals(prepare.keys));
+        // The server's limits and tokens follow this clock.
+        var elapsed = Duration.zero;
+        Future<T> later<T>(Future<T> Function() body) =>
+            withClock(Clock(() => DateTime.now().add(elapsed)), body);
+        Future<String> signIn(String person) async {
+          final browser = await viewer.mcp.oauth.session(user: person);
+          final response = await viewer.mcp.oauth.api(
+            Request(
+              'POST',
+              Uri.parse('http://127.0.0.1:2080/api/v2/session/access-token'),
+              headers: {'cookie': browser.cookie},
+            ),
+          );
+          final body = await response.readAsString();
+          expect(response.statusCode, 200, reason: body);
+          return (jsonDecode(body) as Json)['access_token']! as String;
+        }
+
+        Future<Json> post(String subject, String key) => later(
+          () async => _response(viewer, {
+            'query': r'''
+mutation($subjectId: String!, $submissionKey: String!, $text: String!) {
+  statementSubmit(subjectId: $subjectId, submissionKey: $submissionKey, text: $text) {
+    statementId revisionId receipt submittedAt expiresAt
+  }
+}''',
+            'variables': {
+              'subjectId': subject,
+              'submissionKey': key,
+              'text': 'Restored the archive.',
+            },
+          }, bearer: await signIn(viewer.id)),
+        );
+        Future<Json> decline(String subject, String revision) => later(
+          () async => _graphql(viewer, {
+            'query': r'''
+mutation($revisionId: String!, $decision: String!) {
+  statementDecide(revisionId: $revisionId, decision: $decision)
+}''',
+            'variables': {'revisionId': revision, 'decision': 'declined'},
+          }, bearer: await signIn(subject)),
+        );
+        Json receiptOf(Json body, String name) {
+          expect(body['errors'], isNull, reason: name);
+          return (body['data']! as Json)['statementSubmit']! as Json;
+        }
+
+        for (final MapEntry(key: name, value: start) in prepare.entries) {
+          // Sessions do not outlive the cooldowns of all five subjects.
+          elapsed = Duration.zero;
+          final example = recorded[name]! as Json;
+          final subject = await start();
+          final first = receiptOf(await post(subject, name), name);
+          if (name == 'silentlyDeclined') {
+            expect(await decline(subject, first['revisionId']! as String), {
+              'statementDecide': true,
+            });
+          }
+          final retry = receiptOf(await post(subject, name), name);
+          expect(retry, first, reason: name);
+          final submitted = DateTime.parse(first['submittedAt']! as String);
+          final expires = DateTime.parse(first['expiresAt']! as String);
+          // A minute short of the recorded cooldown, then a minute past it.
+          final cooldown = Duration(days: example['cooldownDays']! as int);
+          elapsed += cooldown - const Duration(minutes: 1);
+          final early = await post(subject, '$name again');
+          final error = (early['errors']! as List<Object?>).single! as Json;
+          expect(
+            (error['extensions']! as Json)['code'],
+            '1005',
+            reason: '$name: $early',
+          );
+          elapsed += const Duration(minutes: 2);
+          final next = receiptOf(await post(subject, '$name again'), name);
+          expect(next['revisionId'], isNot(first['revisionId']));
+          expect(
+            {
+              'receipt': first['receipt'],
+              'retry': retry['receipt'],
+              'cooldownDays': cooldown.inDays,
+              'expiryDays': expires.difference(submitted).inDays,
+            },
+            example,
+            reason: name,
+          );
+        }
+      },
+    );
   });
 }
 
@@ -419,6 +566,16 @@ Future<Json> _graphql(
   Json request, {
   String? bearer,
 }) async {
+  final body = await _response(viewer, request, bearer: bearer);
+  expect(body['errors'], isNull);
+  return body['data']! as Json;
+}
+
+Future<Json> _response(
+  KnowledgeViewer viewer,
+  Json request, {
+  String? bearer,
+}) async {
   final response = await viewer.mcp.oauth.api(
     Request(
       'POST',
@@ -431,7 +588,5 @@ Future<Json> _graphql(
     ),
   );
   expect(response.statusCode, 200);
-  final body = jsonDecode(await response.readAsString()) as Json;
-  expect(body['errors'], isNull);
-  return body['data']! as Json;
+  return jsonDecode(await response.readAsString()) as Json;
 }

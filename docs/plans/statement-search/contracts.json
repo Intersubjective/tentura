@@ -4,11 +4,11 @@
   "generationPolicy": "No code may be generated from unreviewed prompts.",
   "examples": {
     "operations": {
-      "version": 1,
+      "version": 2,
       "owner": "G01",
       "example": {
         "name": "statementSubmit",
-        "status": "planned"
+        "status": "current"
       }
     },
     "ids": {

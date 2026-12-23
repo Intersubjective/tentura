@@ -572,8 +572,17 @@ void _contractTests() {
       }
 
       final operation = example('operations');
-      expect(operation['status'], 'planned');
-      expect(plannedOperationNames(), contains(operation['name']));
+      // The example names a recorded operation and agrees with its status.
+      final recorded =
+          rows(
+                contract('operations'),
+                'fixtures',
+              )
+              .map(operationFixture)
+              .singleWhere((r) => r['name'] == 'statementSubmit');
+      expect(operation['name'], recorded['name']);
+      expect(operation['status'], recorded['status']);
+      expect(operation['status'], 'current');
       final ids = example('ids');
       expect(ids.keys, containsAll(['statement', 'revision']));
       expect(
@@ -659,6 +668,22 @@ void _contractTests() {
         multiLine: true,
       ).allMatches(schema).map((match) => match[1]!.toLowerCase()).toSet();
       expect(liveFields, contains('fieldsearch'));
+      expect(
+        liveFields,
+        contains('statementsubmit'),
+        reason: 'A current operation must be in the client schema',
+      );
+      // The planned example had version 1 and no document to run.
+      final submission = liveOperation('statementSubmit');
+      expect(submission['version'], greaterThan(1));
+      expect(
+        (submission['request']! as Json)['query'],
+        contains('statementSubmit'),
+      );
+      expect(
+        submission['responseShape'],
+        containsPair('receipt', 'submitted'),
+      );
       for (final name in planned) {
         expect(name.trim(), isNotEmpty);
         expect(

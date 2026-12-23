@@ -52,10 +52,10 @@
     {
       "name": "statementSubmit",
       "file": "operations/statementSubmit.json",
-      "version": 1,
-      "sha256": "011b3e710c9c1abf1a0ede88162d82a840899b1bbcbd12285aa6fbbbd34fe8a2",
+      "version": 2,
+      "sha256": "c2ac09c3c289999a52ef80ac22486993dfce7b1226ff02e10c4fbb578de75722",
       "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
-      "replayName": "tools/list matches the recorded schemas and accounts for every advertised tool"
+      "replayName": "the recorded statement submission runs as the signed-in author and returns only its receipt"
     }
   ]
 }

@@ -3974,6 +3974,14 @@ type mutation_root {
   personTagUpdate(clientOpId: String!, color: Int, glyph: String, id: String!, name: String, ord: Int): v2_PersonTag!
   closureToggleSupport(beaconId: String!, expectedEpoch: Int!, on: Boolean!, targetId: String!): v2_ClosureToggleResult!
   complaintCreate(details: String!, email: String!, id: String!, type: String!): Boolean!
+  statementSubmit(requestId: String, subjectId: String!, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementPublish(baseRevisionId: String, requestId: String, statementId: String, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementEdit(baseRevisionId: String!, requestId: String, statementId: String!, submissionKey: String!, text: String!): v2_StatementReceipt!
+  statementWithdraw(statementId: String!): Boolean!
+  statementDecide(decision: String!, note: String, revisionId: String!): Boolean!
+  statementRemove(revisionId: String!): Boolean!
+  statementReport(revisionId: String!): Boolean!
+  statementResponseReport(revisionId: String!): Boolean!
   constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
   constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
   constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
@@ -4883,6 +4891,12 @@ type query_root {
   personNote(subjectUserId: String, subjectPhantomId: String): [v2_PersonNoteSection!]
   personNoteSearch(q: String!): [v2_PersonNoteSubject!]!
   fieldSearch(query: String!, context: String!): v2_FieldSearchResult!
+  statementOwnList: [v2_OwnStatement!]!
+  statementSharedRequests(subjectId: String!): [v2_StatementRequest!]!
+  statementReviewList: [v2_StatementReview!]!
+  statementReviewDetail(revisionId: String!): v2_StatementReview!
+  statementProfileList(subjectId: String!): [v2_ProfileStatement!]!
+  statementProfileDetail(revisionId: String!): v2_ProfileStatement!
   fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
   phantomCapabilityLabels(phantomId: String!): [String!]
   phantomHiddenEntries: [v2_PhantomHiddenEntry!]!
@@ -10114,6 +10128,53 @@ type v2_FieldSearchResult {
   people: [v2_FieldSearchPerson!]
   requests: [v2_FieldSearchRequest!]
   posts: [v2_FieldSearchPost!]
+}
+
+type v2_OwnStatement {
+  statementId: String!
+  revisionId: String!
+  subjectId: String!
+  text: String!
+  status: String!
+  submittedAt: String!
+  expiresAt: String
+  requestId: String
+  requestTitle: String
+}
+
+type v2_StatementRequest {
+  id: String!
+  title: String!
+}
+
+type v2_StatementReview {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  subjectId: String!
+  text: String!
+  requestId: String
+  requestTitle: String
+  decision: String
+}
+
+type v2_ProfileStatement {
+  statementId: String!
+  revisionId: String!
+  authorId: String!
+  subjectId: String!
+  text: String!
+  requestId: String
+  requestTitle: String
+}
+
+type v2_StatementReceipt {
+  statementId: String!
+  revisionId: String!
+  subjectId: String!
+  receipt: String!
+  submittedAt: String!
+  expiresAt: String
 }
 
 type v2_PersonFieldItem {

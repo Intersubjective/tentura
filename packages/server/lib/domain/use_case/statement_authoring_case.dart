@@ -102,6 +102,13 @@ final class StatementAuthoringCase {
   Future<List<OwnStatement>> listOwn({required String authorId}) =>
       _statements.listOwn(authorId);
 
+  /// What a statement about [subjectId] may link to. Empty for a stranger and
+  /// for an unknown ID alike.
+  Future<List<StatementRequest>> listSharedRequests({
+    required String authorId,
+    required String subjectId,
+  }) => _statements.sharedRequests(authorId: authorId, subjectId: subjectId);
+
   Future<StatementReceipt> _create({
     required String authorId,
     required String subjectId,
