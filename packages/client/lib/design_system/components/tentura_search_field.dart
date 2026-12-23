@@ -126,11 +126,23 @@ class _TenturaSearchFieldState extends State<TenturaSearchField> {
                   widget.leading ?? Icon(Icons.search, color: tt.textMuted),
               suffixIcon: ValueListenableBuilder<TextEditingValue>(
                 valueListenable: _controller,
-                builder: (context, value, _) => IconButton(
-                  tooltip: L10n.of(context)!.capabilitySearchClear,
-                  onPressed: value.text.isEmpty ? null : _clear,
-                  icon: const Icon(Icons.clear),
-                ),
+                builder: (context, value, _) {
+                  final hasText = value.text.isNotEmpty;
+                  return Visibility(
+                    visible: hasText,
+                    maintainSize: true,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    child: ExcludeSemantics(
+                      excluding: !hasText,
+                      child: IconButton(
+                        tooltip: L10n.of(context)!.capabilitySearchClear,
+                        onPressed: hasText ? _clear : null,
+                        icon: const Icon(Icons.clear),
+                      ),
+                    ),
+                  );
+                },
               ),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: tt.screenHPadding,

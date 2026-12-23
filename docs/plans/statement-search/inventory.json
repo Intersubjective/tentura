@@ -1096,7 +1096,7 @@
     {"category": "tests", "path": "packages/client/test/features/capability/capability_repository_phantom_labels_wire_test.dart", "symbol": "PhantomCapabilityLabelsSet", "owner": "R05", "decision": "remove", "hits": 12},
     {"category": "tests", "path": "packages/client/test/features/capability/capability_repository_routing_evidence_test.dart", "symbol": "CapabilityRepository", "owner": "X01", "decision": "remove", "hits": 66},
     {"category": "tests", "path": "packages/client/test/features/capability/issue_741_clear_button_label_test.dart", "symbol": "CapabilityTag", "owner": "X01", "decision": "remove", "hits": 9},
-    {"category": "tests", "path": "packages/client/test/features/capability/issue_741_search_keeps_typing_test.dart", "symbol": "CapabilityTag", "owner": "X01", "decision": "remove", "hits": 26},
+    {"category": "tests", "path": "packages/client/test/features/capability/issue_741_search_keeps_typing_test.dart", "symbol": "CapabilityTag", "owner": "X01", "decision": "remove", "hits": 25},
     {"category": "tests", "path": "packages/client/test/features/capability/network_person_card_add_to_tag_test.dart", "symbol": "capability", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/capability/network_person_card_test.dart", "symbol": "capabilityCueAcknowledged", "owner": "X01", "decision": "remove", "hits": 19},
     {"category": "tests", "path": "packages/client/test/features/capability/routing_mute_cubit_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "U04", "decision": "remove", "hits": 16},

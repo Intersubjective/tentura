@@ -129,18 +129,16 @@ Future<void> _typeClearType(
 
 void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
   final field = capabilitySearchField(l10n);
-  final clear = find.descendant(
+  final clearGlyph = find.descendant(
     of: field,
-    matching: find.byTooltip(l10n.capabilitySearchClear),
+    matching: find.byIcon(Icons.clear),
   );
-  expect(clear, findsOneWidget);
+  expect(clearGlyph, findsOneWidget);
   final editable = tester.getSemantics(searchEditable(field));
-  final clearNode = tester.getSemantics(clear);
-  expect(editable, isNot(same(clearNode)));
   expect(editable.getSemanticsData().flagsCollection.isTextField, isTrue);
 
-  // The closest explicit semantics boundary encloses both controls, without
-  // merging the editable and the suffix action into a single node.
+  // The closest explicit semantics boundary wraps the field; when empty (#1646)
+  // the clear control stays mounted but is omitted from the semantics tree.
   final container = find
       .ancestor(
         of: field,
@@ -161,7 +159,7 @@ void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
   }
 
   walk(node);
-  expect(flags, containsAll([editable, clearNode]));
+  expect(flags, contains(editable));
   expect(
     flags.where((n) => n.getSemanticsData().flagsCollection.isTextField),
     hasLength(1),
@@ -170,7 +168,7 @@ void _expectOwnSemanticsNode(WidgetTester tester, L10n l10n) {
     flags.where(
       (n) => n.getSemanticsData().tooltip == l10n.capabilitySearchClear,
     ),
-    hasLength(1),
+    isEmpty,
   );
   expectSharedSearch(field);
 }
