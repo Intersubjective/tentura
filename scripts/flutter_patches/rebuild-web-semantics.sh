@@ -6,8 +6,17 @@ cache=$(realpath "$1")
 web="$cache/flutter_web_sdk"
 sdk="$cache/dart-sdk"
 patch="$(dirname "$(realpath "$0")")/flutter-web-semantics-detachment.patch"
+# The web SDK sits inside the Flutter git clone. Without the ceiling, git takes
+# the patch's paths as relative to the clone's root, skips them as "outside the
+# current directory" and still exits 0, so nothing is patched.
+export GIT_CEILING_DIRECTORIES="$cache"
 if ! git -C "$web" apply --no-index --reverse --check "$patch" 2>/dev/null; then
   git -C "$web" apply --no-index "$patch"
+fi
+semantics="$web/lib/_engine/engine/semantics/semantics.dart"
+if ! grep -q 'child!\._visitDepthFirstInTraversalOrderCanSkipSubtree(searchSubtree)' "$semantics"; then
+  echo "rebuild-web-semantics: the patch did not reach $semantics" >&2
+  exit 1
 fi
 
 libraries=(--multi-root-scheme org-dartlang-sdk
