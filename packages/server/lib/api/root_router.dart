@@ -47,7 +47,6 @@ import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
 import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
-import 'package:tentura_server/domain/port/beacon_hierarchy_command_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
@@ -671,7 +670,6 @@ class RootRouter {
       candidateFamiliarity: familiarity,
       beacons: agentBeacons,
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),
-      hierarchyCommands: GetIt.I<BeaconHierarchyCommandPort>(),
       growth: GetIt.I<PostBudCase>(),
       authorInvites: GetIt.I<AuthorInviteCase>(),
       room: GetIt.I<BeaconRoomCase>(),

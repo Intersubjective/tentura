@@ -16,22 +16,29 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/beacon_structural_record.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/policy/beacon_hierarchy_policy.dart';
+import 'package:tentura_server/domain/policy/beacon_promotion_eligibility_policy.dart';
+import 'package:tentura_server/domain/port/beacon_hierarchy_command_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import 'beacon_hierarchy_command_repository.dart';
 
 @Singleton(as: BeaconHierarchyRepositoryPort)
 class BeaconHierarchyRepository
     implements BeaconHierarchyRepositoryPort, BeaconRoomWriteStatePort {
-  const BeaconHierarchyRepository(this._database);
+  BeaconHierarchyRepository(
+    this._database, [
+    BeaconHierarchyCommandPort? commands,
+  ]) : _commands = commands ?? BeaconHierarchyCommandRepository(_database);
 
   final TenturaDb _database;
+  final BeaconHierarchyCommandPort _commands;
 
   static const _mutationScopeKey = 'tentura.beacon_hierarchy.v1';
 
   @override
   Future<void> lockMutationScope() => _database.customStatement(
-    r"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    r'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
     [_mutationScopeKey],
   );
 
@@ -326,6 +333,20 @@ WHERE c.id = ANY($1)
     required String sourceMessageId,
     required String viewerId,
   }) async {
+    if (!await _commands.effectiveAdmission(
+      beaconId: parentBeaconId,
+      viewerId: viewerId,
+    )) {
+      throw const UnauthorizedException();
+    }
+    final facts = await _commands.loadPromotionSourceFacts(
+      parentBeaconId: parentBeaconId,
+      sourceMessageId: sourceMessageId,
+    );
+    if (facts == null ||
+        !BeaconPromotionEligibilityPolicy.isEligible(facts)) {
+      throw const IdNotFoundException();
+    }
     final rows = await _database
         .customSelect(
           r'''
@@ -348,7 +369,7 @@ WHERE m.id = $1
         )
         .get();
     if (rows.isEmpty) {
-      throw IdNotFoundException(id: sourceMessageId);
+      throw const IdNotFoundException();
     }
     final row = rows.single;
     final authorId = row.readNullable<String>('author_id');

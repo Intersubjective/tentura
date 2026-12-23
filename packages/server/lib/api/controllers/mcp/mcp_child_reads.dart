@@ -138,37 +138,27 @@ extension _ChildReads on McpPeopleReads {
       (viewer, id, args, _) async {
         final message = _stringArgument(args, 'message_id');
         if (message == null) throw const FormatException('Expected message_id');
-        // The app checks both only when the child is created; the text itself
-        // belongs to admitted participants.
-        if (!await _hierarchyCommands.effectiveAdmission(
-          beaconId: id,
-          viewerId: viewer,
-        )) {
+        try {
+          final source = await _hierarchy.loadPromotionSource(
+            parentBeaconId: id,
+            sourceMessageId: message,
+            viewerId: viewer,
+          );
+          final author = source.author;
+          return {
+            'sourceMessageId': source.sourceMessageId,
+            'textPreview': _authored(
+              source.textPreview,
+              author.id,
+              author.displayName,
+            ),
+            'author': {'id': author.id, 'displayName': author.displayName},
+          };
+        } on IdNotFoundException {
+          throw requestShareUnavailable;
+        } on UnauthorizedException {
           throw requestShareUnavailable;
         }
-        final facts = await _hierarchyCommands.loadPromotionSourceFacts(
-          parentBeaconId: id,
-          sourceMessageId: message,
-        );
-        if (facts == null ||
-            !BeaconPromotionEligibilityPolicy.isEligible(facts)) {
-          throw requestShareUnavailable;
-        }
-        final source = await _hierarchy.loadPromotionSource(
-          parentBeaconId: id,
-          sourceMessageId: message,
-          viewerId: viewer,
-        );
-        final author = source.author;
-        return {
-          'sourceMessageId': source.sourceMessageId,
-          'textPreview': _authored(
-            source.textPreview,
-            author.id,
-            author.displayName,
-          ),
-          'author': {'id': author.id, 'displayName': author.displayName},
-        };
       },
       targetFields: const {
         'message_id': {'type': 'string'},
