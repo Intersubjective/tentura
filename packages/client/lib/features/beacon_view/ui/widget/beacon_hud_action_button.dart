@@ -26,7 +26,6 @@ class BeaconHudActionButton extends StatelessWidget {
     final chromeStyle = ButtonStyle(
       padding: const WidgetStatePropertyAll(padding),
       minimumSize: WidgetStatePropertyAll(Size(0, tt.buttonHeight)),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       textStyle: WidgetStatePropertyAll(labelStyle),
     );
     final chrome = filled
@@ -51,7 +50,7 @@ class BeaconHudActionButton extends StatelessWidget {
               style: labelStyle,
             ),
           );
-    return _HudTouchTarget(child: chrome);
+    return chrome;
   }
 }
 
@@ -76,7 +75,6 @@ class BeaconHudIconActionButton extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         minimumSize: Size(48, tt.buttonHeight),
         padding: const EdgeInsets.symmetric(horizontal: TenturaSpacing.row),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: Icon(icon, size: 16),
     );
@@ -89,32 +87,9 @@ class BeaconHudIconActionButton extends StatelessWidget {
         excludeSemantics: true,
         child: Tooltip(
           message: tooltip,
-          child: _HudTouchTarget(child: chrome),
+          child: chrome,
         ),
       ),
-    );
-  }
-}
-
-/// Layout slot for a 48×48 Material padded hit target without painting a taller
-/// button or adding a second keyboard stop (#1647, #415).
-class _HudTouchTarget extends StatelessWidget {
-  const _HudTouchTarget({
-    required this.child,
-    this.minWidth = kMinInteractiveDimension,
-  });
-
-  final Widget child;
-  final double minWidth;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: minWidth,
-        minHeight: kMinInteractiveDimension,
-      ),
-      child: Align(child: child),
     );
   }
 }

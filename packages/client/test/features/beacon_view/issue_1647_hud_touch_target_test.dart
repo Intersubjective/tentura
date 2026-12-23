@@ -6,6 +6,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
 import 'package:tentura/features/beacon_view/ui/bloc/beacon_view_state.dart';
+import 'package:tentura/features/beacon_view/ui/dialog/help_offer_message_dialog.dart';
 import 'package:tentura/features/beacon_view/ui/presenter/beacon_hud_author_action.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_action_button.dart';
 import 'package:tentura/features/beacon_view/ui/widget/beacon_hud_pinned_block.dart';
@@ -24,25 +25,33 @@ import 'beacon_view_screen_harness.dart';
 
 const _helper = Profile(id: 'helper-1647', displayName: 'Helper');
 
-/// Painted chrome stays at the design-system button height; Material adds
-/// padded hit testing around it (#1647).
-void expectHudButtonGeometry(
+/// The painted button: the Material surface, not the padded tap target that
+/// surrounds it.
+Finder _painted(Finder hudButton) =>
+    find.descendant(of: hudButton, matching: find.byType(Material)).first;
+
+/// #1647: painted height stays at the design-system button height, the painted
+/// chrome is not narrower than its slot, and a tap 3 dp above it still lands.
+Future<void> expectHudButtonTapsAboveChrome(
   WidgetTester tester,
   Finder hudButton, {
   required double buttonHeight,
-}) {
-  final material = find.descendant(
-    of: hudButton,
-    matching: find.byWidgetPredicate(
-      (widget) => widget is FilledButton || widget is OutlinedButton,
-    ),
-  );
-  expect(material, findsOneWidget);
-  expect(tester.getSize(material).height, closeTo(buttonHeight, 1.01));
-  final tap = tester.getSize(hudButton.hitTestable());
-  expect(tap.height, greaterThanOrEqualTo(48));
-  expect(tap.width, greaterThanOrEqualTo(48));
+  required bool Function() registered,
+}) async {
+  final painted = tester.getRect(_painted(hudButton));
+  final slot = tester.getRect(hudButton);
+  expect(painted.height, closeTo(buttonHeight, 0.01));
+  expect(registered(), isFalse);
+  await tester.tapAt(painted.topCenter - const Offset(0, 3));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  expect(registered(), isTrue, reason: 'tap 3 dp above $painted was lost');
+  expect(painted.width, closeTo(slot.width, 0.01));
+  expect(painted.width, greaterThanOrEqualTo(48));
 }
+
+bool _offerDialogOpen() =>
+    find.byType(HelpOfferMessageDialog).evaluate().isNotEmpty;
 
 BeaconViewState _outsiderState() {
   final base = beaconViewHarnessAuthorState();
@@ -95,31 +104,67 @@ Finder _offerHelp(L10n l10n) => find.ancestor(
 void main() {
   tearDown(unregisterBeaconViewHarnessGetIt);
 
-  testWidgets('#1647 icon-only HUD button painted height and tap target', (
+  testWidgets('#1647 icon-only HUD button: tap above the painted chrome', (
     tester,
   ) async {
     final tt = TenturaTheme.light().extension<TenturaTokens>()!;
+    var taps = 0;
     await tester.pumpWidget(
       MaterialApp(
         theme: TenturaTheme.light(),
         home: TenturaResponsiveScope(
           child: Scaffold(
-            body: BeaconHudIconActionButton(
-              icon: Icons.add,
-              tooltip: 'Add',
-              onPressed: () {},
+            body: Center(
+              child: BeaconHudIconActionButton(
+                icon: Icons.add,
+                tooltip: 'Add',
+                onPressed: () => taps++,
+              ),
             ),
           ),
         ),
       ),
     );
-    final button = find.byType(BeaconHudIconActionButton);
-    expectHudButtonGeometry(tester, button, buttonHeight: tt.buttonHeight);
+    await expectHudButtonTapsAboveChrome(
+      tester,
+      find.byType(BeaconHudIconActionButton),
+      buttonHeight: tt.buttonHeight,
+      registered: () => taps == 1,
+    );
+  });
+
+  testWidgets('#1647 HUD button keeps its Wrap neighbour on the same line', (
+    tester,
+  ) async {
+    await usePhoneSurface(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        home: TenturaResponsiveScope(
+          child: Scaffold(
+            body: Wrap(
+              children: [
+                BeaconHudActionButton(
+                  icon: Icons.add,
+                  label: 'Offer',
+                  onPressed: () {},
+                ),
+                TextButton(onPressed: () {}, child: const Text('Leave')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getCenter(find.byType(TextButton)).dy,
+      closeTo(tester.getCenter(find.byType(BeaconHudActionButton)).dy, 0.01),
+    );
   });
 
   for (final scale in [1.0, 1.3]) {
     testWidgets(
-      '#1647 RU Now showcase Offer help: painted 40 dp, tap ≥48 at scale $scale',
+      '#1647 RU Now showcase Offer help: full width, taps above, $scale',
       (tester) async {
         final tt = TenturaTheme.light().extension<TenturaTokens>()!;
         await _pumpHarness(
@@ -131,18 +176,29 @@ void main() {
         final l10n = lookupL10n(const Locale('ru'));
         final offer = _offerHelp(l10n);
         expect(offer, findsOneWidget);
-        expectHudButtonGeometry(
+        expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+        await expectHudButtonTapsAboveChrome(
           tester,
           offer,
           buttonHeight: tt.buttonHeight,
+          registered: _offerDialogOpen,
         );
-        expect(find.byType(BeaconShowcaseSurface), findsOneWidget);
+        // The showcase column stretches its actions across the surface.
+        final column = find
+            .ancestor(of: offer, matching: find.byType(Column))
+            .first;
+        expect(
+          tester.getSize(_painted(offer)).width,
+          closeTo(tester.getSize(column).width, 0.01),
+        );
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('#1647 EN helper Now HUD backup offer geometry', (tester) async {
+  testWidgets('#1647 EN helper Now HUD backup offer: full slot, taps above', (
+    tester,
+  ) async {
     final tt = TenturaTheme.light().extension<TenturaTokens>()!;
     final state = beaconViewHarnessAuthorState().copyWith(
       beacon: beaconViewHarnessAuthorState().beacon.copyWith(
@@ -161,10 +217,19 @@ void main() {
       matching: find.byType(BeaconHudActionButton),
     );
     expect(find.byType(BeaconHudPinnedBlock), findsOneWidget);
-    expectHudButtonGeometry(tester, offer, buttonHeight: tt.buttonHeight);
+    expect(
+      find.ancestor(of: offer, matching: find.byType(Expanded)),
+      findsWidgets,
+    );
+    await expectHudButtonTapsAboveChrome(
+      tester,
+      offer,
+      buttonHeight: tt.buttonHeight,
+      registered: _offerDialogOpen,
+    );
   });
 
-  testWidgets('#1647 RU author Overview HUD primary action geometry', (
+  testWidgets('#1647 RU author HUD primary action: full width, taps above', (
     tester,
   ) async {
     final tt = TenturaTheme.light().extension<TenturaTokens>()!;
@@ -172,6 +237,8 @@ void main() {
     final l10n = lookupL10n(const Locale('ru'));
     final spec = deriveBeaconHudAuthorActSpec(l10n: l10n, state: state);
     expect(spec, isNotNull);
+    var taps = 0;
+    await usePhoneSurface(tester);
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('ru'),
@@ -182,7 +249,7 @@ void main() {
           child: Scaffold(
             body: BeaconHudAuthorActBlock(
               spec: spec!,
-              onPressed: () {},
+              onPressed: () => taps++,
             ),
           ),
         ),
@@ -193,10 +260,18 @@ void main() {
       matching: find.byType(BeaconHudActionButton),
     );
     expect(authorAction, findsOneWidget);
-    expectHudButtonGeometry(
+    await expectHudButtonTapsAboveChrome(
       tester,
       authorAction,
       buttonHeight: tt.buttonHeight,
+      registered: () => taps == 1,
+    );
+    expect(
+      tester.getSize(_painted(authorAction)).width,
+      closeTo(
+        tester.getSize(find.byType(BeaconHudAuthorActBlock)).width,
+        0.01,
+      ),
     );
   });
 
