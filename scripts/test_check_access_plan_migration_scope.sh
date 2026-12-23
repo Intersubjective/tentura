@@ -12,10 +12,11 @@ if [[ -z "$maomk" ]]; then
   exit 2
 fi
 base=$(git rev-parse "${maomk}^")
-status=$(git diff --name-status "$base" -- "$migration_dir" | LC_ALL=C sort)
+# Keep the fixture independent of later migrations in HEAD or the worktree.
+status=$(git diff --name-status "$base" "$maomk" -- "$migration_dir" | LC_ALL=C sort)
 
 if [[ -z "$status" ]]; then
-  echo "No migration diff between $base and HEAD." >&2
+  echo "No migration diff between $base and $maomk." >&2
   exit 2
 fi
 
@@ -30,4 +31,4 @@ printf '%s\n' "$status" | grep -Fxq $'A\t'"$migration_dir"'/m0410.dart'
 printf '%s\n' "$status" | grep -Fxq $'M\t'"$migration_dir"'/_migrations.dart'
 test "$(printf '%s\n' "$status" | sed '/^$/d' | wc -l)" -eq 2
 
-bash scripts/check-access-plan-migration-scope.sh "$base"
+bash scripts/check-access-plan-migration-scope.sh "$base" "$maomk"
