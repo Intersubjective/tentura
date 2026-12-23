@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:http/http.dart' as http;
 import 'package:test/test.dart';
 
@@ -111,10 +112,24 @@ Future<void> _recipientChoices() => registerGrantTests('forward_choices', (
     Future<List<JsonObject>> tools() async =>
         listedMcpTools(await listMcpTools(api.probe, token));
 
-    Future<http.Response> preview([String? requestId]) =>
-        callPeopleReadTool(api, token, _candidates, {
-          'request_id': requestId ?? request.id,
-        });
+    // Pair reads with the share writer clock. Uncoupled wall time on preview
+    // and ConfirmationPgFixture clock on share can straddle a UTC minute;
+    // checkBurst then refuses the write as rate_limited.
+    Future<http.Response> readCandidates(
+      String tool,
+      Map<String, Object?> arguments,
+    ) {
+      final instant = writer.privacy.now;
+      return withClock(
+        Clock.fixed(instant),
+        () => callPeopleReadTool(api, token, tool, arguments),
+      );
+    }
+
+    Future<http.Response> preview([String? requestId]) => readCandidates(
+      _candidates,
+      {'request_id': requestId ?? request.id},
+    );
 
     Future<http.Response> send(List<String> recipients, {String? requestId}) =>
         writer.call(_share, 'approved-recipients', {
@@ -325,15 +340,10 @@ VALUES (@other, @peer, 2, 0, 3)
             fields.containsKey,
             orElse: () => 'candidate_id',
           );
-      final response = await callPeopleReadTool(
-        api,
-        token,
-        tool['name']! as String,
-        {
-          'request_id': request.id,
-          key: id,
-        },
-      );
+      final response = await readCandidates(tool['name']! as String, {
+        'request_id': request.id,
+        key: id,
+      });
       final output = readToolOutput(response);
       _noScores(output);
       final context = requireJsonMap(
