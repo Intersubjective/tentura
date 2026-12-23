@@ -121,10 +121,21 @@ void main() {
     await _seedLegacy(upgraded);
     legacy = await _rows(upgraded, [
       'user',
-      'beacon',
       'person_note',
       'person_capability_event',
     ]);
+    // The Field migration adds a revision without changing any legacy value.
+    // Compare the entire upgraded row, including the exact initial revision.
+    legacy['beacon'] = [
+      for (final row in await upgraded.execute('''
+SELECT (to_jsonb(b) || jsonb_build_object('field_content_revision', 1))::text
+FROM public.beacon b ORDER BY 1
+'''))
+        if (row.single case final String snapshot)
+          snapshot
+        else
+          fail('Invalid Request snapshot'),
+    ];
     await migrateDbSchema(upgraded);
     added = (await _tables(pg)).difference(previous).toList()..sort();
   });

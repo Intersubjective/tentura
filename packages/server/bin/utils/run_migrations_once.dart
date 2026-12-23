@@ -1,4 +1,4 @@
-// Apply pending schema migrations and backfill verified email match hashes.
+// Apply pending schema migrations and backfill contact hashes and Field content.
 // Usage: dart run bin/utils/run_migrations_once.dart
 import 'dart:io';
 
@@ -6,6 +6,7 @@ import 'package:injectable/injectable.dart' show Environment;
 import 'package:postgres/postgres.dart';
 
 import 'package:tentura_server/data/database/contact_match_storage.dart';
+import 'package:tentura_server/data/database/field_content_backfill.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/env.dart';
 
@@ -25,6 +26,7 @@ Future<void> main() async {
   try {
     await migrateDbSchema(connection);
     await backfillVerifiedContactHashes(connection, env.contactMatchKeyRing);
+    await backfillFieldContent(connection);
   } finally {
     await connection.close();
   }

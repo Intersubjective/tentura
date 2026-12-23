@@ -185,10 +185,10 @@ LIMIT \$4 OFFSET \$5
               '''
 WITH visible AS MATERIALIZED (
   SELECT unnest(public.person_visible_peer_ids_tx(\$1, \$2)) AS id
-), candidates AS MATERIALIZED (
+), eligible AS (
   SELECT b.id, b.user_id AS author_id, b.kind::int, b.title, b.status::int,
     $constellationLastActivitySql AS activity_at,
-    b.expires_at,
+    b.expires_at, b.field_content_revision,
     left(COALESCE(root.body, ''), $kConstellationPostExcerptLength) AS root_excerpt
   FROM public.beacon b
   LEFT JOIN public.beacon_room_message root
@@ -209,11 +209,18 @@ WITH visible AS MATERIALIZED (
                    WHERE p.beacon_id = b.id AND p.user_id = \$1 AND p.role = 6 AND p.room_access = 3)
       ))
     )
-    AND ${_matches("CASE WHEN b.kind = 0 THEN b.title ELSE left(COALESCE(root.body, ''), $kConstellationPostExcerptLength) END")}
+), matches AS (
+  SELECT e.*, ${_matches('CASE WHEN e.kind = 0 THEN e.title ELSE e.root_excerpt END')} AS literal_hit
+  FROM eligible e
+), candidates AS MATERIALIZED (
+  SELECT m.* FROM matches m
+  LEFT JOIN ($fieldContentMatchesSql) l
+    ON l.beacon_id = m.id AND l.source_revision = m.field_content_revision
+  WHERE m.literal_hit OR l.beacon_id IS NOT NULL
 ), readable AS MATERIALIZED (
   SELECT public.beacon_readable_ids(\$1, ARRAY(SELECT id FROM candidates)) AS id
 ), ranked AS (
-  SELECT c.*, row_number() OVER (PARTITION BY kind ORDER BY activity_at DESC, c.id) AS rank
+  SELECT c.*, row_number() OVER (PARTITION BY kind ORDER BY literal_hit DESC, activity_at DESC, c.id) AS rank
   FROM candidates c WHERE c.id IN (SELECT id FROM readable)
 )
 SELECT id, author_id, kind, title, status, root_excerpt,

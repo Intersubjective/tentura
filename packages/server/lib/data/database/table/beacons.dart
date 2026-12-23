@@ -91,6 +91,9 @@ class Beacons extends Table
     const Constant(false),
   )();
 
+  /// Content version maintained by the Field indexing triggers.
+  late final fieldContentRevision = int64().withDefault(Constant(BigInt.one))();
+
   /// Monotonic hierarchy lifecycle event sequence for this source beacon.
   late final hierarchyEventSequence = integer().withDefault(
     const Constant(0),

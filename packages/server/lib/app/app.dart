@@ -5,6 +5,7 @@ import 'package:postgres/postgres.dart';
 
 import 'package:tentura_server/env.dart';
 import 'package:tentura_server/data/database/contact_match_storage.dart';
+import 'package:tentura_server/data/database/field_content_backfill.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/domain/use_case/attention_cutover_case.dart';
 import 'package:tentura_server/domain/use_case/trust_cutover_case.dart';
@@ -27,6 +28,7 @@ class App {
     try {
       await migrateDbSchema(connection);
       await checkStoredContactMatchKeys(connection, env.contactMatchKeyRing);
+      await backfillFieldContent(connection);
       await connection.execute('ALTER EXTENSION pgmer2 UPDATE');
       // The boot-time maintenance sweep re-projects existing pairs, so a
       // changed value reaches MR shortly after start.
