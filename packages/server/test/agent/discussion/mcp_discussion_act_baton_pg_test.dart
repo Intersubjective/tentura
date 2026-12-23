@@ -1,4 +1,4 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'package:test/test.dart';
@@ -10,10 +10,17 @@ import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import 'mcp_discussion_act_pg_fixture.dart';
+import 'mcp_discussion_baton_fixture.dart'
+    show BatonRoom, BatonViewer, answerRow, expectPerformed;
 import 'mcp_discussion_pg_fixture.dart';
 
+Future<void> main() async {
+  await _existingActions();
+  await _registerBatonViews();
+}
+
 Future<void>
-main() => DiscussionPgFixture.register('discussion_baton_actions', (
+_existingActions() => DiscussionPgFixture.register('discussion_baton_actions', (
   fixture,
 ) {
   late DiscussionPgFixture room;
@@ -207,4 +214,87 @@ main() => DiscussionPgFixture.register('discussion_baton_actions', (
     );
     expect(await selection(baton), before);
   });
+});
+
+Future<void> _registerBatonViews() => BatonRoom.register('baton_views', (
+  fixture,
+) {
+  test(
+    'changing a response updates the author view but never reveals the roster to other members',
+    () async {
+      final room = fixture();
+      final observer = await room.member('Observer');
+      final baton = await room.create();
+      await room.b.answer(baton);
+      for (final (willing, answer) in [
+        (true, 'can_help'),
+        (false, 'cant_help'),
+      ]) {
+        await room.a.answer(baton, willing: willing, operation: answer);
+        final stored = await room.api.oauth.query(
+          'SELECT response FROM public.beacon_room_baton_candidate WHERE baton_id = @id AND user_id = @user',
+          {'id': baton.id, 'user': room.a.caller},
+        );
+        expect(
+          stored.single.single,
+          (willing ? BatonResponse.canHelp : BatonResponse.cantHelp)
+              .smallintValue,
+        );
+        final author = await room.author.view(baton);
+        expect(author['viewerRole'], 'author');
+        expect(author['allAnswered'], isTrue);
+        expect(author['eligibleCount'], willing ? 2 : 1);
+        expect(
+          author['candidates'],
+          unorderedEquals([
+            answerRow(room.a.caller, 1, answer),
+            answerRow(room.b.caller, 2, 'can_help'),
+          ]),
+        );
+        final common = {'id': baton.id, 'status': 'collecting'};
+        expect(await room.a.view(baton), {
+          ...common,
+          'viewerRole': 'candidate',
+          'myResponse': answer,
+        });
+        expect(await room.b.view(baton), {
+          ...common,
+          'viewerRole': 'candidate',
+          'myResponse': 'can_help',
+        });
+        expect(await observer.view(baton), {
+          ...common,
+          'viewerRole': 'observer',
+        });
+      }
+    },
+  );
+
+  for (final auto in [true, false]) {
+    test(
+      auto
+          ? 'automatic selection prefers the available first tier'
+          : 'manual selection honors a willing lower-priority candidate',
+      () async {
+        final room = fixture();
+        final baton = auto ? await room.createInApp() : await room.create();
+        await room.b.answer(baton);
+        await room.a.answer(baton);
+        expectPerformed(
+          await room.author.act('baton_select', 'select', {
+            'baton_id': baton.id,
+            if (!auto) 'user_id': room.b.caller,
+          }),
+        );
+        final view = await room.author.view(baton);
+        expect(view['status'], 'taken');
+        expect(view['selectionMode'], auto ? 'auto' : 'manual');
+        expect(
+          view['taker'],
+          containsPair('id', auto ? room.a.caller : room.b.caller),
+        );
+        expect(view['coTaker'], isNull);
+      },
+    );
+  }
 });

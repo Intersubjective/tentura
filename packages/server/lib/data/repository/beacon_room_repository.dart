@@ -1440,7 +1440,10 @@ RETURNING *
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
     final grant = _grantForWrite(
-      linkedPollingId == null ? clientMessageId : beaconId,
+      linkedPollingId != null ||
+              semanticMarker == BeaconRoomSemanticMarker.baton
+          ? beaconId
+          : clientMessageId,
       isEdit: false,
     );
     return (await _db.managers.beaconRoomMessages.createReturning(

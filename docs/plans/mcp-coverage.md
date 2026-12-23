@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review) and `c01_pg_test.dart` (Polls). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls) and `c02_pg_test.dart` (Batons and Together). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 220 |
-| partial | 51 |
-| missing | 99 |
+| full | 226 |
+| partial | 50 |
+| missing | 94 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 195, partial 34, missing 89, excluded 19
+- GraphQL: full 201, partial 33, missing 84, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
 - non-GQL: full 12, partial 15, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -303,6 +303,19 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/n04_pg_test.dart`
 Both require `discussions.write` and an accessible, writable discussion. `tentura_discussion_read` (`discussions.read`) returns the same viewer's poll results as the app. Realtime poll hints omit the actor; voter identities are available only in non-anonymous results to the poll author and voters.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/c01_pg_test.dart` (HTTP MCP, PostgreSQL, app read-back and voting, realtime notifications, tools/list, inventory and guides).
+
+## C02 Complete Batons and Together
+
+- `gql.RoomBatonCreate` full: `tentura_discussion_act` → `baton_create` posts the ask and returns `baton_id` and `message_id`.
+- `gql.RoomBatonUpdate` full: `tentura_discussion_act` → `baton_update` replaces the text and candidates, retaining answers for people still asked.
+- `gql.RoomBatonCancel` full: `tentura_discussion_act` → `baton_cancel` closes a collecting Baton without a taker.
+- `gql.RoomBatonRespond` full: `tentura_discussion_act` → `baton_respond` answers alone or proposes a partner.
+- `gql.RoomBatonPartnerRespond` full: `tentura_discussion_act` → `baton_partner_respond` accepts, declines or withdraws.
+- `gql.RoomBatonSelect` full: `tentura_discussion_act` → `baton_select` selects a person or confirmed pair by either member, or picks automatically by tier.
+
+All six use `discussions.write` and `RoomBatonCase`. Only the author can edit, cancel or select. A named partner can still decline after leaving. `tentura_discussion_read` exposes only the app's projection for that viewer; selection does not edit the Plan.
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/c02_pg_test.dart` (HTTP MCP, PostgreSQL, app reads and competing selections, access loss, replay, receipts, realtime cancellation, reply, Fact and Plan links, schemas and guides).
 
 ## R05 Complete Request media and lifecycle
 
@@ -587,15 +600,6 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.BeaconPromotionSource` missing: Beacon Promotion Source (query, beacon)
 - `gql.PostBudFromPost` missing: Post Bud From Post (mutation, beacon)
 - `gql.PostBudInviteCandidates` missing: Post Bud Invite Candidates (query, beacon)
-
-### C02 Complete Batons and Together
-
-- `gql.RoomBatonCancel` missing: Room Baton Cancel (mutation, beacon_threads)
-- `gql.RoomBatonCreate` missing: Room Baton Create (mutation, beacon_threads)
-- `gql.RoomBatonPartnerRespond` missing: Room Baton Partner Respond (mutation, beacon_threads)
-- `gql.RoomBatonRespond` partial: Room Baton Respond (mutation, beacon_threads)
-- `gql.RoomBatonSelect` missing: Room Baton Select (mutation, beacon_threads)
-- `gql.RoomBatonUpdate` missing: Room Baton Update (mutation, beacon_threads)
 
 ### T01 Navigate Activity and obligations
 

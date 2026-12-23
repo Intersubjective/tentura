@@ -973,6 +973,9 @@
               "react",
               "poll_create",
               "poll_vote",
+              "baton_create",
+              "baton_update",
+              "baton_cancel",
               "baton_respond",
               "baton_partner_respond",
               "baton_select",
@@ -1037,6 +1040,38 @@
           "score": {
             "type": "integer"
           },
+          "body": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "candidates": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "properties": {
+                "user_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tier": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3,
+                  "default": 1
+                }
+              },
+              "required": [
+                "user_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "reply_to_message_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "baton_id": {
             "type": "string",
             "minLength": 1
@@ -1086,6 +1121,10 @@
         "type": "object",
         "properties": {
           "polling_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baton_id": {
             "type": "string",
             "minLength": 1
           },

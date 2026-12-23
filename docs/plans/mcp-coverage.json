@@ -10048,15 +10048,22 @@
       "operation": "RoomBatonCancel",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonCancel",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomBatonCancel in packages/client/lib/features/beacon_threads/data/gql/room_baton_cancel.graphql",
-      "outputSchema": "selection set of RoomBatonCancel (roomBatonCancel) in packages/client/lib/features/beacon_threads/data/gql/room_baton_cancel.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonCancel; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomBatonCancel in packages/client/lib/features/beacon_threads/data/gql/room_baton_cancel.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomBatonCancel (roomBatonCancel) in packages/client/lib/features/beacon_threads/data/gql/room_baton_cancel.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomBatonCreate",
@@ -10065,15 +10072,22 @@
       "operation": "RoomBatonCreate",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonCreate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomBatonCreate in packages/client/lib/features/beacon_threads/data/gql/room_baton_create.graphql",
-      "outputSchema": "selection set of RoomBatonCreate (roomBatonCreate) in packages/client/lib/features/beacon_threads/data/gql/room_baton_create.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonCreate; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomBatonCreate in packages/client/lib/features/beacon_threads/data/gql/room_baton_create.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomBatonCreate (roomBatonCreate) in packages/client/lib/features/beacon_threads/data/gql/room_baton_create.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomBatonPartnerRespond",
@@ -10082,15 +10096,22 @@
       "operation": "RoomBatonPartnerRespond",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonPartnerRespond",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomBatonPartnerRespond in packages/client/lib/features/beacon_threads/data/gql/room_baton_partner_respond.graphql",
-      "outputSchema": "selection set of RoomBatonPartnerRespond (roomBatonPartnerRespond) in packages/client/lib/features/beacon_threads/data/gql/room_baton_partner_respond.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonPartnerRespond; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomBatonPartnerRespond in packages/client/lib/features/beacon_threads/data/gql/room_baton_partner_respond.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomBatonPartnerRespond (roomBatonPartnerRespond) in packages/client/lib/features/beacon_threads/data/gql/room_baton_partner_respond.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomBatonRespond",
@@ -10113,9 +10134,8 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
-      "owner": "C02",
-      "testPath": "packages/server/test/agent/discussion/mcp_discussion_act_pg_test.dart"
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart"
     },
     {
       "id": "gql.RoomBatonSelect",
@@ -10124,15 +10144,22 @@
       "operation": "RoomBatonSelect",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonSelect",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomBatonSelect in packages/client/lib/features/beacon_threads/data/gql/room_baton_select.graphql",
-      "outputSchema": "selection set of RoomBatonSelect (roomBatonSelect) in packages/client/lib/features/beacon_threads/data/gql/room_baton_select.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonSelect; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomBatonSelect in packages/client/lib/features/beacon_threads/data/gql/room_baton_select.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomBatonSelect (roomBatonSelect) in packages/client/lib/features/beacon_threads/data/gql/room_baton_select.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomBatonUpdate",
@@ -10141,15 +10168,22 @@
       "operation": "RoomBatonUpdate",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonUpdate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation RoomBatonUpdate in packages/client/lib/features/beacon_threads/data/gql/room_baton_update.graphql",
-      "outputSchema": "selection set of RoomBatonUpdate (roomBatonUpdate) in packages/client/lib/features/beacon_threads/data/gql/room_baton_update.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "C02",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_room_baton_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_room_baton.dart#MutationRoomBaton.roomBatonUpdate; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of mutation RoomBatonUpdate in packages/client/lib/features/beacon_threads/data/gql/room_baton_update.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of RoomBatonUpdate (roomBatonUpdate) in packages/client/lib/features/beacon_threads/data/gql/room_baton_update.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/parity/c02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.RoomMessageAttachmentAdd",

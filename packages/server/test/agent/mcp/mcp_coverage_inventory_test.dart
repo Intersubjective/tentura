@@ -27,7 +27,7 @@ const _client = 'packages/client/lib';
 const _pollString = {'type': 'string', 'minLength': 1};
 
 Object? _historicalInput(String name, InventoryJson tool) {
-  final input = tool['inputSchema'];
+  final input = beforeBatonActions(name, tool)['inputSchema'];
   if (name != 'tentura_discussion_act') return input;
   if (input
       case final InventoryJson schema &&
@@ -58,7 +58,7 @@ Object? _historicalInput(String name, InventoryJson tool) {
 }
 
 Object? _historicalOutput(String name, InventoryJson tool) {
-  final output = tool['outputSchema'];
+  final output = beforeBatonActions(name, tool)['outputSchema'];
   if (name != 'tentura_field_restore' && name != 'tentura_discussion_act') {
     return output;
   }

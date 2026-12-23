@@ -257,7 +257,9 @@ Future<void> main() async {
             expect(live[name]![key], contract[key], reason: '$name $key');
             pair[key] = contract[key];
           }
-          if (old.contains(name)) prior[name] = pair;
+          if (old.contains(name)) {
+            prior[name] = beforeBatonActions(name, pair);
+          }
         }
         expect(
           sha256.convert(utf8.encode(jsonEncode(_canonical(prior)))).toString(),

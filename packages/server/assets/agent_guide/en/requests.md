@@ -99,6 +99,17 @@ With `discussions.write`, use `tentura_discussion_act` with `request_id` and a n
 
 Read `poll` via `tentura_discussion_read` with `scope: discussion`. Check `myVariantIds`, `totalVotes`, each option's `votesCount` and range `avgScore`. Only the author and people who voted can see `voterIds`, and only on non-anonymous polls.
 
+## Who'll take it? Batons and Together
+
+Use `tentura_discussion_act` (`discussions.write`) with `request_id`, `action` and a fresh `operation_id` for each approved decision. Reuse it only for identical retries. Never volunteer someone without their consent.
+
+- `baton_create`: send `body` and `candidates`, a list of 1–12 distinct admitted Discussion members other than the author. Find them with `tentura_request_participants`. Each entry has `user_id` and optional `tier` (1–3, default 1). Only a reply to a Discussion message in this Request (`reply_to_message_id`) may have an empty body. Keep `message_id` and `baton_id`.
+- `baton_update`: while collecting answers, the author sends `baton_id`, `body` and the complete replacement `candidates` list. Retained candidates keep their answers. Only new candidates are asked.
+- `baton_cancel`: the author can close a collecting `baton_id` without selecting anyone.
+- `baton_respond`: a candidate sends `baton_id` and `can_help`. With true, add `partner_user_id` to ask another admitted member (not the author) to help together. The pair is available only after acceptance.
+- `baton_partner_respond`: the invited partner sends `baton_id`, `inviter_user_id` and `accept` (false to decline or withdraw).
+- `baton_select`: the author sends `baton_id` and the `user_id` of a willing candidate or either member of a confirmed pair. Omit `user_id` for an automatic pick from the lowest numbered tier with an available entry. Selection is final and does not create a Plan step.
+
 ## Addressed Posts
 
 For a conversation rather than a request for help, use a Post. With `tentura.read`, check `tentura_post_list` and read `tentura_post_get` by `post_id`. Only the author sees a draft. With `requests.write`, save `body` via `tentura_post_draft`; include `post_id` to edit. Optional `forward_policy` is 0 (closed) or 1 (open); `lifetime_hours` is 1–72. Attach files to the draft as described in Files and images.

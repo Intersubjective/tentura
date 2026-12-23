@@ -12,6 +12,7 @@ import '../mcp/mcp_parity_fixture.dart' show legacySchemaSnapshot;
 import '../mcp/mcp_people_read_pg_fixture.dart';
 import '../requests/mcp_request_pg_fixture.dart';
 import 'mcp_discussion_act_pg_fixture.dart';
+import 'mcp_discussion_baton_fixture.dart' show BatonRoom, BatonViewer;
 import 'mcp_discussion_pg_fixture.dart';
 
 // Agents built against the frozen 2025-11-25 schemas send only the fields
@@ -62,7 +63,12 @@ JsonObject _expectFrozenResult(String tool, http.Response response) {
   return output;
 }
 
-Future<void> main() => DiscussionPgFixture.register('discussion_legacy', (
+Future<void> main() async {
+  await registerLegacyBatons();
+  await _posts();
+}
+
+Future<void> _posts() => DiscussionPgFixture.register('discussion_legacy', (
   fixture,
 ) {
   const post = 'tentura_discussion_post';
@@ -165,4 +171,53 @@ Future<void> main() => DiscussionPgFixture.register('discussion_legacy', (
       DateTime.parse(read['seen_at']! as String),
     );
   });
+});
+
+Future<void>
+registerLegacyBatons() => BatonRoom.register('baton_compatibility', (fixture) {
+  test(
+    'legacy proposal, partner answer and named selection still return one performed action',
+    () async {
+      final room = fixture();
+      final partner = await room.member('Pat Lee');
+      final baton = await room.create();
+      for (final (viewer, action, fields) in [
+        (
+          room.a,
+          'baton_respond',
+          <String, Object?>{
+            'can_help': true,
+            'partner_user_id': partner.caller,
+          },
+        ),
+        (
+          partner,
+          'baton_partner_respond',
+          <String, Object?>{'inviter_user_id': room.a.caller, 'accept': true},
+        ),
+        (
+          room.author,
+          'baton_select',
+          <String, Object?>{'user_id': room.a.caller},
+        ),
+      ]) {
+        const tool = 'tentura_discussion_act';
+        final args = _legacy(tool, {
+          'request_id': room.request,
+          'action': action,
+          'baton_id': baton.id,
+          ...fields,
+        });
+        final result = _expectFrozenResult(
+          tool,
+          await viewer.data.call(tool, 'legacy-$action', args),
+        );
+        expect(result['performed_count'], 1);
+      }
+      final state = await room.author.view(baton);
+      expect(state['status'], 'taken');
+      expect(state['taker'], containsPair('id', room.a.caller));
+      expect(state['coTaker'], containsPair('id', partner.caller));
+    },
+  );
 });

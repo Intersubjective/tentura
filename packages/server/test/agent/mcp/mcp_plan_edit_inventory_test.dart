@@ -149,7 +149,8 @@ Future<void> main() async {
           }
 
           final baseline = {
-            for (final tool in previous) tool: checkSchemas(tool),
+            for (final tool in previous)
+              tool: beforeBatonActions(tool, checkSchemas(tool)),
           };
           expect(
             sha256

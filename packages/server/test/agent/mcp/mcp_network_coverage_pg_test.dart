@@ -186,10 +186,13 @@ Future<void> coverageTests({Map<String, Set<String>>? registered}) async {
               as JsonObject;
       final oldTools = before['tools']! as JsonObject;
       final tools = after['tools']! as JsonObject;
-      // Semantic diff: no metadata, schema or legacy call may change. The
-      // only differences permitted are additional entries in the tools map.
+      // Only new tools and the explicitly checked Baton additions may differ.
       for (final entry in oldTools.entries) {
-        expect(tools, containsPair(entry.key, entry.value), reason: entry.key);
+        expect(
+          beforeBatonActions(entry.key, tools[entry.key]),
+          entry.value,
+          reason: entry.key,
+        );
       }
       expect({...after, 'tools': oldTools}, before);
       expect(

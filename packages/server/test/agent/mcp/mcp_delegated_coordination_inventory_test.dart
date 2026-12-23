@@ -98,7 +98,9 @@ Future<void> main() => McpPgFixture.register('delegation_inventory', (fixture) {
           expect(live[name]![key], expected[key], reason: '$name $key');
           fields[key] = expected[key];
         }
-        if (old.contains(name)) schemas[name] = fields;
+        if (old.contains(name)) {
+          schemas[name] = beforeBatonActions(name, fields);
+        }
       }
       expect(
         sha256.convert(utf8.encode(jsonEncode(_canonical(schemas)))).toString(),

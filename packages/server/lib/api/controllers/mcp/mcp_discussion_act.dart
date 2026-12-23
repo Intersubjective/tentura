@@ -1,6 +1,7 @@
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/beacon_room_record.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/baton_selection_policy.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
@@ -14,6 +15,28 @@ import 'mcp_tool_call.dart';
 const mcpDiscussionActName = 'tentura_discussion_act';
 const _string = {'type': 'string', 'minLength': 1};
 const _bool = {'type': 'boolean'};
+const _ask = {
+  'body': {'type': 'string', 'maxLength': kMaxRoomMessageBodyLength},
+  'candidates': {
+    'type': 'array',
+    'minItems': BatonSelectionPolicy.minCandidates,
+    'maxItems': BatonSelectionPolicy.maxCandidates,
+    'items': {
+      'type': 'object',
+      'properties': {
+        'user_id': _string,
+        'tier': {
+          'type': 'integer',
+          'minimum': BatonSelectionPolicy.minTier,
+          'maximum': BatonSelectionPolicy.maxTier,
+          'default': BatonSelectionPolicy.minTier,
+        },
+      },
+      'required': ['user_id'],
+      'additionalProperties': false,
+    },
+  },
+};
 const _invalid = McpPrivateWriteRefusal({'code': 'invalid_discussion_action'});
 const _unavailable = McpPrivateWriteRefusal({'code': 'discussion_unavailable'});
 final _scopes = RoomHistoryScope.values.asNameMap();
@@ -38,6 +61,9 @@ enum _Action {
     'variant_ids': {'type': 'array', 'items': _string, 'minItems': 1},
     'score': {'type': 'integer'},
   }),
+  createBaton('baton_create', {..._ask, 'reply_to_message_id': _string}),
+  updateBaton('baton_update', {..._ask, 'baton_id': _string}),
+  cancelBaton('baton_cancel', {'baton_id': _string}),
   respond('baton_respond', {
     'baton_id': _string,
     'can_help': _bool,
@@ -76,7 +102,7 @@ McpPrincipalTool mcpDiscussionAct(
   RoomBatonRepositoryPort batonRecords,
 ) => (
   title:
-      'React, create a poll, vote, respond to a baton, mark a discussion read, '
+      'React, create a poll, vote, manage or answer a baton, mark a discussion read, '
       'set the next step or mark a message done',
   requiredScopes: const ['discussions.write'],
   readOnlyHint: false,
@@ -98,6 +124,7 @@ McpPrincipalTool mcpDiscussionAct(
     'type': 'object',
     'properties': {
       'polling_id': _string,
+      'baton_id': _string,
       'message_id': _string,
       'performed_count': {'type': 'integer'},
       'seen_at': {'type': 'string', 'format': 'date-time'},
@@ -121,10 +148,10 @@ McpPrincipalTool mcpDiscussionAct(
       throw _invalid;
     }
 
-    Future<void> checkBaton(String id) async {
-      if ((await batonRecords.getById(id))?.beaconId != request) {
-        throw _unavailable;
-      }
+    Future<String> checkBaton(String id) async {
+      final baton = await batonRecords.getById(id);
+      if (baton == null || baton.beaconId != request) throw _unavailable;
+      return baton.messageId;
     }
 
     try {
@@ -195,21 +222,57 @@ McpPrincipalTool mcpDiscussionAct(
             discussionId: request,
           );
         case (
+          _Action.createBaton,
+          {'body': final String body, 'candidates': final List<Object?> items},
+        ):
+          final baton = await messages.withAgentMessageWrite(
+            grantId: agent.principal.grantId,
+            target: (id: request, isEdit: false),
+            write: () => batons.create(
+              actorId: user,
+              beaconId: request,
+              text: body,
+              candidates: items.map(_candidate).toList(),
+              replyToMessageId: _optionalId(args, 'reply_to_message_id'),
+            ),
+          );
+          return {'baton_id': baton.id, 'message_id': baton.messageId};
+        case (
+              _Action.updateBaton,
+              {
+                'baton_id': final String id,
+                'body': final String body,
+                'candidates': final List<Object?> items,
+              },
+            )
+            when id.isNotEmpty:
+          final messageId = await checkBaton(id);
+          await messages.withAgentMessageWrite(
+            grantId: agent.principal.grantId,
+            target: (id: messageId, isEdit: true),
+            write: () => batons.update(
+              actorId: user,
+              batonId: id,
+              text: body,
+              candidates: items.map(_candidate).toList(),
+            ),
+          );
+        case (_Action.cancelBaton, {'baton_id': final String id})
+            when id.isNotEmpty:
+          await checkBaton(id);
+          await batons.cancel(actorId: user, batonId: id);
+        case (
               _Action.respond,
               {'baton_id': final String id, 'can_help': final bool canHelp},
             )
             when id.isNotEmpty:
-          final partner = args['partner_user_id'];
-          if (args.containsKey('partner_user_id') &&
-              (partner is! String || partner.isEmpty)) {
-            throw _invalid;
-          }
+          final partner = _optionalId(args, 'partner_user_id');
           await checkBaton(id);
           await batons.respond(
             actorId: user,
             batonId: id,
             canHelp: canHelp,
-            partnerUserId: partner is String ? partner : null,
+            partnerUserId: partner,
           );
         case (
               _Action.partnerRespond,
@@ -227,11 +290,8 @@ McpPrincipalTool mcpDiscussionAct(
             inviterUserId: inviter,
             accept: accept,
           );
-        case (
-              _Action.select,
-              {'baton_id': final String id, 'user_id': final String taker},
-            )
-            when id.isNotEmpty && taker.isNotEmpty:
+        case (_Action.select, {'baton_id': final String id}) when id.isNotEmpty:
+          final taker = _optionalId(args, 'user_id');
           await checkBaton(id);
           await batons.select(actorId: user, batonId: id, userId: taker);
         case (_Action.markRead, _):
@@ -280,6 +340,12 @@ McpPrincipalTool mcpDiscussionAct(
           'current_line_revision': conflict.currentRevision,
         }, agent.principal),
       );
+    } on BatonInvalidCandidatesException {
+      throw _invalid;
+    } on BatonMessageNotEligibleException {
+      // A reply target that is missing or out of scope must not be disclosed.
+      if (args.containsKey('reply_to_message_id')) throw _unavailable;
+      throw _invalid;
     } on InvalidPollException {
       throw _invalid;
     } on PollDuplicateVariantException {
@@ -297,6 +363,25 @@ McpPrincipalTool mcpDiscussionAct(
     return {'performed_count': 1};
   },
 );
+
+({String userId, int tier}) _candidate(Object? item) {
+  if (item
+      case final Map<String, Object?> fields && {'user_id': final String id}
+      when id.isNotEmpty &&
+          fields.keys.every((k) => k == 'user_id' || k == 'tier')) {
+    return (
+      userId: id,
+      tier: _optional<int>(fields, 'tier') ?? BatonSelectionPolicy.minTier,
+    );
+  }
+  throw _invalid;
+}
+
+String? _optionalId(Map<String, Object?> args, String key) {
+  final id = _optional<String>(args, key);
+  if (id == '') throw _invalid;
+  return id;
+}
 
 T? _optional<T extends Object>(Map<String, Object?> args, String key) {
   if (!args.containsKey(key)) return null;

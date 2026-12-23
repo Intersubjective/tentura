@@ -168,7 +168,7 @@ Future<void> main() async {
               containsPair('scopes', ['requests.write']),
             ]);
           } else {
-            prior[name] = schemas;
+            prior[name] = beforeBatonActions(name, schemas);
           }
         }
         expect(

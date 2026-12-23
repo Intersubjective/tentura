@@ -234,7 +234,7 @@ Future<void> main() async {
             ]);
             expect(schema['legacyCalls'], isNotEmpty);
           } else {
-            prior[name] = pair;
+            prior[name] = beforeBatonActions(name, pair);
           }
         }
         expect(

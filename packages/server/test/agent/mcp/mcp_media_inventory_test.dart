@@ -286,8 +286,9 @@ void main() {
     final tools = _snapshotTools();
     for (final MapEntry(key: tool, value: digest) in _legacyDigests.entries) {
       expect(tools, contains(tool), reason: 'the snapshot lost $tool');
+      final original = beforeBatonActions(tool, tools[tool]);
       expect(
-        sha256.convert(utf8.encode(jsonEncode(tools[tool]))).toString(),
+        sha256.convert(utf8.encode(jsonEncode(original))).toString(),
         digest,
         reason: '$tool schema changed',
       );

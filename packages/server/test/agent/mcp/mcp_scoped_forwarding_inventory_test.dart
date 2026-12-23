@@ -233,7 +233,9 @@ Future<void> main() async {
             expect(live[name]![key], expected[key], reason: '$name $key');
             fields[key] = expected[key];
           }
-          if (old.contains(name)) earlier[name] = fields;
+          if (old.contains(name)) {
+            earlier[name] = beforeBatonActions(name, fields);
+          }
         }
         expect(
           sha256

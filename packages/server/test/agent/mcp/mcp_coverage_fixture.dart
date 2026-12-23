@@ -10,6 +10,56 @@ const plans = '$repoRoot/docs/plans';
 const checker = 'tool/check_mcp_coverage.dart';
 const statuses = {'full', 'partial', 'missing', 'excluded'};
 
+/// Check the exact additive Baton contract before comparing with snapshots
+/// from before those actions. Keep every earlier field and legacy call pinned.
+InventoryJson beforeBatonActions(String name, Object? tool) {
+  if (tool is! InventoryJson) fail('Missing schema for $name');
+  if (name != 'tentura_discussion_act') return tool;
+  if (tool case {
+    'inputSchema':
+        final InventoryJson input && {'properties': final InventoryJson fields},
+    'outputSchema':
+        final InventoryJson output &&
+        {'properties': final InventoryJson results},
+  }) {
+    const id = {'type': 'string', 'minLength': 1};
+    final properties = {...fields};
+    expect(properties.remove('reply_to_message_id'), id);
+    expect(properties.remove('body'), {'type': 'string', 'maxLength': 4000});
+    expect(properties.remove('candidates'), {
+      'type': 'array',
+      'minItems': 1,
+      'maxItems': 12,
+      'items': {
+        'type': 'object',
+        'properties': {
+          'user_id': id,
+          'tier': {'type': 'integer', 'minimum': 1, 'maximum': 3, 'default': 1},
+        },
+        'required': ['user_id'],
+        'additionalProperties': false,
+      },
+    });
+    final priorResults = {...results};
+    expect(priorResults.remove('baton_id'), id);
+    if (fields['action']
+        case final InventoryJson action &&
+            {'enum': final List<Object?> values}) {
+      final actions = [...values];
+      for (final added in ['baton_create', 'baton_update', 'baton_cancel']) {
+        expect(actions.remove(added), isTrue, reason: added);
+      }
+      properties['action'] = {...action, 'enum': actions};
+      return {
+        ...tool,
+        'inputSchema': {...input, 'properties': properties},
+        'outputSchema': {...output, 'properties': priorResults},
+      };
+    }
+  }
+  fail('Expected the discussion action schemas');
+}
+
 String coverageArtifact(String extension) {
   final file = File('$plans/mcp-coverage.$extension');
   expect(file.existsSync(), isTrue, reason: 'No published ${file.path}');
