@@ -864,6 +864,7 @@
       }
     }
   },
+  "copyExistingAction": "Copy an existing one",
   "copySourcePickerTitle": "Choose a source",
   "copySourcePickerMyActive": "My active",
   "copySourcePickerFromOthers": "From others",

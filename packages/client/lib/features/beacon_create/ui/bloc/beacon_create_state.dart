@@ -133,6 +133,19 @@ abstract class BeaconCreateState extends StateBase with _$BeaconCreateState {
 
   bool get isEditMode => editId != null;
 
+  /// A new, standalone form with nothing of the author's own in it yet, so
+  /// replacing it with a copy of something else loses nothing.
+  bool get isBlankNew =>
+      !isLoading &&
+      draftId == null &&
+      editId == null &&
+      creationContext == null &&
+      lineageParentBeaconId == null &&
+      title.isEmpty &&
+      description.isEmpty &&
+      images.isEmpty &&
+      postAttachments.isEmpty;
+
   /// First missing field that blocks Save changes in the edit-request editor.
   BeaconPublishBlocker? get editSaveBlocker {
     if (!isEditMode) return null;

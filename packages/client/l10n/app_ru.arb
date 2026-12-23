@@ -796,6 +796,7 @@
     "context": "BeaconCreateScreen"
   },
   "beaconCopyOfTitle": "Копия: {title}",
+  "copyExistingAction": "Скопировать существующий",
   "copySourcePickerTitle": "Выберите источник",
   "copySourcePickerMyActive": "Мои активные",
   "copySourcePickerFromOthers": "От других",

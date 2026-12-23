@@ -24,6 +24,7 @@ import 'package:tentura/domain/port/beacon_image_port.dart';
 import 'package:tentura/domain/use_case/beacon_create_case.dart';
 import 'package:tentura/domain/use_case/beacon_hierarchy_case.dart';
 import 'package:tentura/features/beacon/domain/beacon_hierarchy_exception.dart';
+import 'package:tentura/features/beacon/domain/exception.dart';
 import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
 import 'package:tentura/domain/use_case/message_prefill_case.dart';
 import 'package:tentura/domain/use_case/post_bud_case.dart';
@@ -136,8 +137,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
 
   Completer<String?>? _draftCreateInFlight;
 
-  /// «Create from this request» (#493): the source to lineage-fork at the
-  /// copy's first save; null once forked (or for any other editor).
+  /// A copy (#493): the source to lineage-fork at the copy's first save;
+  /// null once forked (or for any other editor).
   String? _forkSourceId;
 
   /// Plan step times chosen before the copy opened; null copies no plan.
@@ -691,12 +692,17 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     await _showDraftFacts(draftId);
   }
 
-  /// Opens «Create from this request» (#493) as a local copy of [id]: the
-  /// server draft is forked only at the first edit or save.
+  /// Opens a local copy of [id] (#493): the server draft is forked only at
+  /// the first edit or save.
   Future<void> loadForkSource(String id) async {
     emit(state.copyWith(status: StateStatus.isLoading));
     try {
       final source = await _case.fetchById(id);
+      if (kind == BeaconKind.post) {
+        final text = await _postText(source);
+        if (!isClosed) _adoptPostSource(source, text);
+        return;
+      }
       final forkTitle = _forkTitle;
       final title = _cutCodeUnits(
         forkTitle == null ? source.title : forkTitle(source.title),
@@ -736,6 +742,36 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     } catch (e) {
       _leaveRefusedEdit(ShowError(e));
     }
+  }
+
+  /// What the author wrote in [post]: publishing moves the text from the
+  /// description to the root message.
+  Future<String> _postText(Beacon post) async {
+    final rootId = post.postRootMessageId;
+    if (rootId == null) return post.description;
+    final root = await GetIt.I<BeaconThreadsCase>().fetchMessageTarget(
+      beaconId: post.id,
+      messageId: rootId,
+    );
+    if (root == null) {
+      throw const BeaconFetchException('The Post text is unavailable');
+    }
+    return root.body;
+  }
+
+  /// A Post has no title; its files appear once the server copy exists.
+  void _adoptPostSource(Beacon source, String text) {
+    _forkSourceId = source.id;
+    _postHasContent = text.trim().isNotEmpty;
+    emit(
+      state.copyWith(
+        lineageParentBeaconId: source.id,
+        description: text,
+        postForwardPolicy: source.forwardPolicy,
+        postLifetimeHours: source.postLifetimeHours ?? 72,
+        status: const StateIsSuccess(),
+      ),
+    );
   }
 
   /// True while a «Create from this request» copy is still exactly as it
@@ -1480,6 +1516,26 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
           factIds: state.forkFactIds,
         );
         _forkSourceId = null;
+        if (kind == BeaconKind.post) {
+          // The server copy takes only the text and files, so the draft still
+          // lacks the composer's forwarding and lifetime: mark it unsaved for
+          // [_savePostFields] to write.
+          _postSavedRevision = -1;
+          if (!isClosed) {
+            emit(
+              _adoptFork(forked).copyWith(
+                isAutosaving: false,
+                status: const StateIsSuccess(),
+                postAttachments: [
+                  ...forked.postDraftAttachments,
+                  ...state.postAttachments,
+                ],
+              ),
+            );
+          }
+          gate.complete(forked.id);
+          return forked.id;
+        }
         final ticked = state.forkFactIds.length;
         if (!isClosed) emit(_adoptFork(forked).copyWith(forkFactIds: const []));
         unawaited(_showDraftFacts(forked.id, ticked: ticked));
