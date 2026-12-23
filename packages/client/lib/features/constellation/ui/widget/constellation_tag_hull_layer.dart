@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -293,10 +294,12 @@ class ConstellationTagLabelLayout extends MultiChildLayoutDelegate {
         if (scene == null) continue;
         final point = controller.sceneToViewportLocal(scene);
         if (!viewport.contains(point)) continue;
+        // Keep the first of two equally central members on the top row.
+        // A zoom round trip can change their distances by a rounding error.
         if (top == null ||
             point.dy < top.dy ||
             (point.dy == top.dy &&
-                (point.dx - bounds.center.dx).abs() <
+                (point.dx - bounds.center.dx).abs() + precisionErrorTolerance <
                     (top.dx - bounds.center.dx).abs())) {
           top = point;
         }

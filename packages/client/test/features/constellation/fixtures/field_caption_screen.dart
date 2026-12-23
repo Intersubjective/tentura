@@ -95,47 +95,53 @@ Map<String, dynamic> captionContacts(
 }
 
 /// Keep the same screen and cubit mounted across Home breakpoints.
-Widget _home() {
-  final fieldTab = HomeTabSpec.forTab(HomeTab.constellation).index;
-  final screen = BlocProvider(
+Widget _home() => fieldHomeChrome(
+  selectedTab: HomeTabSpec.forTab(HomeTab.constellation).index,
+  child: BlocProvider(
     key: GlobalKey(),
     create: (_) => HomeTabReselectCubit(),
     child: const ConstellationScreen(),
-  );
-  return Builder(
-    builder: (context) {
-      if (context.windowClass != WindowClass.compact) {
-        return Material(
-          color: context.tt.frame,
-          child: HomeRailLayout(
-            selectedTabIndex: fieldTab,
-            onTabSelected: (_) {},
-            badged: false,
-            child: Scaffold(resizeToAvoidBottomInset: false, body: screen),
-          ),
-        );
-      }
-      return HomeRailLayout.compact(
-        bottomBar: HomeBottomNavigationBar(
-          selectedIndex: HomeTabSpec.destinationIndexFor(fieldTab),
-          onDestinationSelected: (_) {},
-          destinations: [
-            for (final d in homeNavDestinations(
-              L10n.of(context)!,
-              badged: false,
-            ))
-              HomeNavDestination(
-                icon: d.icon,
-                selectedIcon: d.selectedIcon,
-                label: d.label,
-              ),
-          ],
+  ),
+);
+
+/// Home's rail (wide) or bottom bar (compact) around a tab's [child].
+Widget fieldHomeChrome({
+  required int selectedTab,
+  required Widget child,
+  ValueChanged<int>? onTabSelected,
+}) => Builder(
+  builder: (context) {
+    if (context.windowClass != WindowClass.compact) {
+      return Material(
+        color: context.tt.frame,
+        child: HomeRailLayout(
+          selectedTabIndex: selectedTab,
+          onTabSelected: onTabSelected ?? (_) {},
+          badged: false,
+          child: Scaffold(resizeToAvoidBottomInset: false, body: child),
         ),
-        child: screen,
       );
-    },
-  );
-}
+    }
+    return HomeRailLayout.compact(
+      bottomBar: HomeBottomNavigationBar(
+        selectedIndex: HomeTabSpec.destinationIndexFor(selectedTab),
+        onDestinationSelected: onTabSelected ?? (_) {},
+        destinations: [
+          for (final d in homeNavDestinations(
+            L10n.of(context)!,
+            badged: false,
+          ))
+            HomeNavDestination(
+              icon: d.icon,
+              selectedIcon: d.selectedIcon,
+              label: d.label,
+            ),
+        ],
+      ),
+      child: child,
+    );
+  },
+);
 
 Future<void> withCaptionScreen(
   WidgetTester tester,

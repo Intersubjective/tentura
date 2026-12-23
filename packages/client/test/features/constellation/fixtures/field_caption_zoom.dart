@@ -111,8 +111,12 @@ Future<void> zoomRoundTrip(
 
   switch (input) {
     case FieldZoom.pinch:
-      final left = await tester.startGesture(focal - const Offset(100, 0));
-      final right = await tester.startGesture(focal + const Offset(100, 0));
+      // Pinch out (spread) to zoom in first, pinch in to zoom out first.
+      const radii = [100.0, 88.0, 80.0, 65.0];
+      final path = inFirst ? radii.reversed.toList() : radii;
+      final initial = Offset(path.first, 0);
+      final left = await tester.startGesture(focal - initial);
+      final right = await tester.startGesture(focal + initial);
       Future<void> span(double radius) async {
         await left.moveTo(focal - Offset(radius, 0));
         await right.moveTo(focal + Offset(radius, 0));
@@ -120,14 +124,13 @@ Future<void> zoomRoundTrip(
       }
       // Establish both pointers at the initial span, then retrace the same
       // two fingers to those positions without correcting the camera.
-      await span(100);
-      await span(88);
-      await span(80);
-      await span(65);
+      for (final radius in path) {
+        await span(radius);
+      }
       checkMoved();
-      await span(80);
-      await span(88);
-      await span(100);
+      for (final radius in path.reversed.skip(1)) {
+        await span(radius);
+      }
       await left.up();
       await right.up();
     case FieldZoom.wheel:

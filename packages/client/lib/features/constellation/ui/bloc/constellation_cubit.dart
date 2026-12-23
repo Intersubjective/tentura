@@ -399,6 +399,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
       ValueNotifier<
         ({
           int cameraRevision,
+          double scale,
+          Offset translation,
           Size? viewport,
           Map<String, Offset> fittedTags,
         })?
@@ -1050,6 +1052,19 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   Map<String, Offset> get tagMagnets => Map.unmodifiable(_tagMagnets);
 
   Listenable get fieldFitChanges => _lastFieldFit;
+
+  /// A zoom round trip changes the camera revision but can return to the
+  /// same whole-field view, up to floating-point roundoff.
+  bool get isAtWholeFieldFit {
+    final fit = _lastFieldFit.value;
+    return fit != null &&
+        graphController.viewportSize == fit.viewport &&
+        (graphController.cameraScale - fit.scale).abs() <
+            precisionErrorTolerance &&
+        (graphController.sceneToViewportLocal(Offset.zero) - fit.translation)
+                .distance <
+            precisionErrorTolerance;
+  }
 
   /// Use the same safe bounds at the same camera, even after a zoom. The
   /// revision of the last fit tracks camera ownership, not visible space.
@@ -3861,6 +3876,8 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     _lastFieldFit.value = fittedTags != null
         ? (
             cameraRevision: graphController.cameraRevision.value,
+            scale: graphController.cameraScale,
+            translation: graphController.sceneToViewportLocal(Offset.zero),
             viewport: graphController.viewportSize,
             fittedTags: fittedTags,
           )
