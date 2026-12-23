@@ -257,6 +257,29 @@ void main() {
       });
     });
 
+    testWidgets('#1645 open request status shows a list-only tooltip once', (
+      tester,
+    ) async {
+      await withListSurface(tester, (_) async {
+        final l10n = L10n.of(tester.element(listRequest('anna-1')))!;
+        expect(
+          find.descendant(
+            of: listRequest('anna-1'),
+            matching: find.byTooltip(l10n.constellationRequestStatusOpen),
+          ),
+          findsOneWidget,
+        );
+        final label = tester
+            .getSemantics(listRequest('anna-1'))
+            .getSemanticsData()
+            .label;
+        final count = RegExp(
+          RegExp.escape(l10n.constellationRequestStatusOpen),
+        ).allMatches(label).length;
+        expect(count, 1);
+      });
+    });
+
     testWidgets(
       'two Requests and a Post share a divided card with readable row text and previews',
       (tester) async {

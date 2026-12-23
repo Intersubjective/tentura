@@ -117,6 +117,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
     required this.isPinned,
     this.showStatus = true,
     this.showPin = true,
+    this.showStatusTooltip = false,
     this.iconSize,
     super.key,
   });
@@ -125,6 +126,7 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
   final bool isPinned;
   final bool showStatus;
   final bool showPin;
+  final bool showStatusTooltip;
   final double? iconSize;
 
   @override
@@ -142,17 +144,22 @@ class ConstellationRequestStatusMarker extends StatelessWidget {
         primary: Theme.of(context).colorScheme.primary,
       );
       if (presentation != null) {
-        children.add(
-          Semantics(
-            key: TestIds.key(TestIds.constellationRequestStatusMarker),
-            label: presentation.label,
-            child: Icon(
-              presentation.icon,
-              size: size,
-              color: presentation.color,
-            ),
+        Widget statusIcon = Semantics(
+          key: TestIds.key(TestIds.constellationRequestStatusMarker),
+          label: presentation.label,
+          child: Icon(
+            presentation.icon,
+            size: size,
+            color: presentation.color,
           ),
         );
+        if (showStatusTooltip) {
+          statusIcon = Tooltip(
+            message: presentation.label,
+            child: statusIcon,
+          );
+        }
+        children.add(statusIcon);
       }
     }
 
