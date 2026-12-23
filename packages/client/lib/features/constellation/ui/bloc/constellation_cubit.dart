@@ -394,13 +394,12 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
   /// programmatic camera (null after a targeted one). An untouched fit-all
   /// camera follows the Field: it fits again when the viewport changes size
   /// or late Field data re-seats people ([_fieldFitAwaitsLayout]).
+  /// `fittedTags` holds the point of each tag control the fit made room for.
   final _lastFieldFit =
       ValueNotifier<
         ({
           int cameraRevision,
-          int? layoutRevision,
           Size? viewport,
-          EdgeInsets insets,
           Map<String, Offset> fittedTags,
         })?
       >(null);
@@ -1052,29 +1051,27 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
 
   Listenable get fieldFitChanges => _lastFieldFit;
 
-  Rect? get _fittedFieldViewport {
-    final fit = _lastFieldFit.value;
+  /// Use the same safe bounds at the same camera, even after a zoom. The
+  /// revision of the last fit tracks camera ownership, not visible space.
+  Rect? fieldControlViewport(Iterable<Offset> centres) {
     final viewport = graphController.viewportSize;
-    if (fit == null ||
-        fit.cameraRevision != graphController.cameraRevision.value ||
-        viewport == null ||
-        fit.viewport != viewport) {
-      return null;
-    }
-    final safe = fit.insets.deflateRect(Offset.zero & viewport);
-    return safe.isEmpty ? null : safe;
+    if (viewport == null) return null;
+    final safe = _fieldCameraViewportSnapshot.deflateRect(
+      Offset.zero & viewport,
+    );
+    // When zoomed into part of the Field, let controls follow their
+    // anchors off-screen rather than stacking them on the viewport edge.
+    return !safe.isEmpty && centres.every(safe.contains) ? safe : null;
   }
 
-  // A new layout can move nodes outside the previous fit without moving
-  // the camera. Keep their labels and chips attached to the moving nodes.
-  Rect? fittedNodeViewport(int? layoutRevision) =>
-      _lastFieldFit.value?.layoutRevision == layoutRevision
-      ? _fittedFieldViewport
-      : null;
-
-  Rect? fittedTagViewport(String id, Offset position) =>
-      _lastFieldFit.value?.fittedTags[id] == position
-      ? _fittedFieldViewport
+  /// [fieldControlViewport] for a tag the last fit-all framed at [position].
+  /// It outlives a zoom, but a tag dropped since then stays where it was put.
+  Rect? fittedTagViewport(
+    String id,
+    Offset position,
+    Iterable<Offset> centres,
+  ) => _lastFieldFit.value?.fittedTags[id] == position
+      ? fieldControlViewport(centres)
       : null;
 
   Map<String, Size> Function()? _readTagMagnetControlSizes;
@@ -3847,28 +3844,24 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
         insets,
         fixedControls: fixedControls,
       );
-      _recordProgrammaticFieldCamera(fitInsets: insets, fittedTags: fittedTags);
+      _recordProgrammaticFieldCamera(fittedTags: fittedTags);
     } else {
       _scene.fitNodes(insets, minScale: floor, focus: 'fp:${_viewer.id}');
       _recordProgrammaticFieldCamera();
     }
   }
 
-  void _recordProgrammaticFieldCamera({
-    EdgeInsets? fitInsets,
-    Map<String, Offset> fittedTags = const {},
-  }) {
+  /// [fittedTags] is set, possibly empty, only for a fit-all.
+  void _recordProgrammaticFieldCamera({Map<String, Offset>? fittedTags}) {
     _fieldInitialFrameCompleted = true;
     _cameraHeldByLayoutRestore = false;
     _userInputRevisionAtLastProgrammaticFrame =
         graphController.userCameraInputRevision.value;
     _fieldPeerIdsAtLastProgrammaticFrame = _fieldPeerIdsExceptViewer();
-    _lastFieldFit.value = fitInsets != null
+    _lastFieldFit.value = fittedTags != null
         ? (
             cameraRevision: graphController.cameraRevision.value,
-            layoutRevision: graphController.renderSnapshot.layout?.revision,
             viewport: graphController.viewportSize,
-            insets: fitInsets,
             fittedTags: fittedTags,
           )
         : null;
@@ -4188,7 +4181,10 @@ final class ConstellationCubit extends Cubit<ConstellationState> {
     }
     // A density tier change can replace grouped satellites after the first
     // viewport fit. Refit the accepted layout if we still own the camera.
-    if (_fittedFieldViewport != null) {
+    final fit = _lastFieldFit.value;
+    if (fit != null &&
+        fit.cameraRevision == graphController.cameraRevision.value &&
+        fit.viewport == graphController.viewportSize) {
       _fieldFitAwaitsLayout = true;
     }
     _recomposeAndLayout();

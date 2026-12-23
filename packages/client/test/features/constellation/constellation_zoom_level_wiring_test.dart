@@ -21,6 +21,7 @@ import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_reference_fixture.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/field_caption_zoom.dart';
 
 class _StubContextCubit extends Cubit<GraphPersonContextState>
     implements GraphPersonContextCubit {
@@ -253,45 +254,55 @@ void shippedPresentationTests() {
   }
 
   group('shipped map presentation', () {
-    testWidgets('shows labels and chips at the appropriate zoom levels', (
-      tester,
-    ) async {
-      final cubit = await loadReferenceCubit(
-        field: constellationReferenceField(anchors: pinned),
-      );
-      addTearDown(cubit.close);
-      final zoom = ConstellationZoomLevelController();
-      addTearDown(zoom.dispose);
-      final holder = ConstellationPresentationFrameHolder();
-      await _pump(tester, cubit, zoom, holder);
+    testWidgets(
+      'readable overview shows only person captions from either zoom direction',
+      (
+        tester,
+      ) async {
+        final cubit = await loadReferenceCubit(
+          field: constellationReferenceField(anchors: pinned),
+        );
+        addTearDown(cubit.close);
+        final zoom = ConstellationZoomLevelController();
+        addTearDown(zoom.dispose);
+        final holder = ConstellationPresentationFrameHolder();
+        await _pump(tester, cubit, zoom, holder);
 
-      final closeLabels = holder.frame!.labels.length;
-      expect(closeLabels, greaterThan(0));
-      expect(pinBadge(), findsNothing);
+        final closeLabels = holder.frame!.labels.length;
+        expect(closeLabels, greaterThan(0));
+        expect(pinBadge(), findsNothing);
 
-      await zoomTo(tester, cubit, (s) => s < 0.6, 0.9);
-      expect(pinBadge(), findsNothing);
-      expect(holder.frame!.labels.length, lessThanOrEqualTo(closeLabels));
-      expect(holder.frame!.labels, isNotEmpty);
+        await zoomTo(tester, cubit, (s) => s < 0.6, 0.9);
+        expect(pinBadge(), findsNothing);
+        expect(holder.frame!.labels.length, lessThanOrEqualTo(closeLabels));
+        expect(holder.frame!.labels, isNotEmpty);
 
-      // Overview remains dots without labels or chips below scale 0.3.
-      await zoomTo(tester, cubit, (s) => s < 0.3, 0.9);
-      expect(holder.frame!.labels, isEmpty);
-      expect(holder.frame!.chips, isEmpty);
-      expect(pinBadge(), findsNothing);
+        // Overview remains dots without labels or chips below scale 0.3.
+        await zoomTo(tester, cubit, (s) => s < 0.3, 0.9);
+        expect(holder.frame!.labels, isEmpty);
+        expect(holder.frame!.chips, isEmpty);
+        expect(pinBadge(), findsNothing);
 
-      // The overview (below 0.45) draws dots only (#595).
-      await zoomTo(tester, cubit, (s) => s >= 0.35 && s < 0.45, 1.05);
-      expect(holder.frame!.labels, isEmpty);
+        // Above the bare cutoff the dots can have names, but no Request
+        // labels, forced plates or expansion controls on this free overview.
+        await zoomTo(tester, cubit, (s) => s >= 0.35 && s < 0.45, 1.05);
+        final names = captionKeys(tester);
+        expect(names, isNotEmpty);
+        expect(holder.frame!.labels.keys, everyElement(startsWith('fp:')));
+        expect(holder.frame!.forcedLabels, isEmpty);
+        expect(holder.frame!.chips, isEmpty);
+        await zoomRoundTrip(tester, cubit, inFirst: true);
+        expect(captionKeys(tester), names);
 
-      // From the district scale up the labels are back.
-      await zoomTo(tester, cubit, (s) => s >= 0.45 && s < 0.6, 1.05);
-      expect(holder.frame!.labels, isNotEmpty);
+        // From the district scale up the labels are back.
+        await zoomTo(tester, cubit, (s) => s >= 0.45 && s < 0.6, 1.05);
+        expect(holder.frame!.labels, isNotEmpty);
 
-      await zoomTo(tester, cubit, (s) => s >= 0.9, 1.1);
-      expect(holder.frame!.labels.length, closeLabels);
-      expect(pinBadge(), findsNothing);
-    });
+        await zoomTo(tester, cubit, (s) => s >= 0.9, 1.1);
+        expect(holder.frame!.labels.length, closeLabels);
+        expect(pinBadge(), findsNothing);
+      },
+    );
   });
 }
 
