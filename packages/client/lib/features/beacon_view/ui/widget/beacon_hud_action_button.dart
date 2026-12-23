@@ -22,9 +22,9 @@ class BeaconHudActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final labelStyle = Theme.of(context).textTheme.labelMedium;
-    final padding = const EdgeInsets.symmetric(horizontal: TenturaSpacing.row);
+    const padding = EdgeInsets.symmetric(horizontal: TenturaSpacing.row);
     final chromeStyle = ButtonStyle(
-      padding: WidgetStatePropertyAll(padding),
+      padding: const WidgetStatePropertyAll(padding),
       minimumSize: WidgetStatePropertyAll(Size(0, tt.buttonHeight)),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       textStyle: WidgetStatePropertyAll(labelStyle),
@@ -51,7 +51,7 @@ class BeaconHudActionButton extends StatelessWidget {
               style: labelStyle,
             ),
           );
-    return _HudTouchTarget(onPressed: onPressed, child: chrome);
+    return _HudTouchTarget(child: chrome);
   }
 }
 
@@ -90,7 +90,6 @@ class BeaconHudIconActionButton extends StatelessWidget {
         child: Tooltip(
           message: tooltip,
           child: _HudTouchTarget(
-            onPressed: onPressed,
             minWidth: kMinInteractiveDimension,
             child: chrome,
           ),
@@ -100,15 +99,15 @@ class BeaconHudIconActionButton extends StatelessWidget {
   }
 }
 
+/// Layout slot for a 48×48 Material padded hit target without painting a taller
+/// button or adding a second keyboard stop (#1647, #415).
 class _HudTouchTarget extends StatelessWidget {
   const _HudTouchTarget({
     required this.child,
-    required this.onPressed,
     this.minWidth = kMinInteractiveDimension,
   });
 
   final Widget child;
-  final VoidCallback? onPressed;
   final double minWidth;
 
   @override
@@ -118,18 +117,9 @@ class _HudTouchTarget extends StatelessWidget {
         minWidth: minWidth,
         minHeight: kMinInteractiveDimension,
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const StadiumBorder(),
-          child: Align(
-            alignment: Alignment.center,
-            widthFactor: 1,
-            heightFactor: 1,
-            child: child,
-          ),
-        ),
+      child: Align(
+        alignment: Alignment.center,
+        child: child,
       ),
     );
   }

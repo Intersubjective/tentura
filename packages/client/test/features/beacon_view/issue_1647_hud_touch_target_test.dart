@@ -2,11 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
-import 'package:tentura/domain/entity/beacon_participant.dart';
-import 'package:tentura/domain/entity/beacon_room_consts.dart';
-import 'package:tentura/domain/entity/coordination_response_type.dart';
-import 'package:tentura/domain/entity/commitment_stake_state.dart';
-import 'package:tentura/domain/entity/help_offer_admission_action.dart';
 import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
 import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
@@ -54,40 +49,6 @@ BeaconViewState _outsiderState() {
   return base.copyWith(
     beacon: base.beacon.copyWith(accessLevel: BeaconAccessLevel.fromInt(2)),
     myProfile: const Profile(id: 'outsider-1647', displayName: 'Out'),
-  );
-}
-
-BeaconViewState _helperState() {
-  final base = beaconViewHarnessAuthorState();
-  return base.copyWith(
-    beacon: base.beacon.copyWith(accessLevel: BeaconAccessLevel.fromInt(1)),
-    myProfile: _helper,
-    isHelpOffered: true,
-    helpOffers: [
-      TimelineHelpOffer(
-        user: _helper,
-        message: 'I can help',
-        createdAt: kBeaconViewHarnessNow,
-        updatedAt: kBeaconViewHarnessNow,
-        coordinationResponse: CoordinationResponseType.useful,
-        admissionAction: HelpOfferAdmissionAction.accept,
-        roomAccess: RoomAccessBits.admitted,
-        stakeState: CommitmentStakeState.acknowledged,
-      ),
-    ],
-    roomParticipants: [
-      ...base.roomParticipants,
-      BeaconParticipant(
-        id: 'p-helper',
-        beaconId: kBeaconViewHarnessBeaconId,
-        userId: _helper.id,
-        role: BeaconParticipantRoleBits.helper,
-        status: BeaconParticipantStatusBits.committed,
-        roomAccess: RoomAccessBits.admitted,
-        createdAt: kBeaconViewHarnessNow,
-        updatedAt: kBeaconViewHarnessNow,
-      ),
-    ],
   );
 }
 
