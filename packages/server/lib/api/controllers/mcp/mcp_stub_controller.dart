@@ -21,6 +21,7 @@ import 'mcp_onboarding_resume.dart';
 import 'mcp_profile_update.dart';
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
+import 'mcp_request_writes.dart';
 import 'mcp_tool_call.dart';
 
 typedef _ScopedMethod = ({
@@ -303,6 +304,13 @@ final class McpStubController {
               ...tool.requiredScopes,
               'admission.write',
             ],
+            // An invitee who accepts joins without another decision.
+            mcpPostCreateRequestName
+                when mcpSelectsInvitees(submitted?['invitees']) =>
+              [
+                ...tool.requiredScopes,
+                'admission.write',
+              ],
             // Naming a Request queues its share, as tentura_request_share does.
             mcpInvitesPrepareName when submitted?['request_id'] != null => [
               ...tool.requiredScopes,

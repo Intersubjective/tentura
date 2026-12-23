@@ -47,6 +47,7 @@ import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
 import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
+import 'package:tentura_server/domain/port/beacon_hierarchy_command_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
@@ -119,6 +120,7 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
+import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/use_case/post_expiry_sweep_case.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
@@ -671,6 +673,8 @@ class RootRouter {
       candidateFamiliarity: familiarity,
       beacons: agentBeacons,
       hierarchy: GetIt.I<BeaconHierarchyRepositoryPort>(),
+      hierarchyCommands: GetIt.I<BeaconHierarchyCommandPort>(),
+      growth: GetIt.I<PostBudCase>(),
       authorInvites: GetIt.I<AuthorInviteCase>(),
       room: GetIt.I<BeaconRoomCase>(),
       coordination: GetIt.I<CoordinationCase>(),
@@ -697,6 +701,9 @@ class RootRouter {
       GetIt.I<BeaconPlanCase>(),
       agentBeacons.setArchived,
       GetIt.I<BeaconChildCreatePort>(),
+      GetIt.I<PostBudCase>(),
+      GetIt.I<BeaconFactCardCase>(),
+      agentBeacons.ownRequestByClientOp,
     );
     late final mcp = McpStubController(
       resource: _mcpResource,

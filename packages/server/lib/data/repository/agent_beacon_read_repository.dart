@@ -287,6 +287,23 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
     );
   }
 
+  /// The caller's own Request saved under [clientOpId], if any.
+  Future<String?> ownRequestByClientOp(
+    String userId,
+    String clientOpId,
+  ) async {
+    final row = await _db
+        .customSelect(
+          r'SELECT id FROM public.beacon WHERE user_id = $1 AND client_op_id = $2',
+          variables: [
+            Variable.withString(userId),
+            Variable.withString(clientOpId),
+          ],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('id');
+  }
+
   /// Use the same visibility predicate as Request state. A visible row
   /// counts as success even when the caller's archive already matches.
   Future<bool> setArchived(

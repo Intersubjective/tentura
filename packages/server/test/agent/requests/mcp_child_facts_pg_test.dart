@@ -8,20 +8,7 @@ import 'package:test/test.dart';
 import 'package:tentura_server/domain/port/image_repository_port.dart';
 
 import 'mcp_child_fixture.dart';
-
-Future<List<JsonObject>> _copies(Lifecycle f, String id) async => [
-  for (final row in await f.api.oauth.query(
-    '''
-SELECT f.id, f.origin_fact_card_id AS origin, f.visibility, f.fact_text,
-       f.revision_seq, r.seq, r.fact_text AS revision_text, r.attachments_json::text AS attachments
-FROM public.beacon_fact_card f
-LEFT JOIN public.beacon_fact_card_revision r ON r.fact_card_id = f.id
-WHERE f.beacon_id = @id ORDER BY f.id, r.seq
-''',
-    {'id': id},
-  ))
-    row.toColumnMap(),
-];
+import 'mcp_fact_snapshot_fixture.dart';
 
 Future<void> main() => lifecycleTests('child_facts', (fixture) {
   test(
@@ -82,7 +69,7 @@ Future<void> main() => lifecycleTests('child_facts', (fixture) {
         expect(jsonEncode(result), isNot(contains(skipped)));
       }
       final child = result['request_id']! as String;
-      final saved = await _copies(f, child);
+      final saved = await factSnapshots(f, child);
       expect(
         saved.map((row) => row['origin']),
         unorderedEquals([room, public]),
@@ -128,13 +115,13 @@ Future<void> main() => lifecycleTests('child_facts', (fixture) {
         attachmentsJson: '[]',
       );
       expect(
-        (await _copies(
+        (await factSnapshots(
           f,
           parent,
         )).where((row) => row['id'] == room).last['fact_text'],
         'Front gate',
       );
-      expect(await _copies(f, child), saved);
+      expect(await factSnapshots(f, child), saved);
     },
   );
 

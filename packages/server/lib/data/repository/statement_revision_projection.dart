@@ -12,39 +12,46 @@ Variable<PgDateTime> pendingCutoff() =>
 
 /// Only repository-owned SQL expressions, never caller input. Membership
 /// excludes drafts, deletions and nonparticipants, but survives closure.
-String sharedRequestPredicate(String author, String subject) =>
-    '''
+const sharedRequestsByAuthorAndSubject = r'''
   b.kind = 0
   AND EXISTS (SELECT 1 FROM public.beacon_member m
-              WHERE m.beacon_id = b.id AND m.user_id = $author)
+              WHERE m.beacon_id = b.id AND m.user_id = $1)
   AND EXISTS (SELECT 1 FROM public.beacon_member m
-              WHERE m.beacon_id = b.id AND m.user_id = $subject)
-  AND public.beacon_can_read_content(b.id, $author)
-  AND public.beacon_can_read_content(b.id, $subject)
+              WHERE m.beacon_id = b.id AND m.user_id = $2)
+  AND public.beacon_can_read_content(b.id, $1)
+  AND public.beacon_can_read_content(b.id, $2)
+''';
+
+const _sharedRequestsByStatementParties = '''
+  b.kind = 0
+  AND EXISTS (SELECT 1 FROM public.beacon_member m
+              WHERE m.beacon_id = b.id AND m.user_id = s.author_id)
+  AND EXISTS (SELECT 1 FROM public.beacon_member m
+              WHERE m.beacon_id = b.id AND m.user_id = s.subject_id)
+  AND public.beacon_can_read_content(b.id, s.author_id)
+  AND public.beacon_can_read_content(b.id, s.subject_id)
 ''';
 
 /// Storage needs the original identifier for revalidation, never the title.
-/// The authorized batch projects only the ID and title from the filtered join.
-String statementRevisionSelect({required bool forReader}) {
-  final link = forReader
-      ? 'b.id AS request_id, b.title AS request_title'
-      : 'r.request_id';
-  final join = forReader
-      ? '''
-LEFT JOIN public.beacon b ON b.id = r.request_id
-  AND ${sharedRequestPredicate('s.author_id', 's.subject_id')}
-  AND public.beacon_can_read_content(b.id, \$1)
-'''
-      : '';
-  return '''
+const statementRevisionSelect = '''
 SELECT s.id, s.author_id, s.subject_id, s.withdrawn_at, r.id AS revision_id,
-       r.revision_number, r.body, $link, d.decision, d.decided_at
+       r.revision_number, r.body, r.request_id, d.decision, d.decided_at
 FROM public.attributed_statement s
 JOIN public.statement_revision r ON r.statement_id = s.id
 LEFT JOIN public.statement_decision d ON d.statement_id = s.id AND d.revision_id = r.id
-$join
 ''';
-}
+
+/// The authorized batch projects only the ID and title from the filtered join.
+const statementRevisionSelectForReader = '''
+SELECT s.id, s.author_id, s.subject_id, s.withdrawn_at, r.id AS revision_id,
+       r.revision_number, r.body, b.id AS request_id, b.title AS request_title, d.decision, d.decided_at
+FROM public.attributed_statement s
+JOIN public.statement_revision r ON r.statement_id = s.id
+LEFT JOIN public.statement_decision d ON d.statement_id = s.id AND d.revision_id = r.id
+LEFT JOIN public.beacon b ON b.id = r.request_id
+  AND $_sharedRequestsByStatementParties
+  AND public.beacon_can_read_content(b.id, \$1)
+''';
 
 VisibleStatementRevision visibleStatementFromRow(QueryRow row) {
   final revision = statementRevisionFromRow(row);

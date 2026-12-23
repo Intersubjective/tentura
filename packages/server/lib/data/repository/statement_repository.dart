@@ -42,20 +42,34 @@ final class StatementRepository implements StatementRepositoryPort {
     String subjectId, [
     String? id,
   ]) async {
-    final rows = await _db
-        .customSelect(
-          '''
+    final rows = id == null
+        ? await _db
+              .customSelect(
+                '''
 SELECT b.id, b.title FROM public.beacon b
-WHERE ${sharedRequestPredicate(r'$1', r'$2')}
-  ${id == null ? 'ORDER BY b.created_at DESC, b.id' : r'AND b.id = $3'}
+WHERE $sharedRequestsByAuthorAndSubject
+ORDER BY b.created_at DESC, b.id
 ''',
-          variables: [
-            Variable.withString(authorId),
-            Variable.withString(subjectId),
-            if (id != null) Variable.withString(id),
-          ],
-        )
-        .get();
+                variables: [
+                  Variable.withString(authorId),
+                  Variable.withString(subjectId),
+                ],
+              )
+              .get()
+        : await _db
+              .customSelect(
+                '''
+SELECT b.id, b.title FROM public.beacon b
+WHERE $sharedRequestsByAuthorAndSubject
+  AND b.id = \$3
+''',
+                variables: [
+                  Variable.withString(authorId),
+                  Variable.withString(subjectId),
+                  Variable.withString(id),
+                ],
+              )
+              .get();
     return [
       for (final row in rows)
         (beaconId: row.read<String>('id'), title: row.read<String>('title')),
@@ -222,7 +236,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
   Future<StatementRevisionView?> readCurrent(String statementId) => _readOne(
     _db.customSelect(
       '''
-${statementRevisionSelect(forReader: false)}
+$statementRevisionSelect
 WHERE s.id = \$1 AND r.id = s.current_revision_id
 ''',
       variables: [Variable.withString(statementId)],
@@ -233,7 +247,7 @@ WHERE s.id = \$1 AND r.id = s.current_revision_id
   Future<StatementRevisionView?> readRevision(String revisionId) => _readOne(
     _db.customSelect(
       '''
-${statementRevisionSelect(forReader: false)}
+$statementRevisionSelect
 WHERE r.id = \$1
 ''',
       variables: [Variable.withString(revisionId)],

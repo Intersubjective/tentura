@@ -861,6 +861,8 @@ final class BeaconCase extends UseCaseBase {
   /// [factIds] are the source facts ticked to come along (plan §5.6): each
   /// one the caller may copy lands in the draft as a copy; any other is
   /// skipped (R1). The client compares the draft's facts with its ticks.
+  ///
+  /// [clientOpId] is stored on the draft, as for [create].
   Future<BeaconEntity> fork({
     required String sourceId,
     required String userId,
@@ -868,6 +870,7 @@ final class BeaconCase extends UseCaseBase {
     Map<String, ({DateTime? startAt, DateTime? endAt})> planStepTimes =
         const {},
     List<String> factIds = const [],
+    String? clientOpId,
   }) async {
     await _enforceCreateRateLimit(userId);
     final source = await _beaconRepository.getBeaconById(beaconId: sourceId);
@@ -928,6 +931,7 @@ final class BeaconCase extends UseCaseBase {
         lineageParentBeaconId: source.id,
         lineageRootBeaconId: source.lineageRootBeaconId ?? source.id,
         isDiscoverable: source.isDiscoverable,
+        clientOpId: clientOpId,
       );
       final plan = copyPlan ? _beaconPlan : null;
       final attention = _attention;

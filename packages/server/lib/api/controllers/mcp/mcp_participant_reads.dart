@@ -261,7 +261,9 @@ extension _ParticipantReads on McpPeopleReads {
           ),
         };
       },
-      target: true,
+      targetFields: const {
+        'user_id': {'type': 'string'},
+      },
       output: const {'roomAccess': _nullableInt},
     ),
   };
@@ -269,7 +271,7 @@ extension _ParticipantReads on McpPeopleReads {
   McpPrincipalTool _participantTool(
     String title,
     Future<_Json> Function(String, String, _Json, _PageRequest) read, {
-    bool target = false,
+    _Json targetFields = const {},
     _Json optionalProperties = const {},
     _Json? itemFields,
     _Json? output,
@@ -296,10 +298,10 @@ extension _ParticipantReads on McpPeopleReads {
       properties: {
         'request_id': const {'type': 'string'},
         ...optionalProperties,
-        if (target) 'user_id': const {'type': 'string'},
+        ...targetFields,
         if (itemFields != null) ...McpPeopleReads._pageProperties,
       },
-      requiredFields: ['request_id', if (target) 'user_id'],
+      requiredFields: ['request_id', ...targetFields.keys],
       closed: true,
       outputFields: fields.keys.toList(),
       outputProperties: fields,

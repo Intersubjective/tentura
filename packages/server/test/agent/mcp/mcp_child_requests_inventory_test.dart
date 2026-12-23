@@ -12,6 +12,7 @@ import 'mcp_coverage_fixture.dart';
 import 'mcp_parity_ci_pg_test.dart' as parity;
 import 'mcp_parity_fixture.dart';
 import 'mcp_pg_fixture.dart';
+import 'mcp_tool_evidence_fixture.dart';
 import 'mcp_transport_fixture.dart';
 
 const _actions = {
@@ -31,28 +32,14 @@ const _constants = {
   parentTool: 'parentTool',
 };
 
-/// Whether the suite in [file], or a suite it runs, calls [tool] in a test.
-/// Merely mentioning the name in a string or an expectation does not count.
-/// Shared fixtures and inventory tests name every tool, so they prove nothing.
-bool _calls(File file, String tool) {
-  if (file.path.endsWith('_inventory_test.dart')) return false;
-  final source = file.readAsStringSync();
-  final directive = RegExp(r"^import\s+'([^']+)'[^;]*;", multiLine: true);
-  final body = source.replaceAll(directive, '').replaceAll(RegExp('//.*'), '');
-  final name = '(?:[\'"]$tool[\'"]|${_constants[tool]}\\b)';
-  final request = [
-    '\\.(?:call|read|hierarchy|expectUnavailableLikeUnknown)\\(\\s*$name',
-    if (tool == createChildTool) r'\.(?:createDraft|draftUnder)\(',
-  ].join('|');
-  if (RegExp(r'\btest\(').hasMatch(body) && RegExp(request).hasMatch(body)) {
-    return true;
-  }
-  return directive
-      .allMatches(source)
-      .map((m) => m[1]!)
-      .where((uri) => !uri.contains(':') && uri.endsWith('_test.dart'))
-      .any((uri) => _calls(File.fromUri(file.uri.resolve(uri)), tool));
-}
+bool _calls(File file, String tool) => suiteCalls(
+  file,
+  tool,
+  constant: _constants[tool]!,
+  helpers: [
+    if (tool == createChildTool) ...['createDraft', 'draftUnder'],
+  ],
+);
 
 String _scope(String tool) =>
     tool == createChildTool ? 'requests.write' : 'tentura.read';

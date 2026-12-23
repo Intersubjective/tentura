@@ -49,6 +49,7 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `request_unavailable`: The Request does not exist or you cannot act on it. Do not guess why; tell the user it is unavailable.
 - `request_not_found`: No Request you can respond to has this ID. Check the ID with a fresh read.
 - `parent_not_coordinatable`: The parent Request is closed, cancelled or still a draft, so it cannot take a child now. Read the parent again and ask the user.
+- `source_already_promoted`: Another child Request was already published from this Discussion message. The draft is unchanged; show the user the existing child from `tentura_request_descendants`.
 - `draft_changed`: The draft changed while you were publishing it. Read it again and ask the user before publishing.
 - `invalid_request`: The Request could not be saved with these fields. Fix the fields and try again.
 - `invalid_request_title`: The title is empty or too long. Ask the user for a shorter title.
