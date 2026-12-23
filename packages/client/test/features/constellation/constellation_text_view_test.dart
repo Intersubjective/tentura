@@ -720,7 +720,7 @@ void main() {
         final handle = tester.ensureSemantics();
         final data = tester.getSemantics(connection);
         expect(data.label, contains('Visible through'));
-        expect(data.hasFlag(SemanticsFlag.isButton), isTrue);
+        expect(data.flagsCollection.isButton, isTrue);
         handle.dispose();
       },
     );

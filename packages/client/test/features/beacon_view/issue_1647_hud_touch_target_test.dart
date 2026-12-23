@@ -219,11 +219,10 @@ void main() {
         theme: TenturaTheme.light(),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
-        home: TenturaResponsiveScope(
+        home: const TenturaResponsiveScope(
           child: Scaffold(
             body: BeaconLobbyEntryRow(
               beaconId: kBeaconViewHarnessBeaconId,
-              isAuthor: false,
             ),
           ),
         ),

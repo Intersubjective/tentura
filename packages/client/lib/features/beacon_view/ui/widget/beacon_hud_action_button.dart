@@ -89,10 +89,7 @@ class BeaconHudIconActionButton extends StatelessWidget {
         excludeSemantics: true,
         child: Tooltip(
           message: tooltip,
-          child: _HudTouchTarget(
-            minWidth: kMinInteractiveDimension,
-            child: chrome,
-          ),
+          child: _HudTouchTarget(child: chrome),
         ),
       ),
     );
@@ -117,10 +114,7 @@ class _HudTouchTarget extends StatelessWidget {
         minWidth: minWidth,
         minHeight: kMinInteractiveDimension,
       ),
-      child: Align(
-        alignment: Alignment.center,
-        child: child,
-      ),
+      child: Align(child: child),
     );
   }
 }
