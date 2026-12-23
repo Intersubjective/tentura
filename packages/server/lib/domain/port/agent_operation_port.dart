@@ -3,6 +3,7 @@ import 'package:tentura_root/domain/entity/beacon_status.dart';
 
 import '../entity/author_invite.dart';
 import '../entity/beacon_plan.dart';
+import '../entity/fact_copy_outcome.dart';
 import '../entity/post_bud.dart';
 
 final _uuid = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$');
@@ -11,7 +12,8 @@ final _tool = RegExp(r'^[a-z][a-z0-9_]{0,95}$');
 final _operationId = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 final _resultField = RegExp(r'^(?:[a-z][a-z0-9_]*_)?(?:id|ids|count)$');
 
-bool _isEntityId(String value) =>
+/// Whether the operation log can keep [value] as an entity ID.
+bool isAgentEntityId(String value) =>
     _entityId.hasMatch(value) || _uuid.hasMatch(value);
 
 final class AgentOperationKey {
@@ -165,7 +167,7 @@ final class AgentOperationEffect {
     required this.entityId,
     required this.outcome,
   }) {
-    if (!_isEntityId(entityId)) {
+    if (!isAgentEntityId(entityId)) {
       throw const FormatException('Invalid agent effect entity ID');
     }
   }
@@ -200,7 +202,8 @@ final class AgentOperationResult {
 
   static Object? _auditField(String field, Object? value) {
     if (field == 'outcome' &&
-            (PostBudInviteOutcome.values.any((e) => e.name == value) ||
+            (FactCopyOutcome.values.any((e) => e.name == value) ||
+                PostBudInviteOutcome.values.any((e) => e.name == value) ||
                 PlanSaveOutcomeKind.values.any((e) => e.name == value)) ||
         field == 'status' &&
             (AuthorInviteStatus.values.any((e) => e.name == value) ||
@@ -242,9 +245,9 @@ final class AgentOperationResult {
       _ => _resultField.stringMatch(field)?.split('_').last,
     };
     return switch ((fieldKind, value)) {
-      ('id', final String id) when _isEntityId(id) => id,
+      ('id', final String id) when isAgentEntityId(id) => id,
       ('ids', final List<Object?> ids)
-          when ids.every((id) => id is String && _isEntityId(id)) =>
+          when ids.every((id) => id is String && isAgentEntityId(id)) =>
         List<Object?>.unmodifiable(ids),
       ('count', final int count) when count >= 0 => count,
       _ => null,

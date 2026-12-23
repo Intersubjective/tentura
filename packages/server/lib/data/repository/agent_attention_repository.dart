@@ -30,23 +30,12 @@ WITH expired AS (
 ), cutoff AS (
 '''
       r'''
-  SELECT least(
-    now() - $2::text::interval,
-    coalesce(
-      (
-        SELECT min(a.xact_start) - interval '1 second'
-        FROM pg_stat_activity a
-        WHERE a.datname = current_database()
-          AND a.xact_start IS NOT NULL
-          AND NOT (
-            a.state = 'idle in transaction'
-            AND a.backend_xid IS NULL
-            AND a.xact_start < now() - interval '30 seconds'
-          )
-      ),
-      now() - $2::text::interval
-    )
-  ) AS upper
+  -- Every open transaction counts, even a long idle one that has not
+  -- written yet: its events will carry now(), the transaction start. One
+  -- stuck session delays changes; leaving it out would lose them.
+  SELECT least(now() - $2::text::interval,
+               min(xact_start) - interval '1 second') AS upper
+  FROM pg_stat_activity WHERE datname = current_database()
 )
 INSERT INTO public.agent_attention_window
   (grant_id, lower, upper, previous_ids, boundary_ids)

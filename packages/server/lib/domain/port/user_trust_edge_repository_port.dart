@@ -18,6 +18,4 @@ abstract class UserTrustEdgeRepositoryPort {
     required String objectUserId,
     required int newAmount,
   });
-
-  Future<void> forceRefreshStar(String sourceUserId);
 }

@@ -44,8 +44,8 @@
     {
       "name": "tools/list",
       "file": "operations/tools-list.json",
-      "version": 6,
-      "sha256": "fadfff855ad1cba6e5053b12978c2ea76606d96f919c59992ba706f732ff67fd",
+      "version": 9,
+      "sha256": "88fb240af2e58c41c98e1cdf80ea3f448a89849ce6b1552a5677dfb6ee4a12a6",
       "replayTest": "packages/server/test/statement_search/a01_contract_pg_test.dart",
       "replayName": "tools/list matches the recorded schemas and accounts for every advertised tool"
     },

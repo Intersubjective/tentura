@@ -4,6 +4,7 @@
 // the Semantics label still states both.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -149,6 +150,22 @@ Future<void> _pumpWithHome(
     ),
   );
   await tester.pump();
+}
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+Color _badgeDotFill(WidgetTester tester, Finder badge) {
+  final pill = find.descendant(
+    of: badge,
+    matching: find.byType(DecoratedBox),
+  );
+  final decoration =
+      tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
+  return decoration.color!;
 }
 
 /// The alignment a [Badge] actually draws with: its own, else the theme's,
@@ -309,14 +326,51 @@ void main() {
         matching: find.byType(Badge),
       );
       expect(badge, findsOneWidget);
-      final pill = find.descendant(
-        of: badge,
-        matching: find.byType(DecoratedBox),
-      );
-      final decoration =
-          tester.widget<DecoratedBox>(pill).decoration as ShapeDecoration;
-      expect(decoration.color, tester.element(badge).tt.neutralCounter);
+      final element = tester.element(badge);
+      expect(_badgeDotFill(tester, badge), element.tt.onNeutralCounter);
     });
+
+    for (final theme in [TenturaTheme.light(), TenturaTheme.dark()]) {
+      testWidgets(
+        'nav unread dot fill contrasts nav surface and indicator in ${theme.brightness.name} mode',
+        (tester) async {
+          await usePhoneSurface(tester);
+          repository.surfaceSummaryValue = const AttentionSurfaceSummary(
+            forYouDot: true,
+          );
+          final home = await _bootHome(tester, accounts, repository);
+          final tokens = theme.extension<TenturaTokens>()!;
+          final scheme = theme.colorScheme;
+          await tester.pumpWidget(
+            BlocProvider<HomeAttentionCubit>.value(
+              value: home,
+              child: MaterialApp(
+                locale: const Locale('en'),
+                theme: theme,
+                localizationsDelegates: L10n.localizationsDelegates,
+                supportedLocales: L10n.supportedLocales,
+                home: const Scaffold(
+                  body: Center(child: InboxNavbarItem()),
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final badge = find.byType(Badge);
+          final dotFill = _badgeDotFill(tester, badge);
+          expect(dotFill, tokens.onNeutralCounter);
+          expect(_contrast(dotFill, tokens.navSurface), greaterThanOrEqualTo(3));
+          expect(
+            _contrast(dotFill, scheme.secondaryContainer),
+            greaterThanOrEqualTo(3),
+          );
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          unawaited(home.close());
+        },
+      );
+    }
   });
 
   group('unread dot alignment', () {
@@ -368,10 +422,14 @@ void main() {
       await tester.runAsync(postsCase.myPosts);
 
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
+          locale: const Locale('en'),
+          theme: TenturaTheme.light(),
           localizationsDelegates: L10n.localizationsDelegates,
           supportedLocales: L10n.supportedLocales,
-          home: Scaffold(body: Center(child: ConversationsNavbarItem())),
+          home: const Scaffold(
+            body: Center(child: ConversationsNavbarItem()),
+          ),
         ),
       );
 

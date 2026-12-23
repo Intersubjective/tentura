@@ -242,7 +242,13 @@ WHERE id = @grant::uuid
         await db.writer.execute('UNLISTEN entity_changes');
       });
       final target = {'baton_id': baton.id};
-      expectPerformed(await author.act('baton_cancel', 'cancel', target));
+      final before = await room.effects();
+      expectConfirmationRequired(
+        await author.act('baton_cancel', 'cancel', target),
+      );
+      expect(await room.effects(), before);
+      expect((await author.view(baton))['status'], 'collecting');
+      expectPerformed(await author.confirmCancel('cancel', target));
       await recorder.flush(
         sendBarrier: (token) async {
           await db.query("SELECT pg_notify('entity_changes', @payload)", {

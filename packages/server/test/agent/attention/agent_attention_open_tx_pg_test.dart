@@ -54,4 +54,24 @@ Future<void> main() => McpPgFixture.register('attention_open_tx', (fixture) {
       },
     );
   }
+
+  test(
+    'an event written after a long read-only start of its transaction is not lost',
+    () async {
+      final f = await AttentionFixture.create(fixture());
+      final event = await f.writer.runTx((tx) async {
+        await tx.execute('SET LOCAL idle_in_transaction_session_timeout = 0');
+        final start =
+            (await tx.execute('SELECT now()')).single.single! as DateTime;
+        // Idle, with no transaction ID assigned yet.
+        await Future<void>.delayed(const Duration(seconds: 31));
+        final during = await f.page();
+        expect(upper(during), start.subtract(const Duration(seconds: 1)));
+        await f.ack(during);
+        return f.invite(tx);
+      });
+      expect(ids(await f.page()), [event]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 });

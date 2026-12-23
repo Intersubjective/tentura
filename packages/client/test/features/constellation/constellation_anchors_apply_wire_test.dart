@@ -106,9 +106,9 @@ void main() {
       expect(isTenturaDirectOperation('ConstellationAnchorsApply'), isTrue);
     });
 
-    test('the build_client direct-operation list names it', () {
+    test('the generated direct-operation list names it', () {
       final source = File(
-        'lib/data/service/remote_api_client/build_client.dart',
+        'lib/data/service/remote_api_client/tentura_direct_operations.dart',
       ).readAsStringSync();
       expect(source, contains("'ConstellationAnchorsApply'"));
     });

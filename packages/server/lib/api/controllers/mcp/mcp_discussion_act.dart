@@ -93,6 +93,12 @@ enum _Action {
   static final byName = {for (final action in values) action.wireName: action};
 }
 
+/// Cancelling a Baton closes the ask and its answers for good. The tool's
+/// other actions are not destructive, so its hint cannot say this; the
+/// dispatcher asks for the confirmation a negative action needs.
+bool mcpDiscussionActIsNegative(Map<String, Object?> args) =>
+    args['action'] == _Action.cancelBaton.wireName;
+
 /// The outward dispatcher commits these writes with the operation result.
 McpPrincipalTool mcpDiscussionAct(
   BeaconRoomCase room,

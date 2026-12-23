@@ -14,6 +14,34 @@ final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
 
   final TenturaDb _db;
 
+  /// Only the immutable text that a member can release by restoring or
+  /// quoting a revision. Used for the private-text check, never returned.
+  Future<String?> factRevisionText(
+    String user,
+    String beacon,
+    String fact,
+    int seq,
+  ) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT r.fact_text FROM public.beacon_fact_card_revision r
+JOIN public.beacon_fact_card f ON f.id = r.fact_card_id
+CROSS JOIN public.beacon_fact_access($2::text, $1::text) a
+WHERE a.can_use_room AND NOT a.is_draft AND f.beacon_id = $2::text
+  AND f.id = $3::text AND r.seq = $4::int AND f.status IN (0, 1)
+''',
+          variables: [
+            Variable.withString(user),
+            Variable.withString(beacon),
+            Variable.withString(fact),
+            Variable.withInt(seq),
+          ],
+        )
+        .getSingleOrNull();
+    return row?.read<String>('fact_text');
+  }
+
   @override
   Future<List<String>?> admittedHelpers({
     required String viewerId,
@@ -266,21 +294,26 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
     String beaconId, {
     required bool archived,
   }) async {
-    final mutation = archived
-        ? r'INSERT INTO public.beacon_archived(user_id, beacon_id) SELECT $1, id FROM visible ON CONFLICT DO NOTHING'
-        : r'DELETE FROM public.beacon_archived WHERE user_id = $1 AND beacon_id IN (SELECT id FROM visible)';
     final row = await _db
         .customSelect(
           '''
 WITH visible AS (
   SELECT b.id FROM public.beacon b
   WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
-), changed AS ($mutation)
+), added AS (
+  INSERT INTO public.beacon_archived (user_id, beacon_id)
+  SELECT \$1, id FROM visible WHERE \$3
+  ON CONFLICT DO NOTHING
+), removed AS (
+  DELETE FROM public.beacon_archived
+  WHERE NOT \$3 AND user_id = \$1 AND beacon_id IN (SELECT id FROM visible)
+)
 SELECT id FROM visible
 ''',
           variables: [
             Variable.withString(viewerId),
             Variable.withString(beaconId),
+            Variable.withBool(archived),
           ],
         )
         .getSingleOrNull();

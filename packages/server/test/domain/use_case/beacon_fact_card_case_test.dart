@@ -181,6 +181,7 @@ class _StubFacts extends Fake implements BeaconFactCardRepositoryPort {
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   }) async {
     lastSetVisibility = visibility;
   }

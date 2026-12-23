@@ -3,8 +3,10 @@ import 'package:injectable/injectable.dart';
 import 'package:logging/logging.dart';
 
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
+import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
 import '../database/tentura_db.dart';
+import 'statement_revision_projection.dart';
 
 /// Mutual IDs via symmetric `person_are_mutually_visible` (m0161 / D14);
 /// co-participant bond via `person_bond*` (m0173).
@@ -26,6 +28,14 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
     return row.read<bool>('present');
   }
 
+  // Reads the columns ego, peer and context of the enclosing query. Caller
+  // values (including context) are always bound.
+  static const _mutualPeer = '''
+ego <> peer
+  AND public.person_are_mutually_visible(ego, peer, context)
+  AND NOT public.block_hides(ego, peer)
+''';
+
   @override
   Future<Set<String>> mutuallyVisiblePeerIds({
     required String viewerId,
@@ -44,12 +54,11 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
 
     final rows = await _database
         .customSelect(
-          r'''
-SELECT DISTINCT c.peer_id
-FROM unnest($3::text[]) AS c(peer_id)
-WHERE c.peer_id <> $1
-  AND public.person_are_mutually_visible($1, c.peer_id, $2)
-  AND NOT public.block_hides($1, c.peer_id)
+          '''
+SELECT DISTINCT peer AS peer_id
+FROM unnest(\$3::text[]) AS c(peer)
+CROSS JOIN (SELECT \$1::text AS ego, \$2::text AS context) v
+WHERE $_mutualPeer
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -61,6 +70,105 @@ WHERE c.peer_id <> $1
 
     return rows.map((row) => row.read<String>('peer_id')).toSet();
   }
+
+  @override
+  Future<List<StatementRevisionView>> discoverStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(
+    _StatementPolicy.discovery,
+    viewerId,
+    context,
+    candidates,
+  );
+
+  @override
+  Future<List<StatementRevisionView>> readOwnedStatements({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.owner, viewerId, context, candidates);
+
+  @override
+  Future<List<StatementRevisionView>> readSelfDescriptions({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.self, viewerId, context, candidates);
+
+  @override
+  Future<List<StatementRevisionView>> readStatementsForReview({
+    required String viewerId,
+    required String context,
+    required List<StatementCandidate> candidates,
+  }) => _readStatements(_StatementPolicy.review, viewerId, context, candidates);
+
+  // One SELECT pins the snapshot. Bind each revision to its actual parties
+  // before requesting visibility, even for IDs obtained on an earlier page.
+  Future<List<StatementRevisionView>> _readStatements(
+    _StatementPolicy policy,
+    String viewerId,
+    String context,
+    List<StatementCandidate> candidates,
+  ) async {
+    if (viewerId.isEmpty || candidates.isEmpty) return const [];
+    final batch = candidates.toSet();
+    final pairs = policy.pairs;
+    final rows = await _database
+        .customSelect(
+          '''
+WITH candidates AS MATERIALIZED (
+$statementRevisionSelect
+JOIN unnest(\$2::text[], \$3::text[], \$4::text[]) AS input(revision, author, subject)
+  ON (r.id, s.author_id, s.subject_id) = (input.revision, input.author, input.subject)
+JOIN public."user" author ON author.id = s.author_id
+JOIN public."user" subject ON subject.id = s.subject_id
+JOIN public."user" viewer ON viewer.id = \$1
+WHERE s.current_revision_id = r.id AND s.withdrawn_at IS NULL
+  AND ${policy.scope}
+)
+${pairs == null ? 'SELECT * FROM candidates' : _visibleStatements(pairs)}
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.revisionId]),
+            ),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.authorId]),
+            ),
+            Variable(
+              TypedValue(Type.textArray, [for (final c in batch) c.subjectId]),
+            ),
+            if (pairs != null) Variable.withString(context),
+          ],
+        )
+        .get();
+    return rows.map(statementRevisionFromRow).toList();
+  }
+
+  // Share the seeker's author/subject union and check each subject under
+  // their own identity. The canonical predicate memoizes scores per ego and
+  // context; deduplicating pairs first also bounds explicit trust lookups.
+  static String _visibleStatements(String pairs) =>
+      '''
+, required_pairs AS MATERIALIZED (
+  SELECT s.id, p.ego, p.peer FROM candidates s
+  CROSS JOIN LATERAL (VALUES $pairs) p(ego, peer)
+  WHERE p.ego <> p.peer
+), distinct_pairs AS MATERIALIZED (
+  SELECT DISTINCT ego, peer FROM required_pairs
+), visible AS MATERIALIZED (
+  SELECT ego, peer FROM distinct_pairs
+  CROSS JOIN (SELECT \$5::text AS context) v
+  WHERE $_mutualPeer
+)
+SELECT * FROM candidates WHERE id NOT IN (
+  SELECT id FROM required_pairs LEFT JOIN visible USING (ego, peer)
+  WHERE visible.peer IS NULL
+)
+''';
 
   @override
   Future<Set<String>> bondPeerIds({required String viewerId}) async {
@@ -216,4 +324,24 @@ ORDER BY v.object LIMIT 20
         .get();
     return [for (final row in rows) row.read<String>('id')];
   }
+}
+
+/// Only discovery can admit a self-description alongside third-party rows.
+/// Its self pair is omitted, never the seeker's check of that publisher.
+enum _StatementPolicy {
+  discovery(
+    r"d.decision = 'approved' AND $1 NOT IN (s.author_id, s.subject_id)",
+    pairs:
+        r'($1, s.author_id), ($1, s.subject_id), (s.subject_id, s.author_id)',
+  ),
+  owner(r's.author_id = $1 AND s.subject_id <> $1'),
+  self(r's.author_id = $1 AND s.subject_id = $1'),
+  review(
+    r"s.subject_id = $1 AND s.author_id <> $1 AND (d.decision IS NULL OR d.decision = 'approved')",
+    pairs: '(s.subject_id, s.author_id)',
+  );
+
+  const _StatementPolicy(this.scope, {this.pairs});
+  final String scope;
+  final String? pairs;
 }

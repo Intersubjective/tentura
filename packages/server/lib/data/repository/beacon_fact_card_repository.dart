@@ -203,7 +203,7 @@ WITH src AS (
   SELECT (
     \$5::text IS NULL OR EXISTS (
       SELECT 1 FROM public.beacon_room_message m
-      WHERE m.id = \$5::text AND m.beacon_id = \$1::text
+      WHERE m.id = \$5::text AND m.beacon_id = \$1::text AND m.thread_item_id IS NULL
     )
   ) AS ok
 ),
@@ -683,6 +683,28 @@ LIMIT $4::integer
     required List<String> factCardIds,
   }) async {
     if (factCardIds.isEmpty) return const [];
+    return _loadSources(
+      r'f.id = ANY($1::text[])',
+      Variable(TypedValue(Type.textArray, factCardIds)),
+    );
+  }
+
+  @override
+  Future<FactCopySource?> loadAttachmentSource({
+    required String attachmentId,
+  }) async => (await _loadSources(
+    '''
+f.status <> ${BeaconFactCardStatusBits.removed}
+AND r.attachments_json @> jsonb_build_array(jsonb_build_object('id', \$1::text))
+LIMIT 1
+''',
+    Variable<String>(attachmentId),
+  )).firstOrNull;
+
+  Future<List<FactCopySource>> _loadSources(
+    String filter,
+    Variable<Object> value,
+  ) async {
     final rows = await _db
         .customSelect(
           r'''
@@ -724,9 +746,9 @@ FROM public.beacon_fact_card f
 JOIN public.beacon b ON b.id = f.beacon_id
 LEFT JOIN public.beacon_fact_card_revision r
   ON r.fact_card_id = f.id AND r.seq = f.revision_seq
-WHERE f.id = ANY($1::text[])
-''',
-          variables: [Variable(TypedValue(Type.textArray, factCardIds))],
+WHERE '''
+          '$filter',
+          variables: [value],
         )
         .get();
     return [
@@ -910,6 +932,32 @@ WHERE i.id = ANY($5::uuid[]) AND i.author_id = $3::text
   }
 
   @override
+  Future<({int seq, int status, String text})?> lockForAttachment({
+    required String factCardId,
+    required String beaconId,
+  }) async {
+    final row = await _db
+        .customSelect(
+          r'''
+SELECT revision_seq, status, fact_text FROM public.beacon_fact_card
+WHERE id = $1::text AND beacon_id = $2::text FOR UPDATE
+''',
+          variables: [
+            Variable.withString(factCardId),
+            Variable.withString(beaconId),
+          ],
+        )
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : (
+            seq: row.read<int>('revision_seq'),
+            status: row.read<int>('status'),
+            text: row.read<String>('fact_text'),
+          );
+  }
+
+  @override
   Future<String> attachmentsJsonForRevision({
     required String factCardId,
     required int seq,
@@ -939,6 +987,7 @@ WHERE fact_card_id = $1::text AND seq = $2::int
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   }) => _db.withMutatingUser(actorUserId, () async {
     if (visibility != BeaconFactCardVisibilityBits.public &&
         visibility != BeaconFactCardVisibilityBits.room) {
@@ -948,7 +997,7 @@ WHERE fact_card_id = $1::text AND seq = $2::int
         .customSelect(
           '''
 WITH prev AS (
-  SELECT id, visibility AS previous_visibility
+  SELECT id, visibility AS previous_visibility, status, revision_seq
   FROM public.beacon_fact_card
   WHERE id = \$1::text AND beacon_id = \$2::text
   FOR UPDATE
@@ -957,7 +1006,8 @@ fact AS (
   UPDATE public.beacon_fact_card f
   SET visibility = \$3::smallint, updated_at = now()
   FROM prev p
-  WHERE f.id = p.id
+  WHERE f.id = p.id AND p.status <> ${BeaconFactCardStatusBits.removed}
+    AND (\$7::int IS NULL OR p.revision_seq = \$7::int)
   RETURNING f.id, f.beacon_id, f.source_message_id, p.previous_visibility
 ),
 event AS (
@@ -975,7 +1025,9 @@ event AS (
          f.id
   FROM fact f
 )
-SELECT count(*)::integer AS updated FROM fact
+SELECT p.status::integer AS status, p.revision_seq,
+       EXISTS (SELECT 1 FROM fact) AS updated
+FROM prev p
 ''',
           variables: [
             Variable<String>(factCardId),
@@ -988,11 +1040,20 @@ SELECT count(*)::integer AS updated FROM fact
                   ? BeaconActivityEventVisibilityBits.public
                   : BeaconActivityEventVisibilityBits.room,
             ),
+            Variable<int>(expectedRevisionSeq),
           ],
         )
-        .getSingle();
-    if (row.read<int>('updated') == 0) {
+        .getSingleOrNull();
+    if (row == null) {
       throw IdNotFoundException(description: 'Fact card [$factCardId]');
+    }
+    if (row.read<int>('status') == BeaconFactCardStatusBits.removed) {
+      throw const BeaconFactCardRemovedException();
+    }
+    if (!row.read<bool>('updated')) {
+      throw BeaconFactCardEditConflictException(
+        currentSeq: row.read<int>('revision_seq'),
+      );
     }
   });
 
