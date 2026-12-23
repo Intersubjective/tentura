@@ -305,7 +305,8 @@ class PeopleListPaneState extends State<PeopleListPane>
         !split &&
         peopleSearchOnPeopleTab &&
         context.windowClass == WindowClass.compact;
-    final searchField = split || peopleSearchOnPeopleTab
+    final searchField =
+        (split || peopleSearchOnPeopleTab) && _tabController.index == 0
         ? Padding(
             key: const ValueKey('friends.people_search.header'),
             padding: EdgeInsetsDirectional.only(
@@ -318,7 +319,6 @@ class PeopleListPaneState extends State<PeopleListPane>
               focusNode: _peopleSearchFocusNode,
               hintText: l10n.friendsPeopleSearch,
               leading: split ? null : BackButton(onPressed: _closePeopleSearch),
-              enabled: _tabController.index == 0,
               onChanged: _onPeopleSearchTextChanged,
             ),
           )
@@ -366,8 +366,7 @@ class PeopleListPaneState extends State<PeopleListPane>
                     : null,
               ),
               actions: [actions],
-              account:
-                  homeTopBarAccount(context) ?? const HomeAccountAvatarButton(),
+              account: homeTopBarAccount(context),
               progress: BlocSelector<FriendsCubit, FriendsState, FriendsState>(
                 bloc: friendsCubit,
                 selector: (state) => state,

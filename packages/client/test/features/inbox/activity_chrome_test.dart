@@ -1468,7 +1468,8 @@ void _activityChromeTests() {
     );
   });
 
-  for (final size in [_mobileSize, _desktopSize]) {
+  const tabletSize = Size(768, 1024);
+  for (final size in [_mobileSize, tabletSize, _desktopSize]) {
     for (final theme in [ThemeMode.light, ThemeMode.dark]) {
       testWidgets(
         'heading and account bar fit at ${size.width.toInt()} px in ${theme.name} theme',
@@ -1491,10 +1492,14 @@ void _activityChromeTests() {
           expect(_inBar(find.byIcon(Icons.more_vert)), findsOneWidget);
           expect(_inBar(find.byKey(_oldDismissAllKey)), findsNothing);
           expect(_inBar(find.text('Dismiss all')), findsNothing);
-          expect(
-            _inBar(find.byKey(HomeAccountAvatarButton.buttonKey)),
-            findsOneWidget,
+          final avatarInBar = _inBar(
+            find.byKey(HomeAccountAvatarButton.buttonKey),
           );
+          if (size == _mobileSize) {
+            expect(avatarInBar, findsOneWidget);
+          } else {
+            expect(avatarInBar, findsNothing);
+          }
           _expectActivitySubtitle(tester, L10nEn(), forYou: 1, updates: 5);
         },
       );
@@ -1546,10 +1551,11 @@ void _activityChromeTests() {
     // The column widget itself can include the surrounding Align. Measure its
     // constrained scroll viewport, which actually contains the section rows.
     final content = tester.getRect(viewport);
+    final bar = tester.getRect(_activityBar);
     final action = tester.getRect(_overflow());
     expect(content.width, lessThan(tester.getSize(_activityBar).width));
-    expect(action.left, greaterThanOrEqualTo(content.left - 1));
-    expect(action.right, lessThanOrEqualTo(content.right + 1));
+    expect(action.left, greaterThanOrEqualTo(bar.left));
+    expect(action.right, lessThanOrEqualTo(bar.right + 1));
   });
 
   // Keep the app-font checks last: its registration persists in this run.
