@@ -58,6 +58,8 @@ class PostInfoSheet extends StatelessWidget {
   /// The participants block, for tests and for [scrollToParticipants].
   static const participantsKey = Key('PostInfoSheet.participants');
 
+  static const quickActionsKey = Key('PostInfoSheet.quickActions');
+
   final PostViewCubit cubit;
 
   /// Watched, not snapshotted: the room may still be opening when the sheet
@@ -273,6 +275,7 @@ class _PostDetailsContentState extends State<PostDetailsContent> {
           _Fact(icon: Icons.notifications_off_outlined, text: muteLine),
         SizedBox(height: tt.rowGap),
         Padding(
+          key: PostInfoSheet.quickActionsKey,
           padding: EdgeInsets.symmetric(horizontal: tt.screenHPadding),
           child: LayoutBuilder(
             builder: (context, constraints) {

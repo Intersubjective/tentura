@@ -16,6 +16,8 @@ import 'package:tentura/ui/l10n/l10n_ru.dart';
 import 'package:tentura/ui/test_ids.dart';
 
 import '../../support/phone_surface.dart';
+import '../../support/root_title_expectations.dart';
+import '../../support/typography_expectations.dart';
 import '../graph/scene_layout_test_support.dart';
 
 class _ViewerCubit extends Cubit<ProfileState> implements ProfileCubit {
@@ -77,11 +79,60 @@ class _StubGraphCubit extends Cubit<GraphState> implements GraphCubit {
       throw UnimplementedError('${invocation.memberName}');
 }
 
+Finder _titleText(String text) => find.descendant(
+  of: find.byType(InviteGenealogyTitle),
+  matching: find.text(text),
+);
+
+void _expectFullTitleLine(
+  WidgetTester tester,
+  String fullText, {
+  bool checkTitleFits = true,
+}) {
+  final title = _titleText(fullText);
+  expect(title, findsOneWidget);
+  expect(
+    find.ancestor(of: title, matching: find.byType(FittedBox)),
+    findsNothing,
+  );
+  final paragraph = tester.renderObject<RenderParagraph>(title);
+  expect(paragraph.text.toPlainText(), fullText);
+  expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
+  expect(paragraph.didExceedMaxLines, isFalse);
+  final last = TextSelection(
+    baseOffset: fullText.length - 1,
+    extentOffset: fullText.length,
+  );
+  expect(
+    paragraph.getBoxesForSelection(last),
+    isNotEmpty,
+    reason: 'the last title glyph must paint',
+  );
+  final lineTops = paragraph
+      .getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: fullText.length),
+      )
+      .map((box) => box.top)
+      .toSet();
+  expect(lineTops.length, lessThanOrEqualTo(2));
+  if (checkTitleFits) {
+    final bar = tester.getRect(find.byType(TenturaTopBar));
+    expect(titleFits(tester, title, bar), isTrue);
+  } else {
+    expect(lineTops, isNotEmpty);
+  }
+  final expectedSize = TenturaText.titleLarge(
+    Theme.of(tester.element(title)).colorScheme.onSurface,
+  ).fontSize;
+  expect(paragraph.text.style?.fontSize, expectedSize);
+}
+
 Future<void> _pumpGenealogyBar(
   WidgetTester tester, {
   required String titleText,
   Size surface = kPhoneSurface,
   Locale locale = const Locale('ru'),
+  double? minimumToolbarHeight,
 }) async {
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -102,6 +153,8 @@ Future<void> _pumpGenealogyBar(
             BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
           ],
           child: GraphScaffold(
+            leading: const BackButton(),
+            minimumToolbarHeight: minimumToolbarHeight,
             title: InviteGenealogyTitle(text: titleText),
           ),
         ),
@@ -112,6 +165,8 @@ Future<void> _pumpGenealogyBar(
 }
 
 void main() {
+  setUpAll(loadBundledBodyFont);
+
   group('Invite genealogy toolbar', () {
     testWidgets(
       'RU 375×667 shows the full author tree title without ellipsis',
@@ -120,18 +175,7 @@ void main() {
       ) async {
         final l10n = L10nRu();
         await _pumpGenealogyBar(tester, titleText: l10n.showInviteGenealogy);
-        final title = find.text(l10n.showInviteGenealogy);
-        expect(title, findsOneWidget);
-        expect(find.textContaining('…'), findsNothing);
-        final paragraph = tester.renderObject<RenderParagraph>(title);
-        expect(paragraph.text.toPlainText(), l10n.showInviteGenealogy);
-        final intrinsic = paragraph.getBoxesForSelection(
-          TextSelection(
-            baseOffset: paragraph.text.toPlainText().length - 1,
-            extentOffset: paragraph.text.toPlainText().length,
-          ),
-        );
-        expect(intrinsic, isNotEmpty);
+        _expectFullTitleLine(tester, l10n.showInviteGenealogy);
       },
     );
 
@@ -142,9 +186,13 @@ void main() {
       await _pumpGenealogyBar(
         tester,
         titleText: l10n.inviteGenealogyBetweenTitle,
+        minimumToolbarHeight: 80,
       );
-      expect(find.text(l10n.inviteGenealogyBetweenTitle), findsOneWidget);
-      expect(find.textContaining('…'), findsNothing);
+      _expectFullTitleLine(
+        tester,
+        l10n.inviteGenealogyBetweenTitle,
+        checkTitleFits: false,
+      );
     });
 
     testWidgets(
@@ -161,14 +209,16 @@ void main() {
           GraphMode.genealogy,
         );
         expect(find.byKey(TestIds.key(TestIds.graphBack)), findsNothing);
-        expect(find.byKey(TestIds.key(TestIds.graphFit)), findsOneWidget);
-        expect(find.byIcon(Icons.legend_toggle), findsOneWidget);
+        expect(find.byKey(TestIds.key(TestIds.graphFit)), findsNothing);
+        expect(find.byIcon(Icons.legend_toggle), findsNothing);
         await tester.tap(
           find.byKey(const Key('invite_genealogy.toolbar.overflow')),
         );
         await tester.pumpAndSettle();
         expect(find.text(l10n.graphBack), findsOneWidget);
+        expect(find.text(l10n.graphFitPath), findsOneWidget);
         expect(find.text(l10n.graphResetGenealogyOrigin), findsOneWidget);
+        expect(find.text(l10n.graphLegendOpen), findsOneWidget);
       },
     );
 

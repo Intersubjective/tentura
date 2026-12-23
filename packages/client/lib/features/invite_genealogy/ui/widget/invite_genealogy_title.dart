@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 
-/// Full-width invite-tree title for [TenturaTopBar]: scales down before ellipsizing.
+/// Full-width invite-tree title for [TenturaTopBar] at its normal type size.
 class InviteGenealogyTitle extends StatelessWidget {
   const InviteGenealogyTitle({required this.text, super.key});
 
@@ -13,14 +13,12 @@ class InviteGenealogyTitle extends StatelessWidget {
     final style = TenturaText.titleLarge(
       Theme.of(context).colorScheme.onSurface,
     );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
-      child: Text(
-        text,
-        style: style,
-        maxLines: 1,
-      ),
+    final compact = context.windowClass == WindowClass.compact;
+    return Text(
+      text,
+      style: style,
+      maxLines: compact ? 2 : 1,
+      overflow: TextOverflow.clip,
     );
   }
 }

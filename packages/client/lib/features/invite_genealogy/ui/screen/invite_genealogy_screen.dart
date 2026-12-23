@@ -47,8 +47,11 @@ class InviteGenealogyScreen extends StatelessWidget
   Widget build(BuildContext context) {
     final l10n = L10n.of(context)!;
     final isBetween = !(targetId?.isEmpty ?? true);
+    final compact = context.windowClass == WindowClass.compact;
     return GraphScaffold(
       leading: const AutoLeadingWithFallback(fallbackPath: kPathProfile),
+      minimumToolbarHeight:
+          compact && isBetween ? context.tt.appBarHeight + 24 : null,
       title: InviteGenealogyTitle(
         text: isBetween
             ? l10n.inviteGenealogyBetweenTitle

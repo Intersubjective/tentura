@@ -21,6 +21,7 @@ enum _GenealogyToolbarOverflowAction {
   fit,
   reset,
   openDetails,
+  legend,
 }
 
 /// Graph navigation and focus actions for [TenturaTopBar.actions].
@@ -190,55 +191,32 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
             context.windowClass == WindowClass.compact;
 
         if (compactGenealogy) {
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TenturaTopBarControl(
-                key: TestIds.key(TestIds.graphFit),
-                label: l10n.graphFitPath,
-                icon: Icons.fit_screen_outlined,
-                tooltip: l10n.graphFitPath,
-                onPressed: canFit ? cubit.fitCurrentPath : null,
-                collapsed: true,
+          return IconButton(
+            key: const Key('invite_genealogy.toolbar.overflow'),
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            icon: const Icon(Icons.more_vert),
+            onPressed: () => unawaited(
+              _showGenealogyOverflowMenu(
+                context,
+                l10n: l10n,
+                tt: tt,
+                legendExpanded: widget.legendExpanded,
+                onToggleLegend: widget.onToggleLegend,
+                canGoBack: graphState.focusPathDepth > 1,
+                canFit: canFit,
+                openDetails: openDetails,
+                onBack: cubit.popFocus,
+                onFit: cubit.fitCurrentPath,
+                onReset: cubit.resetToEgo,
+                onOpenDetails: focused == null
+                    ? null
+                    : () => _openNodeDetails(focused),
               ),
-              IconButton(
-                tooltip: widget.legendExpanded
-                    ? l10n.graphLegendClose
-                    : l10n.graphLegendOpen,
-                onPressed: widget.onToggleLegend,
-                icon: const Icon(Icons.legend_toggle),
-                isSelected: widget.legendExpanded,
-                constraints: BoxConstraints(
-                  minWidth: tt.buttonHeight,
-                  minHeight: tt.buttonHeight,
-                ),
-              ),
-              IconButton(
-                key: const Key('invite_genealogy.toolbar.overflow'),
-                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-                icon: const Icon(Icons.more_vert),
-                onPressed: () => unawaited(
-                  _showGenealogyOverflowMenu(
-                    context,
-                    l10n: l10n,
-                    tt: tt,
-                    canGoBack: graphState.focusPathDepth > 1,
-                    canFit: canFit,
-                    openDetails: openDetails,
-                    onBack: cubit.popFocus,
-                    onFit: cubit.fitCurrentPath,
-                    onReset: cubit.resetToEgo,
-                    onOpenDetails: focused == null
-                        ? null
-                        : () => _openNodeDetails(focused),
-                  ),
-                ),
-                constraints: BoxConstraints(
-                  minWidth: tt.buttonHeight,
-                  minHeight: tt.buttonHeight,
-                ),
-              ),
-            ],
+            ),
+            constraints: BoxConstraints(
+              minWidth: tt.buttonHeight,
+              minHeight: tt.buttonHeight,
+            ),
           );
         }
 
@@ -319,6 +297,8 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
     BuildContext context, {
     required L10n l10n,
     required TenturaTokens tt,
+    required bool legendExpanded,
+    required VoidCallback onToggleLegend,
     required bool canGoBack,
     required bool canFit,
     required ({String tooltip, IconData icon})? openDetails,
@@ -380,6 +360,14 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
           label: l10n.graphResetGenealogyOrigin,
           key: TestIds.key(TestIds.graphResetToEgo),
         ),
+        item(
+          value: _GenealogyToolbarOverflowAction.legend,
+          icon: Icons.legend_toggle,
+          label: legendExpanded
+              ? l10n.graphLegendClose
+              : l10n.graphLegendOpen,
+          key: const Key('invite_genealogy.toolbar.legend'),
+        ),
       ],
     );
     if (!context.mounted) return;
@@ -392,6 +380,8 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
         if (canFit) onFit();
       case _GenealogyToolbarOverflowAction.reset:
         onReset();
+      case _GenealogyToolbarOverflowAction.legend:
+        onToggleLegend();
       case null:
         break;
     }
