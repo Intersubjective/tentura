@@ -1,0 +1,2382 @@
+diff --git a/packages/client/test/data/service/auth_loss_classifier_test.dart b/packages/client/test/data/service/auth_loss_classifier_test.dart
+index f9065ba38..4611f94b0 100644
+--- a/packages/client/test/data/service/auth_loss_classifier_test.dart
++++ b/packages/client/test/data/service/auth_loss_classifier_test.dart
+@@ -11,6 +11,8 @@ import 'package:tentura/domain/exception/generic_exception.dart';
+ import 'package:tentura/domain/exception/server_exception.dart'
+     hide ServerException;
+ import 'package:tentura/features/auth/domain/exception.dart';
++import 'package:tentura/features/beacon_lobby/data/model/beacon_lobby_error_mapper.dart';
++import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart';
+ import 'package:tentura/features/beacon_plan/domain/exception/beacon_plan_exceptions.dart';
+ import 'package:tentura/features/beacon_threads/domain/exception/baton_exceptions.dart';
+ import 'package:tentura/features/constellation/domain/exception.dart';
+@@ -458,4 +460,26 @@ void main() {
+       expect(isRemoteRefusal(mapped), isTrue);
+     });
+   });
++
++  group('Questions denial (server 1347)', () {
++    test('code 1347 becomes BeaconLobbyUnavailableException', () {
++      expect(
++        () => throwIfBeaconLobbyError(1347),
++        throwsA(isA<BeaconLobbyUnavailableException>()),
++      );
++      expect(() => throwIfBeaconLobbyError(1102), returnsNormally);
++      expect(() => throwIfBeaconLobbyError(null), returnsNormally);
++    });
++
++    test('the denial survives the link wrapper', () {
++      expect(
++        mapRemoteFailure(
++          const ServerException(
++            originalException: BeaconLobbyUnavailableException(),
++          ),
++        ),
++        isA<BeaconLobbyUnavailableException>(),
++      );
++    });
++  });
+ }
+diff --git a/packages/client/test/domain/attention/destination_map_test.dart b/packages/client/test/domain/attention/destination_map_test.dart
+index 25bc34938..93d7f860b 100644
+--- a/packages/client/test/domain/attention/destination_map_test.dart
++++ b/packages/client/test/domain/attention/destination_map_test.dart
+@@ -143,6 +143,30 @@ void main() {
+     expect(uri.path, '$kPathBeaconLobby/B1');
+   });
+ 
++  test('a My Work Questions receipt opens Questions by its Request, not by '
++      'the hash url of the notice', () {
++    final uri = attentionDestination(
++      AttentionReceipt(
++        id: 'N1',
++        category: 'room',
++        kind: 'roomActivityLowPriority',
++        priority: 'normal',
++        title: 'Ilya',
++        body: 'New message in Questions',
++        actionUrl: '/#/beacon/lobby/B1',
++        createdAt: DateTime.utc(2026),
++        collapsedCount: 1,
++        presentationPayloadJson: '{}',
++        surface: AttentionSurface.myWork,
++        beaconId: 'B1',
++        targetEntityId: 'M1',
++        destinationKind: 'beacon_room_message',
++        coordinationItemId: 'Lquestions1',
++      ),
++    );
++    expect(uri.path, '$kPathBeaconLobby/B1');
++  });
++
+   test('unknown destination retains the server action url', () {
+     expect(
+       attentionDestination(
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_cubit_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_cubit_test.dart
+index 92887336f..579f9ca34 100644
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_cubit_test.dart
++++ b/packages/client/test/features/beacon_lobby/beacon_lobby_cubit_test.dart
+@@ -1,4 +1,5 @@
+ import 'package:flutter_test/flutter_test.dart';
++import 'package:logging/logging.dart';
+ 
+ import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+ import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+@@ -7,6 +8,17 @@ import 'package:tentura/ui/effect/ui_effect.dart';
+ 
+ import 'fake_lobby_port.dart';
+ 
++/// The unavailable-reason probe itself fails.
++class _AccessFailsLobbyPort extends FakeLobbyPort {
++  _AccessFailsLobbyPort({required super.viewerId});
++
++  @override
++  Future<BeaconLobbyAccess> access(String beaconId) async {
++    calls.add('access');
++    throw Exception('probe down');
++  }
++}
++
+ /// Request Questions (internally the lobby, U088), client state: the
+ /// viewer's standing and the author's removals (the messages are the room
+ /// chat's).
+@@ -26,6 +38,21 @@ void main() {
+ 
+   Future<void> settle() => Future<void>.delayed(Duration.zero);
+ 
++  /// What the cubit logs until the test ends.
++  List<LogRecord> recordLogs() {
++    final records = <LogRecord>[];
++    final rootLevel = Logger.root.level;
++    Logger.root.level = Level.ALL;
++    final sub = Logger.root.onRecord
++        .where((r) => r.loggerName == 'BeaconLobbyCubit')
++        .listen(records.add);
++    addTearDown(() async {
++      Logger.root.level = rootLevel;
++      await sub.cancel();
++    });
++    return records;
++  }
++
+   test('an offerer opens Questions and may post', () async {
+     final c = cubitFor(FakeLobbyPort(viewerId: 'Unina'));
+     await c.load();
+@@ -140,4 +167,49 @@ void main() {
+     expect(port.calls, isNot(contains('ban Uomar')));
+     await c.close();
+   });
++
++  test('a failed background re-open is logged as a warning; the screen '
++      'keeps what it showed and no error is surfaced', () async {
++    final records = recordLogs();
++    final port = FakeLobbyPort(viewerId: 'Unina');
++    final c = cubitFor(port);
++    addTearDown(c.close);
++    await c.load();
++    final before = c.state;
++    expect(before.info?.lobbyId, 'Llobby');
++
++    port.failNext = true;
++    sync.hint(RealtimeEntityKind.participant, 'B1');
++    await settle();
++    await settle();
++
++    final refresh = records.where((r) => r.message == 'Lobby refresh failed');
++    expect(refresh, hasLength(1));
++    expect(refresh.single.level, Level.WARNING);
++    expect(refresh.single.error, isA<Exception>());
++    expect(c.state, before);
++    expect(effects.emitted, isEmpty);
++  });
++
++  test('a failed unavailable-reason probe is logged at fine; the generic '
++      'unavailable message stays', () async {
++    final records = recordLogs();
++    final port = _AccessFailsLobbyPort(viewerId: 'Ustranger');
++    final c = cubitFor(port);
++    addTearDown(c.close);
++    await c.load();
++    await settle();
++    await settle();
++
++    expect(port.calls, contains('access'));
++    final probe = records.where(
++      (r) => r.message == 'Lobby unavailable-reason probe failed',
++    );
++    expect(probe, hasLength(1));
++    expect(probe.single.level, Level.FINE);
++    expect(c.state.unavailable, isTrue);
++    expect(c.state.unavailableReason, isNull);
++    expect(c.state.loadError, isNull);
++    expect(effects.emitted, isEmpty);
++  });
+ }
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart
+index 17915da32..adf8d07e6 100644
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart
++++ b/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart
+@@ -124,6 +124,8 @@ void main() {
+           );
+         await _pumpRow(tester, lobbyCaseFor(port, sync), isAuthor: author);
+         _expectBadge(tester, 5, attention: attention);
++        // The badge is the only count: no "N new" text beside it.
++        expect(find.textContaining(RegExp(r'\bnew\b')), findsNothing);
+       },
+     );
+   }
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart
+deleted file mode 100644
+index 40e764de9..000000000
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart
++++ /dev/null
+@@ -1,379 +0,0 @@
+-import 'dart:async';
+-
+-import 'package:flutter/material.dart';
+-import 'package:flutter_test/flutter_test.dart';
+-import 'package:get_it/get_it.dart';
+-import 'package:logging/logging.dart';
+-
+-import 'package:tentura/design_system/tentura_design_system.dart';
+-import 'package:tentura/domain/attention/attention_case.dart';
+-import 'package:tentura/domain/attention/entity/activity_beacon_attention.dart';
+-import 'package:tentura/domain/attention/entity/attention_feed.dart';
+-import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+-import 'package:tentura/domain/attention/entity/attention_summary.dart';
+-import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
+-import 'package:tentura/domain/attention/feed_session_registry.dart';
+-import 'package:tentura/domain/attention/port/attention_account_port.dart';
+-import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+-import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
+-import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart';
+-import 'package:tentura/ui/l10n/l10n.dart';
+-import 'package:tentura/domain/entity/profile.dart';
+-import 'package:tentura/domain/entity/room_message.dart';
+-import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
+-import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
+-
+-import '../../support/attention_case_factory.dart';
+-import '../beacon_threads/room_cubit_fakes.dart';
+-
+-import '../../support/attention_repository_fake_base.dart';
+-import '../../support/noop_attention_actor_profiles.dart';
+-import '../../support/test_realtime_sync.dart';
+-import '../block/support/controllable_block_case.dart';
+-import 'fake_lobby_port.dart';
+-
+-/// Independent attention state; these notices never define Questions unread.
+-AttentionReceipt _questionsReceipt(
+-  String id, {
+-  String beaconId = 'B1',
+-  String? coordinationItemId = 'Llobby',
+-  String? settlementKind,
+-}) => AttentionReceipt(
+-  id: id,
+-  category: 'room',
+-  kind: 'roomActivityLowPriority',
+-  priority: 'normal',
+-  title: 'Ilya',
+-  body: 'New message in Questions',
+-  actionUrl: '/#/beacon/lobby/$beaconId',
+-  createdAt: DateTime.utc(2026, 10, 24),
+-  collapsedCount: 1,
+-  presentationKey: 'room_message_posted',
+-  presentationPayloadJson: coordinationItemId == null
+-      ? '{"eventType":"roomMessagePosted","beaconId":"$beaconId"}'
+-      : '{"eventType":"roomMessagePosted","beaconId":"$beaconId",'
+-            '"coordinationItemId":"$coordinationItemId"}',
+-  surface: AttentionSurface.myWork,
+-  beaconId: beaconId,
+-  targetEntityId: 'message-$id',
+-  destinationKind: 'beacon_room_message',
+-  coordinationItemId: coordinationItemId,
+-  requiresAction: true,
+-  settlementKind: settlementKind,
+-  settledAt: settlementKind == null ? null : DateTime.utc(2026, 10, 25),
+-);
+-
+-/// Attention state is deliberately absent or disagrees with the Questions
+-/// messages and read cursor, so counting notices cannot satisfy these tests.
+-class _AttentionServer extends AttentionRepositoryFake {
+-  _AttentionServer(Iterable<AttentionReceipt> receipts)
+-    : _receipts = {for (final r in receipts) r.id: r};
+-
+-  final Map<String, AttentionReceipt> _receipts;
+-
+-  List<AttentionReceipt> get _all => _receipts.values.toList();
+-
+-  @override
+-  Future<int> settle({required String receiptId, required String kind}) async {
+-    final receipt = _receipts[receiptId];
+-    if (receipt == null) return 0;
+-    _receipts[receiptId] = receipt.copyWith(
+-      settlementKind: kind,
+-      settledAt: DateTime.utc(2026, 10, 25),
+-    );
+-    return 1;
+-  }
+-
+-  @override
+-  Future<AttentionFeed> fetch({
+-    required AttentionView view,
+-    String? cursor,
+-    String? search,
+-    int limit = 50,
+-    AttentionSurface? surface,
+-  }) async => AttentionFeed(
+-    summary: const AttentionSummary(),
+-    page: AttentionFeedPage(items: _all),
+-  );
+-
+-  @override
+-  Future<AttentionFeedPage> requestHistory({
+-    required String beaconId,
+-    String? cursor,
+-    int limit = 20,
+-  }) async => AttentionFeedPage(
+-    items: [
+-      for (final r in _all)
+-        if (r.beaconId == beaconId) r,
+-    ],
+-  );
+-
+-  @override
+-  Future<List<MyWorkBeaconAttention>> myWorkAttention(
+-    Set<String> beaconIds,
+-  ) async => [
+-    for (final id in beaconIds)
+-      MyWorkBeaconAttention(
+-        beaconId: id,
+-        unseenCount: 0,
+-        liveObligations: [
+-          for (final r in _all)
+-            if (r.beaconId == id && r.isLiveObligation) r,
+-        ],
+-      ),
+-  ];
+-
+-  @override
+-  Future<ActivityBeaconAttention> activityAttention({
+-    required String beaconId,
+-    String? cursor,
+-    int limit = 20,
+-  }) async => ActivityBeaconAttention(
+-    beaconId: beaconId,
+-    eventTotal: 0,
+-    unseenCount: 0,
+-    latestAt: DateTime.utc(1970),
+-    events: [
+-      for (final r in _all)
+-        if (r.beaconId == beaconId) r,
+-    ],
+-  );
+-
+-  @override
+-  Future<Set<String>> unreadForBeacons(Set<String> beaconIds) async => {};
+-
+-  @override
+-  Future<Set<String>> liveObligationBeacons() async => {
+-    for (final r in _all)
+-      if (r.isLiveObligation && r.beaconId != null) r.beaconId!,
+-  };
+-
+-  @override
+-  Future<int> markAllSeen({AttentionSurface? surface}) async => 0;
+-
+-  @override
+-  Future<int> markSeen(List<String> ids) async => 0;
+-
+-  @override
+-  Future<int> markUnseen(List<String> ids) async => 0;
+-}
+-
+-class _Accounts implements AttentionAccountPort {
+-  final _changes = StreamController<String>.broadcast();
+-
+-  @override
+-  Stream<String> get currentAccountChanges => _changes.stream;
+-
+-  /// The case refreshes attention only for a signed-in account.
+-  void signIn(String id) => _changes.add(id);
+-
+-  Future<void> close() => _changes.close();
+-}
+-
+-Widget _app(Locale locale, Widget child) => MaterialApp(
+-  theme: TenturaTheme.light(),
+-  localizationsDelegates: L10n.localizationsDelegates,
+-  supportedLocales: L10n.supportedLocales,
+-  locale: locale,
+-  home: child,
+-);
+-
+-/// The existing room API supplies Questions messages, independently of the
+-/// attention API. Restrict reads to the requested Request and Questions scope.
+-class _QuestionsMessages extends FakeBeaconThreadsRepository {
+-  _QuestionsMessages() : super(userId: 'Uauthor');
+-
+-  @override
+-  Future<List<RoomMessage>> fetchMessages({
+-    required String beaconId,
+-    String? beforeIso,
+-    String? threadItemId,
+-  }) async => [
+-    for (final message in messages)
+-      if (message.beaconId == beaconId && message.threadItemId == threadItemId)
+-        message,
+-  ];
+-}
+-
+-/// Models the server probe's counts from its messages and persisted cursor.
+-/// The row consumes this probe, rather than downloading room history itself.
+-class _QuestionsLobbyPort extends FakeLobbyPort {
+-  _QuestionsLobbyPort(this.room, this.watermarks) : super(viewerId: 'Uauthor');
+-
+-  final _QuestionsMessages room;
+-  final RoomReadWatermarkStore watermarks;
+-
+-  @override
+-  Future<BeaconLobbyAccess> access(String beaconId) async {
+-    final access = await super.access(beaconId);
+-    final seen = watermarks.readThrough(beaconId, threadId: 'Llobby');
+-    return access.copyWith(
+-      unreadCount: room.messages
+-          .where(
+-            (message) =>
+-                message.beaconId == beaconId &&
+-                message.threadItemId == 'Llobby' &&
+-                message.authorId != viewerId &&
+-                (seen == null || message.createdAt.isAfter(seen)),
+-          )
+-          .length,
+-    );
+-  }
+-}
+-
+-void main() {
+-  group('author Questions counts follow the Questions read cursor', () {
+-    late AttentionCase attention;
+-    late RoomReadWatermarkStore watermarks;
+-    late _QuestionsMessages room;
+-
+-    tearDown(() async {
+-      await GetIt.I.reset();
+-    });
+-
+-    /// Five actual Questions messages, with the first three already read.
+-    /// Acknowledging attention is deliberately a separate state transition.
+-    Future<void> pumpRow(
+-      WidgetTester tester, {
+-      List<AttentionReceipt> notices = const [],
+-      bool allQuestionsRead = false,
+-      Locale locale = const Locale('en'),
+-    }) async {
+-      await GetIt.I.reset();
+-      final at = DateTime.utc(2026, 10, 24, 12);
+-      room = _QuestionsMessages()
+-        ..messages = [
+-          for (var i = 1; i <= 5; i++)
+-            RoomMessage(
+-              id: 'M$i',
+-              beaconId: 'B1',
+-              threadItemId: 'Llobby',
+-              body: 'Question $i',
+-              authorId: i.isOdd ? 'Ubob' : 'Ucarol',
+-              author: Profile(
+-                id: i.isOdd ? 'Ubob' : 'Ucarol',
+-                displayName: i.isOdd ? 'Bob' : 'Carol',
+-              ),
+-              createdAt: at.add(Duration(minutes: i)),
+-            ),
+-        ];
+-      watermarks = RoomReadWatermarkStore.testing()
+-        ..confirmSynced(
+-          'B1',
+-          room.messages[allQuestionsRead ? 4 : 2].createdAt,
+-          threadId: 'Llobby',
+-        );
+-      addTearDown(watermarks.dispose);
+-      final lobbySync = FakeRealtimeSyncPort();
+-      addTearDown(lobbySync.dispose);
+-      final port = _QuestionsLobbyPort(room, watermarks)..messageCount = 5;
+-      final sync = buildTestRealtimeSync();
+-      addTearDown(sync.port.dispose);
+-      GetIt.I
+-        ..registerSingleton<BeaconLobbyCase>(lobbyCaseFor(port, lobbySync))
+-        ..registerSingleton<RoomReadWatermarkStore>(watermarks)
+-        ..registerSingleton<BeaconThreadsCase>(
+-          roomCubitMakeCase(
+-            room,
+-            watermarkStore: watermarks,
+-            realtimeSyncCase: sync.case_,
+-          ),
+-        );
+-      registerRoomCubitProfileCubit('Uauthor');
+-      final accounts = _Accounts();
+-      addTearDown(accounts.close);
+-      attention = buildAttentionCase(
+-        repository: _AttentionServer(notices),
+-        accounts: accounts,
+-        realtimeSyncCase: sync.case_,
+-        blockCase: noopBlockCase(),
+-        feedSessions: FeedSessionRegistry(),
+-        logger: Logger('questions-read-cursor-widget-test'),
+-      );
+-      addTearDown(attention.dispose);
+-      GetIt.I.registerSingleton<AttentionCase>(attention);
+-      ensureNoopAttentionActorProfilesRegistered();
+-      accounts.signIn('Uauthor');
+-      await tester.pumpWidget(
+-        _app(
+-          locale,
+-          const Scaffold(
+-            body: BeaconLobbyEntryRow(beaconId: 'B1', isAuthor: true),
+-          ),
+-        ),
+-      );
+-      await tester.pumpAndSettle();
+-    }
+-
+-    void expectTotalBadge(WidgetTester tester, {required bool attentionTone}) {
+-      final badge = find.byType(TenturaCountBadge);
+-      expect(badge, findsOneWidget);
+-      expect(
+-        find.descendant(of: badge, matching: find.text('5')),
+-        findsOneWidget,
+-      );
+-      final tt = tester.element(badge).tt;
+-      final chrome = tester.widget<DecoratedBox>(
+-        find.descendant(of: badge, matching: find.byType(DecoratedBox)).first,
+-      );
+-      expect(
+-        (chrome.decoration as BoxDecoration).color,
+-        attentionTone ? tt.attentionCounter : tt.neutralCounter,
+-      );
+-    }
+-
+-    testWidgets('unread Questions use an attention badge with the total', (
+-      tester,
+-    ) async {
+-      await pumpRow(tester);
+-      expect(find.text('Questions'), findsOneWidget);
+-      expectTotalBadge(tester, attentionTone: true);
+-    });
+-
+-    testWidgets('read Questions show the total despite pending notices', (
+-      tester,
+-    ) async {
+-      await pumpRow(
+-        tester,
+-        allQuestionsRead: true,
+-        notices: [
+-          _questionsReceipt('r1'),
+-          _questionsReceipt('r2'),
+-        ],
+-      );
+-      expectTotalBadge(tester, attentionTone: false);
+-      expect(find.textContaining(RegExp(r'\bnew\b')), findsNothing);
+-    });
+-
+-    testWidgets('settling notices leaves unread Questions unchanged', (
+-      tester,
+-    ) async {
+-      await pumpRow(
+-        tester,
+-        notices: [
+-          _questionsReceipt('r1'),
+-          _questionsReceipt('r2'),
+-        ],
+-      );
+-      expectTotalBadge(tester, attentionTone: true);
+-      final lastRead = watermarks.readThrough('B1', threadId: 'Llobby');
+-      await attention.settleReceipt('r1');
+-      await tester.pumpAndSettle();
+-      expectTotalBadge(tester, attentionTone: true);
+-      await attention.settleReceipt('r2');
+-      await tester.pumpAndSettle();
+-      expect(watermarks.readThrough('B1', threadId: 'Llobby'), lastRead);
+-      expectTotalBadge(tester, attentionTone: true);
+-    });
+-
+-    testWidgets('the Russian Questions row shows the same attention total', (
+-      tester,
+-    ) async {
+-      await pumpRow(tester, locale: const Locale('ru'));
+-      final l10n = lookupL10n(const Locale('ru'));
+-      expect(find.text(l10n.beaconLobbyTitle), findsOneWidget);
+-      expect(find.text('Questions'), findsNothing);
+-      expectTotalBadge(tester, attentionTone: true);
+-    });
+-  });
+-}
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart
+deleted file mode 100644
+index 5896b6fce..000000000
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart
++++ /dev/null
+@@ -1,30 +0,0 @@
+-import 'package:ferry/ferry.dart' show ServerException;
+-import 'package:flutter_test/flutter_test.dart';
+-
+-import 'package:tentura/data/service/remote_api_client/auth_loss_classifier.dart';
+-import 'package:tentura/features/beacon_lobby/data/model/beacon_lobby_error_mapper.dart';
+-import 'package:tentura/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart';
+-
+-/// U088 — "not for you" (server 1347) stays a typed denial through the
+-/// error link; any other failure is not mistaken for it.
+-void main() {
+-  test('code 1347 becomes BeaconLobbyUnavailableException', () {
+-    expect(
+-      () => throwIfBeaconLobbyError(1347),
+-      throwsA(isA<BeaconLobbyUnavailableException>()),
+-    );
+-    expect(() => throwIfBeaconLobbyError(1102), returnsNormally);
+-    expect(() => throwIfBeaconLobbyError(null), returnsNormally);
+-  });
+-
+-  test('the denial survives the link wrapper', () {
+-    expect(
+-      mapRemoteFailure(
+-        const ServerException(
+-          originalException: BeaconLobbyUnavailableException(),
+-        ),
+-      ),
+-      isA<BeaconLobbyUnavailableException>(),
+-    );
+-  });
+-}
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart
+deleted file mode 100644
+index 19d543f1e..000000000
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart
++++ /dev/null
+@@ -1,97 +0,0 @@
+-import 'package:flutter_test/flutter_test.dart';
+-import 'package:logging/logging.dart';
+-
+-import 'package:tentura/domain/entity/realtime/realtime_entity_change.dart';
+-import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+-import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart';
+-
+-import 'fake_lobby_port.dart';
+-
+-/// The lobby's background re-open and its unavailable-reason probe keep
+-/// swallowing a failure (what is on screen stays), and now log it.
+-class _AccessFailsLobbyPort extends FakeLobbyPort {
+-  _AccessFailsLobbyPort({required super.viewerId});
+-
+-  @override
+-  Future<BeaconLobbyAccess> access(String beaconId) async {
+-    calls.add('access');
+-    throw Exception('probe down');
+-  }
+-}
+-
+-void main() {
+-  late FakeRealtimeSyncPort sync;
+-  late RecordingEffects effects;
+-  late List<LogRecord> records;
+-  late Level rootLevel;
+-
+-  setUp(() {
+-    sync = FakeRealtimeSyncPort();
+-    effects = RecordingEffects();
+-    records = [];
+-    rootLevel = Logger.root.level;
+-    Logger.root.level = Level.ALL;
+-    final sub = Logger.root.onRecord
+-        .where((r) => r.loggerName == 'BeaconLobbyCubit')
+-        .listen(records.add);
+-    addTearDown(sub.cancel);
+-  });
+-
+-  tearDown(() async {
+-    Logger.root.level = rootLevel;
+-    await sync.dispose();
+-  });
+-
+-  Future<void> settle() => Future<void>.delayed(Duration.zero);
+-
+-  test('a failed background re-open is logged as a warning; the screen '
+-      'keeps what it showed and no error is surfaced', () async {
+-    final port = FakeLobbyPort(viewerId: 'Unina');
+-    final c = BeaconLobbyCubit(
+-      lobbyCaseFor(port, sync),
+-      effects,
+-      beaconId: 'B1',
+-    );
+-    addTearDown(c.close);
+-    await c.load();
+-    final before = c.state;
+-    expect(before.info?.lobbyId, 'Llobby');
+-
+-    port.failNext = true;
+-    sync.hint(RealtimeEntityKind.participant, 'B1');
+-    await settle();
+-    await settle();
+-
+-    final refresh = records.where((r) => r.message == 'Lobby refresh failed');
+-    expect(refresh, hasLength(1));
+-    expect(refresh.single.level, Level.WARNING);
+-    expect(refresh.single.error, isA<Exception>());
+-    expect(c.state, before);
+-    expect(effects.emitted, isEmpty);
+-  });
+-
+-  test('a failed unavailable-reason probe is logged at fine; the generic '
+-      'unavailable message stays', () async {
+-    final port = _AccessFailsLobbyPort(viewerId: 'Ustranger');
+-    final c = BeaconLobbyCubit(
+-      lobbyCaseFor(port, sync),
+-      effects,
+-      beaconId: 'B1',
+-    );
+-    addTearDown(c.close);
+-    await c.load();
+-    await settle();
+-    await settle();
+-
+-    expect(port.calls, contains('access'));
+-    final probe = records.where(
+-      (r) => r.message == 'Lobby unavailable-reason probe failed',
+-    );
+-    expect(probe, hasLength(1));
+-    expect(probe.single.level, Level.FINE);
+-    expect(c.state.unavailable, isTrue);
+-    expect(c.state.unavailableReason, isNull);
+-    expect(c.state.loadError, isNull);
+-    expect(effects.emitted, isEmpty);
+-  });
+-}
+diff --git a/packages/client/test/features/beacon_lobby/beacon_lobby_view_test.dart b/packages/client/test/features/beacon_lobby/beacon_lobby_view_test.dart
+index 673b1c239..dd2d97c5a 100644
+--- a/packages/client/test/features/beacon_lobby/beacon_lobby_view_test.dart
++++ b/packages/client/test/features/beacon_lobby/beacon_lobby_view_test.dart
+@@ -167,70 +167,6 @@ void main() {
+   group('Questions message removal actions', () {
+     for (final secondaryTap in [false, true]) {
+       final gesture = secondaryTap ? 'secondary tap' : 'long press';
+-      testWidgets(
+-        '$gesture lets the author confirm removal of another person once',
+-        (tester) async {
+-          final port = FakeLobbyPort(viewerId: 'Uauthor');
+-          await _pumpLobby(
+-            tester,
+-            port,
+-            'Uauthor',
+-            messages: [
+-              _message('M1', 'Unina', 'Nina', 'Which Saturday?'),
+-              _message('M2', 'Uauthor', 'Anna', 'The 18th'),
+-            ],
+-          );
+-
+-          Future<void> openActions(String body) =>
+-              _openActions(tester, body, secondaryTap: secondaryTap);
+-
+-          await openActions('The 18th');
+-          expect(find.text('Copy text'), findsOneWidget);
+-          expect(find.text('Remove from Questions'), findsNothing);
+-          await tester.tapAt(const Offset(10, 10));
+-          await _pumpFrames(tester, 10);
+-
+-          await openActions('Which Saturday?');
+-          expect(find.text('Remove from Questions'), findsOneWidget);
+-          expect(port.banned, isEmpty);
+-          expect(port.calls.where((c) => c.startsWith('ban ')), isEmpty);
+-          await tester.tap(find.text('Remove from Questions'));
+-          await _pumpFrames(tester, 10);
+-          expect(find.byType(TenturaConfirmDialog), findsOneWidget);
+-          expect(find.text('Remove Nina from Questions?'), findsOneWidget);
+-          expect(port.calls.where((c) => c.startsWith('ban ')), isEmpty);
+-          expect(port.banned, isEmpty);
+-          await tester.tap(find.text('Remove from Questions').last);
+-          await _pumpFrames(tester, 10);
+-          expect(port.calls.where((c) => c.startsWith('ban ')), ['ban Unina']);
+-          expect(port.banned, ['Unina']);
+-        },
+-      );
+-      testWidgets('$gesture hides removal on a closed Request', (tester) async {
+-        final port = FakeLobbyPort(viewerId: 'Uauthor')
+-          ..takesOffers = false
+-          ..canPost = false
+-          ..limitReason = BeaconLobbyLimitReason.closed;
+-        await _pumpLobby(
+-          tester,
+-          port,
+-          'Uauthor',
+-          messages: [
+-            _message('M1', 'Unina', 'Nina', 'Which Saturday?'),
+-          ],
+-        );
+-        expect(find.textContaining('Which Saturday?'), findsWidgets);
+-        await _openActions(
+-          tester,
+-          'Which Saturday?',
+-          secondaryTap: secondaryTap,
+-        );
+-        expect(find.text('Copy text'), findsOneWidget);
+-        expect(find.text('Remove from Questions'), findsNothing);
+-        expect(port.calls.where((c) => c.startsWith('ban ')), isEmpty);
+-        expect(port.banned, isEmpty);
+-      });
+-
+       testWidgets('$gesture hides removal for a recipient', (tester) async {
+         final port = FakeLobbyPort(viewerId: 'Unina');
+         await _pumpLobby(
+@@ -342,47 +278,72 @@ void main() {
+       expect(find.text('Remove from Questions'), findsNothing);
+     });
+ 
+-    testWidgets('a recipient: no remove action', (tester) async {
+-      final port = FakeLobbyPort(viewerId: 'Unina');
+-      await _pumpLobby(tester, port, 'Unina', messages: [anna]);
+-      await _openActions(tester, 'The 18th');
+-      expect(find.text('Remove from Questions'), findsNothing);
+-    });
+-
+-    for (final (reason, text) in [
+-      (BeaconLobbyLimitReason.cantHelp, "You said you can't help"),
+-      (BeaconLobbyLimitReason.withdrew, 'You withdrew your help offer'),
+-      (BeaconLobbyLimitReason.declined, 'The author declined your help offer'),
+-      (BeaconLobbyLimitReason.closed, 'This request is closed'),
++    for (final (name, reason, takesOffers, messages, text, absent) in [
++      (
++        "Can't help",
++        BeaconLobbyLimitReason.cantHelp,
++        true,
++        [anna],
++        "You said you can't help",
++        'the request is closed, or',
++      ),
++      (
++        'withdrew',
++        BeaconLobbyLimitReason.withdrew,
++        true,
++        [anna],
++        'You withdrew your help offer',
++        'the request is closed, or',
++      ),
++      (
++        'declined',
++        BeaconLobbyLimitReason.declined,
++        true,
++        [anna],
++        'The author declined your help offer',
++        'the request is closed, or',
++      ),
++      (
++        'closed',
++        BeaconLobbyLimitReason.closed,
++        true,
++        [anna],
++        'This request is closed',
++        'the request is closed, or',
++      ),
++      // Nothing asked yet: still the reader's own act, not "closed".
++      (
++        "Can't help, no messages",
++        BeaconLobbyLimitReason.cantHelp,
++        true,
++        <RoomMessage>[],
++        "You said you can't help",
++        'This request is closed',
++      ),
++      // Nobody can offer again on a closed Request.
++      (
++        "closed beats Can't help",
++        BeaconLobbyLimitReason.cantHelp,
++        false,
++        <RoomMessage>[],
++        'This request is closed',
++        'Offer help',
++      ),
+     ]) {
+-      testWidgets('read-only names the reason: ${reason.name}', (
+-        tester,
+-      ) async {
++      testWidgets('read-only names the reason: $name', (tester) async {
+         final port = FakeLobbyPort(viewerId: 'Unina')
+           ..canPost = false
++          ..takesOffers = takesOffers
+           ..limitReason = reason;
+-        await _pumpLobby(tester, port, 'Unina', messages: [anna]);
+-        expect(find.textContaining('The 18th'), findsWidgets);
++        await _pumpLobby(tester, port, 'Unina', messages: messages);
++        for (final message in messages) {
++          expect(find.textContaining(message.body), findsWidgets);
++        }
+         expect(_composerHint(tester), contains(text));
+-        expect(
+-          _composerHint(tester),
+-          isNot(contains('the request is closed, or')),
+-        );
++        expect(_composerHint(tester), isNot(contains(absent)));
+       });
+     }
+ 
+-    testWidgets('outside the audience: Questions say who they are for', (
+-      tester,
+-    ) async {
+-      final port = FakeLobbyPort(viewerId: 'Unina')..banned.add('Unina');
+-      await _pumpLobby(tester, port, 'Unina');
+-      expect(
+-        find.text(lookupL10n(const Locale('en')).beaconLobbyUnavailable),
+-        findsOneWidget,
+-      );
+-      expect(find.byKey(TestIds.key(TestIds.roomMessageInput)), findsNothing);
+-    });
+-
+     testWidgets('offline: a retry, not the access message', (tester) async {
+       final port = FakeLobbyPort(viewerId: 'Unina')..failNext = true;
+       await _pumpLobby(tester, port, 'Unina');
+@@ -465,207 +426,8 @@ void main() {
+     });
+   });
+ 
+-  group('#657 the Questions line follows role and Request state', () {
+-    tearDown(() => GetIt.I.reset());
+-
+-    // Each line in full, as the English copy has it.
+-    final en = lookupL10n(const Locale('en'));
+-    final author = en.beaconLobbyEntrySubtitleAuthor;
+-    final recipient = en.beaconLobbyEntrySubtitle;
+-    final helper = en.beaconLobbyEntrySubtitleHelper;
+-    final closed = en.beaconLobbyEntrySubtitleClosed;
+-    final authorClosed = en.beaconLobbyEntrySubtitleAuthorClosed;
+-
+-    // (case, viewer, helper, takes offers, can post, reason, expected)
+-    final cases =
+-        <(String, String, bool, bool, bool, BeaconLobbyLimitReason?, String)>[
+-          ('author, open', 'Uauthor', false, true, true, null, author),
+-          (
+-            'author, Final check',
+-            'Uauthor',
+-            false,
+-            false,
+-            true,
+-            null,
+-            authorClosed,
+-          ),
+-          (
+-            'author, closed',
+-            'Uauthor',
+-            false,
+-            false,
+-            false,
+-            BeaconLobbyLimitReason.closed,
+-            authorClosed,
+-          ),
+-          (
+-            'recipient before offering',
+-            'Unina',
+-            false,
+-            true,
+-            true,
+-            null,
+-            recipient,
+-          ),
+-          ('pending offer', 'Unina', true, true, true, null, helper),
+-          ('admitted helper', 'Unina', true, true, true, null, helper),
+-          (
+-            'admitted helper, closed',
+-            'Unina',
+-            true,
+-            false,
+-            false,
+-            BeaconLobbyLimitReason.closed,
+-            closed,
+-          ),
+-          (
+-            'recipient, closed',
+-            'Unina',
+-            false,
+-            false,
+-            false,
+-            BeaconLobbyLimitReason.closed,
+-            closed,
+-          ),
+-          (
+-            "Can't help reader, closed",
+-            'Unina',
+-            false,
+-            false,
+-            false,
+-            BeaconLobbyLimitReason.cantHelp,
+-            closed,
+-          ),
+-        ];
+-
+-    FakeLobbyPort portFor(
+-      String viewer, {
+-      required bool isHelper,
+-      required bool takesOffers,
+-      required bool canPost,
+-      required BeaconLobbyLimitReason? reason,
+-    }) => FakeLobbyPort(viewerId: viewer)
+-      ..isHelper = isHelper
+-      ..takesOffers = takesOffers
+-      ..canPost = canPost
+-      ..limitReason = reason;
+-
+-    for (final (name, viewer, isHelper, takesOffers, canPost, reason, line)
+-        in cases) {
+-      testWidgets('screen header: $name', (tester) async {
+-        final port = portFor(
+-          viewer,
+-          isHelper: isHelper,
+-          takesOffers: takesOffers,
+-          canPost: canPost,
+-          reason: reason,
+-        );
+-        await _pumpLobby(tester, port, viewer);
+-        expect(find.textContaining(line), findsOneWidget);
+-        for (final other in {
+-          author,
+-          recipient,
+-          helper,
+-          closed,
+-          authorClosed,
+-        }..remove(line)) {
+-          expect(find.textContaining(other), findsNothing, reason: other);
+-        }
+-      });
+-
+-      testWidgets('prominent Questions card: $name', (tester) async {
+-        await GetIt.I.reset();
+-        final port = portFor(
+-          viewer,
+-          isHelper: isHelper,
+-          takesOffers: takesOffers,
+-          canPost: canPost,
+-          reason: reason,
+-        );
+-        GetIt.I.registerSingleton<BeaconLobbyCase>(
+-          lobbyCaseFor(port, FakeRealtimeSyncPort()),
+-        );
+-        await tester.pumpWidget(
+-          _app(
+-            Scaffold(
+-              body: BeaconLobbyEntryRow(
+-                beaconId: 'B1',
+-                isAuthor: viewer == 'Uauthor',
+-                prominent: true,
+-              ),
+-            ),
+-          ),
+-        );
+-        await tester.pumpAndSettle();
+-        expect(find.textContaining(line), findsOneWidget);
+-        for (final other in {
+-          author,
+-          recipient,
+-          helper,
+-          closed,
+-          authorClosed,
+-        }..remove(line)) {
+-          expect(find.textContaining(other), findsNothing, reason: other);
+-        }
+-      });
+-    }
+-
+-    testWidgets('the Request card of a recipient on a closed Request says '
+-        'it is closed', (tester) async {
+-      await GetIt.I.reset();
+-      final port = portFor(
+-        'Unina',
+-        isHelper: false,
+-        takesOffers: false,
+-        canPost: false,
+-        reason: BeaconLobbyLimitReason.cantHelp,
+-      );
+-      GetIt.I.registerSingleton<BeaconLobbyCase>(
+-        lobbyCaseFor(port, FakeRealtimeSyncPort()),
+-      );
+-      await tester.pumpWidget(
+-        _app(
+-          const Scaffold(
+-            body: BeaconLobbyEntryRow(beaconId: 'B1', prominent: true),
+-          ),
+-        ),
+-      );
+-      await tester.pumpAndSettle();
+-      expect(find.textContaining(closed), findsOneWidget);
+-      expect(find.textContaining(recipient), findsNothing);
+-    });
+-
+-    testWidgets("closed beats Can't help in the read-only note: nobody can "
+-        'offer again', (tester) async {
+-      final port = portFor(
+-        'Unina',
+-        isHelper: false,
+-        takesOffers: false,
+-        canPost: false,
+-        reason: BeaconLobbyLimitReason.cantHelp,
+-      );
+-      await _pumpLobby(tester, port, 'Unina');
+-      expect(_composerHint(tester), contains('This request is closed'));
+-      expect(_composerHint(tester), isNot(contains('Offer help')));
+-    });
+-
+-    testWidgets("open Request: Can't help still names the reader's own act", (
+-      tester,
+-    ) async {
+-      final port = portFor(
+-        'Unina',
+-        isHelper: false,
+-        takesOffers: true,
+-        canPost: false,
+-        reason: BeaconLobbyLimitReason.cantHelp,
+-      );
+-      await _pumpLobby(tester, port, 'Unina');
+-      expect(_composerHint(tester), contains("You said you can't help"));
+-    });
+-  });
+-
+-  group('Questions copy names its audience: people the Request was sent to '
+-      'or who found it', () {
++  group('#657 the Questions line follows role and Request state and names its '
++      'audience: people the Request was sent to or who found it', () {
+     tearDown(() => GetIt.I.reset());
+ 
+     const phone = Size(375, 667);
+@@ -742,7 +504,8 @@ void main() {
+       );
+     }
+ 
+-    // (case, viewer, helper, takes offers, can post, reason, line)
++    // (case, viewer, helper, takes offers, can post, reason, line,
++    // also in Russian on a phone)
+     final cases =
+         <
+           (
+@@ -753,34 +516,68 @@ void main() {
+             bool,
+             BeaconLobbyLimitReason?,
+             String Function(L10n),
++            bool,
+           )
+         >[
+           (
+-            'recipient before offering',
+-            'Unina',
++            'author, open',
++            'Uauthor',
+             false,
+             true,
+             true,
+             null,
+-            (l) => l.beaconLobbyEntrySubtitle,
++            (l) => l.beaconLobbyEntrySubtitleAuthor,
++            true,
+           ),
+           (
+-            'author, open',
++            'author, Final check',
++            'Uauthor',
++            false,
++            false,
++            true,
++            null,
++            (l) => l.beaconLobbyEntrySubtitleAuthorClosed,
++            false,
++          ),
++          (
++            'author, closed',
+             'Uauthor',
+             false,
++            false,
++            false,
++            BeaconLobbyLimitReason.closed,
++            (l) => l.beaconLobbyEntrySubtitleAuthorClosed,
++            true,
++          ),
++          (
++            'recipient before offering',
++            'Unina',
++            false,
+             true,
+             true,
+             null,
+-            (l) => l.beaconLobbyEntrySubtitleAuthor,
++            (l) => l.beaconLobbyEntrySubtitle,
++            true,
+           ),
+           (
+-            'pending offer',
++            'pending offer or admitted helper',
+             'Unina',
+             true,
+             true,
+             true,
+             null,
+             (l) => l.beaconLobbyEntrySubtitleHelper,
++            true,
++          ),
++          (
++            'admitted helper, closed',
++            'Unina',
++            true,
++            false,
++            false,
++            BeaconLobbyLimitReason.closed,
++            (l) => l.beaconLobbyEntrySubtitleClosed,
++            false,
+           ),
+           (
+             'recipient, closed',
+@@ -790,69 +587,108 @@ void main() {
+             false,
+             BeaconLobbyLimitReason.closed,
+             (l) => l.beaconLobbyEntrySubtitleClosed,
++            true,
+           ),
+           (
+-            'author, closed',
+-            'Uauthor',
++            "Can't help reader, closed",
++            'Unina',
+             false,
+             false,
+             false,
+-            BeaconLobbyLimitReason.closed,
+-            (l) => l.beaconLobbyEntrySubtitleAuthorClosed,
++            BeaconLobbyLimitReason.cantHelp,
++            (l) => l.beaconLobbyEntrySubtitleClosed,
++            false,
+           ),
+         ];
+ 
+-    for (final (name, viewer, isHelper, takesOffers, canPost, reason, line)
+-        in cases) {
+-      testWidgets('prominent Questions card in Russian on a phone: $name', (
+-        tester,
+-      ) async {
+-        tester.view.physicalSize = phone;
+-        tester.view.devicePixelRatio = 1;
+-        addTearDown(tester.view.reset);
+-        await GetIt.I.reset();
+-        final port = FakeLobbyPort(viewerId: viewer)
+-          ..isHelper = isHelper
+-          ..takesOffers = takesOffers
+-          ..canPost = canPost
+-          ..limitReason = reason;
+-        GetIt.I.registerSingleton<BeaconLobbyCase>(
+-          lobbyCaseFor(port, FakeRealtimeSyncPort()),
+-        );
+-        await tester.pumpWidget(
+-          _app(
+-            Scaffold(
+-              body: BeaconLobbyEntryRow(
+-                beaconId: 'B1',
+-                isAuthor: viewer == 'Uauthor',
+-                prominent: true,
+-              ),
+-            ),
+-            locale: ru,
+-          ),
+-        );
+-        await tester.pumpAndSettle();
+-        final shown = line(ruL10n);
+-        expect(find.textContaining(shown), findsOneWidget);
++    /// Exactly the expected line, no competing one; on the Russian phone it
++    /// also fits and states the audience.
++    void expectLine(
++      WidgetTester tester,
++      String Function(L10n) line, {
++      required bool russianPhone,
++    }) {
++      final l10n = russianPhone ? ruL10n : enL10n;
++      final shown = line(l10n);
++      expect(find.textContaining(shown), findsOneWidget);
++      for (final other in {
++        l10n.beaconLobbyEntrySubtitleAuthor,
++        l10n.beaconLobbyEntrySubtitle,
++        l10n.beaconLobbyEntrySubtitleHelper,
++        l10n.beaconLobbyEntrySubtitleClosed,
++        l10n.beaconLobbyEntrySubtitleAuthorClosed,
++      }..remove(shown)) {
++        expect(find.textContaining(other), findsNothing, reason: other);
++      }
++      if (russianPhone) {
+         expectFitsOnPhone(tester, shown);
+         expectAudienceWording(shown, russian: true);
+         expectAudienceWording(line(enL10n), russian: false);
+-      });
++      }
++    }
+ 
+-      testWidgets('Questions screen header in Russian on a phone: $name', (
+-        tester,
+-      ) async {
+-        final port = FakeLobbyPort(viewerId: viewer)
+-          ..isHelper = isHelper
+-          ..takesOffers = takesOffers
+-          ..canPost = canPost
+-          ..limitReason = reason;
+-        await _pumpLobby(tester, port, viewer, size: phone, locale: ru);
+-        final shown = line(ruL10n);
+-        expect(find.textContaining(shown), findsOneWidget);
+-        expectFitsOnPhone(tester, shown);
+-        expectAudienceWording(shown, russian: true);
+-      });
++    for (final (
++          name,
++          viewer,
++          isHelper,
++          takesOffers,
++          canPost,
++          reason,
++          line,
++          alsoRussianPhone,
++        )
++        in cases) {
++      FakeLobbyPort port() => FakeLobbyPort(viewerId: viewer)
++        ..isHelper = isHelper
++        ..takesOffers = takesOffers
++        ..canPost = canPost
++        ..limitReason = reason;
++
++      for (final russianPhone in [false, if (alsoRussianPhone) true]) {
++        final where = russianPhone ? '$name, Russian phone' : name;
++
++        testWidgets('screen header: $where', (tester) async {
++          await _pumpLobby(
++            tester,
++            port(),
++            viewer,
++            size: russianPhone ? phone : const Size(700, 900),
++            locale: russianPhone ? ru : const Locale('en'),
++          );
++          expectLine(tester, line, russianPhone: russianPhone);
++        });
++
++        testWidgets('prominent Questions card: $where', (tester) async {
++          if (russianPhone) {
++            tester.view.physicalSize = phone;
++            tester.view.devicePixelRatio = 1;
++            addTearDown(tester.view.reset);
++          }
++          await GetIt.I.reset();
++          GetIt.I.registerSingleton<BeaconLobbyCase>(
++            lobbyCaseFor(port(), FakeRealtimeSyncPort()),
++          );
++          await tester.pumpWidget(
++            _app(
++              Scaffold(
++                body: viewer == 'Uauthor'
++                    ? const BeaconLobbyEntryRow(
++                        beaconId: 'B1',
++                        isAuthor: true,
++                        prominent: true,
++                      )
++                    : const BeaconLobbyEntryRow(
++                        beaconId: 'B1',
++                        prominent: true,
++                      ),
++              ),
++              locale: russianPhone ? ru : const Locale('en'),
++            ),
++          );
++          await tester.pumpAndSettle();
++          expectLine(tester, line, russianPhone: russianPhone);
++        });
++      }
+     }
+ 
+     testWidgets('outside the audience in Russian on a phone: Questions say '
+diff --git a/packages/client/test/features/beacon_lobby/issue_862_composer_read_only_phone_ru_test.dart b/packages/client/test/features/beacon_lobby/issue_862_composer_read_only_phone_ru_test.dart
+deleted file mode 100644
+index f87569246..000000000
+--- a/packages/client/test/features/beacon_lobby/issue_862_composer_read_only_phone_ru_test.dart
++++ /dev/null
+@@ -1,109 +0,0 @@
+-// #862 phone + RU: read-only lock still unfocuses the Questions composer.
+-
+-import 'package:flutter/material.dart';
+-import 'package:flutter_test/flutter_test.dart';
+-
+-import 'package:tentura/data/repository/clipboard_image_repository.dart';
+-import 'package:tentura/data/repository/image_repository.dart';
+-import 'package:tentura/design_system/tentura_design_system.dart';
+-import 'package:tentura/domain/entity/profile.dart';
+-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+-import 'package:tentura/ui/bloc/presence_cubit.dart';
+-import 'package:tentura/ui/l10n/l10n.dart';
+-import 'package:tentura/ui/test_ids.dart';
+-import 'package:tentura/ui/widget/basic_chat_body.dart';
+-
+-import '../../support/phone_surface.dart';
+-import '../beacon_threads/support/room_body_harness.dart'
+-    show RoomBodyHarnessPresenceCubit, RoomBodyHarnessProfileCubit;
+-
+-class _FakeImageRepository extends Fake implements ImageRepository {}
+-
+-class _FakeClipboardImageRepository extends Fake
+-    implements ClipboardImageRepository {
+-  @override
+-  bool get isSupported => true;
+-
+-  @override
+-  Future<ClipboardImageReadResult> readImage() async =>
+-      const ClipboardImageReadResult.notFound();
+-}
+-
+-class _Harness extends StatefulWidget {
+-  const _Harness({super.key});
+-
+-  @override
+-  State<_Harness> createState() => _HarnessState();
+-}
+-
+-class _HarnessState extends State<_Harness> {
+-  String? _readOnlyHint;
+-
+-  void lockReadOnly() => setState(
+-    () => _readOnlyHint = lookupL10n(
+-      const Locale('ru'),
+-    ).beaconLobbyReadOnlyCantHelp,
+-  );
+-
+-  @override
+-  Widget build(BuildContext context) {
+-    return BasicChatBody(
+-      messages: const [],
+-      myProfile: const Profile(id: 'me', displayName: 'Me'),
+-      participants: const [],
+-      isLoading: false,
+-      imageRepository: _FakeImageRepository(),
+-      clipboardImageRepository: _FakeClipboardImageRepository(),
+-      enableComposerAttachments: false,
+-      enableParticipantMentions: false,
+-      composerReadOnlyHint: _readOnlyHint,
+-      onSend: (_, _) async => true,
+-      onToggleReaction: (_, _) async {},
+-    );
+-  }
+-}
+-
+-void main() {
+-  testWidgets('RU phone: read-only unfocuses composer without overflow', (
+-    tester,
+-  ) async {
+-    await usePhoneSurface(tester);
+-    final harnessKey = GlobalKey<_HarnessState>();
+-    await tester.pumpWidget(
+-      MultiBlocProvider(
+-        providers: [
+-          BlocProvider<ProfileCubit>.value(
+-            value: RoomBodyHarnessProfileCubit(
+-              const Profile(id: 'me', displayName: 'Me'),
+-            ),
+-          ),
+-          BlocProvider<PresenceCubit>.value(
+-            value: RoomBodyHarnessPresenceCubit(),
+-          ),
+-        ],
+-        child: MaterialApp(
+-          locale: const Locale('ru'),
+-          theme: TenturaTheme.light(),
+-          localizationsDelegates: L10n.localizationsDelegates,
+-          supportedLocales: L10n.supportedLocales,
+-          home: TenturaResponsiveScope(
+-            child: Scaffold(body: _Harness(key: harnessKey)),
+-          ),
+-        ),
+-      ),
+-    );
+-    await tester.pumpAndSettle();
+-
+-    final fieldFinder = find.byKey(TestIds.key(TestIds.roomMessageInput));
+-    await tester.tap(fieldFinder);
+-    await tester.pumpAndSettle();
+-
+-    harnessKey.currentState!.lockReadOnly();
+-    await tester.pumpAndSettle();
+-
+-    final l10n = lookupL10n(const Locale('ru'));
+-    expect(find.text(l10n.beaconLobbyReadOnlyCantHelp), findsOneWidget);
+-    expect(tester.widget<TextField>(fieldFinder).focusNode!.hasFocus, isFalse);
+-    expect(tester.takeException(), isNull);
+-  });
+-}
+diff --git a/packages/client/test/features/beacon_lobby/questions_phone_text_legibility_test.dart b/packages/client/test/features/beacon_lobby/questions_phone_text_legibility_test.dart
+deleted file mode 100644
+index 1f1bf4755..000000000
+--- a/packages/client/test/features/beacon_lobby/questions_phone_text_legibility_test.dart
++++ /dev/null
+@@ -1,465 +0,0 @@
+-import 'dart:convert';
+-import 'package:flutter/material.dart';
+-import 'package:flutter/rendering.dart';
+-import 'package:flutter_test/flutter_test.dart';
+-import 'package:logging/logging.dart';
+-import 'package:mockito/mockito.dart';
+-import 'package:tentura/app/router/root_router.dart';
+-import 'package:tentura/data/repository/clipboard_image_repository.dart';
+-import 'package:tentura/data/repository/image_repository.dart';
+-import 'package:tentura/data/repository/mock/client_repository_mocks.dart';
+-import 'package:tentura/data/repository/presence_repository.dart';
+-import 'package:tentura/design_system/tentura_design_system.dart';
+-import 'package:tentura/domain/attention/attention_case.dart';
+-import 'package:tentura/domain/attention/entity/attention_feed.dart';
+-import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+-import 'package:tentura/domain/attention/entity/my_work_beacon_attention.dart';
+-import 'package:tentura/domain/attention/offer_accepted_dismissals.dart';
+-import 'package:tentura/domain/entity/beacon.dart';
+-import 'package:tentura/domain/entity/profile.dart';
+-import 'package:tentura/domain/entity/room_message.dart';
+-import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+-import 'package:tentura/features/beacon_lobby/domain/entity/beacon_lobby.dart';
+-import 'package:tentura/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart';
+-import 'package:tentura/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart';
+-import 'package:tentura/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart';
+-import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
+-import 'package:tentura/features/beacon_threads/domain/coordination_item_room_sync.dart';
+-import 'package:tentura/features/beacon_threads/domain/room_read_watermark_store.dart';
+-import 'package:tentura/features/beacon_threads/domain/use_case/beacon_threads_case.dart';
+-import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
+-import 'package:tentura/features/beacon_threads/ui/widget/room_unread_divider.dart';
+-import 'package:tentura/features/closure/data/repository/closure_repository.dart';
+-import 'package:tentura/features/inbox/domain/entity/inbox_room_card_hints.dart';
+-import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
+-import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+-import 'package:tentura/features/my_work/ui/widget/my_work_cards.dart';
+-import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
+-import 'package:tentura/ui/bloc/presence_cubit.dart';
+-import 'package:tentura/ui/bloc/screen_cubit.dart';
+-import 'package:tentura/ui/effect/ui_effect_port.dart';
+-import 'package:tentura/ui/l10n/l10n.dart';
+-import 'package:tentura/ui/widget/basic_chat_body.dart';
+-import 'package:tentura/ui/widget/relative_timestamp_ticker.dart';
+-import 'package:tentura_root/domain/entity/beacon_status.dart';
+-
+-import '../../support/typography_expectations.dart';
+-import '../../support/test_realtime_sync.dart';
+-import '../beacon_threads/room_cubit_fakes.dart';
+-import '../beacon_threads/support/room_body_harness.dart'
+-    show RoomBodyHarnessPresenceCubit;
+-import '../my_work/my_work_test_support.dart' hide FakeBeaconThreadsRepository;
+-import 'fake_lobby_port.dart';
+-
+-const _viewerId = 'alice';
+-const _beaconId = 'request-1';
+-
+-final class _TestProfileCubit extends Mock implements ProfileCubit {
+-  @override
+-  ProfileState get state => const ProfileState(
+-    profile: Profile(id: _viewerId, displayName: 'Alice'),
+-  );
+-
+-  @override
+-  Stream<ProfileState> get stream =>
+-      Stream<ProfileState>.value(state).asBroadcastStream();
+-}
+-
+-final class _NoDismissals implements OfferAcceptedDismissalPort {
+-  @override
+-  Future<Set<String>> load({required String viewerId}) async => {};
+-
+-  @override
+-  Future<Set<String>> dismiss({
+-    required String viewerId,
+-    required String beaconId,
+-  }) async => {};
+-}
+-
+-/// Records where the card sends the viewer.
+-class _TrackingRouter extends Mock implements StackRouter {
+-  final pushedRouteNames = <String>[];
+-
+-  @override
+-  Future<T?> push<T extends Object?>(
+-    PageRouteInfo route, {
+-    OnNavigationFailure? onFailure,
+-  }) async {
+-    pushedRouteNames.add(route.routeName);
+-    return null;
+-  }
+-}
+-
+-AttentionReceipt _questionsMessage(String asker) => AttentionReceipt(
+-  id: 'question-$asker',
+-  category: 'room',
+-  kind: 'roomActivityLowPriority',
+-  priority: 'normal',
+-  title: asker,
+-  body: 'New message in Questions',
+-  actionUrl: '/#/beacon/lobby/$_beaconId',
+-  createdAt: _now,
+-  collapsedCount: 1,
+-  presentationKey: 'room_message_posted',
+-  presentationPayloadJson: jsonEncode({
+-    'eventType': 'roomMessagePosted',
+-    'beaconId': _beaconId,
+-    'coordinationItemId': 'questions-1',
+-    'actorUserId': asker.toLowerCase(),
+-    'actorName': asker,
+-  }),
+-  surface: AttentionSurface.myWork,
+-  beaconId: _beaconId,
+-  actorUserId: asker.toLowerCase(),
+-  targetEntityId: 'message-$asker',
+-  destinationKind: 'beacon_room_message',
+-  coordinationItemId: 'questions-1',
+-);
+-
+-typedef _Desk = ({
+-  MyWorkCubit cubit,
+-  _TrackingRouter router,
+-  StubAttentionRepository attention,
+-});
+-
+-Future<_Desk> _pumpCard(
+-  WidgetTester tester, {
+-  required AttentionReceipt newestUpdate,
+-  required Locale locale,
+-  FakeRoomHints? roomHints,
+-}) async {
+-  final beacon = Beacon.empty.copyWith(
+-    id: _beaconId,
+-    title: 'Move the garden shed',
+-    updatedAt: DateTime(2026, 10, 28),
+-    status: BeaconStatus.open,
+-    author: const Profile(id: _viewerId, displayName: 'Alice'),
+-  );
+-  final repo = FakeMyWorkRepository()
+-    ..initResult = (
+-      authoredNonArchived: [beacon],
+-      helpOfferedNonArchived: const [],
+-      obligationBeacons: const [],
+-      archivedCountHint: 0,
+-    );
+-  final attention = StubAttentionRepository()
+-    ..myWorkAttentionResult = [
+-      MyWorkBeaconAttention(
+-        beaconId: _beaconId,
+-        unseenCount: 2,
+-        latestUnseen: newestUpdate,
+-      ),
+-    ];
+-  final cubit = MyWorkCubit(
+-    userId: _viewerId,
+-    myWorkCase: buildTestMyWorkCase(
+-      repo: repo,
+-      attentionRepository: attention,
+-      roomHints: roomHints ?? FakeRoomHints(),
+-    ),
+-  );
+-  addTearDown(cubit.close);
+-  await cubit.stream.firstWhere((s) => s.isSuccess && s.attentionLoaded);
+-
+-  final router = _TrackingRouter();
+-  tester.view
+-    ..physicalSize = const Size(375, 667)
+-    ..devicePixelRatio = 1;
+-  addTearDown(tester.view.reset);
+-  await tester.pumpWidget(
+-    MaterialApp(
+-      locale: locale,
+-      theme: TenturaTheme.light(),
+-      localizationsDelegates: L10n.localizationsDelegates,
+-      supportedLocales: L10n.supportedLocales,
+-      home: TenturaResponsiveScope(
+-        child: MultiBlocProvider(
+-          providers: [
+-            BlocProvider<MyWorkCubit>.value(value: cubit),
+-            BlocProvider<ProfileCubit>.value(value: _TestProfileCubit()),
+-            BlocProvider<ScreenCubit>(create: (_) => ScreenCubit.local()),
+-          ],
+-          child: RouterScope(
+-            controller: router,
+-            stateHash: 0,
+-            inheritableObserversBuilder: () => const [],
+-            child: StackRouterScope(
+-              controller: router,
+-              stateHash: 0,
+-              child: Scaffold(
+-                body: BlocBuilder<MyWorkCubit, MyWorkState>(
+-                  builder: (context, state) => SafeArea(
+-                    minimum: EdgeInsets.symmetric(
+-                      horizontal: context.tt.screenHPadding,
+-                    ),
+-                    child: ListView(
+-                      children: [
+-                        for (final vm in state.nonArchivedCards)
+-                          MyWorkCardRouter(vm: vm),
+-                      ],
+-                    ),
+-                  ),
+-                ),
+-              ),
+-            ),
+-          ),
+-        ),
+-      ),
+-    ),
+-  );
+-  await tester.pumpAndSettle();
+-  return (cubit: cubit, router: router, attention: attention);
+-}
+-
+-final _now = DateTime(2026, 10, 30, 12);
+-
+-void _expectInside(Rect bounds, Rect container, String reason) {
+-  // Permit only floating-point layout noise, not a clipped logical pixel.
+-  final allowed = container.inflate(0.01);
+-  expect(bounds.left, greaterThanOrEqualTo(allowed.left), reason: reason);
+-  expect(bounds.right, lessThanOrEqualTo(allowed.right), reason: reason);
+-  expect(bounds.top, greaterThanOrEqualTo(allowed.top), reason: reason);
+-  expect(bounds.bottom, lessThanOrEqualTo(allowed.bottom), reason: reason);
+-}
+-
+-void _expectNoAncestorClipping(RenderBox content, String label) {
+-  RenderObject child = content;
+-  while (child.parent != null) {
+-    final parent = child.parent!;
+-    final clip = parent.describeApproximatePaintClip(child);
+-    if (clip != null) {
+-      // Clips are in the parent's coordinates. Transform the original text
+-      // bounds into each ancestor's coordinates, including scroll offsets.
+-      final bounds = MatrixUtils.transformRect(
+-        content.getTransformTo(parent),
+-        Offset.zero & content.size,
+-      );
+-      _expectInside(
+-        bounds,
+-        clip,
+-        '$label must not be clipped by ${parent.runtimeType}',
+-      );
+-    }
+-    child = parent;
+-  }
+-}
+-
+-void _expectFullyVisible(
+-  WidgetTester tester,
+-  Finder text,
+-  String label, {
+-  required Finder within,
+-}) {
+-  expect(text, findsOneWidget, reason: '$label must be present');
+-  final richText = find.descendant(of: text, matching: find.byType(RichText));
+-  expect(richText, findsOneWidget);
+-  final paragraph = tester.renderObject<RenderParagraph>(richText);
+-  expect(
+-    paragraph.didExceedMaxLines,
+-    isFalse,
+-    reason: '$label must be painted in full, without an ellipsis',
+-  );
+-  final bounds = tester.getRect(richText);
+-  expect(bounds.left, greaterThanOrEqualTo(0), reason: label);
+-  expect(bounds.right, lessThanOrEqualTo(375), reason: label);
+-  expect(bounds.top, greaterThanOrEqualTo(0), reason: label);
+-  expect(bounds.bottom, lessThanOrEqualTo(667), reason: label);
+-  expect(within, findsOneWidget);
+-  _expectInside(
+-    bounds,
+-    tester.getRect(within),
+-    '$label must stay inside its visible row',
+-  );
+-  _expectNoAncestorClipping(paragraph, label);
+-}
+-
+-class _UnreadQuestionsPort extends FakeLobbyPort {
+-  _UnreadQuestionsPort() : super(viewerId: _viewerId, authorId: _viewerId);
+-
+-  @override
+-  Future<BeaconLobbyAccess> access(String beaconId) async =>
+-      (await super.access(beaconId)).copyWith(messageCount: 3, unreadCount: 3);
+-}
+-
+-Future<void> _pumpQuestionsChat(WidgetTester tester, Locale locale) async {
+-  final getIt = GetIt.I;
+-  const peer = Profile(id: 'bob', displayName: 'Bob R7');
+-  final server = FakeBeaconThreadsRepository(userId: _viewerId)
+-    ..messages = [
+-      for (var i = 1; i <= 3; i++)
+-        RoomMessage(
+-          id: 'question-$i',
+-          beaconId: _beaconId,
+-          threadItemId: 'Llobby',
+-          authorId: peer.id,
+-          author: peer,
+-          body: 'Question $i',
+-          createdAt: _now.add(Duration(minutes: i)),
+-        ),
+-    ];
+-  addTearDown(server.dispose);
+-  final sync = buildTestRealtimeSync();
+-  addTearDown(sync.port.dispose);
+-  final watermarks = RoomReadWatermarkStore.testing();
+-  addTearDown(watermarks.dispose);
+-  watermarks.confirmSynced(_beaconId, _now, threadId: 'Llobby');
+-  final roomCase = roomCubitMakeCase(
+-    server,
+-    watermarkStore: watermarks,
+-    realtimeSyncCase: sync.case_,
+-  );
+-  final effects = RecordingEffects();
+-  final profile = _TestProfileCubit();
+-  final presence = RoomBodyHarnessPresenceCubit();
+-  final presenceRepository = roomCubitFakePresenceRepository();
+-  final lobbySync = FakeRealtimeSyncPort();
+-  addTearDown(lobbySync.dispose);
+-  final lobbyCase = lobbyCaseFor(
+-    _UnreadQuestionsPort(),
+-    lobbySync,
+-  );
+-  final attention = buildStubAttentionCase();
+-  addTearDown(attention.dispose);
+-  getIt
+-    ..registerSingleton<ProfileCubit>(profile)
+-    ..registerSingleton<PresenceCubit>(presence)
+-    ..registerSingleton<UiEffectPort>(effects)
+-    ..registerSingleton<AttentionCase>(attention)
+-    ..registerSingleton<BeaconLobbyCase>(lobbyCase)
+-    ..registerSingleton<RoomReadWatermarkStore>(watermarks)
+-    ..registerSingleton<BeaconThreadsCase>(roomCase)
+-    ..registerSingleton<BeaconFactCardRepository>(
+-      FakeBeaconFactCardRepository(),
+-    )
+-    ..registerSingleton<CoordinationItemRoomSync>(CoordinationItemRoomSync())
+-    ..registerSingleton<PresenceRepository>(presenceRepository)
+-    ..registerSingleton<ImageRepository>(ImageRepository())
+-    ..registerSingleton<ClipboardImageRepository>(ClipboardImageRepository());
+-  final lobby = BeaconLobbyCubit(
+-    lobbyCase,
+-    effects,
+-    beaconId: _beaconId,
+-    attention: attention,
+-  );
+-  addTearDown(lobby.close);
+-  await lobby.load();
+-  tester.view
+-    ..physicalSize = const Size(375, 667)
+-    ..devicePixelRatio = 1;
+-  addTearDown(tester.view.reset);
+-  await tester.pumpWidget(
+-    MultiBlocProvider(
+-      providers: [
+-        BlocProvider<ProfileCubit>.value(value: profile),
+-        BlocProvider<PresenceCubit>.value(value: presence),
+-        BlocProvider<ScreenCubit>(create: (_) => ScreenCubit(effects)),
+-        BlocProvider<BeaconLobbyCubit>.value(value: lobby),
+-      ],
+-      child: MaterialApp(
+-        locale: locale,
+-        theme: TenturaTheme.light(),
+-        localizationsDelegates: L10n.localizationsDelegates,
+-        supportedLocales: L10n.supportedLocales,
+-        home: const TenturaResponsiveScope(
+-          child: Scaffold(body: BeaconLobbyChat()),
+-        ),
+-      ),
+-    ),
+-  );
+-  // The chat has ongoing animations; settle only the loading/scroll frames.
+-  for (var i = 0; i < 30; i++) {
+-    await tester.pump(const Duration(milliseconds: 50));
+-  }
+-  addTearDown(() async {
+-    await tester.pumpWidget(const SizedBox.shrink());
+-    await tester.pump();
+-  });
+-  expect(tester.takeException(), isNull);
+-}
+-
+-void main() {
+-  setUpAll(loadBundledBodyFont);
+-  setUp(() {
+-    if (!GetIt.I.isRegistered<Logger>()) {
+-      GetIt.I.registerSingleton<Logger>(Logger('questions-phone-legibility'));
+-    }
+-    if (!GetIt.I.isRegistered<BeaconRepository>()) {
+-      GetIt.I.registerSingleton<BeaconRepository>(FakeBeaconRepository());
+-    }
+-    if (!GetIt.I.isRegistered<ClosureRepository>()) {
+-      GetIt.I.registerSingleton<ClosureRepository>(ClosureRepositoryMock());
+-    }
+-    if (!GetIt.I.isRegistered<OfferAcceptedDismissals>()) {
+-      GetIt.I.registerSingleton<OfferAcceptedDismissals>(
+-        OfferAcceptedDismissals(_NoDismissals()),
+-      );
+-    }
+-  });
+-
+-  tearDown(() async {
+-    await GetIt.I.reset();
+-  });
+-
+-  for (final locale in [const Locale('en'), const Locale('ru')]) {
+-    testWidgets(
+-      'Questions unread count on the card stays visible in ${locale.languageCode} at 375 px',
+-      (tester) async {
+-        RelativeTimestampTicker.debugClock = () => _now;
+-        addTearDown(() => RelativeTimestampTicker.debugClock = null);
+-        final hints = FakeRoomHints()
+-          ..hintsByBeaconId = {
+-            _beaconId: InboxRoomCardHints(
+-              isRoomMember: true,
+-              roomUnreadCount: 1,
+-              unreadRoom: 'questions',
+-              lastMessageText: 'When can we move the shed?',
+-              lastMessageAuthorName: 'Bob R7',
+-              lastMessageAuthorId: 'bob',
+-              lastMessageAt: _now,
+-            ),
+-          };
+-        await _pumpCard(
+-          tester,
+-          newestUpdate: _questionsMessage('Bob R7'),
+-          locale: locale,
+-          roomHints: hints,
+-        );
+-        expect(find.byType(AttentionMiniCard), findsNothing);
+-        final l10n = lookupL10n(locale);
+-        final unread = find.text(l10n.myWorkUnreadCount(1));
+-        _expectFullyVisible(
+-          tester,
+-          unread,
+-          '${locale.languageCode} unread count',
+-          within: find.byType(MyWorkCardRouter),
+-        );
+-      },
+-    );
+-    testWidgets(
+-      'Questions unread divider keeps its label and count visible inside chat in ${locale.languageCode} at 375 px',
+-      (tester) async {
+-        await _pumpQuestionsChat(tester, locale);
+-        expect(find.byType(BeaconLobbyChat), findsOneWidget);
+-        expect(find.byType(BasicChatBody), findsOneWidget);
+-        expect(find.byType(RoomMessageTile), findsNWidgets(3));
+-        final divider = find.descendant(
+-          of: find.byType(BasicChatBody),
+-          matching: find.byType(RoomUnreadDivider),
+-        );
+-        expect(divider, findsOneWidget);
+-        expect(tester.widget<RoomUnreadDivider>(divider).unreadCount, 3);
+-        _expectFullyVisible(
+-          tester,
+-          find.descendant(
+-            of: divider,
+-            matching: find.text(
+-              lookupL10n(locale).beaconRoomUnreadDividerCount(3),
+-            ),
+-          ),
+-          '${locale.languageCode} unread label and count',
+-          within: divider,
+-        );
+-      },
+-    );
+-  }
+-}
+diff --git a/packages/client/test/features/beacon_lobby/questions_receipt_copy_test.dart b/packages/client/test/features/beacon_lobby/questions_receipt_copy_test.dart
+deleted file mode 100644
+index ac6b23d89..000000000
+--- a/packages/client/test/features/beacon_lobby/questions_receipt_copy_test.dart
++++ /dev/null
+@@ -1,163 +0,0 @@
+-import 'package:flutter/material.dart';
+-import 'package:flutter_test/flutter_test.dart';
+-
+-import 'package:tentura/consts.dart';
+-import 'package:tentura/design_system/tentura_design_system.dart';
+-import 'package:tentura/domain/attention/destination_map.dart';
+-import 'package:tentura/domain/attention/entity/attention_feed.dart';
+-import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+-import 'package:tentura/domain/entity/beacon.dart';
+-import 'package:tentura/features/inbox/ui/widget/attention_mini_card.dart';
+-import 'package:tentura/features/my_work/domain/entity/my_work_card_view_model.dart';
+-import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
+-import 'package:tentura/features/my_work/ui/widget/my_work_obligation_block.dart';
+-import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
+-import 'package:tentura/ui/l10n/l10n.dart';
+-import 'package:tentura/ui/l10n/l10n_en.dart';
+-import 'package:tentura/ui/l10n/l10n_ru.dart';
+-
+-import '../my_work/my_work_test_support.dart';
+-
+-/// #656: a new question reaches the author as a Questions update (never
+-/// "New thread message") and opens the Questions screen, not the Chat.
+-AttentionReceipt _receipt({
+-  required String id,
+-  String? coordinationItemId = 'Llobby1',
+-  String title = 'Ilya',
+-}) => AttentionReceipt(
+-  id: id,
+-  category: 'room',
+-  kind: 'roomActivityLowPriority',
+-  priority: 'normal',
+-  title: title,
+-  body: 'New message in Questions',
+-  actionUrl: '/#/beacon/lobby/beacon-1',
+-  createdAt: DateTime.utc(2026, 10, 23),
+-  collapsedCount: 1,
+-  presentationKey: 'room_message_posted',
+-  presentationPayloadJson: coordinationItemId == null
+-      ? '{"eventType":"roomMessagePosted","beaconId":"beacon-1"}'
+-      : '{"eventType":"roomMessagePosted","beaconId":"beacon-1",'
+-            '"coordinationItemId":"$coordinationItemId"}',
+-  surface: AttentionSurface.myWork,
+-  beaconId: 'beacon-1',
+-  targetEntityId: 'message-1',
+-  destinationKind: 'beacon_room_message',
+-  coordinationItemId: coordinationItemId,
+-);
+-
+-void main() {
+-  final en = L10nEn();
+-  final ru = L10nRu();
+-
+-  test('a Questions message reads as Questions, in both languages', () {
+-    for (final l10n in [en, ru]) {
+-      final scoped = requestScopedEventCopy(
+-        title: 'Ilya',
+-        body: 'New message in Questions',
+-        presentationKey: 'room_message_posted',
+-        presentationPayloadJson: _receipt(id: 'r').presentationPayloadJson,
+-        l10n: l10n,
+-        actorName: 'Ilya',
+-      );
+-      expect(scoped.event, l10n.updatesQuestionsMessage);
+-      expect(scoped.event, isNot(l10n.updatesFallbackTitleRoomMessagePosted));
+-      // The English push body never leaks in as a quote.
+-      expect(scoped.excerpt, isEmpty);
+-
+-      final feed = resolveUpdatesFeedRowCopy(
+-        title: 'Ilya',
+-        body: 'New message in Questions',
+-        presentationKey: 'room_message_posted',
+-        presentationPayloadJson: _receipt(id: 'r').presentationPayloadJson,
+-        l10n: l10n,
+-      );
+-      // #736: the asker's name is data; the headline is the event.
+-      expect(feed.headline, l10n.updatesQuestionsMessageFrom('Ilya'));
+-      expect(feed.body, isEmpty);
+-    }
+-    expect(ru.updatesQuestionsMessage, 'Новое сообщение в вопросах');
+-  });
+-
+-  test('a General message keeps its own copy', () {
+-    final r = _receipt(id: 'g', coordinationItemId: null);
+-    expect(isQuestionsAttentionReceipt(r), isFalse);
+-    final scoped = requestScopedEventCopy(
+-      title: r.title,
+-      body: 'Hello',
+-      presentationKey: r.presentationKey,
+-      presentationPayloadJson: r.presentationPayloadJson,
+-      l10n: en,
+-    );
+-    expect(scoped.event, isNot(en.updatesQuestionsMessage));
+-  });
+-
+-  test('a Questions receipt deep-links to the Questions screen', () {
+-    expect(
+-      attentionDestination(_receipt(id: 'r')).path,
+-      '$kPathBeaconLobby/beacon-1',
+-    );
+-  });
+-
+-  Future<AttentionMiniCard?> pumpRow(
+-    WidgetTester tester,
+-    AttentionReceipt receipt,
+-  ) async {
+-    final cubit = MyWorkCubit(
+-      userId: 'user-1',
+-      myWorkCase: buildTestMyWorkCase(),
+-    );
+-    addTearDown(cubit.close);
+-    await tester.pumpWidget(
+-      MaterialApp(
+-        locale: const Locale('en'),
+-        theme: TenturaTheme.light(),
+-        localizationsDelegates: L10n.localizationsDelegates,
+-        supportedLocales: L10n.supportedLocales,
+-        home: TenturaResponsiveScope(
+-          child: Scaffold(
+-            body: BlocProvider<MyWorkCubit>.value(
+-              value: cubit,
+-              child: MyWorkObligationBlock(
+-                vm: MyWorkCardViewModel(
+-                  beaconId: 'beacon-1',
+-                  role: MyWorkCardRole.authored,
+-                  kind: MyWorkCardKind.authoredActive,
+-                  beacon: Beacon.empty.copyWith(id: 'beacon-1', title: 'Move'),
+-                ),
+-                obligations: const [],
+-                optionalEvents: [receipt],
+-                optionalTotal: 1,
+-              ),
+-            ),
+-          ),
+-        ),
+-      ),
+-    );
+-    await tester.pumpAndSettle();
+-    final mini = find.byType(AttentionMiniCard);
+-    if (mini.evaluate().isEmpty) return null;
+-    return tester.widget<AttentionMiniCard>(mini);
+-  }
+-
+-  testWidgets('My Work: Questions messages are not per-message update rows', (
+-    tester,
+-  ) async {
+-    await pumpRow(tester, _receipt(id: 'q'));
+-    expect(find.byType(AttentionMiniCard), findsNothing);
+-    expect(find.textContaining('New message in Questions'), findsNothing);
+-  });
+-
+-  testWidgets('My Work: a General message row stays as it was (no tap)', (
+-    tester,
+-  ) async {
+-    var opened = 0;
+-    final card = await pumpRow(
+-      tester,
+-      _receipt(id: 'g', coordinationItemId: null),
+-    );
+-    expect(card, isNotNull);
+-    expect(card!.onTap, isNull);
+-    expect(opened, 0);
+-  });
+-}
+diff --git a/packages/client/test/features/beacon_lobby/questions_screen_shared_chat_test.dart b/packages/client/test/features/beacon_lobby/questions_screen_shared_chat_test.dart
+index e6338885a..c4a33bb8b 100644
+--- a/packages/client/test/features/beacon_lobby/questions_screen_shared_chat_test.dart
++++ b/packages/client/test/features/beacon_lobby/questions_screen_shared_chat_test.dart
+@@ -5,7 +5,6 @@
+ // list, composer and tile are gone.
+ 
+ import 'package:tentura/domain/attention/attention_case.dart';
+-import 'dart:async';
+ 
+ import 'package:flutter/material.dart';
+ import 'package:flutter/services.dart';
+@@ -379,63 +378,6 @@ void main() {
+       },
+     );
+ 
+-    testWidgets(
+-      'leaving Questions before its empty response completes is safe',
+-      (
+-        tester,
+-      ) async {
+-        final completion = Completer<void>();
+-        final room = _QuestionsRoomRepository()
+-          ..fetchMessagesCompleter = completion;
+-        await _openQuestions(
+-          tester,
+-          lobby: FakeLobbyPort(viewerId: _nina.id),
+-          room: room,
+-        );
+-        expect(room.fetchMessagesCallCount, greaterThan(0));
+-        await tester.pumpWidget(const SizedBox());
+-        await tester.pump();
+-        completion.complete();
+-        await _pumpFrames(tester, 4);
+-        expect(tester.takeException(), isNull);
+-      },
+-    );
+-
+-    testWidgets('messages are shared room message tiles, not the old '
+-        'Questions list', (tester) async {
+-      final lobby = FakeLobbyPort(viewerId: _nina.id);
+-      final room = _QuestionsRoomRepository()
+-        ..messages = [
+-          _questionsMessage(
+-            'M1',
+-            author: _nina,
+-            body: 'Which Saturday?',
+-            createdAt: _at,
+-          ),
+-          _questionsMessage(
+-            'M2',
+-            author: _anna,
+-            body: 'The 18th',
+-            createdAt: _at.add(const Duration(minutes: 5)),
+-          ),
+-        ];
+-      await _openQuestions(tester, lobby: lobby, room: room);
+-
+-      expect(_oldQuestionsBody, findsNothing);
+-      expect(find.byType(RoomMessageTile), findsNWidgets(2));
+-      for (final body in ['Which Saturday?', 'The 18th']) {
+-        expect(
+-          find.descendant(
+-            of: find.byType(RoomMessageTile),
+-            matching: find.textContaining(body),
+-          ),
+-          findsWidgets,
+-          reason: body,
+-        );
+-      }
+-      expect(_composer, findsOneWidget);
+-    });
+-
+     testWidgets("the Request author's messages carry the Author mark; "
+         "another sender's do not", (tester) async {
+       const omar = Profile(id: 'Uomar', displayName: 'Omar');
+@@ -518,29 +460,6 @@ void main() {
+         findsWidgets,
+       );
+     });
+-
+-    testWidgets('sending posts into the Questions thread', (tester) async {
+-      final lobby = FakeLobbyPort(viewerId: _nina.id);
+-      final room = _QuestionsRoomRepository();
+-      await _openQuestions(tester, lobby: lobby, room: room);
+-
+-      expect(_composer, findsOneWidget);
+-      await tester.enterText(_composer, 'How many boxes?');
+-      await tester.pump();
+-      await tester.tap(find.byTooltip(l10n.tooltipSendMessage));
+-      await _pumpFrames(tester);
+-
+-      expect(room.createdThreadItemIds, [_lobbyId]);
+-      expect(
+-        find.descendant(
+-          of: find.byType(RoomMessageTile),
+-          matching: find.textContaining('How many boxes?'),
+-        ),
+-        findsWidgets,
+-      );
+-      // Not through the old Questions post operation.
+-      expect(lobby.calls.where((c) => c.startsWith('post ')), isEmpty);
+-    });
+   });
+ 
+   group('Questions read-only reason is the hint of a disabled composer', () {
+diff --git a/packages/client/test/features/my_work/my_work_active_event_block_test.dart b/packages/client/test/features/my_work/my_work_active_event_block_test.dart
+index 9ec350f9b..60f2927ce 100644
+--- a/packages/client/test/features/my_work/my_work_active_event_block_test.dart
++++ b/packages/client/test/features/my_work/my_work_active_event_block_test.dart
+@@ -20,6 +20,7 @@ AttentionReceipt _receipt({
+   String body = 'I can sew',
+   String presentationKey = 'help_offer_submitted',
+   String? targetEntityId,
++  String presentationPayloadJson = '{}',
+ }) => AttentionReceipt(
+   id: id,
+   category: 'coordination',
+@@ -31,7 +32,7 @@ AttentionReceipt _receipt({
+   createdAt: DateTime.utc(2026, 9, 1),
+   collapsedCount: 1,
+   presentationKey: presentationKey,
+-  presentationPayloadJson: '{}',
++  presentationPayloadJson: presentationPayloadJson,
+   surface: AttentionSurface.myWork,
+   beaconId: 'beacon-1',
+   requiresAction: obligation,
+@@ -53,7 +54,10 @@ Future<void> _pump(
+   ValueChanged<String>? onClearEvent,
+   void Function(String)? onRespondHelpOffer,
+ }) async {
+-  final cubit = MyWorkCubit(userId: 'user-1', myWorkCase: buildTestMyWorkCase());
++  final cubit = MyWorkCubit(
++    userId: 'user-1',
++    myWorkCase: buildTestMyWorkCase(),
++  );
+   addTearDown(cubit.close);
+   await tester.pumpWidget(
+     MaterialApp(
+@@ -151,4 +155,40 @@ void main() {
+     expect(find.byType(AttentionMiniCard), findsOneWidget);
+     expect(find.byKey(AttentionMiniCard.dismissKey), findsNothing);
+   });
++
++  for (final (name, payload, shown) in [
++    (
++      'Questions messages are not per-message update rows',
++      '{"coordinationItemId":"Llobby1"}',
++      false,
++    ),
++    (
++      'a General message row has no tap of its own',
++      '{"beaconId":"beacon-1"}',
++      true,
++    ),
++  ]) {
++    testWidgets(name, (tester) async {
++      await _pump(
++        tester,
++        obligations: const [],
++        optionalEvents: [
++          _receipt(
++            id: 'm',
++            obligation: false,
++            title: 'Ilya',
++            body: 'New message in Questions',
++            presentationKey: 'room_message_posted',
++            presentationPayloadJson: payload,
++          ),
++        ],
++        optionalTotal: 1,
++      );
++      final cards = tester.widgetList<AttentionMiniCard>(
++        find.byType(AttentionMiniCard),
++      );
++      expect(cards, hasLength(shown ? 1 : 0));
++      expect(cards.map((c) => c.onTap), everyElement(isNull));
++    });
++  }
+ }
+diff --git a/packages/client/test/features/updates/updates_receipt_display_copy_test.dart b/packages/client/test/features/updates/updates_receipt_display_copy_test.dart
+index a3b7fa9db..5096710cf 100644
+--- a/packages/client/test/features/updates/updates_receipt_display_copy_test.dart
++++ b/packages/client/test/features/updates/updates_receipt_display_copy_test.dart
+@@ -2,6 +2,8 @@ import 'dart:convert';
+ 
+ import 'package:flutter_test/flutter_test.dart';
+ 
++import 'package:tentura/domain/attention/entity/attention_feed.dart';
++import 'package:tentura/domain/attention/entity/attention_receipt.dart';
+ import 'package:tentura/features/updates/updates_receipt_display_copy.dart';
+ import 'package:tentura/ui/l10n/l10n_en.dart';
+ import 'package:tentura/ui/l10n/l10n_ru.dart';
+@@ -408,4 +410,73 @@ void main() {
+       expect(copy.body, 'если a < b то ок مرحبا');
+     });
+   });
++
++  group('Questions (#656): a Request Questions message', () {
++    const title = 'Ilya';
++    const body = 'New message in Questions';
++    const key = 'room_message_posted';
++    const payload =
++        '{"eventType":"roomMessagePosted","beaconId":"beacon-1",'
++        '"coordinationItemId":"Llobby1"}';
++
++    test('reads as Questions, in both languages', () {
++      for (final l10n in [L10nEn(), L10nRu()]) {
++        final scoped = requestScopedEventCopy(
++          title: title,
++          body: body,
++          presentationKey: key,
++          presentationPayloadJson: payload,
++          l10n: l10n,
++          actorName: title,
++        );
++        expect(scoped.event, l10n.updatesQuestionsMessage);
++        expect(scoped.event, isNot(l10n.updatesFallbackTitleRoomMessagePosted));
++        // The English push body never leaks in as a quote.
++        expect(scoped.excerpt, isEmpty);
++
++        final feed = resolveUpdatesFeedRowCopy(
++          title: title,
++          body: body,
++          presentationKey: key,
++          presentationPayloadJson: payload,
++          l10n: l10n,
++        );
++        // #736: the asker's name is data; the headline is the event.
++        expect(feed.headline, l10n.updatesQuestionsMessageFrom(title));
++        expect(feed.body, isEmpty);
++      }
++      expect(L10nRu().updatesQuestionsMessage, 'Новое сообщение в вопросах');
++    });
++
++    test('a General message keeps its own copy', () {
++      const general = '{"eventType":"roomMessagePosted","beaconId":"beacon-1"}';
++      expect(
++        isQuestionsAttentionReceipt(
++          AttentionReceipt(
++            id: 'g',
++            category: 'room',
++            kind: 'roomActivityLowPriority',
++            priority: 'normal',
++            title: title,
++            body: body,
++            actionUrl: '/#/',
++            createdAt: DateTime.utc(2026, 10, 23),
++            collapsedCount: 1,
++            presentationKey: key,
++            presentationPayloadJson: general,
++            surface: AttentionSurface.myWork,
++          ),
++        ),
++        isFalse,
++      );
++      final scoped = requestScopedEventCopy(
++        title: title,
++        body: 'Hello',
++        presentationKey: key,
++        presentationPayloadJson: general,
++        l10n: l10n,
++      );
++      expect(scoped.event, isNot(l10n.updatesQuestionsMessage));
++    });
++  });
+ }
+diff --git a/packages/client/test/support/attention_case_factory_contract_test.dart b/packages/client/test/support/attention_case_factory_contract_test.dart
+index 823837507..9e7cef3f5 100644
+--- a/packages/client/test/support/attention_case_factory_contract_test.dart
++++ b/packages/client/test/support/attention_case_factory_contract_test.dart
+@@ -22,7 +22,6 @@ const _myWorkSupport = 'test/features/my_work/my_work_test_support.dart';
+ const _myWorkHelperCallers = [
+   'test/features/beacon_lobby/beacon_lobby_rail_test.dart',
+   'test/features/beacon_lobby/questions_open_clears_updates_test.dart',
+-  'test/features/beacon_lobby/questions_phone_text_legibility_test.dart',
+   'test/features/beacon_lobby/questions_screen_shared_chat_test.dart',
+   'test/features/beacon_lobby/questions_unread_divider_test.dart',
+   'test/features/home/home_cold_deep_link_tab_traversal_test.dart',

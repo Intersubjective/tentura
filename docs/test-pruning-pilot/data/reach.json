@@ -1,0 +1,3442 @@
+{
+ "maxTestMs": {
+  "test/app/di/beacon_lobby_port_di_test.dart": 14,
+  "test/app/domain_error_ui_telemetry_test.dart": 1220,
+  "test/app/router/questions_back_nav_test.dart": 759,
+  "test/data/service/questions_response_completion_test.dart": 19,
+  "test/features/beacon_lobby/beacon_lobby_cubit_test.dart": 25,
+  "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart": 1274,
+  "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart": 774,
+  "test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart": 17,
+  "test/features/beacon_lobby/beacon_lobby_rail_test.dart": 1274,
+  "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart": 31,
+  "test/features/beacon_lobby/beacon_lobby_view_test.dart": 1447,
+  "test/features/beacon_lobby/issue_862_composer_read_only_phone_ru_test.dart": 868,
+  "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart": 1191,
+  "test/features/beacon_lobby/questions_open_clears_updates_test.dart": 1400,
+  "test/features/beacon_lobby/questions_phone_text_legibility_test.dart": 886,
+  "test/features/beacon_lobby/questions_receipt_copy_test.dart": 749,
+  "test/features/beacon_lobby/questions_screen_shared_chat_test.dart": 1531,
+  "test/features/beacon_lobby/questions_unread_divider_test.dart": 1708,
+  "test/features/beacon_threads/room_cubit_hint_burst_test.dart": 124,
+  "test/features/beacon_threads/room_cubit_questions_mode_test.dart": 106,
+  "test/features/beacon_threads/room_read_echo_refresh_test.dart": 6851,
+  "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart": 8623,
+  "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart": 1989,
+  "test/features/beacon_view/beacon_showcase_questions_entry_test.dart": 1279,
+  "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart": 1171,
+  "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart": 852,
+  "test/features/beacon_view/issue_415_overview_actions_focus_test.dart": 1324,
+  "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart": 1189,
+  "test/features/beacon_view/issue_527_waiting_next_steps_test.dart": 1015,
+  "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart": 800,
+  "test/features/beacon_view/request_cards_structural_sweep_test.dart": 941,
+  "test/features/post_view/post_info_sheet_add_fact_test.dart": 2312,
+  "test/features/realtime/open_request_change_refresh_test.dart": 217,
+  "test/ui/widget/room_composer_grapheme_counter_test.dart": 1241
+ },
+ "excluded": {},
+ "mutants": {
+  "e98a317d38": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart"
+   ]
+  },
+  "1c7f14fdb0": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_error_mapping_test.dart"
+   ]
+  },
+  "5777521fc6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "86a98d71bc": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "a22b2a213a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "bc80d9daf5": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "60420d3f56": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "29dd88f825": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "29c95a85bf": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "e644e558fa": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "d3b3e80289": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "b3f06935b5": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "c2f14c41b1": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "4d5e94c00b": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "c8877ea480": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "b10d1a7de4": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "498ce7fe03": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "d8303c83b2": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "def2f26df8": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "30d98a8182": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "e3e3af68a5": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "9760bf67c4": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "7bb31a10ec": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "8796ecc4df": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "88463156f3": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart"
+   ]
+  },
+  "4ab5f351f8": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "322dc3539b": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "3e887d85b3": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "93009435ba": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart"
+   ]
+  },
+  "a09b0bf11e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "21e7daa2ab": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "b564777202": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "2dcfdba656": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "cc6386b8df": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart"
+   ]
+  },
+  "2525d7b0d8": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "03e419f801": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "8b1f3dfffe": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "1b08eb8be3": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "68528e78fb": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "157731d3f9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "83d351d86a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "82fb981a83": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "ce9f38e3cb": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "e6b09748bc": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6f04dfeaa1": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "cd669a025b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart"
+   ]
+  },
+  "5d8119b7e1": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "dd7d125038": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "2329fa3eba": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "441a4196d4": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "2be7bf870c": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "c2cd0be983": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "ea2a022f7d": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6b81c3cdc7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "9a543dd2da": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "cff36fb3b6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "46e2c66653": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "54580d1b9c": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "392d992995": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "f4f101a1a1": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "c43ded90cf": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart"
+   ]
+  },
+  "b77ac764ef": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart"
+   ]
+  },
+  "4fcd3cdd64": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart"
+   ]
+  },
+  "322aa2f9b0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1360ed1dfe": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "72cbaae869": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "e6c6325834": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "b3030702cc": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "64f6eca788": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "36bef07e36": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "c73b578dd3": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "b2e753e7a0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "35981af894": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "cf7d303a64": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "3f64d08547": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "dc2a827358": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "1a1ac82c8a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "0760449ac3": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "4e95e632d0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "a54ded5264": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "2a6de7ed8a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "d76e3f4813": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "5103091750": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "2d09066b1e": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "ae158cd764": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "57fec6fccd": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "6d2deebd74": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "66b4747dce": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "747a614a20": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "83f18a5cf2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b1b12a0291": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "013f31236b": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "c182993220": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "e408b5e2ff": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1bba1cd87d": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "11a392e00c": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "7def7effb8": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1699668344": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "864fb66366": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "6f7008e044": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "3c2cad6f1a": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_swallowed_failures_logged_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "97e602d6de": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "b8495634a0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "e84a3d815e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "f44688de40": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "7accc98937": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart"
+   ]
+  },
+  "44b37dffbf": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart"
+   ]
+  },
+  "31ca85e59a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "cc9de3e541": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "004febf712": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "e90f6cd029": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "84b6c9a68d": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "5dd81607b5": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "2f21e32243": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "301232d540": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "9ad47ffe2a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1c731b0846": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "e640ed540c": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "916bf406a0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "fdf7cc826b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "111078c720": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "9f92dc88e6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "2432727b6e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "12e07a0cc6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "484f7a16ff": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "7244bd4c27": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_threads/room_read_echo_refresh_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/realtime/open_request_change_refresh_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "bc0f07cdf0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "bc5d74e102": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "2511572e33": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "be36341e48": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "2e2116b568": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart"
+   ]
+  },
+  "a24e8d824d": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "5386c5a292": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "ae87aaf353": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e649f92fa1": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "5217f1133e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "f1b4055b27": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "db2c206b79": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "1dd7a1030a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "1b9578a67a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "d66ca66a7d": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "bcc68c6d46": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "d14e3ebca5": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "34a29e059e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "4abaa94fc6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "2a64940576": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "eb59854de2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1341c976a5": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "6fb1c996c3": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "1b150568da": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart"
+   ]
+  },
+  "dd6d82d313": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart"
+   ]
+  },
+  "b85e95db4d": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart"
+   ]
+  },
+  "e3e7f48d6a": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "4e7657befc": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart"
+   ]
+  },
+  "c79914e64f": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "bde3aa7228": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "fc57ee3d3e": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "cecf22fb09": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "42f3858393": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart"
+   ]
+  },
+  "49c3d2a351": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "1fb967e7d0": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "33fc3d2269": {
+   "status": "pending",
+   "tests": [
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart"
+   ]
+  },
+  "3da7a1d698": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e787265141": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b1448a195a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "9158b6130a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "9fc010b22b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "34e74747b0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "3719d245ca": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b7421f1c51": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "2d1cd4f85e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "11eac53fdb": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "572da66b17": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "0b0cd43b65": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "92184fef60": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "d5edb52f96": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "b4077f49fa": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "01228a3884": {
+   "status": "pending",
+   "tests": [
+    "test/app/domain_error_ui_telemetry_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "49cc2c19dc": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e3790ad426": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "fa91158ced": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "eab982542a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6f17739e8a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "07c19f2644": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e4e7c2e0de": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "ef7f8344ec": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6c4b821560": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "950ae4393f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e9c177b863": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6eb8acdf0b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "e90210b6d9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "67f45294d9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "d5a93088ea": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "2642eb1b77": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "516ed7a5ba": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "34dd0effe2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "b0f086f761": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "bfbd424f44": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "23d4bd5e19": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "d8593de73b": {
+   "status": "noCoverage",
+   "tests": []
+  },
+  "37b1eaf4c7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "784e1f7c34": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "44ebc11890": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "aaa93dbaf2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "e6e019c3c7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "f068452def": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "3a02a6c9e1": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b6899c6a2b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "606e8c499a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b124f04466": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "80353293be": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "a6a24c4f82": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b02f2df222": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "a3a44d8836": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "354b4cdd3f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "cc2e4dd5bb": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "236a36c02d": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "059e6ecece": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "bd1903e09c": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "52e1eb70f2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "501a452481": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "90220595d9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "fae58edecb": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "018ac5696b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "466128920f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "572d2e3634": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "77ea088831": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "18ffeea18c": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "1dd99f715e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "00929be5e6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "9e7ade86d0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "5463424307": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "2409af12da": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "4578de0bd8": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "795403d75f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/post_view/post_info_sheet_add_fact_test.dart"
+   ]
+  },
+  "322800815c": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart",
+    "test/app/router/questions_back_nav_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+    "test/features/post_view/post_info_sheet_add_fact_test.dart"
+   ]
+  },
+  "047bf52243": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "f59dfef7ef": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "ac7c4904f8": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "3b430642ce": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "9cc27f0ddf": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "37ca445cbd": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "c824ea9d22": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart"
+   ]
+  },
+  "f6be171f8f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart"
+   ]
+  },
+  "465467df7e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart"
+   ]
+  },
+  "b3761b392f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart"
+   ]
+  },
+  "1e808d4171": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "0f794b4107": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "eb8a5af814": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "2b593e88c5": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "7165f801f9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "3cc75d86eb": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "1ac8c5d451": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "e53f626e08": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+    "test/features/beacon_view/beacon_showcase_snack_bar_clears_actions_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_view/issue_733_showcase_final_check_notice_test.dart"
+   ]
+  },
+  "95bcccc967": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "a1f25a6d4b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "ece9582d79": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "4c349291a2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "826efcdaa1": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "42b38288b1": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "c6d33f3216": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "9df2bf5fe2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "c4ca530fc2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "31fc834409": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "ed7b845f56": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "0ad0cec435": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "8ce9cf65e6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "62c92610c2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "8b751c4040": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "94a2db2163": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "61dcd272ff": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "a559898118": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "cf98def535": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "a5131c21ba": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "6ccacb5dc7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "40f0db2f87": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "18d2e16195": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "d3626b26e9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "4cee5fe708": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "f859b753fc": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "f2c4f56559": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "8a6735a25b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "8519d4aa54": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "e2ada089f0": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "ae50d5e58a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "6d9f796067": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_entry_row_unread_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/issue_415_overview_actions_focus_test.dart",
+    "test/features/beacon_view/request_cards_structural_sweep_test.dart"
+   ]
+  },
+  "4f8457dd05": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "8b8bb74ddf": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "4fc9bfe7ed": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "e4c2948a06": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "fca965ceab": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "d7047e0bd4": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "bcd3f06c5b": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "c3cccd4137": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "86dfe2b3ab": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "33a4403e8d": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "2a6ccc03a7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "79d4e09b9e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "9be6f335a2": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "b1f12c5514": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "1b8b7d413e": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "c769265585": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "4c0b6c74a6": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "9f3255cfad": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "6162560169": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "6159cfd733": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "84fe69797f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "0fe4d81626": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "a8964009f4": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "ed3d7305b5": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "195be81856": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "eb6450b778": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "40cfa3949a": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "7c452a9ea7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "566104fa03": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "5bb93337e9": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "b25a6d442d": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "7b1c125f65": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_lobby/questions_phone_text_legibility_test.dart",
+    "test/features/beacon_lobby/questions_unread_divider_test.dart"
+   ]
+  },
+  "df5fc27c68": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "6fbe346362": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart"
+   ]
+  },
+  "6d7624ec0f": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart",
+    "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+    "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+    "test/features/beacon_lobby/questions_screen_shared_chat_test.dart"
+   ]
+  },
+  "7c703be484": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "373254a9fd": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "7beeab0016": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "f564afc8d7": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  },
+  "18c1dd8196": {
+   "status": "pending",
+   "tests": [
+    "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+    "test/features/beacon_view/beacon_showcase_incoming_actions_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_discoverable_viewer_test.dart",
+    "test/features/beacon_view/beacon_showcase_questions_entry_test.dart",
+    "test/features/beacon_view/issue_1113_showcase_team_empty_offer_test.dart",
+    "test/features/beacon_view/issue_527_offer_pending_showcase_test.dart",
+    "test/features/beacon_view/issue_527_waiting_next_steps_test.dart"
+   ]
+  }
+ }
+}

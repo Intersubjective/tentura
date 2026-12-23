@@ -1,0 +1,463 @@
+diff --git a/bin/mutant.dart b/bin/mutant.dart
+index d566dcb..bf5caa2 100644
+--- a/bin/mutant.dart
++++ b/bin/mutant.dart
+@@ -42,6 +42,11 @@ Future<void> main(List<String> argv) async {
+   });
+ }
+ 
++Set<String> _lines(String path) => {
++  for (final l in File(path).readAsLinesSync())
++    if (l.trim().isNotEmpty) l.trim(),
++};
++
+ /// Package roots of the current run, for the crash handler.
+ final _projectDirs = <String>[];
+ 
+@@ -107,6 +112,11 @@ Future<void> _main(List<String> argv) async {
+       help: 'Only these mutant keys/ids (re-check after adding tests).',
+     )
+     ..addFlag('dry-run', negatable: false, help: 'Only list mutants.')
++    ..addOption('tests-from', help: 'File with the only test files to use.')
++    ..addFlag('kill-matrix', negatable: false, help: 'Record every killer.')
++    ..addOption('reach-file', help: 'Reach cache; skips baseline if present.')
++    ..addFlag('baseline-only', negatable: false, help: 'Stop after baseline.')
++    ..addOption('only-from', help: 'File with mutant keys, one per line.')
+     ..addFlag(
+       'coverage',
+       defaultsTo: true,
+@@ -232,9 +242,17 @@ Future<void> _main(List<String> argv) async {
+     hangTimeout: cmd['hang-timeout'] == null
+         ? null
+         : Duration(seconds: int.parse(cmd['hang-timeout'] as String)),
+-    only: (cmd['only'] as List<String>).isEmpty
++    only: cmd['only-from'] != null
++        ? _lines(cmd['only-from'] as String)
++        : (cmd['only'] as List<String>).isEmpty
+         ? null
+         : (cmd['only'] as List<String>).toSet(),
++    allowedTests: cmd['tests-from'] == null
++        ? null
++        : _lines(cmd['tests-from'] as String),
++    killMatrix: cmd['kill-matrix'] == true,
++    reachFile: cmd['reach-file'] as String?,
++    baselineOnly: cmd['baseline-only'] == true,
+     dryRun: cmd['dry-run'] == true,
+     coverage: cmd['coverage'] == true,
+     goldenRebaseline: cmd['golden-rebaseline'] == true,
+diff --git a/lib/src/discovery.dart b/lib/src/discovery.dart
+index 2103cbc..1c665dd 100644
+--- a/lib/src/discovery.dart
++++ b/lib/src/discovery.dart
+@@ -83,15 +83,172 @@ class _Visitor extends RecursiveAstVisitor<void> {
+         node.isOperator && node.name.lexeme == '==') {
+       if (node.name.lexeme != '==') return;
+     }
++    _extreme(node.name.lexeme, node.body, node.returnType?.type, node.isSetter);
+     super.visitMethodDeclaration(node);
+   }
+ 
++  @override
++  void visitConstructorDeclaration(ConstructorDeclaration node) {
++    final b = node.body;
++    if (b is BlockFunctionBody && b.block.statements.isNotEmpty) {
++      _extremeBody(b, 'constructor', 'return;');
++    }
++    super.visitConstructorDeclaration(node);
++  }
++
++  /// Extreme operator: the function does nothing / returns a default value /
++  /// builds an empty box.
++  void _extreme(String name, FunctionBody body, DartType? type, bool setter) {
++    if (body.isGenerator || body is EmptyFunctionBody) return;
++    String? value;
++    var isVoid = setter || type is VoidType;
++    var t = type;
++    final future = t != null && t.isDartAsyncFuture;
++    if (future) t = (t as InterfaceType).typeArguments.first;
++    if (future && t is VoidType) isVoid = true;
++    if (!isVoid) {
++      if (t == null || t is DynamicType) return;
++      if (t.nullabilitySuffix == NullabilitySuffix.question) {
++        value = 'null';
++      } else if (t.isDartCoreBool) {
++        value = 'false';
++      } else if (t.isDartCoreInt || t.isDartCoreNum) {
++        value = '0';
++      } else if (t.isDartCoreDouble) {
++        value = '0.0';
++      } else if (t.isDartCoreString) {
++        value = "''";
++      } else if (t.isDartCoreList) {
++        value = 'const []';
++      } else if (t.isDartAsyncStream) {
++        value = 'const Stream.empty()';
++      } else if (_isWidget(t) &&
++          (t is InterfaceType && t.element.name == 'Widget')) {
++        value = 'const SizedBox.shrink()';
++      } else {
++        value = "throw UnimplementedError('mutant')";
++      }
++    }
++    if (body is BlockFunctionBody) {
++      if (body.block.statements.isEmpty) return;
++      final String code;
++      if (isVoid) {
++        code = future && !body.isAsynchronous ? 'return Future.value();' : 'return;';
++      } else if (value!.startsWith('throw')) {
++        code = '$value;';
++      } else {
++        code = future && !body.isAsynchronous
++            ? 'return Future.value($value);'
++            : 'return $value;';
++      }
++      _extremeBody(body, name, code);
++    } else if (body is ExpressionFunctionBody) {
++      final String v;
++      if (isVoid) {
++        v = future && !body.isAsynchronous ? 'Future<void>.value()' : 'null';
++      } else if (value!.startsWith('throw')) {
++        v = value;
++      } else {
++        v = future && !body.isAsynchronous ? 'Future.value($value)' : value;
++      }
++      _expr(body.expression, 'extreme', v, '$name(): body → $v');
++    }
++  }
++
++  void _extremeBody(BlockFunctionBody body, String name, String code) {
++    final first = body.block.statements.first;
++    final before = mutants.length;
++    _add(first, SchemaForm.statement, 'extreme', '', '$name(): body → $code', null);
++    if (mutants.length == before) return;
++    final m = mutants.removeLast();
++    mutants.add(
++      Mutant(
++        file: m.file,
++        start: body.block.leftBracket.end,
++        end: body.block.rightBracket.offset,
++        form: SchemaForm.body,
++        replacement: code,
++        operator: 'extreme',
++        category: 'logic',
++        line: m.line,
++        column: m.column,
++        original: m.original,
++        description: m.description,
++        inUi: m.inUi,
++        constRemovals: const [],
++      ),
++    );
++  }
++
++  /// switch expression: an arm yields the value of the next arm.
++  @override
++  void visitSwitchExpression(SwitchExpression node) {
++    final cases = node.cases;
++    for (var i = 0; i < cases.length && cases.length > 1; i++) {
++      final a = cases[i].expression;
++      final b = cases[(i + 1) % cases.length].expression;
++      if (_text(a) == _text(b)) continue;
++      _expr(a, 'switch-arm', _text(b), '${_short(_text(a))} → ${_short(_text(b))}');
++    }
++    super.visitSwitchExpression(node);
++  }
++
++  /// Optional named arguments: nullable → null, non-literal bool → negated.
++  void _namedArguments(ArgumentList list) {
++    for (final a in list.arguments) {
++      if (a is! NamedArgument || a.name.lexeme == 'key') continue;
++      final e = a.argumentExpression;
++      final param = a.correspondingParameter;
++      final pt = param?.type;
++      if (pt == null) continue;
++      if (pt.nullabilitySuffix == NullabilitySuffix.question) {
++        if (e is! NullLiteral) {
++          _expr(e, 'null-argument', 'null', '${a.name.lexeme}: → null');
++        }
++      } else if (pt.isDartCoreBool && e is! BooleanLiteral) {
++        _expr(e, 'negate-argument', '!(${_text(e)})', '${a.name.lexeme}: → !');
++      }
++    }
++  }
++
++  @override
++  void visitMethodInvocation(MethodInvocation node) {
++    _namedArguments(node.argumentList);
++    super.visitMethodInvocation(node);
++  }
++
++  /// `{a, b, c}` / `[a, b]` of non-widgets: drop one element.
++  void _elements(TypedLiteral node, List<CollectionElement> elements) {
++    if (elements.length < 2) return;
++    final t = node.staticType;
++    if (t is InterfaceType &&
++        t.typeArguments.isNotEmpty &&
++        _isWidget(t.typeArguments.first)) {
++      return;
++    }
++    for (final el in elements) {
++      _element(el, 'remove-element', 'remove element ${_short(_text(el))}');
++    }
++  }
++
++  @override
++  void visitSetOrMapLiteral(SetOrMapLiteral node) {
++    _elements(node, node.elements);
++    super.visitSetOrMapLiteral(node);
++  }
++
+   @override
+   void visitFunctionDeclaration(FunctionDeclaration node) {
+     if (_skipMethods.contains(node.name.lexeme) &&
+         node.parent is CompilationUnit) {
+       return;
+     }
++    _extreme(
++      node.name.lexeme,
++      node.functionExpression.body,
++      node.returnType?.type,
++      node.isSetter,
++    );
+     super.visitFunctionDeclaration(node);
+   }
+ 
+@@ -389,6 +546,7 @@ class _Visitor extends RecursiveAstVisitor<void> {
+ 
+   @override
+   void visitListLiteral(ListLiteral node) {
++    _elements(node, node.elements);
+     if (options.uiOperators && _inUi(node)) {
+       final t = node.staticType;
+       if (t is InterfaceType &&
+@@ -405,14 +563,15 @@ class _Visitor extends RecursiveAstVisitor<void> {
+ 
+   @override
+   void visitInstanceCreationExpression(InstanceCreationExpression node) {
++    _namedArguments(node.argumentList);
+     if (options.uiOperators && _inUi(node)) {
+       final typeName = node.constructorName.type.name.lexeme;
+       final args = node.argumentList.arguments;
+-      if ((typeName == 'Text' || typeName == 'SelectableText') &&
++      if (typeName.endsWith('Text') &&
+           args.isNotEmpty &&
+           args.first is! NamedArgument) {
+         final s = args.first.argumentExpression;
+-        if (s is StringLiteral &&
++        if ((s.staticType?.isDartCoreString ?? false) &&
+             !(s is SimpleStringLiteral && s.value.isEmpty)) {
+           _expr(s, 'ui-text', "''", 'Text(${_short(_text(s))}) → Text(\'\')');
+         }
+diff --git a/lib/src/engine.dart b/lib/src/engine.dart
+index d54aef6..ff0ef26 100644
+--- a/lib/src/engine.dart
++++ b/lib/src/engine.dart
+@@ -34,8 +34,23 @@ class EngineOptions {
+     this.goldenRebaseline = true,
+     this.testTimeout,
+     this.testPackages = const [],
++    this.allowedTests,
++    this.killMatrix = false,
++    this.reachFile,
++    this.baselineOnly = false,
+   });
+ 
++  /// Package-relative test files that may be selected; null = all.
++  final Set<String>? allowedTests;
++
++  /// Run every (mutant, reaching test file) pair, record every failing test.
++  final bool killMatrix;
++
++  /// Cache of the reach pass (mutant key -> test files). If it exists the
++  /// baseline is skipped; otherwise it is written after the baseline.
++  final String? reachFile;
++  final bool baselineOnly;
++
+   final String? diffBase;
+   final List<String>? files;
+ 
+@@ -151,9 +166,17 @@ class Engine {
+       snapshotFailureDirs(project);
+       _rememberGoldens();
+       await _phase('apply', () async => _applySchemata());
+-      await _phase('baseline', _baseline);
+-      await _phase('mutants', _runRounds);
+-      await _phase('direct', () => _runDirect(direct));
++      final reachFile = opts.reachFile == null ? null : File(opts.reachFile!);
++      if (reachFile != null && reachFile.existsSync()) {
++        _loadReach(reachFile);
++      } else {
++        await _phase('baseline', _baseline);
++        if (reachFile != null) _saveReach(reachFile);
++      }
++      if (!opts.baselineOnly) {
++        await _phase('mutants', opts.killMatrix ? _runMatrix : _runRounds);
++        await _phase('direct', () => _runDirect(direct));
++      }
+       _cleanup(testSnapshot);
+     } catch (e) {
+       _cleanup();
+@@ -189,7 +212,7 @@ class Engine {
+           if (!project.isExcluded(f, opts.excludes)) TargetFile(f, null),
+       ];
+     }
+-    _graph = ImportGraph(project);
++    _graph = ImportGraph(project)..allowedTests = opts.allowedTests;
+     goldenCoveredLib = graph.goldenCoveredLibFiles();
+     log(
+       '  ${targets.length} target files, ${graph.testFiles.length} test files '
+@@ -683,6 +706,57 @@ Future<void> main() async {
+     }
+   }
+ 
++  void _saveReach(File f) {
++    f.writeAsStringSync(
++      const JsonEncoder.withIndent(' ').convert({
++        'maxTestMs': _maxTestMs,
++        'excluded': excludedTestFiles,
++        'mutants': {
++          for (final m in mutants)
++            m.key: {'status': m.status.name, 'tests': m.testFiles},
++        },
++      }),
++    );
++  }
++
++  void _loadReach(File f) {
++    final j = jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
++    (j['maxTestMs'] as Map).forEach((k, v) => _maxTestMs['$k'] = v as int);
++    (j['excluded'] as Map).forEach((k, v) => excludedTestFiles['$k'] = '$v');
++    coverageUsed = true;
++    final known = j['mutants'] as Map<String, Object?>;
++    for (final m in mutants.where((m) => m.status == MutantStatus.pending)) {
++      final e = known[m.key] as Map<String, Object?>?;
++      if (e == null) {
++        throw StateError('mutant ${m.key} is not in the reach file; rebuild it');
++      }
++      m.testFiles = (e['tests'] as List).cast<String>();
++      // A direct-mode mutant has no switch, so its reach was not recorded.
++      if (e['status'] != 'pending') {
++        m.status = MutantStatus.values.byName(e['status'] as String);
++        m.reason = 'from the reach file';
++      }
++    }
++  }
++
++  /// Every (mutant, reaching test file) pair; nothing stops at a first kill.
++  Future<void> _runMatrix() async {
++    testTimeoutUsed = _testTimeout();
++    hangUsed = _hang();
++    final runnable = mutants
++        .where((m) => m.status == MutantStatus.pending && _accepted.contains(m))
++        .toList();
++    final pairs = [
++      for (final m in runnable)
++        for (final t in m.testFiles) (m, t),
++    ];
++    log('  ${runnable.length} mutants, ${pairs.length} pairs');
++    await _runPairs(pairs, 'matrix');
++    for (final m in runnable.where((m) => m.status == MutantStatus.pending)) {
++      m.status = MutantStatus.survived;
++    }
++  }
++
+   static bool _timeoutLike(String s) =>
+       s.contains('TimeoutException') ||
+       s.contains('timed out') ||
+@@ -781,6 +855,18 @@ Future<void> main() async {
+   void _apply(Mutant m, String testRel, SuiteResult s) {
+     m.testsRun.add(testRel);
+     m.durationMs += s.durationMs;
++    if (opts.killMatrix) {
++      m.matrix[testRel] = {
++        'passed': s.passed,
++        'failed': s.failed,
++        if (s.loadError) 'loadError': _firstLine(s.loadMessage),
++        if (s.timedOut) 'hung': s.hungTest ?? '?',
++        'durationMs': s.durationMs,
++        'failures': [
++          for (final f in s.failures) {'test': f.name, 'message': f.message},
++        ],
++      };
++    }
+     if (m.status != MutantStatus.pending) return;
+     if (s.loadError) {
+       m.status = MutantStatus.invalid;
+diff --git a/lib/src/model.dart b/lib/src/model.dart
+index bb52a13..97cd6b7 100644
+--- a/lib/src/model.dart
++++ b/lib/src/model.dart
+@@ -37,6 +37,10 @@ enum SchemaForm {
+ 
+   /// `if (!__mutant.hit(id)) original` — collection element removal.
+   element,
++
++  /// Extreme operator: `if (__mutant.hit(id)) { replacement } original` at the
++  /// start of a block body (range = inside of the braces).
++  body,
+ }
+ 
+ class Mutant {
+@@ -108,6 +112,9 @@ class Mutant {
+   KillInfo? killedBy;
+   int durationMs = 0;
+ 
++  /// Kill-matrix mode: test file -> outcome with EVERY failing test.
++  final Map<String, Map<String, Object?>> matrix = {};
++
+   /// Lib-relative display path. Set by the engine.
+   String relPath = '';
+ 
+@@ -131,6 +138,7 @@ class Mutant {
+     'testFiles': testFiles,
+     'testsRun': testsRun,
+     if (killedBy != null) 'killedBy': killedBy!.toJson(),
++    if (matrix.isNotEmpty) 'matrix': matrix,
+     'durationMs': durationMs,
+   };
+ }
+diff --git a/lib/src/project.dart b/lib/src/project.dart
+index c64605c..f78afd1 100644
+--- a/lib/src/project.dart
++++ b/lib/src/project.dart
+@@ -285,6 +285,9 @@ class ImportGraph {
+   }
+ 
+   final Project project;
++
++  /// Only these test files (package-relative) may be selected; null = all.
++  Set<String>? allowedTests;
+   final Map<String, Set<String>> _edges = {};
+   final Map<String, String> _content = {};
+ 
+@@ -399,6 +402,9 @@ class ImportGraph {
+     );
+     final hits = <String, int>{};
+     for (final t in testFiles) {
++      if (allowedTests != null && !allowedTests!.contains(project.rel(t))) {
++        continue;
++      }
+       final d = closure(t)[libFile];
+       if (d != null) hits[t] = d;
+     }
+diff --git a/lib/src/schemata.dart b/lib/src/schemata.dart
+index ef2adae..fca92f1 100644
+--- a/lib/src/schemata.dart
++++ b/lib/src/schemata.dart
+@@ -121,6 +121,8 @@ String renderSchemata(
+         return 'if (!$prefix.hit($id)) {$orig}';
+       case SchemaForm.element:
+         return 'if (!$prefix.hit($id)) $orig';
++      case SchemaForm.body:
++        return ' if ($prefix.hit($id)) { ${n.m.replacement} } $orig';
+     }
+   }
+ 
+@@ -146,6 +148,7 @@ String renderDirect(String src, Mutant m) {
+         SchemaForm.expression => '(${m.replacement})',
+         SchemaForm.statement => '{}',
+         SchemaForm.element => 'if (false) ${src.substring(m.start, m.end)}',
++        SchemaForm.body => ' ${m.replacement} ',
+       },
+     ],
+   ]..sort((a, b) => (b[0] as int).compareTo(a[0] as int));
