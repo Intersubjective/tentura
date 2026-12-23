@@ -94,6 +94,9 @@ abstract class BeaconFactCardRepositoryPort {
     required List<String> factCardIds,
   });
 
+  /// Live fact whose current revision contains [attachmentId].
+  Future<FactCopySource?> loadAttachmentSource({required String attachmentId});
+
   /// The file attachment [attachmentId] of a copied fact's head revision,
   /// with its own stored object; null when there is none.
   Future<CopiedFactFile?> findCopiedFactFile({required String attachmentId});
@@ -152,6 +155,12 @@ abstract class BeaconFactCardRepositoryPort {
     required Duration rateWindow,
     required int rateMax,
     required Duration quietWindow,
+  });
+
+  /// Serialize an append with edits and removal before storing any bytes.
+  Future<({int seq, int status, String text})?> lockForAttachment({
+    required String factCardId,
+    required String beaconId,
   });
 
   /// Head revision `attachments_json` per fact id (`'[]'` when missing).

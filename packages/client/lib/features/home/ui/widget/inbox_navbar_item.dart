@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import 'package:tentura/design_system/tentura_theme.dart';
 import 'package:tentura/features/home/ui/bloc/home_attention_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -36,8 +37,11 @@ class InboxNavbarItem extends StatelessWidget {
           return Semantics(
             label: l10n.activityNavBadgeNewActivity,
             identifier: 'activity-surface-unread-dot',
-            child: Badge(
-              child: icon,
+            child: BadgeTheme(
+              data: TenturaBadgeStyles.navUnreadDot(context),
+              child: Badge(
+                child: icon,
+              ),
             ),
           );
         }

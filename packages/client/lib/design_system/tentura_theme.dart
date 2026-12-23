@@ -430,4 +430,16 @@ extension TenturaBadgeStyles on BuildContext {
       textColor: scheme.onTertiary,
     );
   }
+
+  /// Dot-only nav unread marker — `onNeutralCounter` fill, not the neutral
+  /// counter container colour used for count-badge pills.
+  static BadgeThemeData navUnreadDot(BuildContext context) {
+    final badge = BadgeTheme.of(context);
+    final tokens = Theme.of(context).extension<TenturaTokens>();
+    // Pill labels use [BadgeThemeData.textColor] for on-counter ink; dot fill
+    // matches that. Without [TenturaTokens] (e.g. bare MaterialApp in tests),
+    // keep the ambient badge theme instead of throwing on `context.tt`.
+    final fill = tokens?.onNeutralCounter ?? badge.textColor;
+    return badge.copyWith(backgroundColor: fill);
+  }
 }

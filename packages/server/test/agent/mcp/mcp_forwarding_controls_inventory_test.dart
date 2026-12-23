@@ -285,7 +285,7 @@ Object? _canonical(Object? value) => switch (value) {
 // Pin only existing schema pairs. Adding unrelated tools or replay examples
 // later should not require refreshing this baseline.
 const _digest =
-    '79702774e296c84224ec918f45f87a02f26ab1bf8c56156f51693d197708e757';
+    '853106a0542408a6dd6794b9d3efc42cdf4f39b13fc58e4cd1d7275d4a517f36';
 const _earlier = '''
 tentura_attachment_read tentura_attention tentura_attention_ack
 tentura_author_invite_accept tentura_author_invite_create

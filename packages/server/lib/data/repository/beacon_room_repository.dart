@@ -1386,6 +1386,13 @@ ORDER BY tier, user_id
     required int? quotedFactRevisionSeq,
     required String? clientMessageId,
   }) async {
+    final grant = _grantForWrite(
+      linkedPollingId != null ||
+              semanticMarker == BeaconRoomSemanticMarker.baton
+          ? beaconId
+          : clientMessageId,
+      isEdit: false,
+    );
     if (quotedFactCardId != null || quotedFactRevisionSeq != null) {
       // Plan §8.5: one insert-select; yields a row only for a live fact of the
       // same beacon with an existing revision seq, in the General scope.
@@ -1396,10 +1403,10 @@ INSERT INTO public.beacon_room_message
   (id, beacon_id, author_id, body, reply_to_message_id, thread_item_id,
    linked_next_move_id, linked_polling_id, semantic_marker, system_payload,
    mentions, mention_spans, quoted_fact_card_id, quoted_fact_revision_seq,
-   client_message_id, created_at)
+   client_message_id, created_at, via_agent, via_agent_grant_id)
 SELECT \$1::text, \$2::text, \$3::text, \$4::text, \$5::text, \$6::text,
        \$7::text, \$8::text, \$9::smallint, \$10::jsonb, \$11::text[],
-       \$12::jsonb, r.fact_card_id, r.seq, \$15::text, now()
+       \$12::jsonb, r.fact_card_id, r.seq, \$15::text, now(), \$16::uuid IS NOT NULL, \$16::uuid
 FROM public.beacon_fact_card f
 JOIN public.beacon_fact_card_revision r
   ON r.fact_card_id = f.id AND r.seq = \$14::integer
@@ -1427,6 +1434,7 @@ RETURNING *
               Variable<String>(quotedFactCardId),
               Variable<int>(quotedFactRevisionSeq),
               Variable<String>(clientMessageId),
+              Variable<String>(grant?.uuid),
             ],
           )
           .get();
@@ -1439,13 +1447,6 @@ RETURNING *
       }
       return _db.beaconRoomMessages.map(rows.single.data).toRecord();
     }
-    final grant = _grantForWrite(
-      linkedPollingId != null ||
-              semanticMarker == BeaconRoomSemanticMarker.baton
-          ? beaconId
-          : clientMessageId,
-      isEdit: false,
-    );
     return (await _db.managers.beaconRoomMessages.createReturning(
       (o) => o(
         id: id,

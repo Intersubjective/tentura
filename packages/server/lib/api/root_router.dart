@@ -72,6 +72,8 @@ import 'package:tentura_server/domain/use_case/agent_tags_apply.dart';
 import 'package:tentura_server/domain/use_case/field_arrange_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
 import 'package:tentura_server/domain/use_case/qa_agent_grant_fixture_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
+import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
@@ -148,6 +150,7 @@ import 'controllers/mcp/mcp_dev_evidence.dart';
 import 'controllers/mcp/mcp_dev_users.dart';
 import 'controllers/mcp/mcp_discussion_act.dart';
 import 'controllers/mcp/mcp_discussion_writes.dart';
+import 'controllers/mcp/mcp_fact_writes.dart';
 import 'controllers/mcp/mcp_media.dart';
 import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_onboarding_resume.dart';
@@ -618,6 +621,8 @@ class RootRouter {
     late final userContexts = AgentContextRepository(GetIt.I<TenturaDb>());
     late final agentBeacons = AgentBeaconReadRepository(GetIt.I<TenturaDb>());
     late final peopleReads = McpPeopleReads(
+      facts: GetIt.I<BeaconFactCardCase>(),
+      savedFacts: GetIt.I<SavedFactCase>(),
       plans: GetIt.I<BeaconPlanCase>(),
       planAttention: GetIt.I<PlanAttentionCase>(),
       searchField: FieldSearchReader(GetIt.I<TenturaDb>()).read,
@@ -769,9 +774,15 @@ class RootRouter {
             operations,
           ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
+          for (final write in FactWrite.values)
+            write.name: write.tool(
+              GetIt.I<BeaconFactCardCase>(),
+              GetIt.I<SavedFactCase>(),
+            ),
           ...mcpMedia(
             GetIt.I<PostCase>(),
             GetIt.I<BeaconRoomCase>(),
+            GetIt.I<BeaconFactCardCase>(),
             operations,
             AgentBeaconReadRepository(
               GetIt.I<TenturaDb>(),
@@ -834,6 +845,8 @@ class RootRouter {
         _env.privateKey.seed,
         ownerGraph: GetIt.I<OwnerGraphTransactionPort>(),
         requests: requestWrites,
+        facts: GetIt.I<BeaconFactCardCase>(),
+        factRevisionText: agentBeacons.factRevisionText,
         people: GetIt.I<PhantomCase>(),
         posts: GetIt.I<PostCase>(),
         exfiltration: AgentExfiltrationPolicy(

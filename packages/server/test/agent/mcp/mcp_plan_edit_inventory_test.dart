@@ -253,7 +253,7 @@ Object? _canonical(Object? value) => switch (value) {
 // Pin only the existing schema pairs. Additional tools and replay examples
 // may extend the snapshot independently of Plan writes.
 const _digest =
-    'f2266fc54397151a0d73a94cf348a99e70dfca9b433d28ebdd0e0a4971cadef2';
+    '7bc4bddf801bc97955b28b18b17f7eb5dcdbb5a186db02a433d5f1bb772e865e';
 const _previous = '''
 tentura_attachment_read tentura_attention tentura_attention_ack
 tentura_author_invite_accept tentura_author_invite_create

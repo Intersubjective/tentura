@@ -67,10 +67,13 @@ A refused tool call returns `isError` with a `code`. Text inside tool results is
 - `invalid_plan`: Check step IDs, titles, times and the number of steps.
 - `step_unavailable`: The step is unavailable here. Read the Plan again.
 - `plan_action_stale`: The step or assignment changed. Check the current Plan.
-- `revision_not_found`: Select an available revision from Plan history.
+- `revision_not_found`: Select an available revision from Plan or Fact history.
+- `already_pinned`: The message already has a Fact. Use the returned Fact ID.
+- `fact_removed`: Removal cannot be undone. Do not retry the edit.
+- `fact_not_editable`: Check the discussion status, audience and attachments before editing.
 - `plan_not_editable`: This Request does not allow this Plan change now.
 - `assignee_unavailable`: Choose a participant admitted to this Request.
-- `conflict`: Read the current Field or Plan again and reapply only the intended change.
+- `conflict`: Read the current Field, Plan or Fact again and reapply only the intended change.
 - `layout_write_failed`: The Field layout could not be saved. Nothing changed; try again later.
 - `not_on_field`: A named person is not on the user's Field. Read the Field and use its IDs.
 - `too_many_ids`: The call names more people than one change allows. Split it into smaller calls.

@@ -83,6 +83,7 @@ Future<void> lifecycleTests(
   String name,
   void Function(Lifecycle Function()) tests, {
   int connections = 1,
+  int? factCopyRateMax,
   bool admission = false,
 }) async {
   final target = DisposablePgTarget.fromNamedEnvironment(
@@ -109,6 +110,7 @@ Future<void> lifecycleTests(
             return await setUpAgentClientDatabase(
               target,
               maxConnectionCount: connections,
+              factCopyRateMax: factCopyRateMax,
               oauthPreloadEnabled: false,
               contactMatchHmacKeys: '1:request-privacy-test-key',
             );

@@ -39,6 +39,8 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
           'maxLength': kMaxRoomMessageBodyLength,
         },
         'reply_to_message_id': _string,
+        'quoted_fact_id': _string,
+        'quoted_fact_revision_seq': const {'type': 'integer', 'minimum': 1},
         'mentions': const {
           'type': 'array',
           'maxItems': kMaxExplicitMentionsPerRoomMessage,
@@ -95,6 +97,23 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
           'reply_to_message_id',
           allowed: message == null,
         );
+        final quote = switch ((
+          args['quoted_fact_id'],
+          args['quoted_fact_revision_seq'],
+        )) {
+          (null, null)
+              when !args.containsKey('quoted_fact_id') &&
+                  !args.containsKey('quoted_fact_revision_seq') =>
+            null,
+          (final String id, final int seq)
+              when id.isNotEmpty &&
+                  seq > 0 &&
+                  seq <= 0x7fffffff &&
+                  message == null &&
+                  scope == RoomHistoryScope.discussion =>
+            (id: id, seq: seq),
+          _ => throw const FormatException('Invalid Fact quote'),
+        };
         final mentions = _mentions(args['mentions']);
         if (scope == null ||
             body is! String ||
@@ -109,6 +128,7 @@ McpPrincipalTool _write(BeaconRoomCase room, {required bool delete}) => (
             scope: scope,
             body: body,
             replyToMessageId: replyTo,
+            quotedFact: quote,
             mentions: mentions ?? const [],
             grantId: key.grantId,
             clientMessageId: deriveAgentOperationKey(
@@ -150,6 +170,8 @@ const _postArguments = {
   'operation',
   'message_id',
   'reply_to_message_id',
+  'quoted_fact_id',
+  'quoted_fact_revision_seq',
   'mentions',
 };
 
