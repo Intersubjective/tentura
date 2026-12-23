@@ -1,5 +1,14 @@
 typedef StatementIds = ({String statementId, String revisionId});
 
+typedef StatementRequest = ({String beaconId, String title});
+
+// Rolling submission policy (docs/plans/statement-search/policy.json).
+const statementAuthorLimit = 10;
+const statementPairLimit = 3;
+const statementPairWindow = Duration(days: 30);
+const statementCooldown = Duration(days: 7);
+const statementPendingExpiry = Duration(days: 30);
+
 enum StatementOutcome { approved, declined }
 
 /// Absence of a review is not a decline. Responses are deliberately not part
@@ -31,9 +40,53 @@ final class StatementRevisionView {
   DateTime? get decidedAt => review?.at;
 }
 
+/// Only an authorized reader projection can carry a Request title. The
+/// stored ID is never copied independently of the visible association.
+final class VisibleStatementRevision extends StatementRevisionView {
+  VisibleStatementRevision(
+    StatementRevisionView revision,
+    StatementRequest? request,
+  ) : requestTitle = request?.title,
+      super(
+        statementId: revision.statementId,
+        revisionId: revision.revisionId,
+        authorId: revision.authorId,
+        subjectId: revision.subjectId,
+        revisionNumber: revision.revisionNumber,
+        text: revision.text,
+        requestId: request?.beaconId,
+        withdrawnAt: revision.withdrawnAt,
+        review: revision.review,
+      );
+
+  final String? requestTitle;
+}
+
 /// Internal storage primitives. Callers authorize the subject's decision and
 /// optional response together in the same unit of work.
 abstract interface class StatementRepositoryPort {
+  /// Unlike profile contexts, includes closed Requests and never Posts.
+  Future<List<StatementRequest>> sharedRequests({
+    required String authorId,
+    required String subjectId,
+  });
+
+  /// Rechecks participation and current access, including for previously
+  /// selected links. No link requires no collaboration.
+  Future<StatementRequest?> validateRequest({
+    required String authorId,
+    required String subjectId,
+    required String? requestId,
+  });
+
+  /// Reserve once per author/key, in the same transaction as the revision.
+  /// Neither the decision nor the social graph affects this allowance.
+  Future<void> reserveSubmission({
+    required String authorId,
+    required String subjectId,
+    required String submissionKey,
+  });
+
   Future<StatementIds> create({
     required String authorId,
     required String subjectId,

@@ -111,3 +111,25 @@ class StatementReportCopies extends Table with _CreatedAt {
   @override
   String get tableName => 'statement_report_copy';
 }
+
+class StatementReservations extends Table with _CreatedAt {
+  @ReferenceName('reservationAuthor')
+  late final authorId = text().references(
+    Users,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  late final submissionKey = text()();
+  @ReferenceName('reservationSubject')
+  late final subjectId = text().references(
+    Users,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+
+  @override
+  Set<Column<Object>> get primaryKey => {authorId, submissionKey};
+
+  @override
+  String get tableName => 'statement_reservation';
+}

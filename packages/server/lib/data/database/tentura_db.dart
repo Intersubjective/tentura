@@ -134,6 +134,7 @@ part 'tentura_db.g.dart';
     CapabilityRoutingMutes,
     AttributedStatements,
     StatementRevisions,
+    StatementReservations,
     StatementDecisions,
     StatementResponses,
     StatementReportCopies,
