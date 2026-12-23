@@ -57,4 +57,130 @@ Future<void> main() async {
       );
     },
   );
+
+  group('Presence delivery access', () {
+    final peer = peerId(50);
+    final author = peerId(51);
+    final others = List.generate(49, peerId);
+    final online = (peer, 'online', storedSeen);
+
+    Future<List<PresenceSocket>> watchOnOneWorker(
+      List<String> additional,
+    ) async {
+      final first = await watchFromPg(pg);
+      final sockets = [
+        first,
+        for (final id in additional) await first.connectViewer(id),
+      ];
+      for (final socket in sockets) {
+        expect(await socket.watch([peer]), [online]);
+      }
+      return sockets;
+    }
+
+    for (final recovery in [false, true]) {
+      final delivery = recovery ? 'recovery' : 'offline transition';
+
+      Future<({int count, List<List<PresenceEvent>> frames})> measure(
+        List<PresenceSocket> sockets,
+      ) async {
+        final first = sockets.first;
+        pg.sql.reset();
+        final List<PresenceEvent> events;
+        if (recovery) {
+          await first.worker.recoverLocalPresence();
+          events = first.takeEvents();
+        } else {
+          events = await first.goOffline(peer);
+        }
+        final count = pg.sql.count;
+        final frames = [
+          events,
+          for (final socket in sockets.skip(1)) socket.takeEvents(),
+        ];
+        if (!recovery) await pg.restoreOnline(peer);
+        return (count: count, frames: frames);
+      }
+
+      void expectDelivery(List<PresenceEvent> events) {
+        if (recovery) {
+          expect(events, [online]);
+        } else {
+          expect(events.map((e) => (e.$1, e.$2)), [(peer, 'offline')]);
+        }
+      }
+
+      for (final grant in PresenceGrant.values) {
+        test(
+          '$delivery checks ${grant.label} at equal SQL cost for one and 50 viewers',
+          () async {
+            await pg.people([peer, author, ...others]);
+            await pg.grant(grant, peer, roomAuthor: author, others: others);
+            // Isolate the two batch sizes on separate workers so the very same
+            // grant change can be measured with both sets of watches intact.
+            final one = await watchOnOneWorker([]);
+            final fifty = await watchOnOneWorker(others);
+            final single = await measure(one);
+            final batch = await measure(fifty);
+            expect(
+              batch.count,
+              single.count,
+              reason: 'SQL grew with active viewers',
+            );
+            for (final events in [...single.frames, ...batch.frames]) {
+              expectDelivery(events);
+            }
+
+            await pg.revoke(grant, peer, others: others);
+            final lostSingle = await measure(one);
+            final lostBatch = await measure(fifty);
+            expect(
+              lostBatch.count,
+              lostSingle.count,
+              reason: 'SQL grew with revoked viewers',
+            );
+            expect(
+              [...lostSingle.frames, ...lostBatch.frames],
+              everyElement(isEmpty),
+              reason:
+                  'The measured check must enforce removal of ${grant.label}',
+            );
+          },
+        );
+      }
+
+      test(
+        '$delivery skips just the revoked viewer in small and large batches',
+        () async {
+          await pg.people([peer, ...others]);
+          await pg.grant(
+            PresenceGrant.field,
+            peer,
+            roomAuthor: author,
+            others: others,
+          );
+          final two = await watchOnOneWorker([others.first]);
+          final fifty = await watchOnOneWorker(others);
+          await pg.visible([]);
+          final small = await measure(two);
+          final large = await measure(fifty);
+          expect(
+            large.count,
+            small.count,
+            reason: 'SQL grew with remaining viewers',
+          );
+          for (final result in [small, large]) {
+            for (final events in result.frames.skip(1)) {
+              expectDelivery(events);
+            }
+            expect(
+              result.frames.first,
+              isEmpty,
+              reason: 'Revoked viewer received a frame',
+            );
+          }
+        },
+      );
+    }
+  });
 }

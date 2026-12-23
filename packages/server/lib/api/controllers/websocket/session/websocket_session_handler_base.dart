@@ -71,6 +71,9 @@ base class WebsocketSessionHandlerBase {
   /// Per session: peer user ids this client wants presence updates for.
   final _presencePeerIdsBySession = <WebSocketSession, Set<String>>{};
 
+  /// A later status read supersedes an in-flight one for the same peer.
+  final _pendingPresenceReads = <String, Object>{};
+
   /// Per user: the last queued presence write on this worker. Writes for one
   /// user run one after another, so an "online" and an "offline" from this
   /// isolate land in the order they were made (#533).
@@ -234,24 +237,38 @@ base class WebsocketSessionHandlerBase {
     if (!hasSessionsForUser(userId) && _sessionsWatchingUser(userId).isEmpty) {
       return;
     }
-    await _dropHiddenWatches({userId});
-    await _deliverPresence(userId, await userPresenceCase.get(userId));
+    await _refreshPresence({userId});
   }
 
   /// Recover missed NOTIFYs from one snapshot of all locally relevant users.
-  Future<void> recoverLocalPresence() async {
-    final ids = locallyRelevantPresenceUserIds.toList();
+  Future<void> recoverLocalPresence() =>
+      _refreshPresence(locallyRelevantPresenceUserIds);
+
+  Future<void> _refreshPresence(Set<String> ids) async {
     if (ids.isEmpty) return;
-    await _dropHiddenWatches(ids.toSet());
-    final rows = await userPresenceCase.getMany(ids);
-    await Future.wait([
-      for (final id in ids) _deliverPresence(id, rows[id]),
-    ]);
+    await _dropHiddenWatches(ids);
+    // Reads can finish out of order. Never send a stale snapshot after a
+    // newer read, including when a live update overlaps listener recovery.
+    final read = Object();
+    for (final id in ids) {
+      _pendingPresenceReads[id] = read;
+    }
+    try {
+      final rows = ids.length == 1
+          ? {ids.single: await userPresenceCase.get(ids.single)}
+          : await userPresenceCase.getMany(ids.toList());
+      await Future.wait([
+        for (final id in ids)
+          if (_pendingPresenceReads[id] == read) _deliverPresence(id, rows[id]),
+      ]);
+    } finally {
+      for (final id in ids) {
+        if (_pendingPresenceReads[id] == read) _pendingPresenceReads.remove(id);
+      }
+    }
   }
 
-  /// A block made after `watch_updates` ends the watch here, until the client
-  /// subscribes again and passes the full check. Runs before the presence
-  /// read, so it cannot reorder two deliveries for one user.
+  /// Lost access ends the watch until a new subscription passes the same gate.
   Future<void> _dropHiddenWatches(Set<String> userIds) async {
     final watches = {
       for (final MapEntry(key: session, value: peerIds)

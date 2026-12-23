@@ -59,15 +59,25 @@ final class PresenceSocket extends WebSocketSession {
       QaRealtimeSocketGate(),
       _Disconnected(),
     );
+    addTearDown(worker.dispose);
+    return _connect(worker, viewerId);
+  }
+
+  Future<PresenceSocket> connectViewer(String viewerId) =>
+      _connect(worker, viewerId);
+
+  static Future<PresenceSocket> _connect(
+    WebSocketController worker,
+    String viewerId,
+  ) async {
     final socket = PresenceSocket._(worker);
-    addTearDown(() async {
+    addTearDown(() {
       worker.removeSession(socket);
-      await worker.dispose();
     });
     await worker.onAuth(socket, {
       'intent': AuthRequestIntent.cnameSignIn,
       'client_version': kDefaultMinClientVersion,
-      'token': auth.issueAccessToken(viewerId).rawToken,
+      'token': worker.authCase.issueAccessToken(viewerId).rawToken,
     });
     socket._frames.clear();
     return socket;
@@ -104,7 +114,17 @@ final class PresenceSocket extends WebSocketSession {
   List<PresenceEvent> takeEvents() {
     if (_frames.isEmpty) return [];
     expect(_frames, hasLength(1));
-    final frame = _frames.removeLast();
+    return _decode(_frames.removeLast());
+  }
+
+  /// Overlapping broadcasts can leave several frames in arrival order.
+  List<PresenceEvent> takeAllEvents() {
+    final events = _frames.expand(_decode).toList();
+    _frames.clear();
+    return events;
+  }
+
+  List<PresenceEvent> _decode(Object? frame) {
     if (frame case {
       'type': 'subscription',
       'path': 'user_presence',

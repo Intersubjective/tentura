@@ -25,8 +25,7 @@ abstract interface class UserPresenceBatchPort
     required Set<String> friendsAndParticipants,
   });
 
-  /// The (viewer, peer) pairs among [watches] that a block now hides, in
-  /// either direction.
+  /// Pairs in [watches] that no longer qualify under the subscription rule.
   Future<Set<(String, String)>> hiddenWatches(Set<(String, String)> watches);
 
   Future<Map<String, UserPresenceEntity>> getMany(List<String> userIds);

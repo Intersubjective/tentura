@@ -8,7 +8,7 @@ import 'package:tentura_server/domain/port/user_presence_repository_port.dart';
 
 import '../database/tentura_db.dart';
 import '../mapper/user_presence_mapper.dart';
-import 'field_population_sql.dart';
+import 'presence_social_grant.dart';
 
 @Injectable(
   as: UserPresenceRepositoryPort,
@@ -33,46 +33,48 @@ class UserPresenceRepository implements UserPresenceBatchPort {
     required Set<String> requested,
     required Set<String> friendsAndParticipants,
   }) async {
-    if (requested.isEmpty) return const {};
-    // Use Field's content grants, not its wider population (one-way trust).
-    // user_presence_hidden_for_viewer delegates to block_hides. Apply it to
-    // the user ID so even a peer with no presence row cannot bypass a block.
-    final rows = await _database
-        .customSelect(
-          '''
-WITH $fieldPopulationCtesSql
-SELECT u.id FROM public."user" u
-WHERE u.id = ANY(\$3::text[])
-  AND NOT public.block_hides(\$1, u.id)
-  AND (u.id = ANY(\$4::text[]) OR u.id IN (
-    SELECT id FROM visible UNION SELECT id FROM bond UNION SELECT id FROM temporary
-  ))
-''',
-          variables: [
-            Variable.withString(viewerId),
-            Variable.withString(''),
-            Variable<List<String>>(requested.toList(), PgTypes.textArray),
-            Variable<List<String>>(
-              friendsAndParticipants.toList(),
-              PgTypes.textArray,
-            ),
-          ],
-        )
-        .get();
-    return {for (final row in rows) row.read<String>('id')};
+    final allowed = await _watchablePairs(
+      {for (final peerId in requested) (viewerId, peerId)},
+      friendsAndParticipants: friendsAndParticipants,
+    );
+    return {for (final (_, peerId) in allowed) peerId};
   }
 
   @override
   Future<Set<(String, String)>> hiddenWatches(
     Set<(String, String)> watches,
-  ) async {
+  ) async => watches.difference(await _watchablePairs(watches));
+
+  /// Subscriptions already have the social grants for their single viewer.
+  /// For delivery, evaluate those same predicates for all pairs in the query.
+  /// Group by viewer so each Field lookup runs at most once per viewer, not
+  /// once per watched peer. One-way trust alone is not a content grant.
+  Future<Set<(String, String)>> _watchablePairs(
+    Set<(String, String)> watches, {
+    Set<String>? friendsAndParticipants,
+  }) async {
     if (watches.isEmpty) return const {};
+    final social = friendsAndParticipants == null
+        ? PresenceSocialGrant.anySql
+        : r'w.peer_id = ANY($3::text[])';
     final rows = await _database
         .customSelect(
-          r'''
+          '''
+WITH watches AS MATERIALIZED (
+  SELECT * FROM unnest(\$1::text[], \$2::text[]) AS pairs(viewer_id, peer_id)
+), field AS MATERIALIZED (
+  SELECT v.viewer_id, f.peer_id
+  FROM (SELECT DISTINCT viewer_id FROM watches) v
+  CROSS JOIN LATERAL (
+    SELECT unnest(public.person_visible_peer_ids_tx(v.viewer_id, '')) AS peer_id
+    UNION ALL SELECT peer_id FROM public.person_bond_peers(v.viewer_id)
+    UNION ALL SELECT peer_id FROM public.person_temporary_forward_peers(v.viewer_id)
+  ) f
+)
 SELECT w.viewer_id, w.peer_id
-FROM unnest($1::text[], $2::text[]) AS w(viewer_id, peer_id)
-WHERE public.block_hides(w.viewer_id, w.peer_id)
+FROM watches w JOIN public."user" u ON u.id = w.peer_id
+WHERE w.viewer_id <> w.peer_id AND NOT public.block_hides(w.viewer_id, w.peer_id)
+  AND ($social OR (w.viewer_id, w.peer_id) IN (SELECT viewer_id, peer_id FROM field))
 ''',
           variables: [
             Variable<List<String>>(
@@ -83,6 +85,11 @@ WHERE public.block_hides(w.viewer_id, w.peer_id)
               [for (final (_, peer) in watches) peer],
               PgTypes.textArray,
             ),
+            if (friendsAndParticipants != null)
+              Variable<List<String>>(
+                friendsAndParticipants.toList(),
+                PgTypes.textArray,
+              ),
           ],
         )
         .get();
