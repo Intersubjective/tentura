@@ -6,9 +6,11 @@ import 'package:test/test.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/port/plan_attention_repository_port.dart';
 
-import '../requests/mcp_plan_fixture.dart';
+import '../requests/mcp_activity_fixture.dart';
 
 Future<void> main() => registerGrantTests('plan_obligations', (fixture) {
+  registerActivityObligations(fixture);
+
   test(
     'an unwritten Plan has empty obligation pages for the author, helper and member until assignment',
     () async {
@@ -148,3 +150,46 @@ Future<void> main() => registerGrantTests('plan_obligations', (fixture) {
     );
   }
 });
+
+void registerActivityObligations(McpPgFixture Function() fixture) {
+  test(
+    'the author sees just the pending admission until accepting it',
+    () async {
+      final offer = await AdmissionOffer.create(fixture(), foreign: true);
+      final author = await reader(fixture(), offer.author);
+      final pending = items(
+        await author.section(offer.id, 'obligations'),
+      ).single;
+      expect(pending['kind'], 'helpOfferSubmitted');
+      expect(pending, containsPair('stepId', null));
+      expect(
+        pending['target'],
+        destination(offer.id, 'participant', offer.helper),
+      );
+      await accept(offer);
+      expect(items(await author.section(offer.id, 'obligations')), isEmpty);
+    },
+  );
+
+  test(
+    'assigned step and Plan acknowledgement stay distinct and exclude notices',
+    () async {
+      final room = await PlanRoom.create(fixture());
+      final member = await room.viewer(room.helper);
+      final obligations = items(await member.section(room.id, 'obligations'));
+      expect(
+        obligations.map((o) => o['kind']),
+        unorderedEquals(['planStepDue', 'planChangePending']),
+      );
+      final due = obligations.singleWhere((o) => o['kind'] == 'planStepDue');
+      expect(due['stepId'], room.a.id);
+      expect(due['target'], destination(room.id, 'planStep', room.a.id));
+      expect(
+        obligations.singleWhere(
+          (o) => o['kind'] == 'planChangePending',
+        )['target'],
+        destination(room.id, 'plan', room.id),
+      );
+    },
+  );
+}

@@ -4,6 +4,12 @@ import 'package:tentura_server/domain/entity/beacon_kind.dart';
 
 enum RoomHistoryScope { discussion, questions }
 
+/// What a Discussion message can carry that a reader opens through it.
+enum RoomLinkKind { baton, poll }
+
+/// [pollId] is set on a [RoomLinkKind.poll] link.
+typedef RoomLink = ({String messageId, String? pollId});
+
 /// The app pages by timestamp alone; history cursors also break ties by ID.
 typedef RoomMessageCursor = ({DateTime createdAt, String? id});
 

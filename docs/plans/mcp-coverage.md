@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests) and `h02_pg_test.dart` (Request reuse and Requests grown from Posts). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests), `h02_pg_test.dart` (Request reuse and Requests grown from Posts) and `t01_pg_test.dart` (Activity and obligations). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 251 |
-| partial | 50 |
-| missing | 69 |
+| full | 263 |
+| partial | 52 |
+| missing | 55 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 226, partial 33, missing 59, excluded 19
+- GraphQL: full 236, partial 37, missing 45, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
-- non-GQL: full 12, partial 15, missing 8, excluded 49
+- non-GQL: full 14, partial 13, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -328,6 +328,25 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/c02_pg_test.dart`
 An unknown, hidden or foreign draft Request gets the same `request_unavailable` from every tool; a parent the caller belongs to but that is not open gives `parent_not_coordinatable`. H02 covers Requests grown from a Post.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/h01_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL comparison, Fact copies, replay, refusals, publication, Plan links, completion under an open parent, schemas, inventory and guides).
+
+## T01 Navigate Activity and obligations
+
+- `gql.ActivityAttention` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.
+- `gql.ActivityOffersV2` full: `tentura_activity_offers` (`tentura.read`).
+- `gql.AttentionFeed` full: `tentura_attention` (`tentura.read`) with typed `target` and `obligation`.
+- `gql.AttentionLiveObligations` full: `tentura_my_work` (`tentura.read`).
+- `gql.AttentionRequestHistory` full: `tentura_request_activity` (`tentura.read`) with `view: receipts`.
+- `gql.BeaconActivityEventList` full: `tentura_request_activity` (`tentura.read`).
+- `gql.MyWorkArchived` full: `tentura_my_work` (`tentura.read`) with `archived: true`.
+- `gql.MyWorkAttention` full: `tentura_my_work` (`tentura.read`).
+- `gql.MyWorkInit` full: `tentura_my_work` (`tentura.read`).
+- `gql.MyWorkLastActivityEvent` full: `tentura_my_work` (`tentura.read`).
+- `screen.MyWorkScreen` full: `tentura_my_work` (`tentura.read`).
+- `screen.UpdatesScreen` full: `tentura_attention` (`tentura.read`).
+
+Each attention, My Work and activity row carries a typed `target` `{kind, id, requestId}` when the viewer can open that object, otherwise `target: null`. `obligation` is true only while a receipt still requires action and is unsettled. Informational updates stay out of `outstanding`. Reads do not mark receipts seen or settled.
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL comparison, targets, obligations, paging, access-loss redaction, invalidation, schemas, inventory and guides).
 
 ## H02 Fork work and grow Requests from Posts
 
@@ -618,36 +637,20 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 
 ### T01 Navigate Activity and obligations
 
-- `gql.ActivityAttention` missing: Activity Attention (query, attention)
-- `gql.ActivityOffers` missing: Activity Offers (query, inbox)
-- `gql.ActivityOffersCount` missing: Activity Offers Count (query, inbox)
-- `gql.ActivityOffersHydrate` missing: Activity Offers Hydrate (query, inbox)
-- `gql.ActivityOffersV2` missing: Activity Offers V2 (query, attention)
-- `gql.AttentionClearSnapshot` missing: Attention Clear Snapshot (query, attention)
-- `gql.AttentionFeed` partial: Attention Feed (query, attention)
-- `gql.AttentionLiveObligations` missing: Attention Live Obligations (query, attention)
-- `gql.AttentionMarkers` missing: Attention Markers (query, attention)
-- `gql.AttentionRequestHistory` missing: Attention Request History (query, attention)
-- `gql.AttentionSurfaceSummary` missing: Attention Surface Summary (query, attention)
-- `gql.BeaconActivityEventList` missing: Beacon Activity Event List (query, beacon_threads)
-- `gql.InboxFetch` missing: Inbox Fetch (query, inbox)
-- `gql.InboxItemStatusForBeacon` missing: Inbox Item Status For Beacon (query, inbox)
-- `gql.InboxRoomContextBatch` missing: Inbox Room Context Batch (query, inbox)
-- `gql.MyWorkArchived` missing: My Work Archived (query, my_work)
-- `gql.MyWorkAttention` partial: My Work Attention (query, attention)
-- `gql.MyWorkInit` partial: My Work Init (query, my_work)
-- `gql.MyWorkLastActivityEvent` missing: My Work Last Activity Event (query, my_work)
-- `gql.UserSubscribe` missing: User Subscribe (mutation, data)
-- `screen.HomeScreen` partial: Open Home Screen (navigation)
-- `screen.InboxRejectedScreen` missing: Open Inbox Rejected Screen (navigation)
-- `screen.InboxScreen` partial: Open Inbox Screen (navigation)
-- `screen.InboxWatchingScreen` missing: Open Inbox Watching Screen (navigation)
-- `screen.MyWorkScreen` partial: Open My Work Screen (navigation)
-- `screen.UpdatesScreen` partial: Open Updates Screen (navigation)
+- `gql.ActivityOffers` partial: `tentura_activity_offers` (`tentura.read`). MCP lists For You offers with the same Request IDs and event counts; the Hasura inbox_item projection and latest_forward_at paging stay in the app.
+- `gql.ActivityOffersCount` partial: `tentura_activity_offers` (`tentura.read`). tentura_activity_offers pages For You offers; there is no dedicated count-only read.
+- `gql.ActivityOffersHydrate` partial: `tentura_activity_offers` (`tentura.read`). tentura_activity_offers returns the For You list; hydrating inbox items by id stays in the app.
+- `gql.AttentionMarkers` partial: `tentura_my_work` (`tentura.read`). tentura_my_work reports unseenCount per Request; the batch unread-marker query stays in the app.
+- `gql.AttentionSurfaceSummary` partial: `tentura_overview`, `tentura_my_work`, `tentura_activity_offers` (`tentura.read`). tentura_overview reports openObligationsCount and the Activity lists carry per-item counts; the combined badge summary stays in the app.
+- `gql.InboxFetch` partial: `tentura_attention`, `tentura_activity_offers` (`tentura.read`). T01 covers attention and For You offers; Watching, Rejected and other inbox statuses belong to T02.
+- `gql.InboxRoomContextBatch` partial: `tentura_my_work`, `tentura_request_activity` (`tentura.read`). My Work and Request activity expose last events and obligations; inbox room chrome such as unread room counts stays in the app.
+- `screen.HomeScreen` partial: `tentura_overview`, `tentura_attention`, `tentura_my_work`, `tentura_activity_offers` (`tentura.read`). MCP covers overview, attention, My Work and For You; Field and other home chrome stay in the app.
+- `screen.InboxScreen` partial: `tentura_attention`, `tentura_activity_offers` (`tentura.read`). MCP covers attention and For You offers; Watching and Rejected inbox tabs belong to T02.
 
 ### T02 Reconcile Activity
 
 - `gql.AttentionClear` missing: Attention Clear (mutation, attention)
+- `gql.AttentionClearSnapshot` missing: Attention Clear Snapshot (query, attention)
 - `gql.AttentionDismissAll` missing: Attention Dismiss All (mutation, attention)
 - `gql.AttentionMarkAllSeen` missing: Attention Mark All Seen (mutation, attention)
 - `gql.AttentionMarkSeen` partial: Attention Mark Seen (mutation, attention)
@@ -660,11 +663,14 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.BeaconUpdateSeenBy` missing: Beacon Update Seen By (query, beacon_threads)
 - `gql.DismissOfferAccepted` missing: Dismiss Offer Accepted (mutation, attention)
 - `gql.InboxDismiss` missing: Inbox Dismiss (mutation, inbox)
+- `gql.InboxItemStatusForBeacon` missing: Inbox Item Status For Beacon (query, inbox)
 - `gql.InboxSetStatus` missing: Inbox Set Status (mutation, inbox)
 - `gql.InboxTombstoneDismiss` missing: Inbox Tombstone Dismiss (mutation, inbox)
 - `gql.MarkBeaconPeopleSeen` missing: Mark Beacon People Seen (mutation, beacon_view)
 - `gql.MarkBeaconUpdateSeen` missing: Mark Beacon Update Seen (mutation, beacon_threads)
 - `gql.OfferAcceptedDismissals` missing: Offer Accepted Dismissals (query, attention)
+- `screen.InboxRejectedScreen` missing: Open Inbox Rejected Screen (navigation)
+- `screen.InboxWatchingScreen` missing: Open Inbox Watching Screen (navigation)
 
 ### N05 Complete personal cooperation controls
 
@@ -688,6 +694,7 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.UserAvailabilityResume` missing: User Availability Resume (mutation, profile)
 - `gql.UserAvailabilitySetLimited` missing: User Availability Set Limited (mutation, profile)
 - `gql.UserBlockPromote` missing: User Block Promote (mutation, block)
+- `gql.UserSubscribe` missing: User Subscribe (mutation, data)
 - `gql.UserVote` partial: User Vote (mutation, like)
 - `route.get.api-v2-accounts-me-profile` partial: Read my profile
 - `route.get.email-unsubscribe` missing: Open the email unsubscribe page

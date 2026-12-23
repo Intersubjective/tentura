@@ -46,8 +46,10 @@ Future<void> main() async {
   await _suite(dockerReachable ? null : 'Docker not available');
 }
 
-Future<void> _suite(String? hasuraSkip) =>
-    McpPgFixture.register('request_state', (fixture) {
+Future<void> _suite(
+  String? hasuraSkip,
+) => McpPgFixture.register('request_state', (fixture) {
+  registerActivityDiscovery(fixture);
   group('Request state', () {
     // BeaconFetchById reads beacon_by_pk through Hasura. An isolated engine on
     // this suite's disposable database serves the UI projection each principal
@@ -316,28 +318,7 @@ VALUES (@id, @member, @role, @access)
         expect(input['required'], ['request_id']);
         final fields = input['properties']! as JsonObject;
         expect(fields['request_id'], containsPair('type', 'string'));
-        final expand = fields['expand']! as JsonObject;
-        expect(expand['type'], 'array');
-        const paged = ['requirements', 'media', 'obligations', 'links'];
-        expect(
-          expand['items'],
-          containsPair(
-            'enum',
-            unorderedEquals([...paged, 'timing', 'permissions']),
-          ),
-        );
-        for (final section in paged) {
-          expect(fields['${section}_cursor'], containsPair('type', 'string'));
-          expect(
-            fields['${section}_limit'],
-            allOf(
-              containsPair('type', 'integer'),
-              containsPair('minimum', 1),
-              containsPair('maximum', 100),
-            ),
-            reason: section,
-          );
-        }
+        _expectBoundedExpansions(fields);
       },
     );
 
@@ -858,4 +839,48 @@ final class _NoUsers implements UserRepositoryPort {
 final class _NoInvitations implements InvitationRepositoryPort {
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+void _expectBoundedExpansions(JsonObject fields) {
+  final expand = fields['expand']! as JsonObject;
+  expect(expand['type'], 'array');
+  const paged = [..._paged, 'activity'];
+  expect(
+    expand['items'],
+    containsPair(
+      'enum',
+      unorderedEquals([...paged, 'timing', 'permissions']),
+    ),
+  );
+  for (final section in paged) {
+    expect(fields['${section}_cursor'], containsPair('type', 'string'));
+    expect(
+      fields['${section}_limit'],
+      allOf(
+        containsPair('type', 'integer'),
+        containsPair('minimum', 1),
+        containsPair('maximum', 100),
+      ),
+      reason: section,
+    );
+  }
+}
+
+void registerActivityDiscovery(McpPgFixture Function() fixture) {
+  test(
+    'discovery offers activity alongside every existing state expansion',
+    () async {
+      final api = fixture();
+      final token = (await api.issue(scopes: ['tentura.read'])).access;
+      final tools = listedMcpTools(await listMcpTools(api.probe, token));
+      final state = tools.singleWhere((t) => t['name'] == _tool);
+      final fields =
+          (state['inputSchema']! as JsonObject)['properties']! as JsonObject;
+      _expectBoundedExpansions(fields);
+      expect(
+        (state['outputSchema']! as JsonObject)['properties'],
+        contains('activity'),
+      );
+    },
+  );
 }

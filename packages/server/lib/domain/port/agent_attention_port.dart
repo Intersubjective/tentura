@@ -1,3 +1,4 @@
+import '../attention/activity_target.dart';
 import '../entity/agent_auth.dart';
 
 typedef AgentAttentionCursor = ({String windowId, String cursor});
@@ -11,6 +12,12 @@ typedef AgentAttentionEvent = ({
   String? userId,
   String? targetId,
   String? excerpt,
+
+  /// Requires the viewer's action and is not settled; otherwise information.
+  bool obligation,
+
+  /// Null when the viewer cannot open what the event is about.
+  ActivityTarget? target,
 });
 
 typedef AgentAttentionPage = ({

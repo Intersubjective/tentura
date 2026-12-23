@@ -118,7 +118,16 @@ Future<void> _registerPlanLinks() => registerGrantTests('plan_links', (
           'request_id': room.id,
           'expand': ['links'],
         });
-        final child = jsonRows((state['links']! as JsonObject)['items']).single;
+        final expected = {
+          asks.first.messageId: 'collecting',
+          taken.messageId: 'taken',
+        };
+        final stateLinks = jsonRows((state['links']! as JsonObject)['items']);
+        expect(state.toString(), isNot(contains(hidden)));
+        expect(state.toString(), isNot(contains(asks.last.messageId)));
+        final child = stateLinks
+            .where((link) => link['kind'] == 'child')
+            .single;
         expect(
           child,
           allOf(
@@ -128,10 +137,16 @@ Future<void> _registerPlanLinks() => registerGrantTests('plan_links', (
             contains('title'),
           ),
         );
-        final expected = {
-          asks.first.messageId: 'collecting',
-          taken.messageId: 'taken',
-        };
+        expect(
+          stateLinks
+              .where((link) => link['kind'] == 'baton')
+              .map((link) => link['messageId']),
+          unorderedEquals(discussion ? expected.keys : <String>[]),
+        );
+        expect(
+          stateLinks,
+          hasLength(discussion ? 1 + expected.length : 1),
+        );
         final links = <JsonObject>[];
         String? cursor;
         for (var i = 0; i < (discussion ? 3 : 1); i++) {

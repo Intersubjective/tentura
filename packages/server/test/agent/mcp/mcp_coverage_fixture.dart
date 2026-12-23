@@ -10,12 +10,14 @@ const plans = '$repoRoot/docs/plans';
 const checker = 'tool/check_mcp_coverage.dart';
 const statuses = {'full', 'partial', 'missing', 'excluded'};
 
-/// Check the exact additive Baton contract before comparing with snapshots
-/// from before those actions. Keep every earlier field and legacy call pinned.
+/// Check the exact additive Baton and Activity contracts before comparing
+/// with snapshots from before those actions. Keep every earlier field and
+/// legacy call pinned.
 InventoryJson beforeBatonActions(String name, Object? tool) {
   if (tool is! InventoryJson) fail('Missing schema for $name');
-  if (name != 'tentura_discussion_act') return tool;
-  if (tool case {
+  final current = _beforeActivityTargets(name, tool);
+  if (name != 'tentura_discussion_act') return current;
+  if (current case {
     'inputSchema':
         final InventoryJson input && {'properties': final InventoryJson fields},
     'outputSchema':
@@ -51,13 +53,70 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
       }
       properties['action'] = {...action, 'enum': actions};
       return {
-        ...tool,
+        ...current,
         'inputSchema': {...input, 'properties': properties},
         'outputSchema': {...output, 'properties': priorResults},
       };
     }
   }
   fail('Expected the discussion action schemas');
+}
+
+/// Restore the pre-T01 `tentura_request_state` schemas after checking the
+/// additive `activity` section, its paging fields and advertised outputs.
+InventoryJson _beforeActivityTargets(String name, InventoryJson tool) {
+  if (name != 'tentura_request_state') return tool;
+  if (tool case {
+    'inputSchema':
+        final InventoryJson input && {'properties': final InventoryJson fields},
+    'outputSchema':
+        final InventoryJson output &&
+        {'properties': final InventoryJson results},
+  }) {
+    const pageLimit = {'type': 'integer', 'minimum': 1, 'maximum': 100};
+    final properties = {...fields};
+    expect(properties.remove('activity_cursor'), {'type': 'string'});
+    expect(properties.remove('activity_limit'), pageLimit);
+    if (fields['expand']
+        case final InventoryJson expand &&
+            {
+              'items':
+                  final InventoryJson items &&
+                  {
+                    'enum': final List<Object?> values,
+                  },
+            }) {
+      final sections = [...values];
+      expect(sections.remove('activity'), isTrue);
+      properties['expand'] = {
+        ...expand,
+        'items': {...items, 'enum': sections},
+      };
+      final priorResults = {...results};
+      for (final section in [
+        'requirements',
+        'media',
+        'timing',
+        'obligations',
+        'links',
+        'activity',
+      ]) {
+        expect(
+          priorResults.remove(section),
+          {'type': 'object'},
+          reason: section,
+        );
+      }
+      expect(priorResults.remove('permissions'), {'type': 'array'});
+      expect(priorResults, isEmpty);
+      return {
+        ...tool,
+        'inputSchema': {...input, 'properties': properties},
+        'outputSchema': {...output}..remove('properties'),
+      };
+    }
+  }
+  fail('Expected the Request state schemas');
 }
 
 String coverageArtifact(String extension) {

@@ -15,7 +15,6 @@ import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import 'mcp_post_writes.dart' show postUnavailable;
-import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 

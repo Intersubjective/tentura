@@ -41,21 +41,15 @@ EXISTS (
     ), 0)
 )''';
 
-  /// Settles stale live help-offer obligations: an answered offer becomes
-  /// `resolved`, a withdrawn or missing offer (or an ended Request)
-  /// `superseded`; an offer still waiting stays live. Only unsettled
-  /// `requires_action` rows are written, so a rerun changes nothing; a row
-  /// settled concurrently (dismiss, admit) after the read is never overwritten.
-  ///
-  /// [accountScope] is a predicate on `outbox` — e.g. `outbox.account_id = $1`,
-  /// or `TRUE` for every account.
-  static String settleStale({required String accountScope}) =>
+  /// CTE `judged(id, settlement)` for one account (`outbox.account_id = $1`).
+  /// Same rule as [judged]; a named constant so a read can interpolate it.
+  static const judgedForViewer =
       '''
-WITH live AS (
+live AS (
   SELECT outbox.id, outbox.beacon_id, outbox.target_entity_id
   FROM public.notification_outbox AS outbox
   JOIN public.attention_occurrence AS occ ON occ.id = outbox.occurrence_id
-  WHERE $accountScope
+  WHERE outbox.account_id = \$1
     AND occ.event_type = '$helpOfferSubmitted'
     AND outbox.requires_action
     AND outbox.settlement_kind IS NULL
@@ -65,11 +59,33 @@ judged AS (
   SELECT
     live.id,
     CASE
-      WHEN ${eventSinceLatestOffer(beaconColumn: 'live.beacon_id', userColumn: 'live.target_entity_id', kinds: terminalCommitmentKinds)} THEN 'superseded'
+      WHEN EXISTS (
+        SELECT 1 FROM public.beacon_commitment_event AS ce
+        WHERE ce.beacon_id = live.beacon_id
+          AND ce.user_id = live.target_entity_id
+          AND ce.kind IN $terminalCommitmentKinds
+          AND ce.seq > COALESCE((
+            SELECT max(offered.seq) FROM public.beacon_commitment_event AS offered
+            WHERE offered.beacon_id = live.beacon_id
+              AND offered.user_id = live.target_entity_id
+              AND offered.kind = 0
+          ), 0)
+      ) THEN 'superseded'
       WHEN offer.user_id IS NULL THEN 'superseded'
       WHEN offer.withdraw_reason IS NOT NULL THEN 'superseded'
       WHEN b.status IN $terminalBeaconStatuses THEN 'superseded'
-      WHEN ${eventSinceLatestOffer(beaconColumn: 'live.beacon_id', userColumn: 'live.target_entity_id', kinds: answeredCommitmentKinds)} THEN 'resolved'
+      WHEN EXISTS (
+        SELECT 1 FROM public.beacon_commitment_event AS ce
+        WHERE ce.beacon_id = live.beacon_id
+          AND ce.user_id = live.target_entity_id
+          AND ce.kind IN $answeredCommitmentKinds
+          AND ce.seq > COALESCE((
+            SELECT max(offered.seq) FROM public.beacon_commitment_event AS offered
+            WHERE offered.beacon_id = live.beacon_id
+              AND offered.user_id = live.target_entity_id
+              AND offered.kind = 0
+          ), 0)
+      ) THEN 'resolved'
       WHEN offer.status <> 0 THEN 'resolved'
       ELSE NULL
     END AS settlement
@@ -78,7 +94,29 @@ judged AS (
   LEFT JOIN public.beacon_help_offer AS offer
     ON offer.beacon_id = live.beacon_id
    AND offer.user_id = live.target_entity_id
-)
+)''';
+
+  /// CTE `judged(id, settlement)` over the live help-offer obligations: an
+  /// answered offer is `resolved`, a withdrawn or missing offer (or an ended
+  /// Request) `superseded`, and an offer still waiting null. A read that must
+  /// not write skips the judged rows instead of settling them.
+  ///
+  /// [accountScope] is a predicate on `outbox` — e.g. `outbox.account_id = $1`,
+  /// or `TRUE` for every account.
+  static String judged({required String accountScope}) =>
+      accountScope == r'outbox.account_id = $1'
+      ? judgedForViewer
+      : judgedForViewer.replaceFirst(
+          r'outbox.account_id = $1',
+          accountScope,
+        );
+
+  /// Settles the obligations [judged] finds stale. Only unsettled
+  /// `requires_action` rows are written, so a rerun changes nothing; a row
+  /// settled concurrently (dismiss, admit) after the read is never overwritten.
+  static String settleStale({required String accountScope}) =>
+      '''
+WITH ${judged(accountScope: accountScope)}
 UPDATE public.notification_outbox AS outbox
 SET
   settlement_kind = judged.settlement,

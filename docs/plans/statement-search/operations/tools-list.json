@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "owner": "X04",
   "status": "current",
   "name": "tools/list",
@@ -13,6 +13,7 @@
   "responseShape": {
     "2025-11-25": {
       "tools": {
+        "tentura_activity_offers": "51d3207736ca28b499fdcb0a8d399241f2d8b2d1980db12b4873efed3e1fc024",
         "tentura_attachment_read": "1a7e4018af6fde8b48c26eeea5a8dfca439aa6b70e45d2d13da9e9eb3839c2ba",
         "tentura_attention": "c0df65377da831b698427899bd0591c71d632a2eea395ff2a85325a138193cda",
         "tentura_attention_ack": "7e0bc21eb2e69d8b60f5053f91546b49bf1ab11be5ca461751ac359443ec91cd",
@@ -98,6 +99,7 @@
         "tentura_member_remove": "21af5b489ce17953c4bed2cdeb1959c2183e33aaa260a9b63cec19d5dd94d527",
         "tentura_my_author_invites": "8cf85131ea9cfd114f5f043cd844d5ebb502331a2b88549cb2fdf9aa297791a3",
         "tentura_my_help_offer": "03985aa0de196adc6af77e3913975f778d809bafe79dd81b9aa40b0935873f2b",
+        "tentura_my_work": "6824b944c2b0a081ab25c8a1036c6dd2757113b953f303c267572f30061282a4",
         "tentura_network_changes": "d48a9dfc8bb71d6e7619deeb369d3ec3403a7d20a84bf77952034ed7fa4ebc56",
         "tentura_network_statistics": "24a2e270dab1957171758575737acaf7442fdf543ec1541686164ab8229e7f53",
         "tentura_offer_accept": "629594d7f92bc0d8de4d2c8aba65a9fb4d6f70af574a251c4d84b05233b7518e",
@@ -172,6 +174,7 @@
         "tentura_questions_access": "a8bdcbb4d937aef4782cdb3e76df4bf271fc7774f368c430da6e134a92227bfa",
         "tentura_questions_ban": "0977f4b2ba356e562813580775a3a52956d10686fa2f959160c9b6de0f88dc45",
         "tentura_questions_unban": "777d6d333cdd69d9740e07ebb88ea8f6f2e6f8934ad477787c1670711fd0871f",
+        "tentura_request_activity": "c6437776cfb76acfd069a5340b965375ad1498a77adb244ba90a427733b6e642",
         "tentura_request_archive": "d16521247b1de94bb5f688fb9fe5b4cb0888c8204b240b843e659e0711262c81",
         "tentura_request_author_invites": "333c33bd2cf4f9a723b41d0bb9ca7d19e796d698f5d53cf3989c8d208db6ef12",
         "tentura_request_cancel": "c7663db8745a33c2bb7ed8517f7d5b9b78b41dd0be81f65666acf950aae72264",
@@ -216,7 +219,7 @@
         "tentura_request_roster": "7afad53af1478b4abb543d107d0530f602a93b53b908561aeee463e5b9b73c6e",
         "tentura_request_search": "9e11edfc1097e2fc528e7790255982823a1dd1a4e4d2199e9f090d6c46561bb2",
         "tentura_request_share": "5c61de4e409daf7825daf6d84158a41fe0a56e07dc46a3e18b99357659b9cd9b",
-        "tentura_request_state": "9138f3629b443037ad8de7f7022a0fd99aba32b6ff41bd071274d69a99eb8e75",
+        "tentura_request_state": "80db031167f6098ae839dfdf4dc8201a2b2df0443b2ffb47169f2a8ac498efd4",
         "tentura_request_status_set": "46e611993ca9486db1509f0770d5fdd47a3469170bb71ecf81ebd2d83b0ce3f3",
         "tentura_request_unarchive": "1efc39bf8fd6fc26b6cf9cb518e49175953069038792a42e04da93984781c1a2",
         "tentura_request_update": "c7a5243230ddd5b778904f3c7c8425177de8048c8e65c2f778f61d29a4250e7a",
@@ -240,6 +243,7 @@
       "ttlMs": 0,
       "cacheScope": "private",
       "tools": {
+        "tentura_activity_offers": "51d3207736ca28b499fdcb0a8d399241f2d8b2d1980db12b4873efed3e1fc024",
         "tentura_attachment_read": "1a7e4018af6fde8b48c26eeea5a8dfca439aa6b70e45d2d13da9e9eb3839c2ba",
         "tentura_attention": "c0df65377da831b698427899bd0591c71d632a2eea395ff2a85325a138193cda",
         "tentura_attention_ack": "7e0bc21eb2e69d8b60f5053f91546b49bf1ab11be5ca461751ac359443ec91cd",
@@ -325,6 +329,7 @@
         "tentura_member_remove": "21af5b489ce17953c4bed2cdeb1959c2183e33aaa260a9b63cec19d5dd94d527",
         "tentura_my_author_invites": "8cf85131ea9cfd114f5f043cd844d5ebb502331a2b88549cb2fdf9aa297791a3",
         "tentura_my_help_offer": "03985aa0de196adc6af77e3913975f778d809bafe79dd81b9aa40b0935873f2b",
+        "tentura_my_work": "6824b944c2b0a081ab25c8a1036c6dd2757113b953f303c267572f30061282a4",
         "tentura_network_changes": "d48a9dfc8bb71d6e7619deeb369d3ec3403a7d20a84bf77952034ed7fa4ebc56",
         "tentura_network_statistics": "24a2e270dab1957171758575737acaf7442fdf543ec1541686164ab8229e7f53",
         "tentura_offer_accept": "629594d7f92bc0d8de4d2c8aba65a9fb4d6f70af574a251c4d84b05233b7518e",
@@ -399,6 +404,7 @@
         "tentura_questions_access": "a8bdcbb4d937aef4782cdb3e76df4bf271fc7774f368c430da6e134a92227bfa",
         "tentura_questions_ban": "0977f4b2ba356e562813580775a3a52956d10686fa2f959160c9b6de0f88dc45",
         "tentura_questions_unban": "777d6d333cdd69d9740e07ebb88ea8f6f2e6f8934ad477787c1670711fd0871f",
+        "tentura_request_activity": "c6437776cfb76acfd069a5340b965375ad1498a77adb244ba90a427733b6e642",
         "tentura_request_archive": "d16521247b1de94bb5f688fb9fe5b4cb0888c8204b240b843e659e0711262c81",
         "tentura_request_author_invites": "333c33bd2cf4f9a723b41d0bb9ca7d19e796d698f5d53cf3989c8d208db6ef12",
         "tentura_request_cancel": "c7663db8745a33c2bb7ed8517f7d5b9b78b41dd0be81f65666acf950aae72264",
@@ -443,7 +449,7 @@
         "tentura_request_roster": "7afad53af1478b4abb543d107d0530f602a93b53b908561aeee463e5b9b73c6e",
         "tentura_request_search": "9e11edfc1097e2fc528e7790255982823a1dd1a4e4d2199e9f090d6c46561bb2",
         "tentura_request_share": "5c61de4e409daf7825daf6d84158a41fe0a56e07dc46a3e18b99357659b9cd9b",
-        "tentura_request_state": "9138f3629b443037ad8de7f7022a0fd99aba32b6ff41bd071274d69a99eb8e75",
+        "tentura_request_state": "80db031167f6098ae839dfdf4dc8201a2b2df0443b2ffb47169f2a8ac498efd4",
         "tentura_request_status_set": "46e611993ca9486db1509f0770d5fdd47a3469170bb71ecf81ebd2d83b0ce3f3",
         "tentura_request_unarchive": "1efc39bf8fd6fc26b6cf9cb518e49175953069038792a42e04da93984781c1a2",
         "tentura_request_update": "c7a5243230ddd5b778904f3c7c8425177de8048c8e65c2f778f61d29a4250e7a",

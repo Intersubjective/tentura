@@ -1,27 +1,9 @@
 @Tags(['pg', 'repo-files'])
 library;
 
-import 'dart:io';
-
 import 'package:test/test.dart';
 
 import 'mcp_request_lifecycle_fixture.dart';
-
-// Exercise the client's actual filters, joins and aliases, projecting only
-// IDs in the card fragments so unrelated ranking reads are not required.
-String _myWorkQuery(String operation) {
-  final source = File(
-    '../client/lib/features/my_work/data/gql/my_work_fetch.graphql',
-  ).readAsStringSync();
-  final query = source
-      .split(RegExp('^query ', multiLine: true))
-      .singleWhere((q) => q.startsWith('$operation('));
-  return '''
-query $query
-fragment BeaconModelWithHelpOfferUsers on beacon { id }
-fragment UserModel on user { id }
-''';
-}
 
 Future<void> main() async {
   final skip = await knowledgeHasuraSkipReason();
@@ -36,8 +18,8 @@ Future<void> main() async {
           (await f.data.admitCommitters(id, count: 1)).single,
         );
         final graph = await startKnowledgeHasura(f.api);
-        final activeQuery = _myWorkQuery('MyWorkInit');
-        final archivedQuery = _myWorkQuery('MyWorkArchived');
+        final activeQuery = myWorkQuery('MyWorkInit');
+        final archivedQuery = myWorkQuery('MyWorkArchived');
         final archived = <String>{};
         Future<void> checkLists() async {
           for (final viewer in [f.author, helper]) {

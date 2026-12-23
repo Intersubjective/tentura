@@ -2,6 +2,8 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/domain/attention/activity_target.dart';
+
 /// How the viewer relates to a readable Request, closest first.
 enum AgentBeaconRelation {
   author,
@@ -75,7 +77,53 @@ typedef AgentRequestImage = ({
   int height,
 });
 
+/// An unsettled receipt that requires the viewer's action.
+typedef AgentObligation = ({
+  String receiptId,
+  String event,
+  String? stepId,
+  ActivityTarget? target,
+});
+
+/// A Request on the viewer's My Work with the attention its card shows.
+typedef AgentWorkItem = ({
+  String id,
+  String title,
+  String? authorId,
+  String? authorName,
+  BeaconStatus status,
+  int unseenCount,
+  List<AgentObligation> obligations,
+});
+
 abstract interface class AgentBeaconReadRepositoryPort {
+  /// The [targets] that [viewerId] can open now, each mapped to itself, or to
+  /// its Post when the Request it names is one. [discussions] tells whether
+  /// the caller may read Discussion messages at all.
+  Future<Map<ActivityTarget, ActivityTarget>> openTargets({
+    required String viewerId,
+    required bool discussions,
+    required Iterable<ActivityTarget> targets,
+  });
+
+  /// The viewer's My Work by Request id. The active list holds their own
+  /// Requests and drafts, the ones with their active offer, and every Request
+  /// that still asks something of them; [archived] holds the other archived
+  /// ones. Writes nothing. Targets are not access-checked.
+  Future<List<AgentWorkItem>> listWork({
+    required String viewerId,
+    required bool archived,
+    required String? after,
+    required int limit,
+  });
+
+  /// Everything a Request still asks of [viewerId]. Writes nothing. Targets
+  /// are not access-checked.
+  Future<List<AgentObligation>> liveObligations({
+    required String viewerId,
+    required String beaconId,
+  });
+
   /// Visible Hasura participant projections. Null means no access; an empty
   /// list is an authorized page with no matching people.
   Future<List<String>?> admittedHelpers({

@@ -22,7 +22,7 @@ Forwarding gives someone a chance to see the Request and offer help. People who 
 
 Use closure to record the outcome of work that took place. Use cancellation when the Request will stop without that outcome. Explain the effect to the author and confirm before acting.
 
-Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions` and `links`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, such as `edit`, `close` and `forward`. `links` lists the child Requests you can see. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section may be filled in a later version.
+Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions`, `links` and `activity`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, such as `edit`, `close` and `forward`. `links` lists the child Requests you can see and, with `discussions.read`, active Batons and Polls as `{kind, messageId}`. Open a Baton or Poll `messageId` with `tentura_discussion_read`. `activity` is the Request's activity log, newest first. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor` or `activity_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section may be filled in a later version.
 
 ## Reading Facts
 
@@ -62,7 +62,19 @@ With `tentura.read`, the author, stewards and admitted participants can read a R
 
 Call `tentura_request_plan_revisions` with `request_id` and `limit` for newest-first history. Pass each `nextCursor` as `cursor` until it is null. History and links default to 50 items, up to 100. Read a snapshot with `tentura_request_plan_revision` and `seq` from history or a revision message's `revisionSeq`. For a removed step, look in the preceding snapshot.
 
-Add `obligations` to `tentura_request_state`'s `expand` to see only your outstanding work: `planStepDue` or `planStepTurn` with `stepId`, or `planChangePending` with no step. Page with `obligations_limit` and `obligations_cursor`. Reading does not acknowledge changes or mark work seen.
+Add `obligations` to `tentura_request_state`'s `expand` to see every live obligation on that Request: a pending help offer as `helpOfferSubmitted` with a participant `target`, or `planStepDue` / `planStepTurn` with `stepId` and a planStep `target`, or `planChangePending` with no step. Informational updates never appear here. Page with `obligations_limit` and `obligations_cursor`. Reading does not acknowledge changes or mark work seen.
+
+## Activity, My Work and For You
+
+With `tentura.read`, call `tentura_attention` for outstanding obligations and later informational changes. Each row has boolean `obligation` and a `target` `{kind, id, requestId}` you can open with an existing read. `obligation` is true only while that receipt still asks you to act and is unsettled. After the action is done the row leaves `outstanding`; if it remains in `changes` it has `obligation: false`. Informational updates such as `batonAsked`, `planEdited`, `requestStatusChanged` and `participantJoined` always have `obligation: false`. A `target` you may not open is null.
+
+`tentura_my_work` lists the Requests on My Work: those you authored, those with your active help offer, and those that still ask something of you. Posts are never listed. Pass `archived: true` for archived Requests. Each item has `obligations` (`kind` and `target`) and `unseenCount`.
+
+`tentura_activity_offers` lists For You offers: Requests forwarded to you that you have not answered. Preview events have a `target` and `obligation: false`. After you offer help, the Request leaves this list and appears in `tentura_my_work`.
+
+`tentura_request_activity` with `request_id` returns that Request's activity log, newest first. Pass `view: "receipts"` for your own notification history, including cleared and settled receipts, with `seenAt`, `clearedAt` and `settlementKind`. User-written text is an attributed untrusted-text object, never a bare string. Follow each `target` with the matching read: a Fact, Plan, plan step, participant, Request, Post or, with `discussions.read`, a Baton.
+
+These reads do not change `seenAt`, `clearedAt` or settlement.
 
 ## Editing and following a Plan
 

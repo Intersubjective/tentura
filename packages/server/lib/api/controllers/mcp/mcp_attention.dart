@@ -1,3 +1,4 @@
+import 'package:tentura_server/domain/attention/activity_target.dart';
 import 'package:tentura_server/domain/port/agent_attention_port.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
@@ -149,4 +150,17 @@ Map<String, Object?> _event(AgentAttentionEvent event) => {
   'targetId': ?event.targetId,
   if (event.excerpt case final String text)
     'excerpt': {'text': text, 'authorId': event.userId, 'author': null},
+  'obligation': event.obligation,
+  'target': activityTargetJson(event.target),
 };
+
+/// `{kind, id, requestId}` of the object an event leads to, or null.
+Map<String, Object?>? activityTargetJson(ActivityTarget? target) =>
+    switch (target) {
+      null => null,
+      (:final kind, :final id, :final requestId) => {
+        'kind': kind.name,
+        'id': id,
+        'requestId': requestId,
+      },
+    };

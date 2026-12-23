@@ -1,10 +1,12 @@
 import 'dart:convert';
 
 import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
+import 'package:tentura_server/domain/attention/activity_target.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/port/agent_attention_port.dart';
 
 import '../database/tentura_db.dart';
+import 'agent_beacon_read_repository.dart';
 import 'attention_dismissible_sql.dart';
 
 final class AgentAttentionRepository implements AgentAttentionPort {
@@ -65,7 +67,8 @@ FOR UPDATE
 WITH ${AttentionDismissibleSql.visibleWithSurface},
 events AS (
   SELECT v.id, v.created_at, v.beacon_id, v.actor_user_id AS user_id,
-         v.target_entity_id AS target_id,
+         v.target_entity_id AS target_id, v.target_entity_id AS entity_id,
+         v.coordination_item_id AS step_id,
          CASE WHEN v.kind = 'roomMention' THEN v.kind
               ELSE coalesce(o.event_type, v.presentation_payload->>'eventType', v.kind)
          END AS kind,
@@ -79,7 +82,7 @@ events AS (
   LEFT JOIN public.attention_occurrence o ON o.id = v.occurrence_id
   UNION ALL
   SELECT a.id, a.created_at, a.beacon_id, a.target_user_id, NULL,
-         'participantJoined', 'myWork', NULL, false, NULL
+         a.target_user_id, NULL, 'participantJoined', 'myWork', NULL, false, NULL
   FROM public.beacon_activity_event a
   JOIN public.beacon b ON b.id = a.beacon_id
   WHERE b.user_id = \$1 AND b.kind = 0
@@ -144,9 +147,23 @@ ORDER BY live, CASE WHEN live THEN array_position(
           ],
         )
         .get();
+    final targets = [
+      for (final row in rows)
+        receiptTarget(
+          event: row.read<String>('kind'),
+          beaconId: row.readNullable<String>('beacon_id'),
+          entityId: row.readNullable<String>('entity_id'),
+          stepId: row.readNullable<String>('step_id'),
+        ),
+    ];
+    final open = await AgentBeaconReadRepository(_db).openTargets(
+      viewerId: principal.userId,
+      discussions: principal.canReadDiscussion,
+      targets: targets.nonNulls,
+    );
     final changes = <AgentAttentionEvent>[];
     final outstanding = <AgentAttentionEvent>[];
-    for (final row in rows) {
+    for (final (index, row) in rows.indexed) {
       (row.read<bool>('live') ? outstanding : changes).add((
         id: row.read<String>('id'),
         createdAt: DateTime.parse(row.read<String>('event_time')).toUtc(),
@@ -156,6 +173,8 @@ ORDER BY live, CASE WHEN live THEN array_position(
         userId: row.readNullable<String>('user_id'),
         targetId: row.readNullable<String>('target_id'),
         excerpt: row.readNullable<String>('excerpt'),
+        obligation: row.read<bool>('outstanding'),
+        target: open[targets[index]],
       ));
     }
     final more = changes.length > limit;

@@ -102,6 +102,13 @@ typedef _AgentPrincipal<FamilyId extends String?> = ({
   AgentGrantPolicy policy,
 });
 
+const mcpDiscussionReadScope = 'discussions.read';
+
+extension AgentPrincipalScopes on AgentPrincipal {
+  bool get canReadDiscussion =>
+      effectiveScopes.contains(mcpDiscussionReadScope);
+}
+
 typedef AgentTokenFamily = ({
   String id,
   String grantId,

@@ -3,10 +3,15 @@ import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/consts/coordination_item_consts.dart';
+import 'package:tentura_server/domain/attention/activity_target.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 
+import '../database/sql/help_offer_settlement_sql.dart';
 import '../database/tentura_db.dart';
+import 'attention_dismissible_sql.dart';
 import 'constellation_field_repository.dart' show readCustomSelectTimestamptz;
 
 final class AgentBeaconReadRepository implements AgentBeaconReadRepositoryPort {
@@ -170,6 +175,222 @@ b.kind = 0 AND b.status NOT IN (2, 3) AND b.published_at IS NOT NULL
 
   /// The viewer's own Request draft, which only its author may read.
   static const _ownDraft = r'b.kind = 0 AND b.status = 3 AND b.user_id = $1';
+
+  @override
+  Future<Map<ActivityTarget, ActivityTarget>> openTargets({
+    required String viewerId,
+    required bool discussions,
+    required Iterable<ActivityTarget> targets,
+  }) async {
+    final asked = targets.toSet().toList();
+    final rows = await _db
+        .customSelect(
+          '''
+WITH asked AS (
+  SELECT * FROM unnest(\$2::text[], \$3::text[], \$4::text[])
+    WITH ORDINALITY AS t(kind, id, beacon_id, position)
+), readable AS MATERIALIZED (
+  SELECT b.id, b.kind, a.can_use_room,
+    public.beacon_effective_admission(b.id, \$1) AS admitted,
+    public.beacon_can_read_admitted_helpers(b.id, \$1) AS sees_helpers,
+    public.beacon_can_read_involvement(b.id, \$1) AS sees_offers
+  FROM public.beacon b
+  CROSS JOIN LATERAL public.beacon_fact_access(b.id, \$1) a
+  WHERE b.id IN (SELECT beacon_id FROM asked) AND a.can_read
+    AND (b.kind = 1 OR $_readableRequest OR $_ownDraft)
+)
+SELECT asked.position::int AS position, r.kind = 1 AS post
+FROM asked
+JOIN readable r ON r.id = asked.beacon_id
+WHERE CASE asked.kind
+  WHEN 'request' THEN true
+  WHEN 'post' THEN r.kind = 1
+  -- The rosters behind tentura_request_roster and tentura_help_offers.
+  WHEN 'participant' THEN r.kind = 0
+    AND NOT public.block_hides(\$1, asked.id)
+    AND ((r.sees_helpers AND EXISTS (
+        SELECT 1 FROM public.beacon_admitted_helper h
+        WHERE h.beacon_id = r.id AND h.user_id = asked.id))
+      OR (r.sees_offers AND EXISTS (
+        SELECT 1 FROM public.beacon_help_offer h
+        WHERE h.beacon_id = r.id AND h.user_id = asked.id)))
+  WHEN 'plan' THEN r.kind = 0 AND r.admitted
+  WHEN 'planStep' THEN r.kind = 0 AND r.admitted
+    AND EXISTS (
+      SELECT 1 FROM public.coordination_item ci
+      WHERE ci.id = asked.id AND ci.beacon_id = r.id
+        AND ci.kind = ${CoordinationItemKind.planStep.smallintValue}
+        AND ci.status = ${CoordinationItemStatus.open.smallintValue})
+  WHEN 'fact' THEN EXISTS (
+    SELECT 1 FROM public.beacon_fact_card f
+    WHERE f.id = asked.id AND f.beacon_id = r.id
+      AND f.status <> ${BeaconFactCardStatusBits.removed}
+      AND (f.visibility = ${BeaconFactCardVisibilityBits.public}
+        OR r.can_use_room))
+  -- Baton and message: both are General messages of the Discussion.
+  ELSE \$5 AND r.can_use_room AND EXISTS (
+    SELECT 1 FROM public.beacon_room_message m
+    WHERE m.id = asked.id AND m.beacon_id = r.id AND m.thread_item_id IS NULL)
+END
+''',
+          variables: [
+            Variable.withString(viewerId),
+            for (final column in [
+              [for (final target in asked) target.kind.name],
+              [for (final target in asked) target.id],
+              [for (final target in asked) target.requestId],
+            ])
+              Variable(TypedValue(Type.textArray, column)),
+            Variable.withBool(discussions),
+          ],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        if (asked[row.read<int>('position') - 1] case final target)
+          target:
+              row.read<bool>('post') &&
+                  target.kind == ActivityTargetKind.request
+              ? (
+                  kind: ActivityTargetKind.post,
+                  id: target.id,
+                  requestId: target.requestId,
+                )
+              : target,
+    };
+  }
+
+  /// CTE `desk`: the receipts a My Work card counts, as
+  /// `AttentionRepository.myWorkAttention` selects them. That read first
+  /// settles the author's stale help-offer obligations; this one leaves them
+  /// out, so reading changes no receipt.
+  static final _desk =
+      '''
+${AttentionDismissibleSql.visibleWithSurface},
+${HelpOfferSettlementSql.judgedForViewer},
+desk AS (
+  SELECT v.id, v.beacon_id, v.coordination_item_id, v.target_entity_id,
+    coalesce(o.event_type, v.presentation_payload->>'eventType', v.kind)
+      AS event,
+    ${AttentionDismissibleSql.activeOptionalV} AS unseen,
+    ${AttentionDismissibleSql.liveObligationV} AS owed
+  FROM visible v
+  LEFT JOIN public.attention_occurrence o ON o.id = v.occurrence_id
+  WHERE v.surface = 'myWork'
+    AND ${AttentionDismissibleSql.primaryPlacementV}
+    AND NOT EXISTS (
+      SELECT 1 FROM judged WHERE judged.id = v.id AND settlement IS NOT NULL
+    )
+)''';
+
+  static AgentObligation _obligation(QueryRow row, String beaconId) {
+    final event = row.read<String>('event');
+    final stepId = row.readNullable<String>('coordination_item_id');
+    return (
+      receiptId: row.read<String>('receipt_id'),
+      event: event,
+      stepId: stepId,
+      target: receiptTarget(
+        event: event,
+        beaconId: beaconId,
+        entityId: row.readNullable<String>('target_entity_id'),
+        stepId: stepId,
+      ),
+    );
+  }
+
+  @override
+  Future<List<AgentObligation>> liveObligations({
+    required String viewerId,
+    required String beaconId,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          '''
+WITH $_desk
+SELECT id AS receipt_id, event, coordination_item_id, target_entity_id
+FROM desk WHERE beacon_id = \$2 AND owed
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withString(beaconId),
+          ],
+        )
+        .get();
+    return [for (final row in rows) _obligation(row, beaconId)];
+  }
+
+  @override
+  Future<List<AgentWorkItem>> listWork({
+    required String viewerId,
+    required bool archived,
+    required String? after,
+    required int limit,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          '''
+WITH $_desk,
+hidden AS (
+  SELECT beacon_id FROM public.beacon_archived WHERE user_id = \$1
+), owing AS (
+  SELECT DISTINCT beacon_id FROM desk WHERE owed
+), related AS (
+  SELECT id FROM public.beacon WHERE user_id = \$1
+  UNION
+  SELECT beacon_id FROM public.beacon_help_offer
+  WHERE user_id = \$1 AND status = 0
+  UNION
+  SELECT beacon_id FROM owing
+  UNION
+  SELECT beacon_id FROM hidden
+), page AS (
+  SELECT b.id, b.title, b.user_id, b.status FROM related
+  JOIN public.beacon b ON b.id = related.id
+  -- An archived Request comes back while it still asks for something.
+  WHERE (b.id IN (SELECT beacon_id FROM hidden)
+      AND b.id NOT IN (SELECT beacon_id FROM owing)) = \$2
+    AND (\$3::text IS NULL OR b.id COLLATE "C" > \$3)
+    AND ($_readableRequest OR $_ownDraft)
+  ORDER BY b.id COLLATE "C"
+  LIMIT \$4
+)
+SELECT page.*, u.display_name,
+  (SELECT count(*)::int FROM desk d
+   WHERE d.beacon_id = page.id AND d.unseen) AS unseen_count,
+  owed.id AS receipt_id, owed.event, owed.coordination_item_id,
+  owed.target_entity_id
+FROM page
+LEFT JOIN public."user" u ON u.id = page.user_id
+LEFT JOIN desk owed ON owed.beacon_id = page.id AND owed.owed
+ORDER BY page.id COLLATE "C", owed.id
+''',
+          variables: [
+            Variable.withString(viewerId),
+            Variable.withBool(archived),
+            Variable<String>(after),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    final work = <String, AgentWorkItem>{};
+    for (final row in rows) {
+      final id = row.read<String>('id');
+      final item = work[id] ??= (
+        id: id,
+        title: row.read<String>('title'),
+        authorId: row.readNullable<String>('user_id'),
+        authorName: row.readNullable<String>('display_name'),
+        status: BeaconStatus.fromSmallint(row.read<int>('status')),
+        unseenCount: row.read<int>('unseen_count'),
+        obligations: [],
+      );
+      if (row.readNullable<String>('receipt_id') != null) {
+        item.obligations.add(_obligation(row, id));
+      }
+    }
+    return work.values.toList();
+  }
 
   @override
   Future<List<AgentBeaconListItem>> listRequests({

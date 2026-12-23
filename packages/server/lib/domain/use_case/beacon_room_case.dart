@@ -1627,12 +1627,13 @@ class BeaconRoomCase extends UseCaseBase {
   Future<List<MyWorkLastActivityEventRow>> myWorkLastActivityEventsByBeaconIds({
     required String userId,
     required List<String> beaconIds,
+    int maximum = 80,
   }) async {
     final unique = beaconIds.toSet().toList();
     if (unique.isEmpty) {
       return const [];
     }
-    final slice = unique.length > 80 ? unique.sublist(0, 80) : unique;
+    final slice = unique.take(maximum).toList();
     return _room.latestActivityEventsByBeaconIds(
       beaconIds: slice,
       viewerUserId: userId,
@@ -1805,19 +1806,22 @@ class BeaconRoomCase extends UseCaseBase {
     return (members: members, messages: messages, questions: questions);
   }
 
-  /// Links to active Discussion Batons, without opening or marking messages.
-  Future<List<String>> activeBatonMessageIds({
+  /// Links to active Discussion Batons or to Polls, without opening or marking
+  /// messages.
+  Future<List<RoomLink>> roomLinks({
     required String beaconId,
     required String viewerId,
+    required RoomLinkKind kind,
     required int limit,
     String? after,
   }) async {
     if (!await _canUseRoom(beaconId: beaconId, userId: viewerId)) {
       return const [];
     }
-    return _room.activeBatonMessageIds(
+    return _room.roomLinks(
       beaconId: beaconId,
       viewerId: viewerId,
+      kind: kind,
       after: after,
       limit: limit,
     );

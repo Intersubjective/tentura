@@ -32,6 +32,31 @@ abstract final class BeaconActivityEventTypeBits {
   /// `{field, from, to}` ([RequestEditField]); pairs with the
   /// `requestEdited` chat line via `source_message_id`.
   static const requestEdited = 26;
+
+  /// Stable name of a stored [type] for readers outside the app.
+  static String nameOf(int type) => switch (type) {
+    planUpdated => 'planUpdated',
+    factPinned => 'factPinned',
+    blockerOpened => 'blockerOpened',
+    blockerResolved => 'blockerResolved',
+    needInfoOpened => 'needInfoOpened',
+    doneMarked => 'doneMarked',
+    factVisibilityChanged => 'factVisibilityChanged',
+    beaconPublished => 'beaconPublished',
+    beaconLifecycleChanged => 'beaconLifecycleChanged',
+    participantRemoved => 'participantRemoved',
+    participantJoined => 'participantJoined',
+    factEdited => 'factEdited',
+    factRemoved => 'factRemoved',
+    planRevised => 'planRevised',
+    planStepDone => 'planStepDone',
+    planCantMake => 'planCantMake',
+    planCopied => 'planCopied',
+    participantLeft => 'participantLeft',
+    requestEdited => 'requestEdited',
+    >= 100 && < 500 => 'coordinationItemChanged',
+    _ => 'other',
+  };
 }
 
 /// [`beacon_activity_event.diff.field`] / `requestEdited` line payload

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -62,6 +63,22 @@ const openFamily = {
   'needs_more_help': BeaconStatus.needsMoreHelp,
   'enough_help': BeaconStatus.enoughHelp,
 };
+
+// Exercise the client's actual filters, joins and aliases, projecting only
+// IDs in the card fragments so unrelated ranking reads are not required.
+String myWorkQuery(String operation) {
+  final source = File(
+    '../client/lib/features/my_work/data/gql/my_work_fetch.graphql',
+  ).readAsStringSync();
+  final query = source
+      .split(RegExp('^query ', multiLine: true))
+      .singleWhere((q) => q.startsWith('$operation('));
+  return '''
+query $query
+fragment BeaconModelWithHelpOfferUsers on beacon { id }
+fragment UserModel on user { id }
+''';
+}
 
 JsonObject picture([List<int>? bytes]) => {
   'name': 'garden.png',

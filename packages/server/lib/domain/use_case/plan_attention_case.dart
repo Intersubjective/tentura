@@ -64,18 +64,6 @@ class PlanAttentionCase extends UseCaseBase {
   Future<bool> _isAdmitted(String beaconId, String userId) =>
       _admission.effectiveAdmission(beaconId: beaconId, viewerId: userId);
 
-  /// Read existing receipts only. Viewing a Request never reconciles the Plan.
-  Future<List<PlanObligationReceipt>> obligationsFor({
-    required String beaconId,
-    required String viewerId,
-  }) async {
-    if (!await _isAdmitted(beaconId, viewerId)) return const [];
-    return [
-      for (final receipt in await _store.liveObligations(beaconId))
-        if (receipt.accountId == viewerId) receipt,
-    ];
-  }
-
   // ---------------------------------------------------------------- hooks
 
   /// A revision was written (save, restore, «Не успеваю», leave).

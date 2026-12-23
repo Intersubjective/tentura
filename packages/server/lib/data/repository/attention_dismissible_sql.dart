@@ -63,8 +63,12 @@ abstract final class AttentionDismissibleSql {
       "COALESCE(($alias.presentation_payload ->> 'eventType') = 'forwardHelped', false))";
 
   /// SQL values of the statuses that [BeaconStatus.allowsForward] accepts.
+  /// Sorted [BeaconStatus.openFamilyValues], as a named constant a raw SQL
+  /// read can interpolate.
   static final forwardableStatusList =
-      (BeaconStatus.openFamilyValues.toList()..sort()).join(', ');
+      '${BeaconStatus.open.smallintValue}, '
+      '${BeaconStatus.needsMoreHelp.smallintValue}, '
+      '${BeaconStatus.enoughHelp.smallintValue}';
 
   /// Visibility, responsibility scope and surface — the one definition.
   ///
@@ -169,12 +173,24 @@ eligible_pinned AS (
   /// spelling it out. `attention_active_attention_axis_pg_test.dart` asserts
   /// structurally that no caller writes `cleared_at IS NULL` by hand, and
   /// behaviourally that loosening this moves the number and the list together.
-  static String activeOptional(String alias) =>
-      'NOT $alias.requires_action AND $alias.cleared_at IS NULL';
+  static String activeOptional(String alias) => alias == 'v'
+      ? activeOptionalV
+      : 'NOT $alias.requires_action AND $alias.cleared_at IS NULL';
+
+  /// [activeOptional] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const activeOptionalV =
+      'NOT v.requires_action AND v.cleared_at IS NULL';
 
   /// An obligation still owed: `requires_action` and not yet settled (D02).
-  static String liveObligation(String alias) =>
-      '$alias.requires_action AND $alias.settlement_kind IS NULL';
+  static String liveObligation(String alias) => alias == 'v'
+      ? liveObligationV
+      : '$alias.requires_action AND $alias.settlement_kind IS NULL';
+
+  /// [liveObligation] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const liveObligationV =
+      'v.requires_action AND v.settlement_kind IS NULL';
 
   /// Active attention — what the **default list** on a surface shows.
   ///
@@ -224,7 +240,11 @@ eligible_pinned AS (
   /// m0189) and defaults to `'primary'`, so this narrows nothing for any
   /// receipt written before U11.
   static String primaryPlacement(String alias) =>
-      "$alias.placement = 'primary'";
+      alias == 'v' ? primaryPlacementV : "$alias.placement = 'primary'";
+
+  /// [primaryPlacement] for alias `v`, as a named constant a raw SQL read can
+  /// interpolate.
+  static const primaryPlacementV = "v.placement = 'primary'";
 
   /// A Post the receipt's account has muted in-app (`notification_beacon_mute`
   /// row, indefinite or not yet expired) hides its receipts, except

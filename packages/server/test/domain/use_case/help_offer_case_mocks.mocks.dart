@@ -680,6 +680,73 @@ class MockBeaconRepositoryPort extends _i1.Mock
           >);
 
   @override
+  _i3.Future<
+    ({
+      List<
+        ({
+          String displayName,
+          String? imageId,
+          String mime,
+          int sizeBytes,
+          String? storagePath,
+        })
+      >
+      attachments,
+      String body,
+    })
+  >
+  postContent(String? beaconId) =>
+      (super.noSuchMethod(
+            Invocation.method(#postContent, [beaconId]),
+            returnValue:
+                _i3.Future<
+                  ({
+                    List<
+                      ({
+                        String displayName,
+                        String? imageId,
+                        String mime,
+                        int sizeBytes,
+                        String? storagePath,
+                      })
+                    >
+                    attachments,
+                    String body,
+                  })
+                >.value((
+                  attachments:
+                      <
+                        ({
+                          String displayName,
+                          String? imageId,
+                          String mime,
+                          int sizeBytes,
+                          String? storagePath,
+                        })
+                      >[],
+                  body: _i12.dummyValue<String>(
+                    this,
+                    Invocation.method(#postContent, [beaconId]),
+                  ),
+                )),
+          )
+          as _i3.Future<
+            ({
+              List<
+                ({
+                  String displayName,
+                  String? imageId,
+                  String mime,
+                  int sizeBytes,
+                  String? storagePath,
+                })
+              >
+              attachments,
+              String body,
+            })
+          >);
+
+  @override
   _i3.Future<String> insertPostDraftAttachment({
     required String? beaconId,
     required ({
@@ -2895,22 +2962,27 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i3.Future<List<_i26.AdmittedRoomMentionParticipant>>);
 
   @override
-  _i3.Future<List<String>> activeBatonMessageIds({
+  _i3.Future<List<({String messageId, String? pollId})>> roomLinks({
     required String? beaconId,
     required String? viewerId,
+    required _i26.RoomLinkKind? kind,
     required int? limit,
     String? after,
   }) =>
       (super.noSuchMethod(
-            Invocation.method(#activeBatonMessageIds, [], {
+            Invocation.method(#roomLinks, [], {
               #beaconId: beaconId,
               #viewerId: viewerId,
+              #kind: kind,
               #limit: limit,
               #after: after,
             }),
-            returnValue: _i3.Future<List<String>>.value(<String>[]),
+            returnValue:
+                _i3.Future<List<({String messageId, String? pollId})>>.value(
+                  <({String messageId, String? pollId})>[],
+                ),
           )
-          as _i3.Future<List<String>>);
+          as _i3.Future<List<({String messageId, String? pollId})>>);
 
   @override
   _i3.Future<List<Map<String, Object?>>> listMessageHistory({

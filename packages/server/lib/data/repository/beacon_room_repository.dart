@@ -342,30 +342,33 @@ WHERE b.id = ANY($2::text[]) AND b.kind = 1
   );
 
   @override
-  Future<List<String>> activeBatonMessageIds({
+  Future<List<RoomLink>> roomLinks({
     required String beaconId,
     required String viewerId,
+    required RoomLinkKind kind,
     required int limit,
     String? after,
   }) async {
     final messages = _db.beaconRoomMessages;
     final query = _db.selectOnly(messages)
-      ..addColumns([messages.id])
+      ..addColumns([messages.id, messages.linkedPollingId])
       ..where(messages.beaconId.equals(beaconId))
       ..where(messages.threadItemId.isNull())
       ..where(_canReadNotice(viewerId))
-      ..where(
-        CustomExpression<bool>(
+      ..where(switch (kind) {
+        RoomLinkKind.poll => messages.linkedPollingId.isNotNull(),
+        RoomLinkKind.baton => CustomExpression<bool>(
           'beacon_room_message.id IN (SELECT message_id FROM public.beacon_room_baton '
           'WHERE status IN (${BatonStatus.collecting.smallintValue}, ${BatonStatus.taken.smallintValue}))',
         ),
-      )
+      })
       ..orderBy([OrderingTerm.asc(messages.id)])
       ..limit(limit);
     if (after != null) query.where(messages.id.isBiggerThanValue(after));
     return [
       for (final row in await query.get())
-        if (row.read(messages.id) case final String id) id,
+        if (row.read(messages.id) case final String id)
+          (messageId: id, pollId: row.read(messages.linkedPollingId)),
     ];
   }
 
@@ -2820,6 +2823,8 @@ ORDER BY seen.last_seen_at DESC
                   expression: e.createdAt,
                   mode: OrderingMode.desc,
                 ),
+                // Events of one transaction share their time.
+                (e) => OrderingTerm.desc(e.id),
               ])
               ..limit(limit))
             .get();

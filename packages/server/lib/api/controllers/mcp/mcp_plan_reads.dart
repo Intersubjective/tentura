@@ -35,9 +35,9 @@ extension _PlanReads on McpPeopleReads {
           id,
           viewer,
           page,
-          includeBatons: agent.principal.effectiveScopes.contains(
-            mcpDiscussionReadScope,
-          ),
+          discussionLinks: [
+            if (agent.principal.canReadDiscussion) RoomLinkKind.baton,
+          ],
         );
         return plan;
       },
@@ -145,23 +145,4 @@ extension _PlanReads on McpPeopleReads {
     outputFields: output.keys.toList(),
     outputProperties: output,
   );
-
-  Future<_Json> _planObligations(
-    String beaconId,
-    String viewerId,
-    _PageRequest page,
-  ) async {
-    final receipts = await _planAttention.obligationsFor(
-      beaconId: beaconId,
-      viewerId: viewerId,
-    );
-    final (:items, :nextCursor) = _page(page, receipts, (r) => r.receiptId);
-    return {
-      'items': [
-        for (final receipt in items)
-          {'kind': receipt.eventType.name, 'stepId': receipt.stepId},
-      ],
-      'nextCursor': nextCursor,
-    };
-  }
 }

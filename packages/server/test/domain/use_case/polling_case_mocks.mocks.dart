@@ -726,22 +726,27 @@ class MockBeaconRoomRepositoryPort extends _i1.Mock
           as _i2.Future<List<_i5.AdmittedRoomMentionParticipant>>);
 
   @override
-  _i2.Future<List<String>> activeBatonMessageIds({
+  _i2.Future<List<({String messageId, String? pollId})>> roomLinks({
     required String? beaconId,
     required String? viewerId,
+    required _i5.RoomLinkKind? kind,
     required int? limit,
     String? after,
   }) =>
       (super.noSuchMethod(
-            Invocation.method(#activeBatonMessageIds, [], {
+            Invocation.method(#roomLinks, [], {
               #beaconId: beaconId,
               #viewerId: viewerId,
+              #kind: kind,
               #limit: limit,
               #after: after,
             }),
-            returnValue: _i2.Future<List<String>>.value(<String>[]),
+            returnValue:
+                _i2.Future<List<({String messageId, String? pollId})>>.value(
+                  <({String messageId, String? pollId})>[],
+                ),
           )
-          as _i2.Future<List<String>>);
+          as _i2.Future<List<({String messageId, String? pollId})>>);
 
   @override
   _i2.Future<List<Map<String, Object?>>> listMessageHistory({

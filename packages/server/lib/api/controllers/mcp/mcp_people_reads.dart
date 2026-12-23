@@ -13,8 +13,10 @@ import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
+import 'package:tentura_server/consts/beacon_activity_event_consts.dart';
 import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
+import 'package:tentura_server/domain/attention/activity_target.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
 import 'package:tentura_server/domain/constellation/field_arrangement.dart';
@@ -31,6 +33,7 @@ import 'package:tentura_server/domain/entity/gql_public/forward_graph_result.dar
 import 'package:tentura_server/domain/entity/help_path_node.dart';
 import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordination_row.dart';
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
+import 'package:tentura_server/domain/entity/notification_kind.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
@@ -56,7 +59,6 @@ import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_forward_graph_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_help_offerer_forward_path_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
-import 'package:tentura_server/domain/use_case/plan_attention_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
 import 'package:tentura_server/domain/use_case/capability_case.dart';
 import 'package:tentura_server/domain/use_case/forward_inbound_query_case.dart';
@@ -88,12 +90,13 @@ import 'package:tentura_server/domain/util/search_words.dart';
 
 import '../capability_cues_json.dart';
 import '../tag_evidence_json.dart';
+import 'mcp_attention.dart' show activityTargetJson;
 import 'mcp_post_writes.dart';
-import 'mcp_read_output.dart' show mcpDiscussionReadScope;
 import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
+part 'mcp_activity_reads.dart';
 part 'mcp_child_reads.dart';
 part 'mcp_fact_reads.dart';
 part 'mcp_field_reads.dart';
@@ -165,7 +168,6 @@ final class McpPeopleReads {
     required this._facts,
     required this._savedFacts,
     required this._plans,
-    required this._planAttention,
     required this._coordination,
     required this._settings,
     required List<int> secret,
@@ -249,7 +251,6 @@ final class McpPeopleReads {
   final BeaconFactCardCase _facts;
   final SavedFactCase _savedFacts;
   final BeaconPlanCase _plans;
-  final PlanAttentionCase _planAttention;
   final CoordinationCase _coordination;
   final Uri _settings;
   final Hmac _cursorMac;
@@ -271,6 +272,7 @@ final class McpPeopleReads {
   static final _relations = AgentBeaconRelation.values.asNameMap();
 
   Map<String, McpPrincipalTool> get tools => {
+    ..._activityReads,
     ..._participantReads,
     ..._childReads,
     ..._factReads,
@@ -515,6 +517,14 @@ final class McpPeopleReads {
       },
       requiredFields: const ['request_id'],
       outputFields: const ['id', 'status', 'relation'],
+      outputProperties: {
+        for (final section in _RequestStateSection.values)
+          section.name: {
+            'type': section == _RequestStateSection.permissions
+                ? 'array'
+                : 'object',
+          },
+      },
     ),
     'tentura_discussion_read': _readTool(
       'Read discussion or Questions history without marking it read',
@@ -980,6 +990,7 @@ final class McpPeopleReads {
     final media = page(_RequestStateSection.media);
     final links = page(_RequestStateSection.links);
     final obligations = page(_RequestStateSection.obligations);
+    final activity = page(_RequestStateSection.activity);
     final viewerId = agent.user.id;
     final state = await _beacons.readRequestState(
       beaconId: beaconId,
@@ -1003,10 +1014,15 @@ final class McpPeopleReads {
             state,
             requirements,
           ),
-          _RequestStateSection.obligations => await _planObligations(
+          _RequestStateSection.obligations => await _requestObligations(
+            agent,
             beaconId,
-            viewerId,
             obligations,
+          ),
+          _RequestStateSection.activity => await _activityLog(
+            agent,
+            beaconId,
+            activity,
           ),
           _RequestStateSection.media => {
             ...await _requestMedia(beaconId, viewerId, media),
@@ -1019,6 +1035,9 @@ final class McpPeopleReads {
             beaconId,
             viewerId,
             links,
+            discussionLinks: [
+              if (agent.principal.canReadDiscussion) ...RoomLinkKind.values,
+            ],
           ),
           _RequestStateSection.timing => {
             'createdAt': state.createdAt.toIso8601String(),
@@ -1100,26 +1119,29 @@ final class McpPeopleReads {
   }
 
   /// Child Requests the viewer may read, in the order the Request screen
-  /// lists its active children.
+  /// lists its active children, then the [discussionLinks] of the Discussion.
   Future<_Json> _requestLinks(
     String beaconId,
     String viewerId,
     _PageRequest page, {
-    bool includeBatons = false,
+    required List<RoomLinkKind> discussionLinks,
   }) async {
-    // The signed continuation is either the hierarchy's opaque cursor or a
-    // Baton message ID after the last child (empty ID starts that section).
-    const batonPrefix = 'baton:';
+    // The signed continuation is either the hierarchy's opaque cursor or
+    // `<kind>:<message ID>` (an empty ID starts that kind).
     final after = page.after;
-    final batonPage = after != null && after.startsWith(batonPrefix);
-    final children = batonPage
+    final resumed = after == null
+        ? -1
+        : discussionLinks.indexWhere(
+            (kind) => after.startsWith('${kind.name}:'),
+          );
+    final children = resumed >= 0
         ? null
         : await _hierarchy.listChildren(
             parentBeaconId: beaconId,
             viewerId: viewerId,
             group: BeaconHierarchyChildGroup.active,
             first: page.limit,
-            after: page.after,
+            after: after,
           );
     final items = <_Json>[
       if (children != null)
@@ -1136,20 +1158,31 @@ final class McpPeopleReads {
           },
     ];
     var next = children?.nextCursor;
-    if (includeBatons && next == null) {
+    for (final (index, kind) in discussionLinks.indexed) {
+      if (next != null) break;
+      if (index < resumed) continue;
       final remaining = page.limit - items.length;
-      final cursor = batonPage ? after.substring(batonPrefix.length) : '';
-      final ids = await _room.activeBatonMessageIds(
+      final id = index == resumed
+          ? after?.substring(kind.name.length + 1)
+          : null;
+      final links = await _room.roomLinks(
         beaconId: beaconId,
         viewerId: viewerId,
-        after: cursor.isEmpty ? null : cursor,
+        kind: kind,
+        after: id == null || id.isEmpty ? null : id,
         limit: remaining + 1,
       );
-      for (final id in ids.take(remaining)) {
-        items.add({'kind': 'baton', 'messageId': id});
+      for (final link in links.take(remaining)) {
+        items.add({
+          'kind': kind.name,
+          'messageId': link.messageId,
+          'pollId': ?link.pollId,
+        });
       }
-      if (ids.length > remaining) {
-        next = '$batonPrefix${remaining == 0 ? '' : ids[remaining - 1]}';
+      if (links.length > remaining) {
+        next =
+            '${kind.name}:'
+            '${remaining == 0 ? '' : links[remaining - 1].messageId}';
       }
     }
     return {
@@ -1851,7 +1884,8 @@ enum _RequestStateSection {
   timing(paged: false),
   obligations(paged: true),
   permissions(paged: false),
-  links(paged: true);
+  links(paged: true),
+  activity(paged: true);
 
   const _RequestStateSection({required this.paged});
 

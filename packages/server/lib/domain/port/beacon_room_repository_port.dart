@@ -233,9 +233,11 @@ abstract class BeaconRoomRepositoryPort {
     String beaconId,
   );
 
-  Future<List<String>> activeBatonMessageIds({
+  /// Discussion messages that carry an active Baton or a Poll, by message id.
+  Future<List<RoomLink>> roomLinks({
     required String beaconId,
     required String viewerId,
+    required RoomLinkKind kind,
     required int limit,
     String? after,
   });
