@@ -16,7 +16,7 @@ void main() {
         tester,
         surface: kPhoneSurface,
         locale: const Locale('ru'),
-        beacon: fixturePost(viewerCanForward: false).copyWith(
+        beacon: fixturePost().copyWith(
           status: BeaconStatus.closed,
           expiresAt: postFixtureCreatedAt.subtract(const Duration(days: 1)),
         ),
