@@ -35,6 +35,7 @@ class BeaconChildCreateResult {
     this.beaconId,
     this.beacon,
     this.budResult,
+    this.copiedFactIds = const [],
   });
 
   final BeaconChildCommandOutcome outcome;
@@ -43,6 +44,9 @@ class BeaconChildCreateResult {
 
   /// Set for a Post parent (`createChildUnderPost`): the stored bud result.
   final Map<String, Object?>? budResult;
+
+  /// Source facts whose copies came along into the child.
+  final List<String> copiedFactIds;
 }
 
 /// Parent beacon facts required for child create/publish validation.

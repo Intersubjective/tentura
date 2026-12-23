@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls) and `c02_pg_test.dart` (Batons and Together). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together) and `h01_pg_test.dart` (child Requests). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,16 +54,16 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 226 |
-| partial | 50 |
-| missing | 94 |
+| full | 230 |
+| partial | 51 |
+| missing | 89 |
 | excluded | 123 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 201, partial 33, missing 84, excluded 19
+- GraphQL: full 205, partial 34, missing 79, excluded 19
 - REST/media: full 8, partial 2, missing 2, excluded 45
 - non-GQL: full 12, partial 15, missing 8, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
@@ -316,6 +316,18 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/c01_pg_test.dart`
 All six use `discussions.write` and `RoomBatonCase`. Only the author can edit, cancel or select. A named partner can still decline after leaving. `tentura_discussion_read` exposes only the app's projection for that viewer; selection does not edit the Plan.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/c02_pg_test.dart` (HTTP MCP, PostgreSQL, app reads and competing selections, access loss, replay, receipts, realtime cancellation, reply, Fact and Plan links, schemas and guides).
+
+## H01 Create and navigate child Requests
+
+- `gql.BeaconChildCreate` partial: `tentura_request_create_child` (requests.write) saves a private child draft through `BeaconChildCreateCase`, with independent copies of selected parent Facts; `tentura_request_publish` publishes it. Creating a child from a Discussion message waits for H02.
+- `gql.BeaconChildPreview` full: `tentura_request_child_preview` (tentura.read) returns the app's preview of a published child.
+- `gql.BeaconChildren` full: `tentura_request_descendants` (tentura.read) pages direct children by group, newest first.
+- `gql.BeaconHierarchyCapabilities` full: `tentura_request_hierarchy_capabilities` (tentura.read) returns the app's list and create hints.
+- `gql.BeaconParentReference` full: `tentura_request_parent` (tentura.read) returns the guarded parent link.
+
+An unknown, hidden or foreign draft Request gets the same `request_unavailable` from every tool; a parent the caller belongs to but that is not open gives `parent_not_coordinatable`. Children under a Post are H02.
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/h01_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL comparison, Fact copies, replay, refusals, publication, Plan links, completion under an open parent, schemas, inventory and guides).
 
 ## R05 Complete Request media and lifecycle
 
@@ -585,17 +597,10 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 - `gql.BeaconFactCardUnsave` missing: Beacon Fact Card Unsave (mutation, beacon_threads)
 - `gql.BeaconFactCopyDestinations` missing: Beacon Fact Copy Destinations (query, beacon_threads)
 
-### H01 Create and navigate child Requests
-
-- `gql.BeaconChildCreate` missing: Beacon Child Create (mutation, beacon)
-- `gql.BeaconChildPreview` missing: Beacon Child Preview (query, beacon)
-- `gql.BeaconChildren` missing: Beacon Children (query, beacon)
-- `gql.BeaconHierarchyCapabilities` missing: Beacon Hierarchy Capabilities (query, beacon)
-- `gql.BeaconParentReference` missing: Beacon Parent Reference (query, beacon)
-
 ### H02 Fork work and grow Requests from Posts
 
 - `gql.BeaconBudObservers` missing: Beacon Bud Observers (query, beacon)
+- `gql.BeaconChildCreate` partial: Beacon Child Create (mutation, beacon)
 - `gql.BeaconFork` missing: Beacon Fork (mutation, beacon)
 - `gql.BeaconPromotionSource` missing: Beacon Promotion Source (query, beacon)
 - `gql.PostBudFromPost` missing: Post Bud From Post (mutation, beacon)

@@ -46,6 +46,20 @@ A save can be `applied`, `merged` with other changes or a `noop`. On `conflict`,
 
 For `invalid_plan`, check the IDs, titles, times and 100-step limit. For `step_unavailable`, `plan_action_stale` or `revision_not_found`, refresh the Plan or history before proceeding. For `assignee_unavailable`, choose an admitted member. Stop on `request_unavailable` or `plan_not_editable`. For `rate_limited`, wait before retrying (at most 20 revisions per person in 60 seconds).
 
+## Child Requests
+
+A child Request splits off part of a larger one and has its own people, Discussion and outcome. Check `tentura_request_hierarchy_capabilities` with the parent's `request_id` first: `canCreateChild` is true only for admitted members while the parent is open, and `denialCode` says why not.
+
+With `requests.write`, call `tentura_request_create_child` with a fresh `operation_id`, `parent_request_id`, `title` and `description`. You can add `needs`, `primary_need`, `start_at` and `end_at`. To bring parent Facts along, list up to 20 in `fact_ids`: each becomes an independent, Discussion-only copy. Facts you cannot read are skipped, so compare `copied_fact_ids` with your list and tell the user what is missing. The result is a private draft. After approval, publish it with `tentura_request_publish`: this posts one notice in the parent's Discussion. On `parent_not_coordinatable` the parent is closed or not published. On `request_unavailable` you are not admitted to it.
+
+With `tentura.read`:
+
+- `tentura_request_descendants` lists the direct children of a `request_id`, newest first. Choose the `group`: `active` (default), `finished` or `deleted` (no title), and page with `limit` and `cursor`. Pass a child's ID to go one level deeper.
+- `tentura_request_child_preview` shows a published child's text, owner, needs and number of admitted helpers.
+- `tentura_request_parent` leads back up. Its `state` is `available` with the parent's `id` and `title`, `none` for a top-level Request, or `unavailable` when you may not see the parent.
+
+Published children also appear in the `links` of the parent's Plan. Closing a child does not close its parent.
+
 ## Managing a forward
 
 Use `tentura.read` for the two lists below and `requests.write` for changes. Choose one target the user approved. Use a new `operation_id` for each change and reuse it with identical arguments on retry. If confirmation is requested, show the effect and wait for approval.

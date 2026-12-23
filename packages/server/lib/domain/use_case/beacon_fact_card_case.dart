@@ -272,9 +272,26 @@ final class BeaconFactCardCase extends UseCaseBase {
         continue;
       }
       for (final imageId in copy.newImageIds) {
-        await _tasksRepository.scheduleImageHashNonFatal(imageId, logger: logger);
+        await _tasksRepository.scheduleImageHashNonFatal(
+          imageId,
+          logger: logger,
+        );
       }
     }
+  }
+
+  /// Which of [sourceFactCardIds] have a live copy in [destinationBeaconId],
+  /// in the given order.
+  Future<List<String>> copiedSources({
+    required String destinationBeaconId,
+    required List<String> sourceFactCardIds,
+  }) async {
+    if (sourceFactCardIds.isEmpty) return const [];
+    final copies = await _facts.liveCopiesByOrigin(
+      beaconId: destinationBeaconId,
+      originFactCardIds: sourceFactCardIds,
+    );
+    return sourceFactCardIds.where(copies.containsKey).toList();
   }
 
   /// Plan §5.2 `prepareCopies`: authorises and snapshots each source fact

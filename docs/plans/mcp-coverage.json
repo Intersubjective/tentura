@@ -90,7 +90,8 @@
     "assignee_unavailable",
     "invalid_request_media",
     "attachment_not_image",
-    "attachment_inline_required"
+    "attachment_inline_required",
+    "parent_not_coordinatable"
   ],
   "restrictions": [
     "scope",
@@ -2374,7 +2375,8 @@
         "operation_in_progress",
         "rate_limited",
         "request_unavailable",
-        "draft_changed"
+        "draft_changed",
+        "parent_not_coordinatable"
       ]
     },
     "tentura_request_reopen": {
@@ -3299,6 +3301,73 @@
         "rate_limited",
         "invalid_request"
       ]
+    },
+    "tentura_request_create_child": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "parent_not_coordinatable",
+        "invalid_request",
+        "invalid_request_title"
+      ]
+    },
+    "tentura_request_child_preview": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_descendants": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_hierarchy_capabilities": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_parent": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
     }
   },
   "rows": [
@@ -4056,15 +4125,24 @@
       "operation": "BeaconChildCreate",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_hierarchy.dart#MutationBeaconHierarchy.beaconChildCreate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconChildCreate in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql",
-      "outputSchema": "selection set of BeaconChildCreate (beaconChildCreate) in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H01",
-      "testPath": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon_hierarchy.dart#MutationBeaconHierarchy.beaconChildCreate; MCP tentura_request_create_child (packages/server/lib/api/controllers/mcp/mcp_child_writes.dart#_ChildWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation BeaconChildCreate in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql; tools/list inputSchema of tentura_request_create_child",
+      "outputSchema": "selection set of BeaconChildCreate (beaconChildCreate) in packages/client/lib/features/beacon/data/gql/beacon_child_create.graphql; tools/list outputSchema of tentura_request_create_child",
+      "tools": [
+        "tentura_request_create_child"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "partial",
+      "owner": "H02",
+      "testPath": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "Creating a child from a Discussion message (sourceMessageId) is not offered yet: H02 owns the promotion-source read it needs. tentura_request_publish publishes the draft."
     },
     {
       "id": "gql.BeaconChildPreview",
@@ -4073,15 +4151,22 @@
       "operation": "BeaconChildPreview",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconChildPreview",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconChildPreview in packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql",
-      "outputSchema": "selection set of BeaconChildPreview (beaconChildPreview) in packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H01",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconChildPreview; MCP tentura_request_child_preview (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconChildPreview in packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql; tools/list inputSchema of tentura_request_child_preview",
+      "outputSchema": "selection set of BeaconChildPreview (beaconChildPreview) in packages/client/lib/features/beacon/data/gql/beacon_child_preview.graphql; tools/list outputSchema of tentura_request_child_preview",
+      "tools": [
+        "tentura_request_child_preview"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_navigation_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconChildren",
@@ -4090,15 +4175,22 @@
       "operation": "BeaconChildren",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconChildren",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconChildren in packages/client/lib/features/beacon/data/gql/beacon_children.graphql",
-      "outputSchema": "selection set of BeaconChildren (beaconChildren) in packages/client/lib/features/beacon/data/gql/beacon_children.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H01",
-      "testPath": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconChildren; MCP tentura_request_descendants (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconChildren in packages/client/lib/features/beacon/data/gql/beacon_children.graphql; tools/list inputSchema of tentura_request_descendants",
+      "outputSchema": "selection set of BeaconChildren (beaconChildren) in packages/client/lib/features/beacon/data/gql/beacon_children.graphql; tools/list outputSchema of tentura_request_descendants",
+      "tools": [
+        "tentura_request_descendants"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_descendants_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconClose",
@@ -4709,15 +4801,22 @@
       "operation": "BeaconHierarchyCapabilities",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconHierarchyCapabilities",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconHierarchyCapabilities in packages/client/lib/features/beacon/data/gql/beacon_hierarchy_capabilities.graphql",
-      "outputSchema": "selection set of BeaconHierarchyCapabilities (beaconHierarchyCapabilities) in packages/client/lib/features/beacon/data/gql/beacon_hierarchy_capabilities.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H01",
-      "testPath": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconHierarchyCapabilities; MCP tentura_request_hierarchy_capabilities (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconHierarchyCapabilities in packages/client/lib/features/beacon/data/gql/beacon_hierarchy_capabilities.graphql; tools/list inputSchema of tentura_request_hierarchy_capabilities",
+      "outputSchema": "selection set of BeaconHierarchyCapabilities (beaconHierarchyCapabilities) in packages/client/lib/features/beacon/data/gql/beacon_hierarchy_capabilities.graphql; tools/list outputSchema of tentura_request_hierarchy_capabilities",
+      "tools": [
+        "tentura_request_hierarchy_capabilities"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_navigation_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconInvolvementData",
@@ -5005,15 +5104,22 @@
       "operation": "BeaconParentReference",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconParentReference",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconParentReference in packages/client/lib/features/beacon/data/gql/beacon_parent_reference.graphql",
-      "outputSchema": "selection set of BeaconParentReference (beaconParentReference) in packages/client/lib/features/beacon/data/gql/beacon_parent_reference.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H01",
-      "testPath": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconParentReference; MCP tentura_request_parent (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconParentReference in packages/client/lib/features/beacon/data/gql/beacon_parent_reference.graphql; tools/list inputSchema of tentura_request_parent",
+      "outputSchema": "selection set of BeaconParentReference (beaconParentReference) in packages/client/lib/features/beacon/data/gql/beacon_parent_reference.graphql; tools/list outputSchema of tentura_request_parent",
+      "tools": [
+        "tentura_request_parent"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_navigation_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconParticipantList",

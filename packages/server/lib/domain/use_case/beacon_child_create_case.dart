@@ -34,6 +34,10 @@ final class _PromotionRaceLost implements Exception {
   final String existingChildBeaconId;
 }
 
+/// Inserts the prepared fact copies into the new child; answers the ids of
+/// the source facts that were copied.
+typedef _InsertFactCopies = Future<List<String>> Function(String childBeaconId);
+
 /// Authorized nested child create/publish command (§3.4).
 @Singleton(as: BeaconChildCreatePort, order: 2)
 final class BeaconChildCreateCase extends UseCaseBase
@@ -66,14 +70,17 @@ final class BeaconChildCreateCase extends UseCaseBase
   final PostLockPort? _postLock;
   final PostBudPort? _postBud;
 
-  /// Copies the Post facts ticked in a bud (plan §5.7); nullable for test
-  /// construction.
+  /// Copies the parent's ticked facts into the child (plan §5.7); nullable
+  /// for test construction.
   final BeaconFactCardCase? _factCards;
 
   /// Prefix of a bud command's `normalized_input_hash` (Arch §2.6), so a
   /// `clientCommandId` reused across the two endpoints conflicts.
   static const budInputHashPrefix = 'bud:';
 
+  /// [factIds] are parent facts to bring along: each one the actor may copy
+  /// lands in the child as a copy; any other is skipped (R1).
+  @override
   Future<BeaconChildCreateResult> createChild({
     required String actorUserId,
     required String parentBeaconId,
@@ -91,6 +98,7 @@ final class BeaconChildCreateCase extends UseCaseBase
     Coordinates? coordinates,
     String? addressLabel,
     required bool draft,
+    List<String> factIds = const [],
   }) async {
     final trimmedCommandId = clientCommandId.trim();
     if (trimmedCommandId.isEmpty) {
@@ -121,6 +129,7 @@ final class BeaconChildCreateCase extends UseCaseBase
       BeaconCreationPolicy.assertPublishTitle(normalizedTitle);
     }
 
+    final ticked = _tickedFacts(factIds);
     final normalizedInputHash = _normalizedInputHash(
       parentBeaconId: parentBeaconId,
       sourceMessageId: normalizedSourceMessageId,
@@ -136,6 +145,7 @@ final class BeaconChildCreateCase extends UseCaseBase
       startAt: startAt?.toUtc().toIso8601String(),
       endAt: endAt?.toUtc().toIso8601String(),
       addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
+      extra: {if (ticked.isNotEmpty) 'factIds': ticked},
     );
 
     final creationContext = isPromotion
@@ -145,137 +155,154 @@ final class BeaconChildCreateCase extends UseCaseBase
           )
         : BeaconCreationContextChild(parentBeaconId: parentBeaconId);
 
-    try {
-      return await _attention!.runAction(
-        actorUserId: actorUserId,
-        action: (transaction) async {
-          await _hierarchyRepository.lockMutationScope();
+    Future<BeaconChildCreateResult> create(_InsertFactCopies insertCopies) =>
+        _attention!.runAction(
+          actorUserId: actorUserId,
+          action: (transaction) async {
+            await _hierarchyRepository.lockMutationScope();
 
-          final prior = await _commands.findCommand(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-          );
-          if (prior != null) {
-            if (prior.deleted) {
-              throw const BeaconChildCommandGoneException();
+            final prior = await _commands.findCommand(
+              actorUserId: actorUserId,
+              clientCommandId: trimmedCommandId,
+            );
+            if (prior != null) {
+              if (prior.deleted) {
+                throw const BeaconChildCommandGoneException();
+              }
+              if (prior.normalizedInputHash != normalizedInputHash) {
+                throw const BeaconChildCommandConflictException();
+              }
+              await _lockCreateScope(
+                actorUserId: actorUserId,
+                clientCommandId: trimmedCommandId,
+                parentBeaconId: parentBeaconId,
+                sourceMessageId: normalizedSourceMessageId,
+                childBeaconId: prior.resultBeaconId,
+              );
+              await _assertParentCreateAllowed(
+                actorUserId: actorUserId,
+                parentBeaconId: parentBeaconId,
+              );
+              return _replayPriorCommand(
+                actorUserId: actorUserId,
+                prior: prior,
+                factIds: ticked,
+              );
             }
-            if (prior.normalizedInputHash != normalizedInputHash) {
-              throw const BeaconChildCommandConflictException();
-            }
+
+            // The limit gates new commands only; a replay returns its result.
+            await _enforceCreateRateLimit(actorUserId);
             await _lockCreateScope(
               actorUserId: actorUserId,
               clientCommandId: trimmedCommandId,
               parentBeaconId: parentBeaconId,
               sourceMessageId: normalizedSourceMessageId,
-              childBeaconId: prior.resultBeaconId,
             );
             await _assertParentCreateAllowed(
               actorUserId: actorUserId,
               parentBeaconId: parentBeaconId,
             );
-            return _replayPriorCommand(
-              actorUserId: actorUserId,
-              prior: prior,
-            );
-          }
 
-          // The limit gates new commands only; a replay returns its result.
-          await _enforceCreateRateLimit(actorUserId);
-          await _lockCreateScope(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-            parentBeaconId: parentBeaconId,
-            sourceMessageId: normalizedSourceMessageId,
-          );
-          await _assertParentCreateAllowed(
-            actorUserId: actorUserId,
-            parentBeaconId: parentBeaconId,
-          );
+            BeaconPromotionSourceFacts? sourceFacts;
+            if (isPromotion) {
+              sourceFacts = await _loadEligibleSourceFacts(
+                parentBeaconId: parentBeaconId,
+                sourceMessageId: normalizedSourceMessageId!,
+              );
+              normalizedDescription =
+                  BeaconCreationPolicy.normalizeChildDescription(
+                    sourceFacts.body,
+                  );
+            } else if (!draft) {
+              BeaconCreationPolicy.assertPublishTitle(normalizedTitle);
+            }
 
-          BeaconPromotionSourceFacts? sourceFacts;
-          if (isPromotion) {
-            sourceFacts = await _loadEligibleSourceFacts(
+            if (!draft && isPromotion) {
+              final existingChildId = await _commands
+                  .findPublishedChildForSourceMessage(
+                    sourceMessageId: normalizedSourceMessageId!,
+                  );
+              if (existingChildId != null) {
+                return _recordAndReturnAlreadyPromoted(
+                  actorUserId: actorUserId,
+                  clientCommandId: trimmedCommandId,
+                  normalizedInputHash: normalizedInputHash,
+                  creationContext: creationContext,
+                  existingChildBeaconId: existingChildId,
+                );
+              }
+            }
+
+            final child = await _beaconRepository.createChildBeacon(
+              authorId: actorUserId,
               parentBeaconId: parentBeaconId,
-              sourceMessageId: normalizedSourceMessageId!,
+              title: normalizedTitle,
+              description: normalizedDescription,
+              context: BeaconCreationPolicy.trimOrNull(context),
+              latitude: coordinates?.lat,
+              longitude: coordinates?.long,
+              startAt: startAt,
+              endAt: endAt,
+              tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
+              needs: normalizedNeeds,
+              primaryNeedSlug: resolvedPrimary,
+              addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
+              draft: draft,
             );
-            normalizedDescription =
-                BeaconCreationPolicy.normalizeChildDescription(
-                  sourceFacts.body,
-                );
-          } else if (!draft) {
-            BeaconCreationPolicy.assertPublishTitle(normalizedTitle);
-          }
 
-          if (!draft && isPromotion) {
-            final existingChildId = await _commands
-                .findPublishedChildForSourceMessage(
-                  sourceMessageId: normalizedSourceMessageId!,
-                );
-            if (existingChildId != null) {
-              return _recordAndReturnAlreadyPromoted(
-                actorUserId: actorUserId,
-                clientCommandId: trimmedCommandId,
-                normalizedInputHash: normalizedInputHash,
-                creationContext: creationContext,
-                existingChildBeaconId: existingChildId,
+            if (isPromotion) {
+              await _commands.upsertDraftPromotion(
+                childBeaconId: child.id,
+                parentBeaconId: parentBeaconId,
+                sourceMessageId: normalizedSourceMessageId,
+                promoterUserId: actorUserId,
               );
             }
-          }
 
-          final child = await _beaconRepository.createChildBeacon(
-            authorId: actorUserId,
-            parentBeaconId: parentBeaconId,
-            title: normalizedTitle,
-            description: normalizedDescription,
-            context: BeaconCreationPolicy.trimOrNull(context),
-            latitude: coordinates?.lat,
-            longitude: coordinates?.long,
-            startAt: startAt,
-            endAt: endAt,
-            tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-            needs: normalizedNeeds,
-            primaryNeedSlug: resolvedPrimary,
-            addressLabel: BeaconCreationPolicy.trimOrNull(addressLabel),
-            draft: draft,
-          );
+            var outcome = BeaconChildCommandOutcome.created;
+            var resultBeacon = child;
 
-          if (isPromotion) {
-            await _commands.upsertDraftPromotion(
-              childBeaconId: child.id,
-              parentBeaconId: parentBeaconId,
-              sourceMessageId: normalizedSourceMessageId,
-              promoterUserId: actorUserId,
-            );
-          }
+            if (!draft) {
+              resultBeacon = await _publishChildInTransaction(
+                transaction: transaction,
+                actorUserId: actorUserId,
+                child: child,
+                parentBeaconId: parentBeaconId,
+                sourceMessageId: normalizedSourceMessageId,
+              );
+            }
+            final copiedFactIds = await insertCopies(child.id);
 
-          var outcome = BeaconChildCommandOutcome.created;
-          var resultBeacon = child;
-
-          if (!draft) {
-            resultBeacon = await _publishChildInTransaction(
-              transaction: transaction,
+            await _commands.recordCreateOutcome(
               actorUserId: actorUserId,
-              child: child,
-              parentBeaconId: parentBeaconId,
-              sourceMessageId: normalizedSourceMessageId,
+              clientCommandId: trimmedCommandId,
+              normalizedInputHash: normalizedInputHash,
+              creationContext: creationContext,
+              outcome: outcome,
+              resultBeaconId: resultBeacon.id,
             );
-          }
 
-          await _commands.recordCreateOutcome(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-            normalizedInputHash: normalizedInputHash,
-            creationContext: creationContext,
-            outcome: outcome,
-            resultBeaconId: resultBeacon.id,
-          );
+            return BeaconChildCreateResult(
+              outcome: outcome,
+              beaconId: resultBeacon.id,
+              beacon: resultBeacon,
+              copiedFactIds: copiedFactIds,
+            );
+          },
+        );
 
-          return BeaconChildCreateResult(
-            outcome: outcome,
-            beaconId: resultBeacon.id,
-            beacon: resultBeacon,
-          );
-        },
+    try {
+      return await _withFactCopies(
+        actorUserId: actorUserId,
+        clientCommandId: trimmedCommandId,
+        parentBeaconId: parentBeaconId,
+        factIds: ticked,
+        // Refuse before any file is copied; [create] checks again under lock.
+        assertAllowed: () => _assertParentCreateAllowed(
+          actorUserId: actorUserId,
+          parentBeaconId: parentBeaconId,
+        ),
+        create: create,
       );
     } on _PromotionRaceLost catch (race) {
       return _alreadyPromotedResult(
@@ -413,9 +440,7 @@ final class BeaconChildCreateCase extends UseCaseBase
       addressLabel,
     );
 
-    // De-duplicated and sorted, and hashed only when non-empty, so a bud
-    // recorded before facts could be ticked keeps its hash (plan §5.7).
-    final ticked = factIds.toSet().toList()..sort();
+    final ticked = _tickedFacts(factIds);
     final hashedBudInput = ticked.isEmpty
         ? budInput
         : {...budInput, 'factIds': ticked};
@@ -449,159 +474,138 @@ final class BeaconChildCreateCase extends UseCaseBase
             sourceMessageId: normalizedSourceMessageId,
           );
 
-    // Fact copies are prepared (blobs re-stored) outside the transaction;
-    // a replay prepares nothing (plan §5.7 steps 2–3).
-    final factCards = _factCards;
-    var prepared = const <PreparedFactCopy>[];
-    if (factCards != null &&
-        ticked.isNotEmpty &&
-        await _commands.findCommand(
+    Future<BeaconChildCreateResult> create(_InsertFactCopies insertCopies) =>
+        _attention!.runAction(
+          actorUserId: actorUserId,
+          action: (transaction) async {
+            await _hierarchyRepository.lockMutationScope();
+
+            // Replay before any parent assert (Arch §2.6).
+            final prior = await _commands.findCommand(
               actorUserId: actorUserId,
               clientCommandId: trimmedCommandId,
-            ) ==
-            null) {
-      prepared = (await factCards.prepareCopies(
-        sourceFactCardIds: ticked,
-        actorUserId: actorUserId,
-        skipUnavailable: true,
-        requiredSourceBeaconId: postId,
-      )).prepared;
-    }
-    var insertedIds = const <String>[];
-
-    final BeaconChildCreateResult result;
-    try {
-      result = await _attention!.runAction(
-        actorUserId: actorUserId,
-        action: (transaction) async {
-          await _hierarchyRepository.lockMutationScope();
-
-          // Replay before any parent assert (Arch §2.6).
-          final prior = await _commands.findCommand(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-          );
-          if (prior != null) {
-            return _replayPriorBud(
-              actorUserId: actorUserId,
-              prior: prior,
-              normalizedInputHash: normalizedInputHash,
             );
-          }
+            if (prior != null) {
+              return _replayPriorBud(
+                actorUserId: actorUserId,
+                prior: prior,
+                normalizedInputHash: normalizedInputHash,
+              );
+            }
 
-          // The limit gates new commands only; a replay returns its result.
-          await _enforceCreateRateLimit(actorUserId);
-          await _postLock!.lockForPostMutation(postId);
-          await _lockCreateScope(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-            parentBeaconId: postId,
-          );
-          await _assertPostParentBudAllowed(
-            actorUserId: actorUserId,
-            postId: postId,
-          );
-          if (normalizedSourceMessageId != null) {
-            await _loadOwnBudSource(
+            // The limit gates new commands only; a replay returns its result.
+            await _enforceCreateRateLimit(actorUserId);
+            await _postLock!.lockForPostMutation(postId);
+            await _lockCreateScope(
+              actorUserId: actorUserId,
+              clientCommandId: trimmedCommandId,
+              parentBeaconId: postId,
+            );
+            await _assertPostParentBudAllowed(
               actorUserId: actorUserId,
               postId: postId,
-              sourceMessageId: normalizedSourceMessageId,
             );
-          }
+            if (normalizedSourceMessageId != null) {
+              await _loadOwnBudSource(
+                actorUserId: actorUserId,
+                postId: postId,
+                sourceMessageId: normalizedSourceMessageId,
+              );
+            }
 
-          final created = await _beaconRepository.createChildBeacon(
-            authorId: actorUserId,
-            parentBeaconId: postId,
-            title: normalizedTitle,
-            description: normalizedDescription,
-            context: normalizedContext,
-            latitude: coordinates?.lat,
-            longitude: coordinates?.long,
-            startAt: startAt,
-            endAt: endAt,
-            tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
-            needs: normalizedNeeds,
-            primaryNeedSlug: resolvedPrimary,
-            addressLabel: normalizedAddressLabel,
-            isDiscoverable: isDiscoverable,
-            draft: false,
-          );
-          // Unbound source: many buds per Post (and per message) are allowed.
-          await _commands.upsertDraftPromotion(
-            childBeaconId: created.id,
-            parentBeaconId: postId,
-            sourceMessageId: null,
-            promoterUserId: actorUserId,
-          );
-          final child = await _publishChildInTransaction(
-            transaction: transaction,
-            actorUserId: actorUserId,
-            child: created,
-            parentBeaconId: postId,
-            sourceMessageId: null,
-            bindPromotion: true,
-            withNotice: false,
-          );
-          if (factCards != null && prepared.isNotEmpty) {
-            // The child is live, so the copies are announced in it.
-            insertedIds = await factCards.insertPreparedCopies(
-              destinationBeaconId: child.id,
+            final created = await _beaconRepository.createChildBeacon(
+              authorId: actorUserId,
+              parentBeaconId: postId,
+              title: normalizedTitle,
+              description: normalizedDescription,
+              context: normalizedContext,
+              latitude: coordinates?.lat,
+              longitude: coordinates?.long,
+              startAt: startAt,
+              endAt: endAt,
+              tags: (tags?.isEmpty ?? true) ? null : tags?.split(',').toSet(),
+              needs: normalizedNeeds,
+              primaryNeedSlug: resolvedPrimary,
+              addressLabel: normalizedAddressLabel,
+              isDiscoverable: isDiscoverable,
+              draft: false,
+            );
+            // Unbound source: many buds per Post (and per message) are allowed.
+            await _commands.upsertDraftPromotion(
+              childBeaconId: created.id,
+              parentBeaconId: postId,
+              sourceMessageId: null,
+              promoterUserId: actorUserId,
+            );
+            final child = await _publishChildInTransaction(
+              transaction: transaction,
               actorUserId: actorUserId,
-              prepared: prepared,
+              child: created,
+              parentBeaconId: postId,
+              sourceMessageId: null,
+              bindPromotion: true,
+              withNotice: false,
             );
-          }
+            // The child is live, so the copies are announced in it.
+            final copiedFactIds = await insertCopies(child.id);
 
-          final staged =
-              await stage?.call(
-                PostParentStageContext(
-                  transaction: transaction,
-                  actorUserId: actorUserId,
-                  postId: postId,
-                  sourceMessageId: normalizedSourceMessageId,
-                  child: child,
-                ),
-              ) ??
-              const PostParentStageResult();
+            final staged =
+                await stage?.call(
+                  PostParentStageContext(
+                    transaction: transaction,
+                    actorUserId: actorUserId,
+                    postId: postId,
+                    sourceMessageId: normalizedSourceMessageId,
+                    child: child,
+                  ),
+                ) ??
+                const PostParentStageResult();
 
-          // The Post room notice is separate from the stage's receipts.
-          await _commands.insertChildCreationNotice(
-            parentBeaconId: postId,
-            childBeaconId: child.id,
-            sourceMessageId: normalizedSourceMessageId,
-            actorUserId: actorUserId,
-            title: normalizedTitle,
-            invitedCount: staged.invitedCount,
-          );
-          await staged.afterNotice?.call();
+            // The Post room notice is separate from the stage's receipts.
+            await _commands.insertChildCreationNotice(
+              parentBeaconId: postId,
+              childBeaconId: child.id,
+              sourceMessageId: normalizedSourceMessageId,
+              actorUserId: actorUserId,
+              title: normalizedTitle,
+              invitedCount: staged.invitedCount,
+            );
+            await staged.afterNotice?.call();
 
-          final budResult = PostBudResultJson.build(
-            outcome: PostBudResultJson.outcomeCreated,
-            childBeaconId: child.id,
-            invitees: staged.invitees,
-          );
-          await _commands.recordCreateOutcome(
-            actorUserId: actorUserId,
-            clientCommandId: trimmedCommandId,
-            normalizedInputHash: normalizedInputHash,
-            creationContext: creationContext,
-            outcome: BeaconChildCommandOutcome.created,
-            resultBeaconId: child.id,
-            budResult: budResult,
-          );
-          return BeaconChildCreateResult(
-            outcome: BeaconChildCommandOutcome.created,
-            beaconId: child.id,
-            beacon: child,
-            budResult: budResult,
-          );
-        },
+            final budResult = PostBudResultJson.build(
+              outcome: PostBudResultJson.outcomeCreated,
+              childBeaconId: child.id,
+              invitees: staged.invitees,
+            );
+            await _commands.recordCreateOutcome(
+              actorUserId: actorUserId,
+              clientCommandId: trimmedCommandId,
+              normalizedInputHash: normalizedInputHash,
+              creationContext: creationContext,
+              outcome: BeaconChildCommandOutcome.created,
+              resultBeaconId: child.id,
+              budResult: budResult,
+            );
+            return BeaconChildCreateResult(
+              outcome: BeaconChildCommandOutcome.created,
+              beaconId: child.id,
+              beacon: child,
+              budResult: budResult,
+              copiedFactIds: copiedFactIds,
+            );
+          },
+        );
+
+    try {
+      return await _withFactCopies(
+        actorUserId: actorUserId,
+        clientCommandId: trimmedCommandId,
+        parentBeaconId: postId,
+        factIds: ticked,
+        create: create,
       );
     } on _PromotionRaceLost catch (race) {
       // Unreachable while the Post lock serializes buds; kept for parity.
-      await factCards?.compensatePreparedCopies(
-        prepared,
-        actorUserId: actorUserId,
-      );
       final result = await _alreadyPromotedResult(
         actorUserId: actorUserId,
         existingChildBeaconId: race.existingChildBeaconId,
@@ -614,27 +618,76 @@ final class BeaconChildCreateCase extends UseCaseBase
           childBeaconId: result.beaconId,
         ),
       );
+    }
+  }
+
+  /// De-duplicated and sorted, and hashed only when non-empty, so a command
+  /// recorded before facts could be ticked keeps its hash (plan §5.7).
+  static List<String> _tickedFacts(List<String> factIds) =>
+      factIds.toSet().toList()..sort();
+
+  /// Runs [create] with copies of the ticked parent facts. The copies are
+  /// prepared (blobs re-stored) outside its transaction; a replay prepares
+  /// nothing (plan §5.7 steps 2–3). Unused blobs are removed.
+  Future<BeaconChildCreateResult> _withFactCopies({
+    required String actorUserId,
+    required String clientCommandId,
+    required String parentBeaconId,
+    required List<String> factIds,
+    required Future<BeaconChildCreateResult> Function(_InsertFactCopies) create,
+    Future<void> Function()? assertAllowed,
+  }) async {
+    final factCards = _factCards;
+    var prepared = const <PreparedFactCopy>[];
+    if (factCards != null &&
+        factIds.isNotEmpty &&
+        await _commands.findCommand(
+              actorUserId: actorUserId,
+              clientCommandId: clientCommandId,
+            ) ==
+            null) {
+      await assertAllowed?.call();
+      prepared = (await factCards.prepareCopies(
+        sourceFactCardIds: factIds,
+        actorUserId: actorUserId,
+        skipUnavailable: true,
+        requiredSourceBeaconId: parentBeaconId,
+      )).prepared;
+    }
+    if (factCards == null || prepared.isEmpty) {
+      return create((_) async => const []);
+    }
+
+    var insertedIds = const <String>[];
+    final BeaconChildCreateResult result;
+    try {
+      result = await create((childBeaconId) async {
+        insertedIds = await factCards.insertPreparedCopies(
+          destinationBeaconId: childBeaconId,
+          actorUserId: actorUserId,
+          prepared: prepared,
+        );
+        return [for (final copy in prepared) copy.originFactCardId];
+      });
     } catch (_) {
-      await factCards?.compensatePreparedCopies(
+      await factCards.compensatePreparedCopies(
         prepared,
         actorUserId: actorUserId,
       );
       rethrow;
     }
-    if (factCards != null && prepared.isNotEmpty) {
-      if (result.outcome == BeaconChildCommandOutcome.created) {
-        await factCards.settleInsertedCopies(
-          prepared: prepared,
-          insertedIds: insertedIds,
-          actorUserId: actorUserId,
-        );
-      } else {
-        // A replay (a concurrent same command won) inserted nothing.
-        await factCards.compensatePreparedCopies(
-          prepared,
-          actorUserId: actorUserId,
-        );
-      }
+    if (result.outcome == BeaconChildCommandOutcome.created) {
+      await factCards.settleInsertedCopies(
+        prepared: prepared,
+        insertedIds: insertedIds,
+        actorUserId: actorUserId,
+      );
+    } else {
+      // A replay (a concurrent same command won) inserted nothing.
+      await factCards.compensatePreparedCopies(
+        prepared,
+        actorUserId: actorUserId,
+      );
     }
     return result;
   }
@@ -715,6 +768,7 @@ final class BeaconChildCreateCase extends UseCaseBase
   Future<BeaconChildCreateResult> _replayPriorCommand({
     required String actorUserId,
     required BeaconChildCommandRecord prior,
+    required List<String> factIds,
   }) async {
     if (prior.outcome == BeaconChildCommandOutcome.alreadyPromoted) {
       return BeaconChildCreateResult(
@@ -733,6 +787,12 @@ final class BeaconChildCreateCase extends UseCaseBase
       outcome: BeaconChildCommandOutcome.replayed,
       beaconId: beacon.id,
       beacon: beacon,
+      copiedFactIds:
+          await _factCards?.copiedSources(
+            destinationBeaconId: beacon.id,
+            sourceFactCardIds: factIds,
+          ) ??
+          const [],
     );
   }
 

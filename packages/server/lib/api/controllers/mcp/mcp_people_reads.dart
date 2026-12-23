@@ -7,6 +7,9 @@ import 'package:crypto/crypto.dart';
 import 'package:tentura_root/domain/constellation/constellation_anchor.dart';
 import 'package:tentura_root/domain/entity/beacon_access.dart';
 import 'package:tentura_root/domain/entity/beacon_hierarchy_child_group.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_page.dart';
+import 'package:tentura_root/domain/entity/beacon_hierarchy_summary.dart';
+import 'package:tentura_root/domain/entity/beacon_parent_reference.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/phantom_tie.dart';
 
@@ -82,6 +85,7 @@ import 'mcp_registry.dart';
 import 'mcp_request_share.dart';
 import 'mcp_tool_call.dart' show McpPrivateWriteRefusal, mcpPersonUnavailable;
 
+part 'mcp_child_reads.dart';
 part 'mcp_field_reads.dart';
 part 'mcp_forward_reads.dart';
 part 'mcp_participant_reads.dart';
@@ -250,6 +254,7 @@ final class McpPeopleReads {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._participantReads,
+    ..._childReads,
     ..._planReads,
     ..._forwardReads,
     ..._networkReads,

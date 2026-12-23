@@ -46,6 +46,7 @@ import 'package:tentura_server/domain/port/agent_auth_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/attention_reconciliation_port.dart';
+import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/beacon_room_repository_port.dart';
@@ -690,6 +691,7 @@ class RootRouter {
       candidates.allKnown,
       GetIt.I<BeaconPlanCase>(),
       agentBeacons.setArchived,
+      GetIt.I<BeaconChildCreatePort>(),
     );
     late final mcp = McpStubController(
       resource: _mcpResource,

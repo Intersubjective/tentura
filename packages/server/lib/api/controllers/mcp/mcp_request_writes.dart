@@ -24,6 +24,7 @@ import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
+import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
 import 'package:tentura_server/domain/port/beacon_repository_port.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
@@ -46,6 +47,7 @@ import 'mcp_media.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
+part 'mcp_child_writes.dart';
 part 'mcp_plan_writes.dart';
 part 'mcp_request_lifecycle.dart';
 part 'mcp_request_review.dart';
@@ -143,10 +145,12 @@ final class McpRequestWrites {
     this._allKnown,
     this._plans,
     this._setArchived,
+    this._children,
   );
 
   final Future<bool> Function(String, String, {required bool archived})
   _setArchived;
+  final BeaconChildCreatePort _children;
   final BeaconCase _beacons;
   final BeaconPlanCase _plans;
   final ClosureCase _closure;
@@ -166,6 +170,7 @@ final class McpRequestWrites {
 
   Map<String, McpPrincipalTool> get tools => {
     ..._planWrites,
+    ..._childWrites,
     ..._lifecycleWrites,
     ..._reviewTools,
     _invite: _tool(
@@ -412,6 +417,18 @@ final class McpRequestWrites {
         throw _unavailable;
       } on HelpOfferCoordinationException {
         throw _unavailable;
+      } on BeaconChildCreateForbiddenException {
+        throw _unavailable;
+      } on PostChildRequiresBudException {
+        throw _unavailable;
+      } on BeaconChildCommandGoneException {
+        throw _unavailable;
+      } on BeaconChildCommandConflictException {
+        throw const McpPrivateWriteRefusal({'code': 'operation_id_reused'});
+      } on BeaconParentNotCoordinatableException {
+        throw const McpPrivateWriteRefusal({
+          'code': 'parent_not_coordinatable',
+        });
       } on BeaconCreateException {
         throw const McpPrivateWriteRefusal({'code': 'invalid_request'});
       }
@@ -844,17 +861,12 @@ final class McpRequestWrites {
     final id = args['request_id'];
     final title = _title(args['title']);
     final description = args['description'];
-    final needs = args['needs'];
-    final primary = args['primary_need'];
+    final (:needs, :primary) = _readNeeds(args);
     final timing = _readTiming(args);
     if (!args.keys.every(_draftFields.containsKey) ||
         operation is! String ||
         id is! String? ||
-        description is! String? ||
-        primary is! String? ||
-        needs is! List<Object?>? ||
-        (needs != null && !needs.every(kAllowedCapabilitySlugs.contains)) ||
-        (primary != null && (needs == null || !needs.contains(primary)))) {
+        description is! String?) {
       throw const FormatException('Invalid Request draft');
     }
     final owner = agent.principal.userId;
@@ -872,7 +884,7 @@ final class McpRequestWrites {
                 userId: owner,
                 title: title,
                 description: description,
-                needs: needs?.join(','),
+                needs: needs,
                 primaryNeedSlug: primary,
                 primaryNeedSlugProvided: primary != null,
                 startAt: timing?.startAt,
@@ -893,7 +905,7 @@ final class McpRequestWrites {
                 title,
                 description,
                 draft: true,
-                needs: needs?.join(','),
+                needs: needs,
                 primary: primary,
                 timing: timing,
               );
@@ -991,6 +1003,19 @@ String _title(Object? value) {
     throw const McpPrivateWriteRefusal({'code': 'invalid_request_title'});
   }
   return value.trim();
+}
+
+/// The needs of [args] as the app stores them, with their primary need.
+({String? needs, String? primary}) _readNeeds(Map<String, Object?> args) {
+  final needs = args['needs'];
+  final primary = args['primary_need'];
+  if (primary is! String? ||
+      needs is! List<Object?>? ||
+      (needs != null && !needs.every(kAllowedCapabilitySlugs.contains)) ||
+      (primary != null && (needs == null || !needs.contains(primary)))) {
+    throw const FormatException('Invalid Request needs');
+  }
+  return (needs: needs?.join(','), primary: primary);
 }
 
 /// The timing fields of [args], or null when none was sent. A malformed value

@@ -7,9 +7,79 @@ import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/domain/use_case/room_baton_case.dart';
 
 import '../trust/mcp_trust_pg_fixture.dart';
+import 'mcp_child_fixture.dart'
+    show ChildViewer, childPreviewTool, hierarchyId, parentTool, writer;
 import 'mcp_plan_fixture.dart';
 
-Future<void> main() => registerGrantTests('plan_links', (fixture) {
+Future<void> main() async {
+  await _registerPublishedChildLinks();
+  await _registerPlanLinks();
+}
+
+Future<void>
+_registerPublishedChildLinks() => registerGrantTests('published_child_links', (
+  fixture,
+) {
+  test(
+    'a step links to the published child and back for every Plan reader who can read it, never to a draft',
+    () async {
+      final room = await PlanRoom.create(fixture());
+      final creator = await writer(fixture(), room.helper);
+      final reader = await room.viewer(room.member);
+      final child = await creator.draftUnder(room.id);
+      Future<List<JsonObject>> links(KnowledgeViewer viewer) async {
+        final plan = await viewer.plan(room.id, step: room.a.id);
+        expect(jsonRows(plan['steps']).single['id'], room.a.id);
+        return jsonRows((plan['links']! as JsonObject)['items']);
+      }
+
+      expect(await links(creator), isEmpty);
+      expect(await links(reader), isEmpty);
+      await creator.publishChild(child);
+      final link = (await links(creator)).single;
+      expect(link, containsPair('kind', 'child'));
+      expect(link['id'], child);
+      final preview = await creator.hierarchy(
+        childPreviewTool,
+        link['id']! as String,
+      );
+      expect(hierarchyId(preview), child);
+      final back = await creator.hierarchy(parentTool, hierarchyId(preview));
+      expect(back['state'], 'available');
+      expect(hierarchyId(back), room.id);
+      expect(await reader.canSee(child), isTrue);
+      expect((await links(reader)).single['id'], child);
+    },
+  );
+
+  test(
+    'a Plan reader who cannot read the published child gets the step without its link',
+    () async {
+      final room = await PlanRoom.create(fixture());
+      final creator = await writer(fixture(), room.helper);
+      final reader = await room.viewer(room.member);
+      final child = await creator.draftUnder(room.id);
+      await creator.publishChild(child);
+      expect(await reader.canSee(child), isTrue);
+      await TrustPeoplePgFixture(fixture(), creator.id).seedBlock(reader.id);
+      expect(await reader.canSee(child), isFalse);
+      expect(await reader.canSee(room.id), isTrue);
+      final plan = await reader.plan(room.id, step: room.a.id);
+      expect(jsonRows(plan['steps']).single['id'], room.a.id);
+      expect((plan['links']! as JsonObject)['items'], isEmpty);
+      expect(plan.toString(), isNot(contains(child)));
+      final own = await creator.plan(room.id, step: room.a.id);
+      expect(
+        jsonRows((own['links']! as JsonObject)['items']).single['id'],
+        child,
+      );
+    },
+  );
+});
+
+Future<void> _registerPlanLinks() => registerGrantTests('plan_links', (
+  fixture,
+) {
   for (final discussion in [true, false]) {
     test(
       'only visible children ${discussion ? 'and active Batons' : 'without Batons for a Request-only grant'} appear in Plan links',
