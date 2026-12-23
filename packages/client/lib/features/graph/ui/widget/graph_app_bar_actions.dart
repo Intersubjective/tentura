@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:force_directed_graphview/force_directed_graphview.dart';
@@ -7,11 +9,19 @@ import 'package:tentura/domain/entity/beacon_kind.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/test_ids.dart';
+import 'package:tentura/ui/widget/show_anchored_popup_menu.dart';
 
 import '../../domain/entity/edge_details.dart';
 import '../../domain/entity/graph_mode.dart';
 import '../../domain/entity/node_details.dart';
 import '../bloc/graph_cubit.dart';
+
+enum _GenealogyToolbarOverflowAction {
+  back,
+  fit,
+  reset,
+  openDetails,
+}
 
 /// Graph navigation and focus actions for [TenturaTopBar.actions].
 class GraphAppBarActions extends StatefulWidget {
@@ -133,9 +143,9 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
         final focused = focusedNode;
         final canFit = controller.canLayout && !controller.isLayoutSettling;
 
-        final contextActions = <Widget>[];
+        ({String tooltip, IconData icon})? openDetails;
         if (focused != null && mode != GraphMode.trust) {
-          final openDetails = switch (focused) {
+          openDetails = switch (focused) {
             UserNode() || GenealogyUserNode() => (
               tooltip: l10n.profile,
               icon: Icons.person_outline,
@@ -160,17 +170,76 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
             FieldDraftNode() ||
             FieldPhantomNode() => null,
           };
-          if (openDetails != null) {
-            contextActions.add(
-              _navIconButton(
-                key: TestIds.key(TestIds.graphOpenDetails),
-                tooltip: openDetails.tooltip,
-                onPressed: () => _openNodeDetails(focused),
-                icon: openDetails.icon,
-                minSize: tt.buttonHeight,
+        }
+
+        final contextActions = <Widget>[];
+        if (openDetails != null && focused != null) {
+          contextActions.add(
+            _navIconButton(
+              key: TestIds.key(TestIds.graphOpenDetails),
+              tooltip: openDetails.tooltip,
+              onPressed: () => _openNodeDetails(focused),
+              icon: openDetails.icon,
+              minSize: tt.buttonHeight,
+            ),
+          );
+        }
+
+        final compactGenealogy =
+            mode == GraphMode.genealogy &&
+            context.windowClass == WindowClass.compact;
+
+        if (compactGenealogy) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TenturaTopBarControl(
+                key: TestIds.key(TestIds.graphFit),
+                label: l10n.graphFitPath,
+                icon: Icons.fit_screen_outlined,
+                tooltip: l10n.graphFitPath,
+                onPressed: canFit ? cubit.fitCurrentPath : null,
+                collapsed: true,
               ),
-            );
-          }
+              IconButton(
+                tooltip: widget.legendExpanded
+                    ? l10n.graphLegendClose
+                    : l10n.graphLegendOpen,
+                onPressed: widget.onToggleLegend,
+                icon: const Icon(Icons.legend_toggle),
+                isSelected: widget.legendExpanded,
+                constraints: BoxConstraints(
+                  minWidth: tt.buttonHeight,
+                  minHeight: tt.buttonHeight,
+                ),
+              ),
+              IconButton(
+                key: const Key('invite_genealogy.toolbar.overflow'),
+                tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+                icon: const Icon(Icons.more_vert),
+                onPressed: () => unawaited(
+                  _showGenealogyOverflowMenu(
+                    context,
+                    l10n: l10n,
+                    tt: tt,
+                    canGoBack: graphState.focusPathDepth > 1,
+                    canFit: canFit,
+                    openDetails: openDetails,
+                    onBack: cubit.popFocus,
+                    onFit: cubit.fitCurrentPath,
+                    onReset: cubit.resetToEgo,
+                    onOpenDetails: focused == null
+                        ? null
+                        : () => _openNodeDetails(focused),
+                  ),
+                ),
+                constraints: BoxConstraints(
+                  minWidth: tt.buttonHeight,
+                  minHeight: tt.buttonHeight,
+                ),
+              ),
+            ],
+          );
         }
 
         final navActions = <Widget>[];
@@ -244,5 +313,87 @@ class _GraphAppBarActionsState extends State<GraphAppBarActions> {
         );
       },
     );
+  }
+
+  Future<void> _showGenealogyOverflowMenu(
+    BuildContext context, {
+    required L10n l10n,
+    required TenturaTokens tt,
+    required bool canGoBack,
+    required bool canFit,
+    required ({String tooltip, IconData icon})? openDetails,
+    required VoidCallback onBack,
+    required VoidCallback onFit,
+    required VoidCallback onReset,
+    required VoidCallback? onOpenDetails,
+  }) async {
+    PopupMenuItem<_GenealogyToolbarOverflowAction> item({
+      required _GenealogyToolbarOverflowAction value,
+      required IconData icon,
+      required String label,
+      required Key key,
+      bool enabled = true,
+    }) => PopupMenuItem(
+      key: key,
+      value: value,
+      enabled: enabled,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: tt.iconSize,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
+          SizedBox(width: tt.rowGap),
+          Flexible(child: Text(label)),
+        ],
+      ),
+    );
+
+    final action = await showAnchoredPopupMenu<_GenealogyToolbarOverflowAction>(
+      anchorContext: context,
+      items: [
+        if (openDetails != null && onOpenDetails != null)
+          item(
+            value: _GenealogyToolbarOverflowAction.openDetails,
+            icon: openDetails.icon,
+            label: openDetails.tooltip,
+            key: TestIds.key(TestIds.graphOpenDetails),
+          ),
+        item(
+          value: _GenealogyToolbarOverflowAction.back,
+          icon: Icons.undo,
+          label: l10n.graphBack,
+          key: TestIds.key(TestIds.graphBack),
+          enabled: canGoBack,
+        ),
+        item(
+          value: _GenealogyToolbarOverflowAction.fit,
+          icon: Icons.fit_screen_outlined,
+          label: l10n.graphFitPath,
+          key: TestIds.key(TestIds.graphFit),
+          enabled: canFit,
+        ),
+        item(
+          value: _GenealogyToolbarOverflowAction.reset,
+          icon: Icons.home_outlined,
+          label: l10n.graphResetGenealogyOrigin,
+          key: TestIds.key(TestIds.graphResetToEgo),
+        ),
+      ],
+    );
+    if (!context.mounted) return;
+    switch (action) {
+      case _GenealogyToolbarOverflowAction.openDetails:
+        onOpenDetails?.call();
+      case _GenealogyToolbarOverflowAction.back:
+        if (canGoBack) onBack();
+      case _GenealogyToolbarOverflowAction.fit:
+        if (canFit) onFit();
+      case _GenealogyToolbarOverflowAction.reset:
+        onReset();
+      case null:
+        break;
+    }
   }
 }
