@@ -133,5 +133,129 @@ extension _ChildReads on McpPeopleReads {
       },
       itemFields: _childSummaryFields,
     ),
+    'tentura_request_promotion_source': _participantTool(
+      'Read the Discussion message a child Request would start from',
+      (viewer, id, args, _) async {
+        final message = _stringArgument(args, 'message_id');
+        if (message == null) throw const FormatException('Expected message_id');
+        // The app checks both only when the child is created; the text itself
+        // belongs to admitted participants.
+        if (!await _hierarchyCommands.effectiveAdmission(
+          beaconId: id,
+          viewerId: viewer,
+        )) {
+          throw requestShareUnavailable;
+        }
+        final facts = await _hierarchyCommands.loadPromotionSourceFacts(
+          parentBeaconId: id,
+          sourceMessageId: message,
+        );
+        if (facts == null ||
+            !BeaconPromotionEligibilityPolicy.isEligible(facts)) {
+          throw requestShareUnavailable;
+        }
+        final source = await _hierarchy.loadPromotionSource(
+          parentBeaconId: id,
+          sourceMessageId: message,
+          viewerId: viewer,
+        );
+        final author = source.author;
+        return {
+          'sourceMessageId': source.sourceMessageId,
+          'textPreview': _authored(
+            source.textPreview,
+            author.id,
+            author.displayName,
+          ),
+          'author': {'id': author.id, 'displayName': author.displayName},
+        };
+      },
+      targetFields: const {
+        'message_id': {'type': 'string'},
+      },
+      output: const {
+        'sourceMessageId': {'type': 'string'},
+        'textPreview': {'type': 'object'},
+        'author': {
+          'type': 'object',
+          'properties': {
+            'id': {'type': 'string'},
+            'displayName': _untrustedText,
+          },
+        },
+      },
+    ),
+    'tentura_request_invite_candidates': _participantTool(
+      'List Post members I can still consider inviting to my grown Request',
+      (viewer, id, _, page) async {
+        final (:items, :nextCursor) = _anchoredPage(
+          page,
+          await _authorInvites.budObservers(actorUserId: viewer, beaconId: id),
+          (user) => user,
+        );
+        return {
+          'items': [
+            for (final user in items) {'userId': user},
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      itemFields: const {
+        'userId': {'type': 'string'},
+      },
+    ),
+    'tentura_post_request_candidates': _readTool(
+      'List Post members I can invite when growing a Request from the Post',
+      (agent, args) async {
+        final id = _stringArgument(args, 'post_id');
+        if (id == null) throw const FormatException('Expected post_id');
+        final page = _pageRequest(agent, args, 'mcp-post-growth:$id');
+        final List<PostBudInviteCandidate> candidates;
+        try {
+          candidates = await _growth.inviteCandidates(
+            actorUserId: agent.user.id,
+            postId: id,
+          );
+        } on BeaconChildCreateForbiddenException {
+          throw postUnavailable;
+        }
+        final (:items, :nextCursor) = _anchoredPage(
+          page,
+          candidates,
+          (candidate) => candidate.userId,
+        );
+        return {
+          'items': [
+            for (final candidate in items)
+              {
+                'userId': candidate.userId,
+                'outcome': PostBudInviteOutcome.fromReason(
+                  candidate.reason,
+                ).name,
+                'pretick': candidate.pretick,
+                'hasWritten': candidate.hasWritten,
+                'viaUserId': candidate.viaUserId,
+              },
+          ],
+          'nextCursor': nextCursor,
+        };
+      },
+      properties: const {
+        'post_id': {'type': 'string'},
+        ...McpPeopleReads._pageProperties,
+      },
+      requiredFields: const ['post_id'],
+      closed: true,
+      outputFields: const ['items', 'nextCursor'],
+      outputProperties: _participantPage({
+        'userId': const {'type': 'string'},
+        'outcome': {
+          'enum': [for (final o in PostBudInviteOutcome.values) o.name],
+        },
+        'pretick': const {'type': 'boolean'},
+        'hasWritten': const {'type': 'boolean'},
+        'viaUserId': _planNullableString,
+      }),
+    ),
   };
 }

@@ -33,10 +33,14 @@ import 'package:tentura_server/domain/entity/gql_public/help_offer_with_coordina
 import 'package:tentura_server/domain/entity/invitation_entity.dart';
 import 'package:tentura_server/domain/entity/person_subject.dart';
 import 'package:tentura_server/domain/entity/person_tag.dart';
+import 'package:tentura_server/domain/entity/post_bud.dart';
+import 'package:tentura_server/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/beacon_promotion_eligibility_policy.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
+import 'package:tentura_server/domain/port/beacon_hierarchy_command_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
@@ -78,6 +82,7 @@ import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
+import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/search_words.dart';
 
@@ -153,6 +158,8 @@ final class McpPeopleReads {
     required this._candidateFamiliarity,
     required this._beacons,
     required this._hierarchy,
+    required this._hierarchyCommands,
+    required this._growth,
     required this._authorInvites,
     required this._room,
     required this._facts,
@@ -235,6 +242,8 @@ final class McpPeopleReads {
   final CandidateFamiliarityCase _candidateFamiliarity;
   final AgentBeaconReadRepositoryPort _beacons;
   final BeaconHierarchyRepositoryPort _hierarchy;
+  final BeaconHierarchyCommandPort _hierarchyCommands;
+  final PostBudCase _growth;
   final AuthorInviteCase _authorInvites;
   final BeaconRoomCase _room;
   final BeaconFactCardCase _facts;

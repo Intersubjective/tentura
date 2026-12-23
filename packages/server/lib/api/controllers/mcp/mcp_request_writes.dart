@@ -5,6 +5,7 @@ import 'package:tentura_root/domain/entity/beacon_cover_source.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_root/domain/entity/coordinates.dart';
 import 'package:tentura_root/domain/plan/plan.dart';
+import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/capability/capability_evidence_models.dart';
@@ -22,6 +23,7 @@ import 'package:tentura_server/domain/entity/beacon_plan.dart';
 import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/exception_codes.dart';
+import 'package:tentura_server/domain/forward/forward_constants.dart';
 import 'package:tentura_server/domain/policy/beacon_kind_policy.dart';
 import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/port/beacon_child_create_port.dart';
@@ -30,6 +32,7 @@ import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/use_case/agent_bearer_case.dart';
 import 'package:tentura_server/domain/use_case/author_invite_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_case.dart';
+import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/domain/use_case/beacon_room_case.dart';
 import 'package:tentura_server/domain/use_case/candidate_familiarity_case.dart';
@@ -39,16 +42,19 @@ import 'package:tentura_server/domain/use_case/commitment_query_case.dart';
 import 'package:tentura_server/domain/use_case/coordination_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
 import 'package:tentura_server/domain/use_case/help_offer_case.dart';
+import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 import 'package:tentura_server/utils/private_photo_pipeline.dart';
 
 import '../closure_projection.dart';
 import 'mcp_media.dart';
+import 'mcp_post_writes.dart' show postUnavailable;
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
 part 'mcp_child_writes.dart';
 part 'mcp_plan_writes.dart';
+part 'mcp_request_growth.dart';
 part 'mcp_request_lifecycle.dart';
 part 'mcp_request_review.dart';
 
@@ -146,11 +152,17 @@ final class McpRequestWrites {
     this._plans,
     this._setArchived,
     this._children,
+    this._growth,
+    this._facts,
+    this._ownRequestByClientOp,
   );
 
   final Future<bool> Function(String, String, {required bool archived})
   _setArchived;
   final BeaconChildCreatePort _children;
+  final PostBudCase _growth;
+  final BeaconFactCardCase _facts;
+  final Future<String?> Function(String, String) _ownRequestByClientOp;
   final BeaconCase _beacons;
   final BeaconPlanCase _plans;
   final ClosureCase _closure;
@@ -171,6 +183,7 @@ final class McpRequestWrites {
   Map<String, McpPrincipalTool> get tools => {
     ..._planWrites,
     ..._childWrites,
+    ..._growthWrites,
     ..._lifecycleWrites,
     ..._reviewTools,
     _invite: _tool(
@@ -421,6 +434,12 @@ final class McpRequestWrites {
         throw _unavailable;
       } on PostChildRequiresBudException {
         throw _unavailable;
+      } on BeaconPromotionSourceInvalidException {
+        throw _unavailable;
+      } on BeaconSourceAlreadyPromotedException {
+        throw const McpPrivateWriteRefusal({
+          'code': 'source_already_promoted',
+        });
       } on BeaconChildCommandGoneException {
         throw _unavailable;
       } on BeaconChildCommandConflictException {

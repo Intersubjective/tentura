@@ -735,9 +735,9 @@ void main() {
       expect(attention.recorded, isEmpty);
     });
 
-    test('fork', () async {
+    test('forkRequest', () async {
       await expectLater(
-        beaconCase.fork(sourceId: _beaconId, userId: _authorId),
+        beaconCase.forkRequest(sourceId: _beaconId, userId: _authorId),
         throwsBeaconNotRequest,
       );
 

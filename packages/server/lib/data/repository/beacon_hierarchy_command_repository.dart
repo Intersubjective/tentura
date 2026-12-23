@@ -261,7 +261,7 @@ SELECT
   m.body,
   m.thread_item_id,
   m.system_message_kind,
-  m.system_payload,
+  m.system_payload::text AS system_payload,
   m.semantic_marker,
   m.linked_item_id,
   m.linked_polling_id,

@@ -84,6 +84,8 @@ A child Request splits off part of a larger one and has its own people, Discussi
 
 With `requests.write`, call `tentura_request_create_child` with a fresh `operation_id`, `parent_request_id`, `title` and `description`. You can add `needs`, `primary_need`, `start_at` and `end_at`. To bring parent Facts along, list up to 20 in `fact_ids`: each becomes an independent, Discussion-only copy. Facts you cannot read are skipped, so compare `copied_fact_ids` with your list and tell the user what is missing. The result is a private draft. After approval, publish it with `tentura_request_publish`: this posts one notice in the parent's Discussion. On `parent_not_coordinatable` the parent is closed or not published. On `request_unavailable` you are not admitted to it.
 
+To start a child from a Discussion message, first read it with `tentura_request_promotion_source` (`tentura.read`) by the parent's `request_id` and `message_id`, and show it to the user. Then pass the message's ID as `source_message_id` to `tentura_request_create_child`. The message's text becomes the draft's description in place of yours, and the notice links back to the message. Only an ordinary message of that Discussion works; anything else gives `request_unavailable`. One message can start only one published child.
+
 With `tentura.read`:
 
 - `tentura_request_descendants` lists the direct children of a `request_id`, newest first. Choose the `group`: `active` (default), `finished` or `deleted` (no title), and page with `limit` and `cursor`. Pass a child's ID to go one level deeper.
@@ -91,6 +93,27 @@ With `tentura.read`:
 - `tentura_request_parent` leads back up. Its `state` is `available` with the parent's `id` and `title`, `none` for a top-level Request, or `unavailable` when you may not see the parent.
 
 Published children also appear in the `links` of the parent's Plan. Closing a child does not close its parent.
+
+## Reusing a Request
+
+To repeat earlier work, call `tentura_request_reuse` (`requests.write`) with a fresh `operation_id` and the `source_request_id` of a Request you can read. It saves a private draft with the source's text, needs, tags and location. People, Discussion, forwards and Request dates never come along, and nobody is notified. Photos are copied only when the user is the source's author.
+
+- Plan: set `copy_plan` to true to copy the steps without assignees or done marks. This works only if the user is admitted to the source. Copied steps have no dates unless you list them in `step_times` with `step_id`, `start_at` and `end_at`.
+- Facts: list up to 20 in `fact_ids`. Each becomes an independent copy, so later corrections on either side do not reach the other. Compare `copied_fact_ids` with your list and tell the user what was skipped.
+
+Set new dates with `tentura_request_draft`, show the draft to the user, and publish it with `tentura_request_publish` after approval.
+
+## Growing a Request from a Post
+
+When a Post conversation turns into work, any current member can grow a Request from it. The new Request has its own Discussion: Chat messages and Post attachments stay in the Post.
+
+1. With `tentura.read`, list the members to consider with `tentura_post_request_candidates` and `post_id`. `outcome` says whether each can be invited now: `invited` (yes), `notEligible`, `alreadyInvited`, `recipientPaused` or `blocked`. `pretick` is the app's suggestion, not the user's choice.
+2. Show the user the final title, description, needs, dates, Facts and invited people, and ask for approval. `tentura_post_create_request` publishes the Request at once, with no draft to review.
+3. Call `tentura_post_create_request` (`requests.write`) with a fresh `operation_id`, `post_id`, `title` and `description`. You can add `needs`, `primary_need`, `start_at`, `end_at`, up to 20 Post Facts in `fact_ids`, and `invitees` with `user_id` and an optional private `note`. Inviting anyone also needs `admission.write`, because the invitation is the author's consent to admit that person. After `confirmation_required`, repeat the same call with `confirm: true` once the user agrees.
+
+Read the `outcome` of each invitee: only `invited` people received an invitation, and they join the Discussion after accepting it. Current Post members can see the new Request, and the Post gets one notice. The Post stays as it was unless its author passes `close_post: true`. A closed Post can still grow a Request. On `post_unavailable`, do not guess why.
+
+To see later which Post members you may still consider, the Request's author can call `tentura_request_invite_candidates` (`tentura.read`) with `request_id`, then use `tentura_author_invite_create` after asking the user. Other readers get an empty list.
 
 ## Managing a forward
 

@@ -188,6 +188,12 @@ abstract class BeaconRepositoryPort {
   /// Attachments saved on a Post draft, in the order they were added.
   Future<List<PostDraftAttachment>> postDraftAttachments(String beaconId);
 
+  /// What the author wrote in the Post [beaconId]: its text and attachments,
+  /// from the draft or, once published, from its root message.
+  Future<({String body, List<UploadedRoomAttachment> attachments})> postContent(
+    String beaconId,
+  );
+
   /// Saves [upload] after the draft's last attachment; returns its id.
   Future<String> insertPostDraftAttachment({
     required String beaconId,
