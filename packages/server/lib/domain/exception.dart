@@ -150,6 +150,17 @@ final class PhantomJoiningException extends ExceptionBase {
       );
 }
 
+/// A statement edit was based on a revision that is no longer current.
+final class StatementRevisionStaleException extends ExceptionBase {
+  const StatementRevisionStaleException()
+    : super(
+        code: const GeneralExceptionCodes(
+          GeneralExceptionCode.statementRevisionStale,
+        ),
+        description: 'The statement has changed since',
+      );
+}
+
 final class PemKeyWrongException extends ExceptionBase {
   const PemKeyWrongException({
     String key = '',

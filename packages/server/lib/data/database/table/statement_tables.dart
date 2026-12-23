@@ -4,7 +4,8 @@ import 'package:drift_postgres/drift_postgres.dart';
 import 'beacons.dart';
 import 'users.dart';
 
-// Composite foreign keys and the deferred current pointer are enforced in SQL.
+// Composite foreign keys and the deferred current pointer are enforced in SQL,
+// as is exactly one of subjectId and unavailableSubjectId.
 class AttributedStatements extends Table {
   late final id = text()();
   @ReferenceName('statementAuthor')
@@ -14,11 +15,12 @@ class AttributedStatements extends Table {
     onDelete: KeyAction.cascade,
   )();
   @ReferenceName('statementSubject')
-  late final subjectId = text().references(
+  late final subjectId = text().nullable().references(
     Users,
     #id,
     onDelete: KeyAction.cascade,
   )();
+  late final unavailableSubjectId = text().nullable()();
   late final currentRevisionId = text()();
   late final withdrawnAt = customType(
     PgTypes.timestampWithTimezone,
@@ -78,6 +80,7 @@ mixin _RevisionKey on Table {
 }
 
 class StatementDecisions extends Table with _RevisionKey {
+  late final removedAt = customType(PgTypes.timestampWithTimezone).nullable()();
   late final decision = text()();
   late final decidedAt = customType(
     PgTypes.timestampWithTimezone,
@@ -92,6 +95,18 @@ class StatementResponses extends Table with _RevisionKey, _CreatedAt {
 
   @override
   String get tableName => 'statement_response';
+}
+
+class StatementChanges extends Table with _CreatedAt {
+  late final statementId = text()();
+  late final revisionId = text()();
+  late final kind = text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {statementId, revisionId, kind};
+
+  @override
+  String get tableName => 'statement_change';
 }
 
 class StatementReportCopies extends Table with _CreatedAt {
@@ -121,11 +136,13 @@ class StatementReservations extends Table with _CreatedAt {
   )();
   late final submissionKey = text()();
   @ReferenceName('reservationSubject')
-  late final subjectId = text().references(
+  late final subjectId = text().nullable().references(
     Users,
     #id,
     onDelete: KeyAction.cascade,
   )();
+
+  late final unavailableSubjectId = text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {authorId, submissionKey};
