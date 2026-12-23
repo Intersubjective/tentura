@@ -371,7 +371,7 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i5.Future<Set<String>>);
 
   @override
-  _i5.Future<List<_i11.StatementRevisionView>> discoverStatements({
+  _i5.Future<List<_i11.VisibleStatementRevision>> discoverStatements({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -383,14 +383,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
-              <_i11.StatementRevisionView>[],
+            returnValue: _i5.Future<List<_i11.VisibleStatementRevision>>.value(
+              <_i11.VisibleStatementRevision>[],
             ),
           )
-          as _i5.Future<List<_i11.StatementRevisionView>>);
+          as _i5.Future<List<_i11.VisibleStatementRevision>>);
 
   @override
-  _i5.Future<List<_i11.StatementRevisionView>> readOwnedStatements({
+  _i5.Future<List<_i11.VisibleStatementRevision>> readOwnedStatements({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -402,14 +402,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
-              <_i11.StatementRevisionView>[],
+            returnValue: _i5.Future<List<_i11.VisibleStatementRevision>>.value(
+              <_i11.VisibleStatementRevision>[],
             ),
           )
-          as _i5.Future<List<_i11.StatementRevisionView>>);
+          as _i5.Future<List<_i11.VisibleStatementRevision>>);
 
   @override
-  _i5.Future<List<_i11.StatementRevisionView>> readSelfDescriptions({
+  _i5.Future<List<_i11.VisibleStatementRevision>> readSelfDescriptions({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -421,14 +421,14 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
-              <_i11.StatementRevisionView>[],
+            returnValue: _i5.Future<List<_i11.VisibleStatementRevision>>.value(
+              <_i11.VisibleStatementRevision>[],
             ),
           )
-          as _i5.Future<List<_i11.StatementRevisionView>>);
+          as _i5.Future<List<_i11.VisibleStatementRevision>>);
 
   @override
-  _i5.Future<List<_i11.StatementRevisionView>> readStatementsForReview({
+  _i5.Future<List<_i11.VisibleStatementRevision>> readStatementsForReview({
     required String? viewerId,
     required String? context,
     required List<({String authorId, String revisionId, String subjectId})>?
@@ -440,11 +440,11 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
               #context: context,
               #candidates: candidates,
             }),
-            returnValue: _i5.Future<List<_i11.StatementRevisionView>>.value(
-              <_i11.StatementRevisionView>[],
+            returnValue: _i5.Future<List<_i11.VisibleStatementRevision>>.value(
+              <_i11.VisibleStatementRevision>[],
             ),
           )
-          as _i5.Future<List<_i11.StatementRevisionView>>);
+          as _i5.Future<List<_i11.VisibleStatementRevision>>);
 
   @override
   _i5.Future<Set<String>> bondPeerIds({required String? viewerId}) =>

@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
 import 'package:injectable/injectable.dart';
 
 import 'package:tentura_server/domain/exception.dart';
@@ -14,6 +16,108 @@ final class StatementRepository implements StatementRepositoryPort {
   const StatementRepository(this._db);
 
   final TenturaDb _db;
+
+  @override
+  Future<List<StatementRequest>> sharedRequests({
+    required String authorId,
+    required String subjectId,
+  }) => _requests(authorId, subjectId);
+
+  @override
+  Future<StatementRequest?> validateRequest({
+    required String authorId,
+    required String subjectId,
+    required String? requestId,
+  }) async {
+    if (requestId == null) return null;
+    final choices = await _requests(authorId, subjectId, requestId);
+    if (choices.isEmpty) {
+      throw const IdWrongException(description: 'Invalid Request link');
+    }
+    return choices.single;
+  }
+
+  Future<List<StatementRequest>> _requests(
+    String authorId,
+    String subjectId, [
+    String? id,
+  ]) async {
+    final rows = await _db
+        .customSelect(
+          '''
+SELECT b.id, b.title FROM public.beacon b
+WHERE ${sharedRequestPredicate(r'$1', r'$2')}
+  ${id == null ? 'ORDER BY b.created_at DESC, b.id' : r'AND b.id = $3'}
+''',
+          variables: [
+            Variable.withString(authorId),
+            Variable.withString(subjectId),
+            if (id != null) Variable.withString(id),
+          ],
+        )
+        .get();
+    return [
+      for (final row in rows)
+        (beaconId: row.read<String>('id'), title: row.read<String>('title')),
+    ];
+  }
+
+  @override
+  Future<void> reserveSubmission({
+    required String authorId,
+    required String subjectId,
+    required String submissionKey,
+  }) => _db.withJoinedTransaction(() async {
+    // Take the same author lock as _submit before reading the window. A
+    // separate statement after the lock sees the previous writer's commit.
+    await lockAdvisoryScope(_db, 'statement:$authorId');
+    final reservations = _db.statementReservations;
+    final previous =
+        await (_db.select(reservations)..where(
+              (r) =>
+                  r.authorId.equals(authorId) &
+                  r.submissionKey.equals(submissionKey),
+            ))
+            .getSingleOrNull();
+    if (previous != null) {
+      if (previous.subjectId != subjectId) throw const IdWrongException();
+      return;
+    }
+    final now = clock.now().toUtc();
+    final counts = await _db
+        .customSelect(
+          r'''
+SELECT count(*) FILTER (WHERE created_at > $3::timestamptz) AS daily,
+       count(*) FILTER (WHERE subject_id = $2) AS pair,
+       count(*) FILTER (WHERE subject_id = $2 AND created_at > $4::timestamptz) AS cooling
+FROM public.statement_reservation
+WHERE author_id = $1 AND created_at > $5::timestamptz
+''',
+          variables: [
+            Variable.withString(authorId),
+            Variable.withString(subjectId),
+            statementTime(now.subtract(const Duration(days: 1))),
+            statementTime(now.subtract(statementCooldown)),
+            statementTime(now.subtract(statementPairWindow)),
+          ],
+        )
+        .getSingle();
+    if (counts.read<int>('daily') >= statementAuthorLimit ||
+        counts.read<int>('pair') >= statementPairLimit ||
+        counts.read<int>('cooling') != 0) {
+      throw const RateLimitedException();
+    }
+    await _db
+        .into(reservations)
+        .insert(
+          StatementReservationsCompanion.insert(
+            authorId: authorId,
+            subjectId: subjectId,
+            submissionKey: submissionKey,
+            createdAt: Value(PgDateTime(now)),
+          ),
+        );
+  });
 
   @override
   Future<StatementIds> create({
@@ -89,8 +193,11 @@ RETURNING r.revision_number
     await _db.customStatement(
       r'''
 INSERT INTO public.statement_revision
-  (id, statement_id, author_id, submission_key, revision_number, body, request_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+  (id, statement_id, author_id, submission_key, revision_number, body, request_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
+  SELECT created_at FROM public.statement_reservation
+  WHERE author_id = $3 AND submission_key = $4
+), now()))
 ''',
       [
         revisionId,
@@ -115,7 +222,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
   Future<StatementRevisionView?> readCurrent(String statementId) => _readOne(
     _db.customSelect(
       '''
-$statementRevisionSelect
+${statementRevisionSelect(forReader: false)}
 WHERE s.id = \$1 AND r.id = s.current_revision_id
 ''',
       variables: [Variable.withString(statementId)],
@@ -126,7 +233,7 @@ WHERE s.id = \$1 AND r.id = s.current_revision_id
   Future<StatementRevisionView?> readRevision(String revisionId) => _readOne(
     _db.customSelect(
       '''
-$statementRevisionSelect
+${statementRevisionSelect(forReader: false)}
 WHERE r.id = \$1
 ''',
       variables: [Variable.withString(revisionId)],
@@ -143,10 +250,22 @@ WHERE r.id = \$1
     required String statementId,
     required String revisionId,
     required String decision,
-  }) => _db.customStatement(
-    r'INSERT INTO public.statement_decision (statement_id, revision_id, decision) VALUES ($1, $2, $3)',
-    [statementId, revisionId, decision],
-  );
+  }) async {
+    final inserted = await _db.customUpdate(
+      r'''
+INSERT INTO public.statement_decision (statement_id, revision_id, decision)
+SELECT statement_id, id, $3 FROM public.statement_revision
+WHERE statement_id = $1 AND id = $2 AND created_at > $4::timestamptz
+''',
+      variables: [
+        Variable.withString(statementId),
+        Variable.withString(revisionId),
+        Variable.withString(decision),
+        pendingCutoff(),
+      ],
+    );
+    if (inserted == 0) throw const IdNotFoundException();
+  }
 
   @override
   Future<void> respond({

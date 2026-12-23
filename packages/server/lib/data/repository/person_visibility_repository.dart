@@ -72,7 +72,7 @@ WHERE $_mutualPeer
   }
 
   @override
-  Future<List<StatementRevisionView>> discoverStatements({
+  Future<List<VisibleStatementRevision>> discoverStatements({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
@@ -84,21 +84,21 @@ WHERE $_mutualPeer
   );
 
   @override
-  Future<List<StatementRevisionView>> readOwnedStatements({
+  Future<List<VisibleStatementRevision>> readOwnedStatements({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
   }) => _readStatements(_StatementPolicy.owner, viewerId, context, candidates);
 
   @override
-  Future<List<StatementRevisionView>> readSelfDescriptions({
+  Future<List<VisibleStatementRevision>> readSelfDescriptions({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
   }) => _readStatements(_StatementPolicy.self, viewerId, context, candidates);
 
   @override
-  Future<List<StatementRevisionView>> readStatementsForReview({
+  Future<List<VisibleStatementRevision>> readStatementsForReview({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
@@ -106,7 +106,7 @@ WHERE $_mutualPeer
 
   // One SELECT pins the snapshot. Bind each revision to its actual parties
   // before requesting visibility, even for IDs obtained on an earlier page.
-  Future<List<StatementRevisionView>> _readStatements(
+  Future<List<VisibleStatementRevision>> _readStatements(
     _StatementPolicy policy,
     String viewerId,
     String context,
@@ -119,7 +119,7 @@ WHERE $_mutualPeer
         .customSelect(
           '''
 WITH candidates AS MATERIALIZED (
-$statementRevisionSelect
+${statementRevisionSelect(forReader: true)}
 JOIN unnest(\$2::text[], \$3::text[], \$4::text[]) AS input(revision, author, subject)
   ON (r.id, s.author_id, s.subject_id) = (input.revision, input.author, input.subject)
 JOIN public."user" author ON author.id = s.author_id
@@ -142,10 +142,11 @@ ${pairs == null ? 'SELECT * FROM candidates' : _visibleStatements(pairs)}
               TypedValue(Type.textArray, [for (final c in batch) c.subjectId]),
             ),
             if (pairs != null) Variable.withString(context),
+            if (policy == _StatementPolicy.review) pendingCutoff(),
           ],
         )
         .get();
-    return rows.map(statementRevisionFromRow).toList();
+    return rows.map(visibleStatementFromRow).toList();
   }
 
   // Share the seeker's author/subject union and check each subject under
@@ -337,7 +338,7 @@ enum _StatementPolicy {
   owner(r's.author_id = $1 AND s.subject_id <> $1'),
   self(r's.author_id = $1 AND s.subject_id = $1'),
   review(
-    r"s.subject_id = $1 AND s.author_id <> $1 AND (d.decision IS NULL OR d.decision = 'approved')",
+    r"s.subject_id = $1 AND s.author_id <> $1 AND ((d.decision IS NULL AND r.created_at > $6::timestamptz) OR d.decision = 'approved')",
     pairs: '(s.subject_id, s.author_id)',
   );
 

@@ -1,16 +1,61 @@
-import 'package:drift/drift.dart' show QueryRow;
-import 'package:drift_postgres/drift_postgres.dart' show PgTypes;
+import 'package:clock/clock.dart';
+import 'package:drift/drift.dart' show QueryRow, Variable;
+import 'package:drift_postgres/drift_postgres.dart' show PgDateTime, PgTypes;
 
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 
-/// Shared by storage reads and the authorized batch. Never project responses.
-const statementRevisionSelect = '''
+Variable<PgDateTime> statementTime(DateTime time) =>
+    Variable(PgDateTime(time), PgTypes.timestampWithTimezone);
+
+Variable<PgDateTime> pendingCutoff() =>
+    statementTime(clock.now().toUtc().subtract(statementPendingExpiry));
+
+/// Only repository-owned SQL expressions, never caller input. Membership
+/// excludes drafts, deletions and nonparticipants, but survives closure.
+String sharedRequestPredicate(String author, String subject) =>
+    '''
+  b.kind = 0
+  AND EXISTS (SELECT 1 FROM public.beacon_member m
+              WHERE m.beacon_id = b.id AND m.user_id = $author)
+  AND EXISTS (SELECT 1 FROM public.beacon_member m
+              WHERE m.beacon_id = b.id AND m.user_id = $subject)
+  AND public.beacon_can_read_content(b.id, $author)
+  AND public.beacon_can_read_content(b.id, $subject)
+''';
+
+/// Storage needs the original identifier for revalidation, never the title.
+/// The authorized batch projects only the ID and title from the filtered join.
+String statementRevisionSelect({required bool forReader}) {
+  final link = forReader
+      ? 'b.id AS request_id, b.title AS request_title'
+      : 'r.request_id';
+  final join = forReader
+      ? '''
+LEFT JOIN public.beacon b ON b.id = r.request_id
+  AND ${sharedRequestPredicate('s.author_id', 's.subject_id')}
+  AND public.beacon_can_read_content(b.id, \$1)
+'''
+      : '';
+  return '''
 SELECT s.id, s.author_id, s.subject_id, s.withdrawn_at, r.id AS revision_id,
-       r.revision_number, r.body, r.request_id, d.decision, d.decided_at
+       r.revision_number, r.body, $link, d.decision, d.decided_at
 FROM public.attributed_statement s
 JOIN public.statement_revision r ON r.statement_id = s.id
 LEFT JOIN public.statement_decision d ON d.statement_id = s.id AND d.revision_id = r.id
+$join
 ''';
+}
+
+VisibleStatementRevision visibleStatementFromRow(QueryRow row) {
+  final revision = statementRevisionFromRow(row);
+  final id = revision.requestId;
+  return VisibleStatementRevision(
+    revision,
+    id == null
+        ? null
+        : (beaconId: id, title: row.read<String>('request_title')),
+  );
+}
 
 StatementRevisionView statementRevisionFromRow(QueryRow row) {
   final decision = row.readNullable<String>('decision');

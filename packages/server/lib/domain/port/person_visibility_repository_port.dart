@@ -22,28 +22,28 @@ abstract class PersonVisibilityRepositoryPort {
   });
 
   /// Approved attributions visible to both subject and seeker.
-  Future<List<StatementRevisionView>> discoverStatements({
+  Future<List<VisibleStatementRevision>> discoverStatements({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
   });
 
   /// The author retains access to their submissions even after a block.
-  Future<List<StatementRevisionView>> readOwnedStatements({
+  Future<List<VisibleStatementRevision>> readOwnedStatements({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
   });
 
   /// A publisher manages their own descriptions without a self check.
-  Future<List<StatementRevisionView>> readSelfDescriptions({
+  Future<List<VisibleStatementRevision>> readSelfDescriptions({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
   });
 
   /// Only the subject can review a currently visible author.
-  Future<List<StatementRevisionView>> readStatementsForReview({
+  Future<List<VisibleStatementRevision>> readStatementsForReview({
     required String viewerId,
     required String context,
     required List<StatementCandidate> candidates,
