@@ -987,6 +987,7 @@ WHERE fact_card_id = $1::text AND seq = $2::int
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   }) => _db.withMutatingUser(actorUserId, () async {
     if (visibility != BeaconFactCardVisibilityBits.public &&
         visibility != BeaconFactCardVisibilityBits.room) {
@@ -996,7 +997,7 @@ WHERE fact_card_id = $1::text AND seq = $2::int
         .customSelect(
           '''
 WITH prev AS (
-  SELECT id, visibility AS previous_visibility
+  SELECT id, visibility AS previous_visibility, status, revision_seq
   FROM public.beacon_fact_card
   WHERE id = \$1::text AND beacon_id = \$2::text
   FOR UPDATE
@@ -1005,7 +1006,8 @@ fact AS (
   UPDATE public.beacon_fact_card f
   SET visibility = \$3::smallint, updated_at = now()
   FROM prev p
-  WHERE f.id = p.id
+  WHERE f.id = p.id AND p.status <> ${BeaconFactCardStatusBits.removed}
+    AND (\$7::int IS NULL OR p.revision_seq = \$7::int)
   RETURNING f.id, f.beacon_id, f.source_message_id, p.previous_visibility
 ),
 event AS (
@@ -1023,7 +1025,9 @@ event AS (
          f.id
   FROM fact f
 )
-SELECT count(*)::integer AS updated FROM fact
+SELECT p.status::integer AS status, p.revision_seq,
+       EXISTS (SELECT 1 FROM fact) AS updated
+FROM prev p
 ''',
           variables: [
             Variable<String>(factCardId),
@@ -1036,11 +1040,20 @@ SELECT count(*)::integer AS updated FROM fact
                   ? BeaconActivityEventVisibilityBits.public
                   : BeaconActivityEventVisibilityBits.room,
             ),
+            Variable<int>(expectedRevisionSeq),
           ],
         )
-        .getSingle();
-    if (row.read<int>('updated') == 0) {
+        .getSingleOrNull();
+    if (row == null) {
       throw IdNotFoundException(description: 'Fact card [$factCardId]');
+    }
+    if (row.read<int>('status') == BeaconFactCardStatusBits.removed) {
+      throw const BeaconFactCardRemovedException();
+    }
+    if (!row.read<bool>('updated')) {
+      throw BeaconFactCardEditConflictException(
+        currentSeq: row.read<int>('revision_seq'),
+      );
     }
   });
 

@@ -124,6 +124,7 @@ abstract class BeaconFactCardRepositoryPort {
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   });
 
   /// Replaces the fact text with [newText] (trimmed by the caller) when

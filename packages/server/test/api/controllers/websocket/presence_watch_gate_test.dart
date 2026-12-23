@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 
 import 'package:tentura_server/domain/port/beacon_room_co_participant_lookup_port.dart';
@@ -60,6 +62,34 @@ void main() {
       expect(over, unorderedEquals(expected));
       expect(live, isEmpty);
       expect(repeated, unorderedEquals(expected));
+    },
+  );
+
+  test(
+    'a late refusal does not end a subscription made while it was read',
+    () async {
+      const peer = 'Ub00000000001';
+      final presence = InMemoryPresenceRepository();
+      final socket = await PresenceSocket.open(
+        viewerId,
+        presence,
+        _FakeFriendshipLookup({peer}),
+        _FakeCoParticipantLookup({}),
+      );
+      await socket.watch([peer]);
+      final refusal = presence.refusal = Completer();
+      final change = socket.goOffline(peer);
+      await pumpEventQueue();
+      // Access is back, and the viewer subscribes again.
+      presence.refusal = null;
+      await socket.watch([peer]);
+      refusal.complete({(viewerId, peer)});
+      expect((await change).map((e) => e.$1), [peer]);
+      expect((await socket.goOffline(peer)).map((e) => e.$1), [peer]);
+
+      // Without a new subscription the same refusal still ends the watch.
+      presence.refusal = Completer()..complete({(viewerId, peer)});
+      expect(await socket.goOffline(peer), isEmpty);
     },
   );
 

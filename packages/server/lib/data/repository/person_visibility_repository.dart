@@ -28,12 +28,12 @@ class PersonVisibilityRepository implements PersonVisibilityRepositoryPort {
     return row.read<bool>('present');
   }
 
-  // SQL expressions only. Caller values (including context) are always bound.
-  static String _mutualPeer(String ego, String peer, String context) =>
-      '''
-$ego <> $peer
-  AND public.person_are_mutually_visible($ego, $peer, $context)
-  AND NOT public.block_hides($ego, $peer)
+  // Reads the columns ego, peer and context of the enclosing query. Caller
+  // values (including context) are always bound.
+  static const _mutualPeer = '''
+ego <> peer
+  AND public.person_are_mutually_visible(ego, peer, context)
+  AND NOT public.block_hides(ego, peer)
 ''';
 
   @override
@@ -55,9 +55,10 @@ $ego <> $peer
     final rows = await _database
         .customSelect(
           '''
-SELECT DISTINCT c.peer_id
-FROM unnest(\$3::text[]) AS c(peer_id)
-WHERE ${_mutualPeer(r'$1', 'c.peer_id', r'$2')}
+SELECT DISTINCT peer AS peer_id
+FROM unnest(\$3::text[]) AS c(peer)
+CROSS JOIN (SELECT \$1::text AS ego, \$2::text AS context) v
+WHERE $_mutualPeer
 ''',
           variables: [
             Variable.withString(viewerId),
@@ -160,7 +161,8 @@ ${pairs == null ? 'SELECT * FROM candidates' : _visibleStatements(pairs)}
   SELECT DISTINCT ego, peer FROM required_pairs
 ), visible AS MATERIALIZED (
   SELECT ego, peer FROM distinct_pairs
-  WHERE ${_mutualPeer('ego', 'peer', r'$5')}
+  CROSS JOIN (SELECT \$5::text AS context) v
+  WHERE $_mutualPeer
 )
 SELECT * FROM candidates WHERE id NOT IN (
   SELECT id FROM required_pairs LEFT JOIN visible USING (ego, peer)

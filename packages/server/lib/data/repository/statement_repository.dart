@@ -112,23 +112,29 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
       });
 
   @override
-  Future<StatementRevisionView?> readCurrent(String statementId) =>
-      _read(r's.id = $1 AND r.id = s.current_revision_id', statementId);
+  Future<StatementRevisionView?> readCurrent(String statementId) => _readOne(
+    _db.customSelect(
+      '''
+$statementRevisionSelect
+WHERE s.id = \$1 AND r.id = s.current_revision_id
+''',
+      variables: [Variable.withString(statementId)],
+    ),
+  );
 
   @override
-  Future<StatementRevisionView?> readRevision(String revisionId) =>
-      _read(r'r.id = $1', revisionId);
-
-  Future<StatementRevisionView?> _read(String predicate, String id) async {
-    final row = await _db
-        .customSelect(
-          '''
+  Future<StatementRevisionView?> readRevision(String revisionId) => _readOne(
+    _db.customSelect(
+      '''
 $statementRevisionSelect
-WHERE $predicate
+WHERE r.id = \$1
 ''',
-          variables: [Variable.withString(id)],
-        )
-        .getSingleOrNull();
+      variables: [Variable.withString(revisionId)],
+    ),
+  );
+
+  Future<StatementRevisionView?> _readOne(Selectable<QueryRow> query) async {
+    final row = await query.getSingleOrNull();
     return row == null ? null : statementRevisionFromRow(row);
   }
 

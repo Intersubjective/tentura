@@ -88,7 +88,7 @@ Future<void> main() => BatonRoom.register('baton_links', (fixture) {
         await checkLinks('collecting');
         if (cancel) {
           expectPerformed(
-            await author.act('baton_cancel', 'cancel', {'baton_id': baton.id}),
+            await author.confirmCancel('cancel', {'baton_id': baton.id}),
           );
         } else {
           expectPerformed(

@@ -31,6 +31,15 @@ final class InMemoryPresenceRepository
     return _hold = Completer<void>();
   }
 
+  /// When set, a visibility read answers with these hidden pairs, once they
+  /// are known.
+  Completer<Set<(String, String)>>? refusal;
+
+  @override
+  Future<Set<(String, String)>> hiddenWatches(
+    Set<(String, String)> watches,
+  ) async => await refusal?.future ?? const {};
+
   final singleReads = <String>[];
   int get readCount => singleReads.length + batches.length;
 

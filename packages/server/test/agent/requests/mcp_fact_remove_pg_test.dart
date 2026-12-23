@@ -53,6 +53,19 @@ Future<void> main() => lifecycleTests('fact_removal', (fixture) {
         );
         expect(await member.effects(), removed);
       }
+      for (final (visibility, code) in [
+        (0, 'request_unavailable'),
+        (1, 'fact_removed'),
+      ]) {
+        expectMcpRefusal(
+          await member.attempt(setVisibility, {
+            'fact_id': id,
+            'visibility': visibility,
+          }),
+          code,
+        );
+        expect(await member.effects(), removed);
+      }
       final replacement =
           (await member.apply(pinFact, fields))['fact_id']! as String;
       expect(replacement, isNot(id));

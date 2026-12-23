@@ -932,17 +932,27 @@ final class BeaconFactCardCase extends UseCaseBase {
       attachmentFilename: name,
       attachmentMimeType: mime,
     );
-    return correct(
-      factCardId: factCardId,
-      beaconId: beaconId,
-      actorUserId: actorUserId,
-      newText: head.text,
-      baseRevisionSeq: baseRevisionSeq,
-      attachmentsJson: jsonEncode([
-        for (final file in files) file.fields,
-        jsonDecode(added),
-      ]),
-    );
+    final image = jsonDecode(added) as Map<String, Object?>;
+    try {
+      return await correct(
+        factCardId: factCardId,
+        beaconId: beaconId,
+        actorUserId: actorUserId,
+        newText: head.text,
+        baseRevisionSeq: baseRevisionSeq,
+        attachmentsJson: jsonEncode([
+          for (final file in files) file.fields,
+          image,
+        ]),
+      );
+    } on Object {
+      // The caller's rollback takes the image row and its hash task, but not
+      // the stored object.
+      await _removeFilesNonFatal([
+        imageObjectKey(actorUserId, image['imageId']! as String),
+      ]);
+      rethrow;
+    }
   }
 
   /// Stages one image attachment for a later [correct] `attachmentsJson`.
@@ -1041,11 +1051,14 @@ final class BeaconFactCardCase extends UseCaseBase {
       };
 
   /// Unpins a fact. On a draft (plan R5, §5.4) only the author may remove
-  /// it, and it is deleted outright, with no chat line and no event.
+  /// it, and it is deleted outright, with no chat line and no event. Its
+  /// file objects go at once, or through [afterCommit] when the caller owns
+  /// a transaction that may still roll the deletion back.
   Future<bool> remove({
     required String factCardId,
     required String beaconId,
     required String actorUserId,
+    void Function(Future<void> Function() cleanUp)? afterCommit,
   }) async {
     final access = await _ensureRoomMember(
       beaconId: beaconId,
@@ -1058,7 +1071,11 @@ final class BeaconFactCardCase extends UseCaseBase {
         beaconId: beaconId,
         actorUserId: actorUserId,
       );
-      await _removeFilesNonFatal(fileKeys);
+      if (afterCommit == null) {
+        await _removeFilesNonFatal(fileKeys);
+      } else {
+        afterCommit(() => _removeFilesNonFatal(fileKeys));
+      }
       return deleted;
     }
     return _hierarchyRepository.translateRoomWriteError(
@@ -1070,11 +1087,13 @@ final class BeaconFactCardCase extends UseCaseBase {
     );
   }
 
+  /// With [expectedRevisionSeq], refuses if the text changed since it was read.
   Future<bool> setVisibility({
     required String factCardId,
     required String beaconId,
     required String actorUserId,
     required int visibility,
+    int? expectedRevisionSeq,
   }) async {
     final access = await _ensureWritableRoomAccess(
       beaconId: beaconId,
@@ -1088,6 +1107,7 @@ final class BeaconFactCardCase extends UseCaseBase {
         beaconId: beaconId,
         actorUserId: actorUserId,
         visibility: visibility,
+        expectedRevisionSeq: expectedRevisionSeq,
       ),
     );
     return true;

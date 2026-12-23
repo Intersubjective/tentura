@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:sentry/sentry.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_server/consts/beacon_fact_card_consts.dart';
 import 'package:tentura_server/domain/coordination/withdraw_reason.dart';
 import 'package:tentura_server/domain/entity/agent_auth.dart';
 import 'package:tentura_server/domain/entity/post_draft_attachment.dart';
@@ -18,6 +19,7 @@ import 'package:tentura_server/domain/use_case/phantom_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
 import 'package:tentura_server/domain/util/agent_operation_digest.dart';
 
+import 'mcp_discussion_act.dart';
 import 'mcp_discussion_writes.dart';
 import 'mcp_fact_writes.dart';
 import 'mcp_forward_writes.dart';
@@ -273,12 +275,19 @@ final class McpToolCall {
       }
     }
     var outwardText = const <String>[];
-    if (fact == FactWrite.copy) {
+    final copiesFact = fact == FactWrite.copy;
+    // Publishing a discussion-only Fact shares its stored text, so it takes
+    // the same preview and is bound to the same revision as a copy.
+    final sharesFact =
+        copiesFact ||
+        (fact == FactWrite.visibility &&
+            business['visibility'] == BeaconFactCardVisibilityBits.public);
+    if (sharesFact) {
       // The client supplies only the two IDs. Sign the authorized head, not
       // its text. A completed retry uses the original revision even if the
       // source has since changed or disappeared.
       final source = business['fact_id'];
-      if (business.length != 2 ||
+      if (business.length != (copiesFact ? 2 : 3) ||
           source is! String ||
           business['request_id'] is! String) {
         throw const FormatException('Expected fact_id and request_id');
@@ -294,8 +303,8 @@ final class McpToolCall {
         } on FactCopySourceUnavailableException {
           return _result(requestShareUnavailable.output, error: true);
         }
-      } else {
-        business = {...business, 'revisionSeq': done.fields['revisionSeq']};
+      } else if (done.fields['revisionSeq'] case final seq?) {
+        business = {...business, 'revisionSeq': seq};
       }
     }
     if (name == mcpPostPublishName) {
@@ -389,14 +398,17 @@ final class McpToolCall {
             revisionText,
           ])
         : null;
+    final negative =
+        tool.destructiveHint ||
+        (name == mcpDiscussionActName && mcpDiscussionActIsNegative(business));
     final canPromptForm =
         supportsForm && !(exfiltrationConfirmId && privateMatch != null);
     final requiresConfirmation =
         outwardEdit == true ||
         privateMatch != null ||
         switch (principal.policy.confirmMode) {
-          AgentConfirmMode.negativeOnly => tool.destructiveHint,
-          AgentConfirmMode.allOutward => !privateEdit || tool.destructiveHint,
+          AgentConfirmMode.negativeOnly => negative,
+          AgentConfirmMode.allOutward => !privateEdit || negative,
           AgentConfirmMode.none => false,
         };
     final claim = await operations.claim(
@@ -444,7 +456,7 @@ final class McpToolCall {
       case AgentOperationAcquired(:final fence):
         final owner = principal.userId;
         AgentOperationResult audit(Map<String, Object?> output) {
-          if (fact == FactWrite.copy) {
+          if (sharesFact) {
             return AgentOperationResult({
               ...output,
               'revisionSeq': business['revisionSeq'],
@@ -469,6 +481,9 @@ final class McpToolCall {
           });
         }
 
+        // Object storage cannot roll back: files a write detached go only
+        // once its transaction, with the settled operation, has committed.
+        final afterCommit = <Future<void> Function()>[];
         final preparesInvites = name == mcpInvitesPrepareName;
         final shares = name == mcpRequestShareName;
         Future<AgentBudgetOutcome<Map<String, Object?>>> dispatch() async {
@@ -515,7 +530,12 @@ final class McpToolCall {
                             name == mcpDiscussionPostName ||
                             name == mcpPostPublishName
                         ? {...business, 'operation': key}
-                        : {...business, 'file': ?upload},
+                        : {
+                            ...business,
+                            'file': ?upload,
+                            if (fact == FactWrite.remove)
+                              'afterCommit': afterCommit.add,
+                          },
                   );
               final batch = switch (response['batch']) {
                 final McpBatch value => value,
@@ -618,6 +638,9 @@ final class McpToolCall {
           await operations.releaseForRetry(key, fence);
           return _result(refusal.output, error: true);
         }
+        for (final cleanUp in afterCommit) {
+          await cleanUp();
+        }
         if (outcome.forwardAlertCount case final count?) {
           await Sentry.captureEvent(
             SentryEvent(
@@ -658,7 +681,7 @@ final class McpToolCall {
           {...result.fields}..remove(mcpPostAttachmentIds),
         );
       case AgentOperationDone(:final result):
-        if (fact == FactWrite.copy) {
+        if (sharesFact) {
           return _resultWithNotice(
             tool,
             {...result.fields}..remove('revisionSeq'),

@@ -72,6 +72,25 @@ Future<void> main() => lifecycleTests('fact_uploads', (fixture) {
     },
   );
 
+  test('an upload over the edit limit leaves no stored object', () async {
+    final room = await FactRoom.create(fixture().api);
+    final fact = await room.pin('Gate');
+    final member = await FactSession.open(room);
+    for (var base = 1; base <= 20; base++) {
+      await member.appCorrect(fact, base, 'Gate $base');
+    }
+    final before = await member.effects();
+    expectMcpRefusal(
+      await member.attempt(addAttachment, {
+        'fact_id': fact,
+        'base_revision_seq': 21,
+        'file': picture(),
+      }),
+      'rate_limited',
+    );
+    expect(await member.effects(), before);
+  });
+
   test(
     'a file on a different accessible Fact cannot be selected by id',
     () async {

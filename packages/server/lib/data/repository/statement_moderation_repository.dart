@@ -19,18 +19,20 @@ final class StatementModerationRepository implements StatementModerationPort {
   }) async {
     // Snapshot the actual source, never text supplied by a reporter. A retry
     // returns the same evidence without extending its retention period.
-    final source = switch (kind) {
-      'statement' =>
-        r'SELECT body FROM public.statement_revision WHERE id = $2',
-      'response' =>
-        r'SELECT body FROM public.statement_response WHERE revision_id = $2',
-      _ => throw const IdWrongException(),
-    };
+    if (kind != 'statement' && kind != 'response') {
+      throw const IdWrongException();
+    }
     final saved = await _db
         .customSelect(
-          '''
+          r'''
 INSERT INTO public.statement_report_copy AS evidence (id, revision_id, kind, body)
-SELECT \$1, \$2, \$3, body FROM ($source) original
+SELECT $1, $2, $3, body FROM (
+  SELECT body FROM public.statement_revision
+  WHERE id = $2 AND $3 = 'statement'
+  UNION ALL
+  SELECT body FROM public.statement_response
+  WHERE revision_id = $2 AND $3 = 'response'
+) original
 ON CONFLICT (revision_id, kind) DO UPDATE SET id = evidence.id
 RETURNING id
 ''',
@@ -61,12 +63,17 @@ RETURNING id
 
   @override
   Future<void> deleteExpired(DateTime now) => _db.withTransaction(() async {
-    final cutoff = now.toUtc().subtract(const Duration(days: 90));
-    for (final table in ['statement_response', 'statement_report_copy']) {
-      await _db.customStatement(
-        'DELETE FROM public.$table WHERE created_at <= \$1::timestamptz',
-        [cutoff.toIso8601String()],
-      );
-    }
+    final cutoff = now
+        .toUtc()
+        .subtract(const Duration(days: 90))
+        .toIso8601String();
+    await _db.customStatement(
+      r'DELETE FROM public.statement_response WHERE created_at <= $1::timestamptz',
+      [cutoff],
+    );
+    await _db.customStatement(
+      r'DELETE FROM public.statement_report_copy WHERE created_at <= $1::timestamptz',
+      [cutoff],
+    );
   });
 }

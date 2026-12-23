@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/domain/entity/fact_copy_outcome.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/use_case/beacon_fact_card_case.dart';
 import 'package:tentura_server/domain/use_case/saved_fact_case.dart';
 
@@ -122,7 +123,8 @@ enum FactWrite {
         if (args.keys.any(
           (key) =>
               !properties.containsKey(key) &&
-              !(this == copy && key == 'revisionSeq'),
+              !((this == copy || this == visibility) && key == 'revisionSeq') &&
+              !(this == remove && key == 'afterCommit'),
         )) {
           throw const FormatException('Unexpected Fact argument');
         }
@@ -151,6 +153,9 @@ enum FactWrite {
               );
               seq = null;
             case unsave:
+              // The operation log keeps only well-formed IDs, so any other
+              // text could not be answered again on a retry.
+              if (!isAgentEntityId(id)) throw requestShareUnavailable;
               await saved.unsave(factCardId: id, userId: owner);
               seq = null;
             case pin:
@@ -179,6 +184,9 @@ enum FactWrite {
                 factCardId: id,
                 actorUserId: owner,
                 visibility: _visibilityArg(args),
+                expectedRevisionSeq: args.containsKey('revisionSeq')
+                    ? _revision(args, 'revisionSeq')
+                    : null,
               );
               seq = null;
             case remove:
@@ -186,6 +194,9 @@ enum FactWrite {
                 beaconId: request,
                 factCardId: id,
                 actorUserId: owner,
+                afterCommit:
+                    args['afterCommit']
+                        as void Function(Future<void> Function())?,
               )) {
                 throw requestShareUnavailable;
               }

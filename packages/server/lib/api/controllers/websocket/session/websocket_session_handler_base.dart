@@ -270,21 +270,32 @@ base class WebsocketSessionHandlerBase {
 
   /// Lost access ends the watch until a new subscription passes the same gate.
   Future<void> _dropHiddenWatches(Set<String> userIds) async {
+    // Each subscription installs a new set, so the set identifies it.
+    final checked = {..._presencePeerIdsBySession};
     final watches = {
-      for (final MapEntry(key: session, value: peerIds)
-          in _presencePeerIdsBySession.entries)
+      for (final MapEntry(key: session, value: peerIds) in checked.entries)
         if (_sessions[session]?.jwt.sub case final viewerId?)
           for (final peerId in peerIds)
             if (userIds.contains(peerId)) (viewerId, peerId),
     };
     if (watches.isEmpty) return;
+    var resubscribed = false;
     for (final (viewerId, peerId) in await userPresenceCase.hiddenWatches(
       watches,
     )) {
       for (final session in getSessionsByUserId(viewerId)) {
-        _presencePeerIdsBySession[session]?.remove(peerId);
+        final peerIds = _presencePeerIdsBySession[session];
+        if (peerIds == null || !peerIds.contains(peerId)) continue;
+        if (identical(peerIds, checked[session])) {
+          peerIds.remove(peerId);
+        } else {
+          resubscribed = true;
+        }
       }
     }
+    // A subscription made during the read passed its own gate, which may be
+    // newer or older than this answer: ask again instead of guessing.
+    if (resubscribed) await _dropHiddenWatches(userIds);
   }
 
   Future<void> _deliverPresence(String userId, UserPresenceEntity? row) async {

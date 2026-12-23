@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:test/test.dart';
 
+import 'package:tentura_server/domain/port/agent_operation_port.dart';
 import 'package:tentura_server/domain/util/image_object_key.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -104,6 +105,61 @@ Future<void> main() => lifecycleTests('fact_copy_files', (fixture) {
           ]);
         }
       }
+    },
+  );
+
+  test(
+    'removing a copy from a draft drops its files only once the removal is settled',
+    () async {
+      final f = fixture();
+      final source = await FactRoom.create(f.api);
+      final fact = await source.pin('Travel documents', files: true);
+      final room = await FactRoom.create(
+        f.api,
+        owner: await source.invite(),
+        draft: true,
+      );
+      final caller = await FactSession.open(room, asUser: room.author);
+      final copy = await room.copyIn(fact);
+      final key =
+          appFiles(await caller.card(copy)).singleWhere(
+                (a) => a['fileName'] == 'route.pdf',
+              )['fileKey']!
+              as String;
+      final fields = {'fact_id': copy};
+      final before = await caller.content();
+      // The lease runs out while the removal is still in progress.
+      await f.api.oauth.query(r'''
+CREATE FUNCTION public.expire_agent_lease() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE public.agent_operation SET lease_until = now() - interval '1 second'
+  WHERE state = 'running';
+  RETURN NULL;
+END $$''');
+      await f.api.oauth.query('''
+CREATE TRIGGER expire_agent_lease AFTER DELETE ON public.beacon_fact_card
+EXECUTE FUNCTION public.expire_agent_lease()''');
+      addTearDown(
+        () => f.api.oauth.query(
+          'DROP FUNCTION IF EXISTS public.expire_agent_lease() CASCADE',
+        ),
+      );
+      final pending = expectConfirmationRequired(
+        await caller.attempt(removeFact, fields),
+      );
+      await expectLater(
+        caller.attempt(removeFact, fields, operation: pending, confirm: true),
+        throwsA(isA<AgentOperationStaleFence>()),
+      );
+      expect(await caller.content(), before);
+      expect(f.storage.objects[key], factFiles['route.pdf']);
+
+      await f.api.oauth.query(
+        'DROP FUNCTION public.expire_agent_lease() CASCADE',
+      );
+      await caller.apply(removeFact, fields);
+      expect(await room.appList(caller.who), isEmpty);
+      expect(f.storage.objects, isNot(contains(key)));
     },
   );
 

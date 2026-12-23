@@ -294,21 +294,26 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
     String beaconId, {
     required bool archived,
   }) async {
-    final mutation = archived
-        ? r'INSERT INTO public.beacon_archived(user_id, beacon_id) SELECT $1, id FROM visible ON CONFLICT DO NOTHING'
-        : r'DELETE FROM public.beacon_archived WHERE user_id = $1 AND beacon_id IN (SELECT id FROM visible)';
     final row = await _db
         .customSelect(
           '''
 WITH visible AS (
   SELECT b.id FROM public.beacon b
   WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
-), changed AS ($mutation)
+), added AS (
+  INSERT INTO public.beacon_archived (user_id, beacon_id)
+  SELECT \$1, id FROM visible WHERE \$3
+  ON CONFLICT DO NOTHING
+), removed AS (
+  DELETE FROM public.beacon_archived
+  WHERE NOT \$3 AND user_id = \$1 AND beacon_id IN (SELECT id FROM visible)
+)
 SELECT id FROM visible
 ''',
           variables: [
             Variable.withString(viewerId),
             Variable.withString(beaconId),
+            Variable.withBool(archived),
           ],
         )
         .getSingleOrNull();

@@ -199,12 +199,27 @@ ORDER BY 1
     String code = unavailable,
   }) async {
     final before = await effects();
-    expectMcpRefusal(await actor.act(action, operation, fields), code);
+    final response = action == 'baton_cancel'
+        ? await actor.confirmCancel(operation, fields)
+        : await actor.act(action, operation, fields);
+    expectMcpRefusal(response, code);
     expect(await effects(), before, reason: operation);
   }
 }
 
 extension BatonViewer on DiscussionPgFixture {
+  /// Cancelling is a negative action: even a negative-only grant is asked,
+  /// and nothing changes before the answer.
+  Future<http.Response> confirmCancel(
+    String operation,
+    JsonObject fields,
+  ) async => data.call(
+    discussionAct,
+    expectConfirmationRequired(await act('baton_cancel', operation, fields)),
+    {'request_id': request, 'action': 'baton_cancel', ...fields},
+    confirm: true,
+  );
+
   Future<http.Response> readRoom({bool plan = false}) => callPeopleReadTool(
     mcp,
     data.grant.token,

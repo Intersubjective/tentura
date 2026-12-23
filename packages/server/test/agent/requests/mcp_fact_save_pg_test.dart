@@ -36,6 +36,17 @@ Future<void> main() => lifecycleTests('fact_save', (fixture) {
     },
   );
 
+  test('dropping a malformed ID is refused alike on every retry', () async {
+    final room = await FactRoom.create(fixture().api);
+    final who = await FactSession.open(room).then((s) => s.who);
+    for (var i = 0; i < 2; i++) {
+      expectMcpRefusal(
+        await who.unsave('missing', 'drop-missing'),
+        'request_unavailable',
+      );
+    }
+  });
+
   test(
     'app saves and unsaves are visible on the next read-only MCP request',
     () async {
