@@ -1458,7 +1458,6 @@
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_delegated_coordination_inventory_test.dart", "symbol": "tentura_capability_set_viewer_visible", "owner": "X04", "decision": "remove", "hits": 7},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_field_tags_coverage_pg_test.dart", "symbol": "tentura_person_tag_evidence", "owner": "X04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_fact_copy_save_inventory_test.dart", "symbol": "capability_set_viewer_visible", "owner": "X04", "decision": "remove", "hits": 9},
-    {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_fact_inventory_test.dart", "symbol": "capability_set_viewer_visible", "owner": "X04", "decision": "remove", "hits": 9},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_fact_write_inventory_test.dart", "symbol": "capability_set_viewer_visible", "owner": "X04", "decision": "remove", "hits": 9},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_forwarding_controls_inventory_test.dart", "symbol": "MyRoutingTags", "owner": "X04", "decision": "remove", "hits": 10},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_invite_seed_prompts_pg_test.dart", "symbol": "mcp_capability_outward_pg_test", "owner": "X04", "decision": "remove", "hits": 11},
