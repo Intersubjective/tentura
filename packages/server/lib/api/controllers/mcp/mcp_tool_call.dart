@@ -206,6 +206,7 @@ final class McpToolCall {
     final echoedId = state?.group(1);
     final planWrite = name.startsWith(mcpPlanWritePrefix);
     final reviewWrite = name == mcpReviewAct || name == mcpReviewRevoke;
+    final grows = name == mcpPostCreateRequestName;
     // Persist only the released member ID. A missing ID replays as null,
     // even if the draft has since changed.
     final support = name == mcpReviewAct && arguments['action'] == 'support';
@@ -214,6 +215,7 @@ final class McpToolCall {
             planWrite ||
             fact != null ||
             reviewWrite ||
+            grows ||
             forward != null) &&
         id == null &&
         echoedId == null) {
@@ -307,6 +309,13 @@ final class McpToolCall {
         business = {...business, 'revisionSeq': seq};
       }
     }
+    if (grows) {
+      // Copied Facts go public with the Request, so their text is checked too.
+      outwardText = await _copyableFactTexts(
+        principal.userId,
+        business['fact_ids'],
+      );
+    }
     if (name == mcpPostPublishName) {
       // The draft's files go out with the Post, so the confirmation and the
       // private-text check cover them, never a caller-supplied list.
@@ -345,7 +354,9 @@ final class McpToolCall {
       mcpRequestShareName => 'recipients',
       _ => null,
     };
-    final units = recipientField == null
+    final units = grows
+        ? mcpPostGrowthUnits(mcpPostInvitees(business['invitees']))
+        : recipientField == null
         ? 1
         : _recipientCount(
             business[recipientField],
@@ -527,9 +538,14 @@ final class McpToolCall {
                   prepared?.output ??
                   await tool.invoke(
                     shares ||
+                            grows ||
                             name == mcpDiscussionPostName ||
                             name == mcpPostPublishName
-                        ? {...business, 'operation': key}
+                        ? {
+                            ...business,
+                            'operation': key,
+                            if (grows) mcpScannedFactTexts: outwardText,
+                          }
                         : {
                             ...business,
                             'file': ?upload,
@@ -545,7 +561,7 @@ final class McpToolCall {
               final performed = switch (output['performed_count']) {
                 final int count => count,
                 null when declines => output['declined_count']! as int,
-                null when recipientField == null => 1,
+                null when recipientField == null => batch?.units ?? 1,
                 _ => throw StateError(
                   'MCP tool did not report affected people',
                 ),
@@ -694,11 +710,16 @@ final class McpToolCall {
           });
         }
         if (planWrite ||
+            grows ||
             (invitation != null &&
                 (invitation.personalLink || invitation.bearerId))) {
           try {
-            final output = await tool.invoke({...business, 'replay': claim});
-            return planWrite
+            final output = await tool.invoke({
+              ...business,
+              'replay': claim,
+              if (grows) 'operation': key,
+            });
+            return planWrite || grows
                 ? _resultWithNotice(tool, output)
                 : _result(output);
           } on McpPrivateWriteRefusal catch (refusal) {
@@ -792,6 +813,24 @@ final class McpToolCall {
     } on ExceptionBase {
       return const [];
     }
+  }
+
+  /// Texts of the Facts in [ids] the caller may copy. Others are not copied.
+  Future<List<String>> _copyableFactTexts(String user, Object? ids) async {
+    final facts = _facts;
+    if (facts == null) throw StateError('Fact tools unavailable');
+    if (ids is! List<Object?>) return const [];
+    final texts = <String>[];
+    for (final id in ids.whereType<String>().toSet().take(
+      kMaxFactCopySourcesPerCall,
+    )) {
+      try {
+        texts.addAll((await facts.copyPreview(id, user)).text);
+      } on FactCopySourceUnavailableException {
+        continue;
+      }
+    }
+    return texts;
   }
 
   Future<AgentPrivateTextMatch?> _checkOutwardText(

@@ -92,6 +92,7 @@
     "attachment_not_image",
     "attachment_inline_required",
     "parent_not_coordinatable",
+    "source_already_promoted",
     "already_pinned",
     "fact_removed",
     "saved_fact_limit_reached",
@@ -2380,7 +2381,8 @@
         "rate_limited",
         "request_unavailable",
         "draft_changed",
-        "parent_not_coordinatable"
+        "parent_not_coordinatable",
+        "source_already_promoted"
       ]
     },
     "tentura_request_reopen": {
@@ -3648,6 +3650,86 @@
         "operation_id_reused",
         "operation_in_progress"
       ]
+    },
+    "tentura_request_reuse": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "request_unavailable",
+        "invalid_request"
+      ]
+    },
+    "tentura_post_create_request": {
+      "kind": "outward",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay",
+        "outward_text",
+        "admission"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited",
+        "post_unavailable",
+        "request_unavailable",
+        "draft_changed",
+        "admission_not_allowed",
+        "invalid_request",
+        "invalid_request_title"
+      ]
+    },
+    "tentura_post_request_candidates": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "post_unavailable"
+      ]
+    },
+    "tentura_request_invite_candidates": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
+    },
+    "tentura_request_promotion_source": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "request_unavailable"
+      ]
     }
   },
   "rows": [
@@ -4363,15 +4445,22 @@
       "operation": "BeaconBudObservers",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/author_invite_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.beaconBudObservers",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconBudObservers in packages/client/lib/features/beacon/data/gql/beacon_bud_observers.graphql",
-      "outputSchema": "selection set of BeaconBudObservers (beaconBudObservers) in packages/client/lib/features/beacon/data/gql/beacon_bud_observers.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H02",
-      "testPath": "packages/server/test/api/controllers/graphql/author_invite_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_author_invite.dart#QueryAuthorInvite.beaconBudObservers; MCP tentura_request_invite_candidates (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconBudObservers in packages/client/lib/features/beacon/data/gql/beacon_bud_observers.graphql; tools/list inputSchema of tentura_request_invite_candidates",
+      "outputSchema": "selection set of BeaconBudObservers (beaconBudObservers) in packages/client/lib/features/beacon/data/gql/beacon_bud_observers.graphql; tools/list outputSchema of tentura_request_invite_candidates",
+      "tools": [
+        "tentura_request_invite_candidates"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/posts/mcp_post_request_candidates_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconCancel",
@@ -4416,13 +4505,11 @@
         "full",
         "requests.write"
       ],
-      "status": "partial",
-      "owner": "H02",
-      "testPath": "packages/server/test/agent/requests/mcp_child_create_pg_test.dart",
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_promotion_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      },
-      "reviewedReason": "Creating a child from a Discussion message (sourceMessageId) is not offered yet: H02 owns the promotion-source read it needs. tentura_request_publish publishes the draft."
+      }
     },
     {
       "id": "gql.BeaconChildPreview",
@@ -5025,15 +5112,22 @@
       "operation": "BeaconFork",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.fork",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation BeaconFork in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql",
-      "outputSchema": "selection set of BeaconFork (beaconFork) in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_pinner_access_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_beacon.dart#MutationBeacon.fork; MCP tentura_request_reuse (packages/server/lib/api/controllers/mcp/mcp_request_growth.dart#_RequestGrowth)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation BeaconFork in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql; tools/list inputSchema of tentura_request_reuse",
+      "outputSchema": "selection set of BeaconFork (beaconFork) in packages/client/lib/features/beacon/data/gql/beacon_fork.graphql; tools/list outputSchema of tentura_request_reuse",
+      "tools": [
+        "tentura_request_reuse"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_request_reuse_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconForwardGraph",
@@ -5772,15 +5866,22 @@
       "operation": "BeaconPromotionSource",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/beacon_hierarchy_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconPromotionSource",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconPromotionSource in packages/client/lib/features/beacon/data/gql/beacon_promotion_source.graphql",
-      "outputSchema": "selection set of BeaconPromotionSource (beaconPromotionSource) in packages/client/lib/features/beacon/data/gql/beacon_promotion_source.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H02",
-      "testPath": "packages/server/test/api/beacon_hierarchy_graphql_contract_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_hierarchy.dart#QueryBeaconHierarchy.beaconPromotionSource; MCP tentura_request_promotion_source (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read; admitted participants only",
+      "inputSchema": "variables of query BeaconPromotionSource in packages/client/lib/features/beacon/data/gql/beacon_promotion_source.graphql; tools/list inputSchema of tentura_request_promotion_source",
+      "outputSchema": "selection set of BeaconPromotionSource (beaconPromotionSource) in packages/client/lib/features/beacon/data/gql/beacon_promotion_source.graphql; tools/list outputSchema of tentura_request_promotion_source",
+      "tools": [
+        "tentura_request_promotion_source"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/requests/mcp_child_promotion_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPublish",
@@ -10099,15 +10200,22 @@
       "operation": "PostBudFromPost",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/post_bud_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post_bud.dart#MutationPostBud.beaconBudFromPost",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation PostBudFromPost in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql",
-      "outputSchema": "selection set of PostBudFromPost (beaconBudFromPost) in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H02",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_fact_card_origin_pinner_access_pg_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_post_bud.dart#MutationPostBud.beaconBudFromPost; MCP tentura_post_create_request (packages/server/lib/api/controllers/mcp/mcp_request_growth.dart#_RequestGrowth)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope requests.write; admission.write and admission policy when inviting",
+      "inputSchema": "variables of mutation PostBudFromPost in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql; tools/list inputSchema of tentura_post_create_request",
+      "outputSchema": "selection set of PostBudFromPost (beaconBudFromPost) in packages/client/lib/features/beacon/data/gql/post_bud_from_post.graphql; tools/list outputSchema of tentura_post_create_request",
+      "tools": [
+        "tentura_post_create_request"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/posts/mcp_post_create_request_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PostBudInviteCandidates",
@@ -10116,15 +10224,22 @@
       "operation": "PostBudInviteCandidates",
       "uiEntry": "packages/client/lib/features/beacon/data/repository/post_bud_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post_bud.dart#QueryPostBud.postBudInviteCandidates",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query PostBudInviteCandidates in packages/client/lib/features/beacon/data/gql/post_bud_invite_candidates.graphql",
-      "outputSchema": "selection set of PostBudInviteCandidates (postBudInviteCandidates) in packages/client/lib/features/beacon/data/gql/post_bud_invite_candidates.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
-      "owner": "H02",
-      "testPath": "packages/server/test/api/controllers/graphql/post_bud_graphql_test.dart"
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_post_bud.dart#QueryPostBud.postBudInviteCandidates; MCP tentura_post_request_candidates (packages/server/lib/api/controllers/mcp/mcp_child_reads.dart#_ChildReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query PostBudInviteCandidates in packages/client/lib/features/beacon/data/gql/post_bud_invite_candidates.graphql; tools/list inputSchema of tentura_post_request_candidates",
+      "outputSchema": "selection set of PostBudInviteCandidates (postBudInviteCandidates) in packages/client/lib/features/beacon/data/gql/post_bud_invite_candidates.graphql; tools/list outputSchema of tentura_post_request_candidates",
+      "tools": [
+        "tentura_post_request_candidates"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
+      "testPath": "packages/server/test/agent/posts/mcp_post_request_candidates_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.PostClose",

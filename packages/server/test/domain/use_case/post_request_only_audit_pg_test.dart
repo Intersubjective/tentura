@@ -316,9 +316,9 @@ GROUP BY beacon_id
         );
       });
 
-      test('fork', () async {
+      test('forkRequest', () async {
         await expectLater(
-          harness.beacons.fork(sourceId: _draftPost, userId: _bob),
+          harness.beacons.forkRequest(sourceId: _draftPost, userId: _bob),
           throwsBeaconNotRequest,
         );
       });
