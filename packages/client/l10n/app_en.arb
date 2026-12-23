@@ -864,6 +864,12 @@
       }
     }
   },
+  "copySourcePickerTitle": "Choose a source",
+  "copySourcePickerMyActive": "My active",
+  "copySourcePickerFromOthers": "From others",
+  "copySourcePickerArchive": "Archive",
+  "copySourcePickerNoRequests": "No Requests to copy",
+  "copySourcePickerNoPosts": "No Posts to copy",
   "beaconCopiedFromBanner": "Copied from ‘{title}’",
   "@beaconCopiedFromBanner": {
     "context": "BeaconCreateScreen: one-line note above a «Create from this request» copy (#493)",
@@ -5773,7 +5779,7 @@
   },
   "capabilitySearchEmpty": "Nothing found",
   "@capabilitySearchEmpty": {
-    "description": "Shown in a capability chip picker when the search matches no category or tag (#741)."
+    "description": "Shown in a picker when the search has no matches."
   },
   "capabilityCueMyLabels": "My tags: {tags}",
   "@capabilityCueMyLabels": {

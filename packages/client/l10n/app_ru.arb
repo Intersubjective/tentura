@@ -796,6 +796,12 @@
     "context": "BeaconCreateScreen"
   },
   "beaconCopyOfTitle": "Копия: {title}",
+  "copySourcePickerTitle": "Выберите источник",
+  "copySourcePickerMyActive": "Мои активные",
+  "copySourcePickerFromOthers": "От других",
+  "copySourcePickerArchive": "Архив",
+  "copySourcePickerNoRequests": "Нет запросов для копирования",
+  "copySourcePickerNoPosts": "Нет постов для копирования",
   "beaconCopiedFromBanner": "Скопировано из «{title}»",
   "beaconCreateLeaveTitle": "Сохранить черновик?",
   "beaconCreateLeaveBody": "Его можно будет дописать позже в черновиках.",
@@ -4988,7 +4994,7 @@
   },
   "capabilitySearchEmpty": "Ничего не найдено",
   "@capabilitySearchEmpty": {
-    "description": "Показывается в выборе навыков, когда поиск ничего не нашёл (#741)."
+    "description": "Показывается в окне выбора, когда поиск ничего не нашёл."
   },
   "capabilityCueMyLabels": "Мои теги: {tags}",
   "@capabilityCueMyLabels": {
