@@ -50,9 +50,12 @@ class MyWorkNavbarItem extends StatelessWidget {
         // The count badge already signals attention, so the dot is drawn only
         // when it stands alone; the Semantics label below still states both.
         if (view.showUnreadDot && !view.showObligationBadge) {
-          badged = Badge(
-            key: dotKey,
-            child: badged,
+          badged = BadgeTheme(
+            data: TenturaBadgeStyles.navUnreadDot(context),
+            child: Badge(
+              key: dotKey,
+              child: badged,
+            ),
           );
         }
         if (view.showObligationBadge) {
