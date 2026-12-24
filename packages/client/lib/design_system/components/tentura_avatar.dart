@@ -255,22 +255,22 @@ class TenturaAvatar extends StatelessWidget {
       final hitExtent = s < kMinInteractiveDimension
           ? kMinInteractiveDimension
           : s;
-      inner = SizedBox(
-        width: hitExtent,
-        height: hitExtent,
-        child: TenturaFocusSemantics(
-          builder: (context, focused) => Semantics(
-            container: true,
-            button: true,
-            label: openProfileLabel(context, profile),
-            focused: focused,
-            onTap: onTap,
-            excludeSemantics: true,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onTap,
+      inner = TenturaFocusSemantics(
+        builder: (context, focused) => Semantics(
+          container: true,
+          button: true,
+          label: openProfileLabel(context, profile),
+          focused: focused,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: hitExtent,
+                height: hitExtent,
                 child: Center(child: avatar),
               ),
             ),

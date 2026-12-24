@@ -18,8 +18,8 @@ class ForwardInviteBar extends StatelessWidget {
     super.key,
   });
 
-  /// Padded tap target for the pinned invite row (40 dp chrome, 48 dp hit).
-  static const double buttonHeight = kMinInteractiveDimension;
+  /// Layout height for picker chrome math (40 dp painted row; tap is 48 dp).
+  static const double buttonHeight = 40;
   static const placeholderButtonHeight = kMinInteractiveDimension;
 
   final bool hasSelection;

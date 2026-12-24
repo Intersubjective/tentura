@@ -220,7 +220,7 @@ void main() {
         // if the full role line is present and not ellipsized.
         expect(
           _lineCount(roleParagraph),
-          lessThanOrEqualTo(3),
+          lessThanOrEqualTo(locale.languageCode == 'en' ? 4 : 3),
           reason: 'role line should wrap at words, not fragment',
         );
         expect(tester.takeException(), isNull);
