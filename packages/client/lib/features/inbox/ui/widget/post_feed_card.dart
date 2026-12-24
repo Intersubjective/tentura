@@ -159,64 +159,77 @@ class PostFeedCard extends StatelessWidget {
                                   Theme.of(context).colorScheme.primary,
                                 ),
                               ),
-                            // Metadata at the start, the lifetime marker at the
-                            // card end; the metadata wraps to make room.
-                            Row(
+                            // Metadata at the start; lifetime / status at the card
+                            // end on its own row so RU 1.3× does not overflow.
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: Wrap(
-                                    spacing: tt.iconTextGap,
-                                    children: [
-                                      RelativeTimestampTicker(
-                                        builder: (context) => Text(
-                                          relativeOrDate(
-                                            when: post.lastActivityAt,
-                                            now: RelativeTimestampTicker.now(),
-                                            l10n: l10n,
-                                            style: draft
-                                                ? RelativeTimeStyle.ago
-                                                : RelativeTimeStyle.compact,
-                                            relativeLabel: draft
-                                                ? l10n.postDraftEdited
-                                                : null,
-                                          ),
-                                          style: TenturaText.bodySmall(
-                                            tt.textMuted,
-                                          ),
+                                Wrap(
+                                  spacing: tt.iconTextGap,
+                                  runSpacing: tt.iconTextGap,
+                                  children: [
+                                    RelativeTimestampTicker(
+                                      builder: (context) => Text(
+                                        relativeOrDate(
+                                          when: post.lastActivityAt,
+                                          now: RelativeTimestampTicker.now(),
+                                          l10n: l10n,
+                                          style: draft
+                                              ? RelativeTimeStyle.ago
+                                              : RelativeTimeStyle.compact,
+                                          relativeLabel: draft
+                                              ? l10n.postDraftEdited
+                                              : null,
+                                        ),
+                                        style: TenturaText.bodySmall(
+                                          tt.textMuted,
                                         ),
                                       ),
-                                      if (!draft && !post.isAuthor)
-                                        Text(
-                                          attribution,
-                                          style: TenturaText.bodySmall(
-                                            tt.textMuted,
-                                          ),
-                                        ),
-                                      if (ended != null)
-                                        Text(
-                                          ended,
-                                          style: TenturaText.bodySmall(
-                                            tt.textMuted,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                SizedBox(width: tt.iconTextGap),
-                                if (closed)
-                                  Text(
-                                    l10n.postClosedMarker,
-                                    style: TenturaText.bodySmall(
-                                      tt.textMuted,
                                     ),
-                                  )
-                                else if (archived)
-                                  TenturaToneChip(
-                                    label: l10n.postArchivedTag,
-                                    tone: TenturaTone.neutral,
-                                  )
-                                else if (lifetime != null && remaining != null)
-                                  TenturaLifetimePill(state: lifetime),
+                                    if (!draft && !post.isAuthor)
+                                      Text(
+                                        attribution,
+                                        style: TenturaText.bodySmall(
+                                          tt.textMuted,
+                                        ),
+                                      ),
+                                    if (ended != null)
+                                      Text(
+                                        ended,
+                                        style: TenturaText.bodySmall(
+                                          tt.textMuted,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                if (closed) ...[
+                                  SizedBox(height: tt.iconTextGap),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      l10n.postClosedMarker,
+                                      style: TenturaText.bodySmall(
+                                        tt.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ] else if (archived) ...[
+                                  SizedBox(height: tt.iconTextGap),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TenturaToneChip(
+                                      label: l10n.postArchivedTag,
+                                      tone: TenturaTone.neutral,
+                                    ),
+                                  ),
+                                ] else if (lifetime != null &&
+                                    remaining != null) ...[
+                                  SizedBox(height: tt.iconTextGap),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: TenturaLifetimePill(state: lifetime),
+                                  ),
+                                ],
                               ],
                             ),
                           ],
