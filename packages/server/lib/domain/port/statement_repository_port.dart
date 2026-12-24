@@ -69,6 +69,28 @@ final class VisibleStatementRevision extends StatementRevisionView {
   final String? requestTitle;
 }
 
+/// A return note together with what it answers, for the statement's author
+/// alone. It carries no Request, whose access is a separate question.
+final class StatementResponse {
+  const StatementResponse({
+    required this.revisionId,
+    required this.authorId,
+    required this.subjectId,
+    required this.text,
+    required this.outcome,
+    required this.note,
+  });
+
+  final String revisionId;
+  final String authorId;
+  final String subjectId;
+
+  /// The wording that was reviewed, even if the statement was edited later.
+  final String text;
+  final StatementOutcome outcome;
+  final String note;
+}
+
 enum OwnStatementStatus { submitted, published }
 
 /// All an author learns about a submission. It deliberately carries no
@@ -200,5 +222,13 @@ abstract interface class StatementRepositoryPort {
     required String revisionId,
     required String viewerId,
   });
+
+  /// By the ID of the reviewed revision or of its Activity receipt. The caller
+  /// must still check that the two people see each other.
+  Future<StatementResponse?> findResponse({
+    required String authorId,
+    required String responseId,
+  });
+
   Future<void> withdraw({required String statementId, required String actorId});
 }

@@ -9,15 +9,12 @@ import 'package:logging/logging.dart';
 import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 
-import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
-import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/repository/attention_channel_delivery_repository.dart';
 import 'package:tentura_server/data/repository/attention_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/service/fcm_service.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
-import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/attention_ack_port.dart';
 import 'package:tentura_server/domain/port/beacon_notification_port.dart';
@@ -432,7 +429,7 @@ void main() {
           '$locale, lock-screen safe $safe: no attribution, wording, note or Request data',
           () async {
             await f.trust(a, b);
-            await _sharedRequest(f.pg);
+            await f.shareRequest();
             await f.pg.execute('''
 INSERT INTO public.notification_preference (account_id, locale, lock_screen_safe)
 VALUES ('$b', '$locale', $safe)
@@ -457,7 +454,10 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale,
               revisionId: r.revisionId,
             );
             expect(review.requestTitle, requestTitle);
-            final jobs = await f.jobs();
+            // The return note alerts the author; only the subject's own alerts
+            // are about a review.
+            f.devices.recipients = {a, b};
+            final jobs = (await f.jobs()).where((j) => j.recipient == b);
             final alert = jobs.singleWhere((j) => j.id != first.id);
             expect(alert.recipient, b);
             for (final job in [first, ...jobs]) {
@@ -469,8 +469,8 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale,
             await deliver(now);
             await deliver(now.add(const Duration(minutes: 5)));
             expect(f.devices.emails, 0);
-            expect(f.devices.sent, hasLength(1));
-            final push = f.devices.sent.single;
+            expect(f.devices.sentTo(b), hasLength(1));
+            final push = f.devices.sentTo(b).single;
             expect(push.title, isNotEmpty);
             expect(push.body, isNotEmpty);
             expect(
@@ -504,7 +504,7 @@ ON CONFLICT (account_id) DO UPDATE SET locale = EXCLUDED.locale,
       final logs = await f.logsOf(() async {
         Logger('review delivery').fine(probe);
         await f.trust(a, b);
-        await _sharedRequest(f.pg);
+        await f.shareRequest();
         final r = await f.send(linkedRequest: requestId);
         await f.queued();
         await f.card(r);
@@ -717,19 +717,5 @@ void _noContent(String text) {
     'Malachite',
   ]) {
     expect(text.toLowerCase(), isNot(contains(secret.toLowerCase())));
-  }
-}
-
-Future<void> _sharedRequest(Connection pg) async {
-  await pg.execute('''
-INSERT INTO public.beacon (id, user_id, title, description, kind, status, is_discoverable, published_at)
-VALUES ('$requestId', '$d', '$requestTitle', '', ${BeaconKind.request.value},
-        ${BeaconStatus.open.smallintValue}, false, now())
-''');
-  for (final person in [a, b]) {
-    await pg.execute('''
-INSERT INTO public.beacon_participant (beacon_id, user_id, role, room_access)
-VALUES ('$requestId', '$person', ${BeaconParticipantRoleBits.helper}, ${RoomAccessBits.admitted})
-''');
   }
 }

@@ -81,13 +81,16 @@ final class StatementReviewCase {
     return visible.singleOrNull ?? (throw const IdNotFoundException());
   }
 
-  Future<bool> _visibleToSubject(StatementRevisionView revision) async {
+  Future<bool> _visibleToSubject({
+    required String authorId,
+    required String subjectId,
+  }) async {
     final peers = await _visibility.mutuallyVisiblePeerIds(
-      viewerId: revision.subjectId,
-      peerIds: [revision.authorId],
+      viewerId: subjectId,
+      peerIds: [authorId],
       context: kConstellationContext,
     );
-    return peers.contains(revision.authorId);
+    return peers.contains(authorId);
   }
 
   Future<void> decide({
@@ -103,7 +106,12 @@ final class StatementReviewCase {
         revisionId: revisionId,
       );
       final revision = target.current;
-      if (!await _visibleToSubject(revision)) throw const IdNotFoundException();
+      if (!await _visibleToSubject(
+        authorId: revision.authorId,
+        subjectId: subjectId,
+      )) {
+        throw const IdNotFoundException();
+      }
       if (revision.revisionId != revisionId) {
         throw const StatementRevisionStaleException();
       }
@@ -157,7 +165,10 @@ final class StatementReviewCase {
       final revision = target.current;
       if (revision.revisionId != revisionId ||
           revision.review?.outcome != StatementOutcome.approved ||
-          !await _visibleToSubject(revision)) {
+          !await _visibleToSubject(
+            authorId: revision.authorId,
+            subjectId: subjectId,
+          )) {
         throw const IdNotFoundException();
       }
       if (!target.removed) await _statements.removeApproval(revisionId);
@@ -167,14 +178,33 @@ final class StatementReviewCase {
   Future<String?> readResponse({
     required String viewerId,
     required String revisionId,
-  }) async {
-    final revision = await _statements.readRevision(revisionId);
-    if (revision == null ||
-        viewerId != revision.authorId ||
-        !await _visibleToSubject(revision)) {
+  }) async => (await _response(viewerId, revisionId))?.note;
+
+  /// Opens a return note from its Activity item or from the reviewed revision.
+  /// Any ID that opens nothing for [viewerId] fails like an unknown one.
+  Future<StatementResponse> openResponse({
+    required String viewerId,
+    required String responseId,
+  }) async =>
+      await _response(viewerId, responseId) ??
+      (throw const IdNotFoundException());
+
+  Future<StatementResponse?> _response(
+    String viewerId,
+    String responseId,
+  ) async {
+    final response = await _statements.findResponse(
+      authorId: viewerId,
+      responseId: responseId,
+    );
+    if (response == null ||
+        !await _visibleToSubject(
+          authorId: response.authorId,
+          subjectId: response.subjectId,
+        )) {
       return null;
     }
-    return _statements.readResponse(revisionId: revisionId, viewerId: viewerId);
+    return response;
   }
 
   Future<void> reportStatement({
@@ -209,11 +239,11 @@ final class StatementReviewCase {
   }) => _unitOfWork.run(
     actorUserId: reporterId,
     action: () async {
-      if (await readResponse(viewerId: reporterId, revisionId: revisionId) ==
-          null) {
-        throw const IdNotFoundException();
-      }
-      await _report(reporterId, revisionId, 'response');
+      final response = await openResponse(
+        viewerId: reporterId,
+        responseId: revisionId,
+      );
+      await _report(reporterId, response.revisionId, 'response');
     },
   );
 

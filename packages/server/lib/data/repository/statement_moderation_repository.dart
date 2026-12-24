@@ -5,6 +5,7 @@ import 'package:tentura_server/domain/port/statement_moderation_port.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../database/tentura_db.dart';
+import 'statement_review_delivery_repository.dart';
 
 @LazySingleton(as: StatementModerationPort)
 final class StatementModerationRepository implements StatementModerationPort {
@@ -67,13 +68,23 @@ RETURNING id
         .toUtc()
         .subtract(const Duration(days: 90))
         .toIso8601String();
-    await _db.customStatement(
-      r'DELETE FROM public.statement_response WHERE created_at <= $1::timestamptz',
-      [cutoff],
+    final authors = await _db.customWriteReturning(
+      r'''
+WITH expired AS (
+  DELETE FROM public.statement_response WHERE created_at <= $1::timestamptz
+  RETURNING statement_id
+)
+SELECT DISTINCT s.author_id FROM expired
+JOIN public.attributed_statement s ON s.id = expired.statement_id
+''',
+      variables: [Variable.withString(cutoff)],
     );
     await _db.customStatement(
       r'DELETE FROM public.statement_report_copy WHERE created_at <= $1::timestamptz',
       [cutoff],
     );
+    await StatementReviewDeliveryRepository(
+      _db,
+    ).reconcile(authors.map((row) => row.read<String>('author_id')));
   });
 }
