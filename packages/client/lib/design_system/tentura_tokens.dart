@@ -61,6 +61,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     required this.metadataAvatarSize,
     required this.avatarTinySize,
     required this.appBarHeight,
+    required this.appBarTwoLineHeight,
     required this.bottomNavHeight,
     required this.contentMaxWidth,
     required this.chatWideWidth,
@@ -177,6 +178,9 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
 
   final double avatarTinySize;
   final double appBarHeight;
+
+  /// Toolbar height for a title that may wrap to two `titleLarge` lines.
+  final double appBarTwoLineHeight;
   final double bottomNavHeight;
 
   // Minimum visual sizes shared by all window classes.
@@ -218,6 +222,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
   static const double _buttonVisualHeight = 40;
   static const double _stackAvatarSize = 24;
   static const double _compactAppBarHeight = 56;
+  static const double _twoLineAppBarHeight = 80;
   static const double _bottomNavigationHeight = 80;
 
   /// When non-null, root content is constrained (desktop / tablet). `null` = full width.
@@ -396,6 +401,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     metadataAvatarSize: _stackAvatarSize,
     avatarTinySize: 18,
     appBarHeight: _compactAppBarHeight,
+    appBarTwoLineHeight: _twoLineAppBarHeight,
     bottomNavHeight: _bottomNavigationHeight,
     contentMaxWidth: null,
     chatWideWidth: 840,
@@ -455,6 +461,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       metadataAvatarSize: _stackAvatarSize,
       avatarTinySize: expanded ? 20 : 18,
       appBarHeight: compact ? _compactAppBarHeight : 64,
+      appBarTwoLineHeight: _twoLineAppBarHeight,
       bottomNavHeight: _bottomNavigationHeight,
       contentMaxWidth: compact ? null : 720,
       refreshContentMaxWidth: true,
@@ -548,6 +555,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
     double? metadataAvatarSize,
     double? avatarTinySize,
     double? appBarHeight,
+    double? appBarTwoLineHeight,
     double? bottomNavHeight,
     double? contentMaxWidth,
     double? chatWideWidth,
@@ -645,6 +653,7 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       metadataAvatarSize: metadataAvatarSize ?? this.metadataAvatarSize,
       avatarTinySize: avatarTinySize ?? this.avatarTinySize,
       appBarHeight: appBarHeight ?? this.appBarHeight,
+      appBarTwoLineHeight: appBarTwoLineHeight ?? this.appBarTwoLineHeight,
       bottomNavHeight: bottomNavHeight ?? this.bottomNavHeight,
       contentMaxWidth: refreshContentMaxWidth
           ? contentMaxWidth
@@ -791,6 +800,11 @@ class TenturaTokens extends ThemeExtension<TenturaTokens> {
       )!,
       avatarTinySize: lerpDouble(avatarTinySize, other.avatarTinySize, t)!,
       appBarHeight: lerpDouble(appBarHeight, other.appBarHeight, t)!,
+      appBarTwoLineHeight: lerpDouble(
+        appBarTwoLineHeight,
+        other.appBarTwoLineHeight,
+        t,
+      )!,
       bottomNavHeight: lerpDouble(bottomNavHeight, other.bottomNavHeight, t)!,
       contentMaxWidth: _lerpMaxWidth(contentMaxWidth, other.contentMaxWidth, t),
       chatWideWidth: lerpDouble(chatWideWidth, other.chatWideWidth, t)!,

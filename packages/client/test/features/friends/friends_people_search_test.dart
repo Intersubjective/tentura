@@ -673,6 +673,32 @@ void main() {
       });
     }
 
+    testWidgets(
+      '#1646: Invitations tab hides search and People tab keeps the filter',
+      (tester) async {
+        final l10n = lookupL10n(_en);
+        await _pumpFriendsScreen(tester);
+        await _openSearch(tester);
+        await _commitQuery(tester, 'anna');
+        final tabs = find.byType(TenturaPrimaryTabBar);
+        await tester.tap(
+          find.descendant(
+            of: tabs,
+            matching: find.text(l10n.invitationScreenTitle),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_searchField, findsNothing);
+        await tester.tap(
+          find.descendant(of: tabs, matching: find.text(l10n.friendsTitle)),
+        );
+        await tester.pumpAndSettle();
+        expect(_searchController(tester).text, 'anna');
+        expect(find.text(_anna.displayName), findsOneWidget);
+        expect(find.text(_boris.displayName), findsNothing);
+      },
+    );
+
     testWidgets('only committed IME text filters people', (tester) async {
       // "Keller" also matches "le" in substring search; choose an account
       // name that does not match so the committed query isolates Lena.

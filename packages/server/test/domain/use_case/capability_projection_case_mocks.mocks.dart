@@ -390,6 +390,64 @@ class MockPersonVisibilityRepositoryPort extends _i1.Mock
           as _i5.Future<List<_i11.VisibleStatementRevision>>);
 
   @override
+  _i5.Future<
+    List<
+      ({
+        bool exactPhrase,
+        List<({int end, String kind, int start})> highlights,
+        int matchedTerms,
+        _i11.VisibleStatementRevision statement,
+        int totalTerms,
+      })
+    >
+  >
+  searchStatements({
+    required String? viewerId,
+    required String? context,
+    required String? query,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(#searchStatements, [], {
+              #viewerId: viewerId,
+              #context: context,
+              #query: query,
+            }),
+            returnValue:
+                _i5.Future<
+                  List<
+                    ({
+                      bool exactPhrase,
+                      List<({int end, String kind, int start})> highlights,
+                      int matchedTerms,
+                      _i11.VisibleStatementRevision statement,
+                      int totalTerms,
+                    })
+                  >
+                >.value(
+                  <
+                    ({
+                      bool exactPhrase,
+                      List<({int end, String kind, int start})> highlights,
+                      int matchedTerms,
+                      _i11.VisibleStatementRevision statement,
+                      int totalTerms,
+                    })
+                  >[],
+                ),
+          )
+          as _i5.Future<
+            List<
+              ({
+                bool exactPhrase,
+                List<({int end, String kind, int start})> highlights,
+                int matchedTerms,
+                _i11.VisibleStatementRevision statement,
+                int totalTerms,
+              })
+            >
+          >);
+
+  @override
   _i5.Future<List<_i11.VisibleStatementRevision>> readOwnedStatements({
     required String? viewerId,
     required String? context,

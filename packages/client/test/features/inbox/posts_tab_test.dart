@@ -414,7 +414,7 @@ void main() {
                 of: postsEmptyState,
                 matching: find.text('New post'),
               ),
-              findsNothing,
+              findsOneWidget,
             );
             final title = tester
                 .widget<Text>(find.byKey(TenturaEmptyState.titleKey))
@@ -433,6 +433,40 @@ void main() {
   group('Russian copy on the Posts feed', () {
     const ru = Locale('ru');
     final l10n = lookupL10n(ru);
+
+    testWidgets(
+      '#1648: active empty state keeps New post and Drafts shortcut in Russian',
+      (tester) async {
+        await withPostsTab(
+          tester,
+          size: kPhoneSurface,
+          wire: PostsTabWire([
+            myPostsWireRow(
+              id: 'Bdraft000001',
+              excerpt: 'Черновик',
+              lastActivityAt: _now,
+              isAuthor: true,
+              status: 3,
+            ),
+          ]),
+          body: (_) async {
+            for (final label in [
+              l10n.postsTabNewPost,
+              l10n.myWorkEmptyDraftsShortcut(1),
+            ]) {
+              expect(
+                find.descendant(
+                  of: postsEmptyState,
+                  matching: find.text(label),
+                ),
+                findsOneWidget,
+              );
+            }
+            expect(tester.takeException(), isNull);
+          },
+        );
+      },
+    );
     final now = DateTime(2026, 12, 5, 12).toUtc();
     final expiry = DateTime(2026, 12, 4, 12).toUtc();
 

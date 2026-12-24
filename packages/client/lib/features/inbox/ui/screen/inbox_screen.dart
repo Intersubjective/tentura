@@ -126,9 +126,7 @@ class _InboxScreenState extends State<InboxScreen> {
                         _titleScrolledOff ? l10n.inbox : null,
                       ),
                       actions: const [_InboxOverflowMenu()],
-                      account:
-                          homeTopBarAccount(context) ??
-                          const HomeAccountAvatarButton(),
+                      account: homeTopBarAccount(context),
                     ),
                     body: SafeArea(
                       minimum: EdgeInsets.symmetric(

@@ -12,6 +12,7 @@ class GraphScaffold extends StatefulWidget {
     required this.title,
     this.leading,
     this.progress,
+    this.minimumToolbarHeight,
     this.personContextEnabled = false,
     this.beaconKindHint,
     super.key,
@@ -20,6 +21,7 @@ class GraphScaffold extends StatefulWidget {
   final Widget title;
   final Widget? leading;
   final Widget? progress;
+  final double? minimumToolbarHeight;
   final bool personContextEnabled;
 
   /// See [GraphBody.beaconKindHint].
@@ -41,6 +43,7 @@ class _GraphScaffoldState extends State<GraphScaffold> {
         context,
         alignment: TenturaTopBarAlignment.fullWidth,
         leading: widget.leading,
+        minimumToolbarHeight: widget.minimumToolbarHeight,
         title: widget.title,
         progress: widget.progress,
         actions: [

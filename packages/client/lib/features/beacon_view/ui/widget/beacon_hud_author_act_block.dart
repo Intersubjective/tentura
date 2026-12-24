@@ -28,7 +28,6 @@ class BeaconHudAuthorActBlock extends StatelessWidget {
       label: spec.label,
       onPressed: onPressed,
       filled: spec.filled,
-      minimumSize: const Size(48, 48),
     );
     final buttonChild = switch (presentation) {
       BeaconHudAuthorActEffectPresentation.tooltip => Tooltip(

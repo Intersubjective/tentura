@@ -9,6 +9,7 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/features/constellation/data/repository/constellation_repository.dart';
 import 'package:tentura/features/constellation/ui/bloc/constellation_cubit.dart';
 import 'package:tentura/features/phantoms/ui/widget/phantom_context_panel.dart';
+import 'package:tentura/features/phantoms/ui/widget/private_person_avatar.dart';
 import 'package:tentura/features/phantoms/ui/widget/shared_phantom_context_panel.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
@@ -71,6 +72,18 @@ void main() {
       });
     }
   }
+
+  testWidgets('#1645 not-on-Tentura list rows show a phantom avatar', (
+    tester,
+  ) async {
+    await _withFieldList(tester, (_) async {
+      final row = _row(_personalId);
+      expect(
+        find.descendant(of: row, matching: find.byType(PrivatePersonAvatar)),
+        findsOneWidget,
+      );
+    });
+  });
 
   testWidgets('Field List uses a common row widget for people and placeholders', (
     tester,

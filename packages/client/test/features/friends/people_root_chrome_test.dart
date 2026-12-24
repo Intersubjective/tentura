@@ -237,6 +237,7 @@ void main() {
     (kPhoneSurface, _ru, 2.0, false),
     (const Size(390, 844), _en, 1.0, false),
     (const Size(390, 844), _en, 1.0, true),
+    (const Size(768, 1024), _en, 1.0, false),
     (const Size(1440, 900), _en, 1.0, false),
     (const Size(1440, 900), _en, 1.0, true),
   ]) {
@@ -282,7 +283,7 @@ void main() {
               }
             } else {
               expect(_in(verticalRootScroll(_screen), _title), findsOneWidget);
-              _expectRootActions();
+              _expectRootActions(expectAvatarInBar: size.width < 600);
             }
             expect(_in(_topBar, find.text(l10n.network)), findsNothing);
             expect(_tabs, findsOneWidget);
@@ -555,7 +556,7 @@ void main() {
   }
 }
 
-void _expectRootActions() {
+void _expectRootActions({required bool expectAvatarInBar}) {
   for (final id in [
     TestIds.friendsPeopleSearch,
     TestIds.friendsAddPerson,
@@ -566,11 +567,17 @@ void _expectRootActions() {
       findsOneWidget,
     );
   }
-  expect(
-    _in(_topBar, find.byKey(HomeAccountAvatarButton.buttonKey)).hitTestable(),
-    findsOneWidget,
-  );
-  expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(4));
+  final avatar = _in(
+    _topBar,
+    find.byKey(HomeAccountAvatarButton.buttonKey),
+  ).hitTestable();
+  if (expectAvatarInBar) {
+    expect(avatar, findsOneWidget);
+    expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(4));
+  } else {
+    expect(avatar, findsNothing);
+    expect(_in(_topBar, find.byType(IconButton)), findsNWidgets(3));
+  }
 }
 
 Future<void> _withPeople(

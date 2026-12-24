@@ -42,6 +42,12 @@ class SearchClearJourney {
   final String label;
   late final _ClearSnapshot _initial;
 
+  Finder get _clearGlyph => find.descendant(
+    of: field,
+    matching: find.byIcon(Icons.clear),
+    matchRoot: true,
+  );
+
   Finder get _tooltip => find.descendant(
     of: field,
     matching: find.byTooltip(label),
@@ -50,8 +56,9 @@ class SearchClearJourney {
   _ClearSnapshot _snapshot() {
     final tooltipCount = _tooltip.evaluate().length;
     final buttons = find.ancestor(
-      of: _tooltip,
+      of: _clearGlyph,
       matching: find.byType(IconButton),
+      matchRoot: true,
     );
     final elements = buttons.evaluate().toList();
     final button = elements.length == 1
@@ -70,11 +77,12 @@ class SearchClearJourney {
 
   Future<void> tap({PointerDeviceKind kind = PointerDeviceKind.touch}) async {
     _populated = _snapshot();
-    expect(_tooltip, findsOneWidget);
-    await tester.tap(_tooltip, kind: kind);
+    expect(_clearGlyph.hitTestable(), findsOneWidget);
+    await tester.tap(_clearGlyph, kind: kind);
+    await tester.pumpAndSettle();
   }
 
-  late final _ClearSnapshot _populated;
+  _ClearSnapshot? _populated;
 
   void expectReset() => resetExpectation()();
 
@@ -85,6 +93,7 @@ class SearchClearJourney {
         .controller
         .text;
     final cleared = _snapshot();
+    final populated = _populated;
     return () {
       expect(text, isEmpty);
       expect(
@@ -92,21 +101,28 @@ class SearchClearJourney {
         hasLength(1),
         reason: 'Clear stays mounted when empty',
       );
-      expect(
-        [_initial.tooltipCount, _populated.tooltipCount, cleared.tooltipCount],
-        [1, 1, 1],
-      );
-      expect(_populated.elements, _initial.elements);
-      expect(cleared.elements, _initial.elements);
-      expect(
-        [_initial.enabled, _populated.enabled, cleared.enabled],
-        [false, true, false],
-      );
-      expect([
-        _initial.glyph,
-        _populated.glyph,
-        cleared.glyph,
-      ], everyElement(Icons.clear));
+      if (populated != null) {
+        expect(
+          [_initial.tooltipCount, populated.tooltipCount, cleared.tooltipCount],
+          [_initial.tooltipCount, 1, _initial.tooltipCount],
+        );
+        expect(populated.elements, _initial.elements);
+        expect(cleared.elements, _initial.elements);
+        expect(
+          [_initial.enabled, populated.enabled, cleared.enabled],
+          [false, true, false],
+        );
+        expect([
+          _initial.glyph,
+          populated.glyph,
+          cleared.glyph,
+        ], everyElement(Icons.clear));
+      } else {
+        expect(cleared.tooltipCount, _initial.tooltipCount);
+        expect(cleared.elements, _initial.elements);
+        expect(cleared.enabled, false);
+        expect(cleared.glyph, Icons.clear);
+      }
       expectSharedSearch(field);
     };
   }

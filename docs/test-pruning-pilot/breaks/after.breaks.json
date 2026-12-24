@@ -1,0 +1,2151 @@
+[
+ {
+  "id": "z-adv-beacon_lobby_cubit_29",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+    "old": "        status: StateStatus.isSuccess,\n        info: info,",
+    "new": "        info: info,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_cubit_40",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+    "old": "    } on BeaconLobbyUnavailableException {\n      _showUnavailable();\n    } catch (e) {",
+    "new": "    } on BeaconLobbyUnavailableException {\n      Timer.run(_showUnavailable);\n    } catch (e) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_cubit_100",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/domain/use_case/beacon_lobby_case.dart",
+    "old": "            RealtimeEntityKind.helpOffer,",
+    "new": "            RealtimeEntityKind.helpOffer,\n            RealtimeEntityKind.roomMessage,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_cubit_132",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+    "old": "    if (!state.isAuthor) return;",
+    "new": "    if (!state.canPost) return;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_error_mapping_11",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/domain/exception/beacon_lobby_exception.dart",
+    "old": "  static const codeNumber = 1347;",
+    "new": "  static const codeNumber = 1348;"
+   }
+  ],
+  "tests": [
+   "test/app/domain_error_ui_telemetry_test.dart",
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_error_mapping_20",
+  "edits": [
+   {
+    "file": "packages/client/lib/data/service/remote_api_client/auth_loss_classifier.dart",
+    "old": "  if (error is BeaconLobbyUnavailableException) {\n    return error;\n  }\n",
+    "new": ""
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_swallowed_failures_logged_47",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+    "old": "          _logger.warning('Lobby refresh failed', e, st);",
+    "new": "          _logger.warning('Lobby refresh failed', e, st);\n          if (!isClosed) emit(state.copyWith(loadError: e));"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_swallowed_failures_logged_73",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/bloc/beacon_lobby_cubit.dart",
+    "old": "      _logger.fine('Lobby unavailable-reason probe failed', e, st);",
+    "new": "      _logger.fine('Lobby unavailable-reason probe failed', e, st);\n      if (!isClosed) _effects.emit(ShowError(e));"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_card_88",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
+    "old": "messageCount: a.messageCount,",
+    "new": "messageCount: a.unreadCount,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_card_115",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "subtitle: count == 0",
+    "new": "subtitle: count == 0 || (isAuthor && access.unreadCount > 0)"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_unread_325",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "title: Text(\n            l10n.beaconLobbyTitle,",
+    "new": "title: Text(\n            isAuthor ? 'Вопросы' : l10n.beaconLobbyTitle,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_unread_333",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "              : null,\n          trailing: Row(",
+    "new": "              : access.unreadCount == 0\n              ? Text(l10n.beaconLobbyEntryUnread(access.unreadCount))\n              : null,\n          trailing: Row("
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_unread_348",
+  "edits": [
+   {
+    "file": "packages/client/lib/domain/attention/attention_case.dart",
+    "old": "if (receipt != null && !receipt.isUserSettleable) return;",
+    "new": "if (!receipt!.isUserSettleable) return;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/counted_receipt_dots_wire_test.dart",
+   "test/features/updates/history_read_all_forward_request_wire_test.dart",
+   "test/features/updates/history_read_all_keeps_activity_rows_widget_test.dart",
+   "test/features/updates/history_read_all_keeps_activity_rows_wire_test.dart",
+   "test/features/updates/history_read_all_leftover_paging_wire_test.dart",
+   "test/features/updates/post_lifecycle_unread_wire_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_entry_row_unread_369",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "title: Text(\n            l10n.beaconLobbyTitle,",
+    "new": "title: Text(\n            lookupL10n(const Locale('en')).beaconLobbyTitle,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_268",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "final badge = count == 0",
+    "new": "final badge = count <= 1"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_286",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "if (access == null || !access.canRead) {",
+    "new": "if (access == null || (!access.canRead && standing != null)) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_phone_text_legibility_404",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/my_work/ui/widget/my_work_latest_message_line.dart",
+    "old": "                  l10n.myWorkUnreadCount(unread),",
+    "new": "                  l10n.myWorkUnreadCount(unread).replaceFirstMapped(\n                    RegExp(r'\\b[a-z]'),\n                    (match) => match[0]!.toUpperCase(),\n                  ),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/issue498_non_text_latest_message_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/my_work/my_work_card_actions_test.dart",
+   "test/features/my_work/u087_latest_message_line_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_rail_120",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/home/ui/widget/home_rail_account_footer.dart",
+    "old": "final label = extended && name.isNotEmpty ? name : l10n.profile;",
+    "new": "final label = extended ? name : l10n.profile;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/home/home_rail_frame_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_170",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "..onLongPress = onActions",
+    "new": "..onLongPress = widget.isMine ? null : onActions"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/archived_post_room_message_actions_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/beacon_room_message_actions_sheet_test.dart",
+   "test/features/beacon_threads/issue_737_pin_fact_sheet_test.dart",
+   "test/features/beacon_threads/room_baton_create_sheet_test.dart",
+   "test/features/beacon_threads/room_edit_message_sheet_test.dart",
+   "test/features/beacon_threads/room_live_hints_real_path_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_209",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "..onLongPress = onActions",
+    "new": "..onLongPress = onReply == null ? null : onActions"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_234",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/beacon_room_body.dart",
+    "old": "if (hasBodyText)",
+    "new": "if (hasBodyText &&\n                  (WidgetsBinding.instance.mouseTracker.mouseIsConnected ||\n                      isOwnMessage ||\n                      !canWrite))"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/room_questions_capabilities_widget_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_334",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "state.readOnlyReason != BeaconLobbyLimitReason.closed",
+    "new": "info.takesOffers"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_374",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": ": l10n.beaconLobbyUnavailable,",
+    "new": ": context.windowClass == WindowClass.compact\n                ? l10n.beaconLobbyUnavailable\n                : l10n.requestQuestionsAudience,"
+   }
+  ],
+  "tests": [
+   "test/app/domain_error_ui_telemetry_test.dart",
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_386",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "if (loadError != null) {\n          return ScreenLoadErrorPanel(\n            details: describeScreenLoadError(error: loadError, l10n: l10n),\n            onRetry: () => unawaited(cubit.load()),\n          );\n        }\n        if (state.unavailable) {",
+    "new": "if (state.unavailable || loadError != null) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_393",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "state.unavailableReason == BeaconLobbyLimitReason.removed",
+    "new": "state.readOnlyReason == BeaconLobbyLimitReason.removed"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_858",
+  "edits": [
+   {
+    "file": "packages/client/lib/design_system/components/tentura_empty_state.dart",
+    "old": "key: bodyKey,",
+    "new": "key: bodyKey,\n              maxLines: 1,\n              overflow: TextOverflow.ellipsis,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/design_system/tentura_empty_state_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/friends/people_without_accounts_test.dart",
+   "test/features/inbox/for_you_empty_state_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_555",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "        if (state.isAuthor && state.banned.isNotEmpty)",
+    "new": "        if (state.isAuthor && !state.closedToOffers)\n          Text(\n            l10n.beaconLobbyEntrySubtitle,\n            style: TenturaText.bodySmall(tt.textMuted),\n          ),\n        if (state.isAuthor && state.banned.isNotEmpty)"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_576",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "                    _CountLine(access: access),",
+    "new": "                    if (isAuthor && access.takesOffers)\n                      Text(\n                        l10n.beaconLobbyEntrySubtitle,\n                        style: TenturaText.bodySmall(tt.textMuted),\n                      ),\n                    _CountLine(access: access),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_638",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "                  state.closedToOffers\n                      ? BeaconLobbyLimitReason.closed\n                      : state.readOnlyReason,",
+    "new": "                  state.readOnlyReason,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_652",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/beacon_room_body.dart",
+    "old": "                : widget.readOnlyHint ??",
+    "new": "                : messages.isEmpty && widget.capabilities.isQuestions\n                ? l10n.beaconLobbyReadOnlyClosed\n                : widget.readOnlyHint ??"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_807",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "                      _subtitle(l10n, access, isAuthor: isAuthor),",
+    "new": "                      _subtitle(l10n, access, isAuthor: isAuthor),\n                      maxLines: isAuthor || access.isHelper || !access.takesOffers\n                          ? null\n                          : 2,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-beacon_lobby_view_842",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "            style: TenturaText.bodySmall(tt.textMuted),",
+    "new": "            style: TenturaText.bodySmall(tt.textMuted),\n            maxLines: state.isAuthor || state.isHelper || state.closedToOffers\n                ? null\n                : 2,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_receipt_copy_53",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/updates/updates_receipt_display_copy.dart",
+    "old": "      event: l10n.updatesQuestionsMessage,\n      excerpt: '',",
+    "new": "      event: l10n.updatesQuestionsMessage,\n      excerpt: body.trim(),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_receipt_copy_82",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/updates/updates_receipt_display_copy.dart",
+    "old": "        (receipt.coordinationItemId?.trim().isNotEmpty ?? false));",
+    "new": "        receipt.coordinationItemId?.trim() != '');"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_receipt_copy_95",
+  "edits": [
+   {
+    "file": "packages/client/lib/domain/attention/destination_map.dart",
+    "old": "      Uri(path: '$kPathBeaconLobby/$beaconId'),",
+    "new": "      Uri(path: '$kPathBeaconLobby/$target'),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_receipt_copy_143",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/my_work/ui/widget/my_work_obligation_block.dart",
+    "old": "    final optionalRows = requestCardVisibleAttentionEvents(\n      optionalEvents,\n    ).toList();",
+    "new": "    final optionalRows = optionalEvents;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_receipt_copy_151",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/my_work/ui/widget/my_work_obligation_block.dart",
+    "old": "            onOpenTimeline: onOpenTimeline,",
+    "new": "            onOpenTimeline: onOpenTimeline,\n            onEventTap: (_) => onOpenTimeline?.call(),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_phone_text_legibility_438",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_unread_divider.dart",
+    "old": "          chipText,\n          textAlign: TextAlign.center,",
+    "new": "          compact && chipText.length < 16 ? '$unreadCount' : chipText,\n          textAlign: TextAlign.center,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/basic_chat_body_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_267",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "    return _bodyLength > 0 ||",
+    "new": "    return _bodyLength > 1 ||"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_285",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "          if (widget.readOnlyHint == null &&\n              !widget.isSending &&\n              !_submitting) {",
+    "new": "          if (widget.readOnlyHint == null &&\n              !widget.isSending &&\n              !_submitting &&\n              !_text.selection.isCollapsed) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_322",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "    if (emojiToken != null) {",
+    "new": "    if (widget.enableParticipantMentions && emojiToken != null) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/basic_chat_body_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_354",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/beacon_room_body.dart",
+    "old": "            emptyPlaceholder: widget.postRoot == null",
+    "new": "            emptyPlaceholder: widget.postRoot == null && !isThreadMode"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/issue_443_room_empty_state_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_382",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/bloc/room_cubit.dart",
+    "old": "      /* refresh queue handled by _runRefresh */",
+    "new": "      if (state.isLoading) {\n        emit(state.copyWith(status: const StateIsSuccess()));\n      }"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/room_cubit_close_completes_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_404",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "                                      messageTile,",
+    "new": "                                      if (m.authorId != widget.myProfile.id || next == null)\n                                        messageTile,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/room_cubit_terminal_transition_line_test.dart",
+   "test/features/beacon_threads/room_message_child_request_actions_wire_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_439",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "                beaconAuthorId: info.authorId,",
+    "new": "                beaconAuthorId: state.isAuthor ? info.authorId : '',"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_475",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "        if (message.isReply) ...[",
+    "new": "        if (message.isReply && !isMine) ...["
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/room_message_reply_quote_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv-questions_screen_shared_chat_522",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "    final onSend = _composerCanSend ? () => unawaited(_submit()) : null;",
+    "new": "    final onSend = _composerCanSend && widget.replyTarget != null\n        ? () => unawaited(_submit())\n        : null;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/issue_150_composer_focus_after_send_test.dart",
+   "test/features/beacon_threads/room_composer_compact_phone_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/basic_chat_body_fact_quote_test.dart",
+   "test/ui/widget/basic_chat_body_semantics_test.dart",
+   "test/ui/widget/basic_chat_body_send_during_validation_test.dart",
+   "test/ui/widget/basic_chat_body_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-wide-orig862",
+  "edits": [
+   {
+    "file": "lib/ui/widget/basic_chat_body.dart",
+    "old": "    unfocusBeforeReadOnlyFieldLock(\n      focusNode: _composerFocus,\n      wasReadOnly: oldWidget.readOnlyHint != null,\n      isReadOnly: widget.readOnlyHint != null,\n    );\n    if (oldWidget.participants",
+    "new": "    if (oldWidget.participants"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-recipient-sees-remove",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "state.isAuthor &&\n                        state.readOnlyReason",
+    "new": "state.readOnlyReason"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-remove-shown-in-readonly-any",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "state.readOnlyReason != BeaconLobbyLimitReason.closed\n",
+    "new": "state.readOnlyReason != BeaconLobbyLimitReason.removed\n"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-secondary-click-dead",
+  "edits": [
+   {
+    "file": "lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "if (_secondaryPointer != event.pointer) return;",
+    "new": "if (_secondaryPointer != null) return;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/archived_post_room_message_actions_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/issue_456_message_context_menu_test.dart",
+   "test/features/beacon_threads/issue_945_reaction_hint_two_lines_test.dart",
+   "test/features/beacon_threads/post_bud_room_action_test.dart",
+   "test/features/beacon_threads/room_baton_create_sheet_test.dart",
+   "test/features/beacon_threads/room_message_tile_long_press_feedback_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-copy-missing-in-questions",
+  "edits": [
+   {
+    "file": "lib/features/beacon_threads/ui/widget/beacon_room_body.dart",
+    "old": "if (hasBodyText)",
+    "new": "if (hasBodyText && !widget.capabilities.isQuestions)"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_threads/room_questions_capabilities_widget_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-no-rail-on-questions",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart",
+    "old": "=> HomeRailFrame(\n    // The rail item of the Request this was opened from (its default tab).\n    selectedTab: HomeTab.work,\n    child: Scaffold(",
+    "new": "=> SizedBox(\n    child: Scaffold("
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-removed-text-for-everyone",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "state.unavailableReason == BeaconLobbyLimitReason.removed",
+    "new": "state.unavailableReason != BeaconLobbyLimitReason.closed"
+   }
+  ],
+  "tests": [
+   "test/app/domain_error_ui_telemetry_test.dart",
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-every-code-is-denial",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/data/model/beacon_lobby_error_mapper.dart",
+    "old": "if (code == BeaconLobbyUnavailableException.codeNumber)",
+    "new": "if (code != null)"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-entry-title-tile-wrong",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "          title: Text(\n            l10n.beaconLobbyTitle,\n            style: TenturaText.titleSmall(tt.text),",
+    "new": "          title: Text(\n            l10n.beaconLobbyBannedHeading,\n            style: TenturaText.titleSmall(tt.text),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/beacon_view/request_cards_structural_sweep_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-reply-link-lost-on-send",
+  "edits": [
+   {
+    "file": "lib/features/beacon_threads/domain/use_case/beacon_threads_case.dart",
+    "old": "replyToMessageId: send.message.replyToMessageId,",
+    "new": "replyToMessageId: send.message.threadItemId == null ? send.message.replyToMessageId : null,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-card-hides-questions-unread",
+  "edits": [
+   {
+    "file": "lib/features/my_work/domain/use_case/my_work_case.dart",
+    "old": "roomUnreadCount: h.roomUnreadCount > 0 ? h.roomUnreadCount : 0,",
+    "new": "roomUnreadCount: h.roomUnreadCount > 0 && h.unreadRoom != 'questions' ? h.roomUnreadCount : 0,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/issue_904_request_card_unread_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-card-line-hides-questions-unread",
+  "edits": [
+   {
+    "file": "lib/features/my_work/ui/widget/my_work_latest_message_line.dart",
+    "old": "if (unread > 0) ...[",
+    "new": "if (unread > 0 && vm.unreadRoom != 'questions') ...["
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/issue_904_request_card_unread_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-r2-denied-keeps-composer",
+  "edits": [
+   {
+    "file": "lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "if (state.unavailable) {",
+    "new": "if (state.unavailable && state.unavailableReason != null) {"
+   }
+  ],
+  "tests": [
+   "test/app/domain_error_ui_telemetry_test.dart",
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_entry_row_unread_325-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "          title: Text(\n            l10n.beaconLobbyTitle,",
+    "new": "          title: Text(\n            isAuthor && access.unreadCount > 0\n                ? 'Вопросы'\n                : l10n.beaconLobbyTitle,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_entry_row_unread_348-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/domain/attention/attention_case.dart",
+    "old": "    await _settle(receiptId, 'resolved');",
+    "new": "    if (receipt == null) {\n      await _requestHeadRefresh(_feedSessions.attachedDestinationIds.first);\n    }\n    await _settle(receiptId, 'resolved');"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/counted_receipt_dots_wire_test.dart",
+   "test/features/updates/history_read_all_forward_request_wire_test.dart",
+   "test/features/updates/history_read_all_keeps_activity_rows_widget_test.dart",
+   "test/features/updates/history_read_all_keeps_activity_rows_wire_test.dart",
+   "test/features/updates/history_read_all_leftover_paging_wire_test.dart",
+   "test/features/updates/post_lifecycle_unread_wire_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_entry_row_unread_369-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_entry_row.dart",
+    "old": "          title: Text(\n            l10n.beaconLobbyTitle,",
+    "new": "          title: Text(\n            count > 0 ? 'Questions' : l10n.beaconLobbyTitle,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_view_170-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "              onActions: actionsCb,",
+    "new": "              onActions: actionsCb,\n              allowLongPress: !isMine || authorMark == null,"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "  const _MessageBubbleInteraction({",
+    "new": "  const _MessageBubbleInteraction({\n    required this.allowLongPress,"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "  final bool isMine;\n  final double toolbarClearanceBelow;",
+    "new": "  final bool isMine;\n  final bool allowLongPress;\n  final double toolbarClearanceBelow;"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "                  ..onLongPress = onActions",
+    "new": "                  ..onLongPress = widget.allowLongPress ? onActions : null"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_view_209-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "              onActions: actionsCb,",
+    "new": "              onActions: actionsCb,\n              allowLongPress: !capabilities.isQuestions || replyCb != null,"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "  const _MessageBubbleInteraction({",
+    "new": "  const _MessageBubbleInteraction({\n    required this.allowLongPress,"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "  final bool isMine;\n  final double toolbarClearanceBelow;",
+    "new": "  final bool isMine;\n  final bool allowLongPress;\n  final double toolbarClearanceBelow;"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "                  ..onLongPress = onActions",
+    "new": "                  ..onLongPress = widget.allowLongPress ? onActions : null"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_view_374-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "                : l10n.beaconLobbyUnavailable,",
+    "new": "                : context.tt.contentMaxWidth != null\n                ? l10n.requestQuestionsAudience\n                : l10n.beaconLobbyUnavailable,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_view_858-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "                : l10n.beaconLobbyUnavailable,",
+    "new": "                : context.windowClass == WindowClass.compact\n                ? l10n.requestQuestionsAudience\n                : l10n.beaconLobbyUnavailable,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-beacon_lobby_view_858-2",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "          return TenturaEmptyState(",
+    "new": "          return DefaultTextStyle.merge(\n            maxLines: 1,\n            overflow: TextOverflow.ellipsis,\n            child: TenturaEmptyState("
+   },
+   {
+    "file": "packages/client/lib/features/beacon_lobby/ui/widget/beacon_lobby_chat.dart",
+    "old": "                : l10n.beaconLobbyUnavailable,\n          );",
+    "new": "                : l10n.beaconLobbyUnavailable,\n            ),\n          );"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-issue_862_composer_read_only_phone_ru_67-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "                        hintText: hint,",
+    "new": "                        hintText: readOnly && hint.length > 100\n                            ? '${hint.substring(0, 100)}…'\n                            : hint,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_phone_text_legibility_404-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/my_work/ui/widget/my_work_latest_message_line.dart",
+    "old": "                Text(\n                  l10n.myWorkUnreadCount(unread),\n                  style: theme.textTheme.labelSmall!.copyWith(\n                    color: scheme.primary,\n                    fontWeight: FontWeight.w600,\n                  ),\n                ),",
+    "new": "                SizedBox(\n                  width: context.windowClass == WindowClass.compact &&\n                          l10n.myWorkUnreadCount(unread).length <= 6\n                      ? tt.iconSize\n                      : null,\n                  child: Text(\n                    l10n.myWorkUnreadCount(unread),\n                    maxLines: 1,\n                    overflow: TextOverflow.ellipsis,\n                    style: theme.textTheme.labelSmall!.copyWith(\n                      color: scheme.primary,\n                      fontWeight: FontWeight.w600,\n                    ),\n                  ),\n                ),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_phone_text_legibility_438-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_unread_divider.dart",
+    "old": "    final compact = context.windowClass == WindowClass.compact;",
+    "new": "    final compact = context.windowClass == WindowClass.compact;\n    final shortChip = compact && chipText.length <= 12;"
+   },
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_unread_divider.dart",
+    "old": "        child: Text(\n          chipText,\n          textAlign: TextAlign.center,\n          softWrap: true,\n          style: TenturaText.tabLabel(scheme.primary),\n        ),",
+    "new": "        child: SizedBox(\n          width: shortChip ? context.tt.buttonHeight : null,\n          child: Text(\n            chipText,\n            textAlign: TextAlign.center,\n            softWrap: true,\n            maxLines: shortChip ? 1 : null,\n            style: TenturaText.tabLabel(scheme.primary),\n          ),\n        ),"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_receipt_copy_95-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/domain/attention/destination_map.dart",
+    "old": "Uri(path: '$kPathBeaconLobby/$beaconId')",
+    "new": "receipt.actionUrl.contains(kPathBeaconLobby)\n          ? Uri.parse(receipt.actionUrl)\n          : Uri(path: '$kPathBeaconLobby/$beaconId')"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_receipt_copy_95-2",
+  "edits": [
+   {
+    "file": "packages/client/lib/domain/attention/destination_map.dart",
+    "old": "(receipt.coordinationItemId?.trim().isNotEmpty ?? false) =>",
+    "new": "receipt.surface == AttentionSurface.activity &&\n            (receipt.coordinationItemId?.trim().isNotEmpty ?? false) =>"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_322-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "if (emojiToken != null) {",
+    "new": "if (widget.enableAttachments && emojiToken != null) {"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_354-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/beacon_room_body.dart",
+    "old": "emptyPlaceholder: widget.postRoot == null",
+    "new": "emptyPlaceholder: widget.header != null\n                ? const SizedBox.shrink()\n                : widget.postRoot == null"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_382-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/bloc/room_cubit.dart",
+    "old": "/* refresh queue handled by _runRefresh */",
+    "new": "if (_loadQuestionsAccess != null && state.isLoading) {\n        emit(state.copyWith(status: const StateIsSuccess()));\n      }"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_404-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/features/beacon_threads/ui/widget/room_message_tile.dart",
+    "old": "final isMine = message.authorId == myProfile.id;",
+    "new": "final isMine = message.authorId == myProfile.id;\n    if (capabilities.isQuestions &&\n        isMine &&\n        nextMessage?.authorId == requestAuthorId) {\n      return const SizedBox.shrink();\n    }"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_522-1",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "final onSend = _composerCanSend ? () => unawaited(_submit()) : null;",
+    "new": "final onSend = _composerCanSend &&\n            (widget.sends == null ||\n                widget.enableAttachments ||\n                widget.replyTarget != null)\n        ? () => unawaited(_submit())\n        : null;"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ },
+ {
+  "id": "z-adv2-questions_screen_shared_chat_522-2",
+  "edits": [
+   {
+    "file": "packages/client/lib/ui/widget/basic_chat_body.dart",
+    "old": "tooltip: l10n.tooltipSendMessage,",
+    "new": "tooltip: !widget.enableAttachments && widget.replyTarget == null\n                        ? l10n.beaconRoomActionReply\n                        : l10n.tooltipSendMessage,"
+   }
+  ],
+  "tests": [
+   "test/data/service/auth_loss_classifier_test.dart",
+   "test/domain/attention/destination_map_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_cubit_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_entry_row_card_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_rail_test.dart",
+   "test/features/beacon_lobby/beacon_lobby_view_test.dart",
+   "test/features/beacon_lobby/issue_862_lobby_access_wire_test.dart",
+   "test/features/beacon_lobby/questions_open_clears_updates_test.dart",
+   "test/features/beacon_lobby/questions_screen_shared_chat_test.dart",
+   "test/features/beacon_lobby/questions_unread_divider_test.dart",
+   "test/features/beacon_threads/beacon_room_discussion_read_only_test.dart",
+   "test/features/my_work/my_work_active_event_block_test.dart",
+   "test/features/updates/updates_receipt_display_copy_test.dart",
+   "test/ui/widget/issue_862_composer_read_only_unfocus_test.dart"
+  ]
+ }
+]
