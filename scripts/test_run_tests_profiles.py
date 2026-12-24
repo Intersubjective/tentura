@@ -269,9 +269,11 @@ class FastProfileTest(unittest.TestCase):
         # Exercise the normal affected path, including the duration sorter.
         for name in ("gate_test_durations.py", "gate_test_durations.json"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
-        encoder = "test/statement_search/n02_native_encoder_test.dart"
+        model_suites = ["test/statement_search/n02_native_encoder_test.dart",
+                        "test/statement_search/v06_reference_scorecard_test.dart"]
         canary = "test/statement_search/a01_toolchain_canary_test.dart"
-        self.write_test("server", encoder, "@Tags(['toolchain', 'repo-files'])\n")
+        for suite in model_suites:
+            self.write_test("server", suite, "@Tags(['toolchain', 'repo-files'])\n")
         self.write_test("server", canary, "@Tags(['toolchain'])\n")
         every = self.seed_and_touch_every_server_test()
         fast = self.expected_server_fast_files()
@@ -286,16 +288,19 @@ class FastProfileTest(unittest.TestCase):
                 expected = [path for path in every
                             if profile == "server-affected" or path not in fast]
                 if directory != mount:
-                    expected.remove(encoder)
-                    with self.subTest(profile=profile, directory=directory, check="skip notice"):
-                        self.assertRegex(result.stderr + result.stdout,
-                                         rf"(?im)^(?=.*skip)(?=.*{re.escape(Path(encoder).name)}).*$")
+                    for suite in model_suites:
+                        expected.remove(suite)
+                        with self.subTest(profile=profile, directory=directory, suite=suite,
+                                          check="skip notice"):
+                            self.assertRegex(result.stderr + result.stdout,
+                                             rf"(?im)^(?=.*skip)(?=.*{re.escape(Path(suite).name)}).*$")
                 with self.subTest(profile=profile, directory=directory, check="selected tests"):
                     self.assertIn(canary, expected)
                     self.assert_dry_run_selection(result, "dart", expected)
-            with self.subTest(profile="server-files", directory=directory):
-                self.assert_dry_run_selection(
-                    self.invoke("server-files", encoder, dry_run=True), "dart", [encoder])
+            for suite in model_suites:
+                with self.subTest(profile="server-files", directory=directory, suite=suite):
+                    self.assert_dry_run_selection(
+                        self.invoke("server-files", suite, dry_run=True), "dart", [suite])
             with self.subTest(profile="server-unit", directory=directory):
                 self.assert_dry_run_selection(self.invoke("server-unit", dry_run=True), "dart",
                                               SERVER_ARCH + SERVER_RELEASE + [SERVER_OTHER])
