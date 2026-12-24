@@ -13,6 +13,7 @@ import 'package:tentura/design_system/components/room_message_bubble_shape.dart'
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
+import 'package:tentura/design_system/components/tentura_text_action.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
 import 'package:tentura/design_system/tentura_spacing.dart';
@@ -71,6 +72,7 @@ import 'package:tentura/ui/widget/coordination_participant_lookup.dart';
 import 'package:tentura/ui/widget/presence_avatar.dart';
 import 'package:tentura/ui/widget/self_user_highlight.dart';
 import 'package:tentura/ui/widget/show_more_text.dart';
+import 'package:tentura/ui/widget/tentura_fold.dart';
 import 'package:tentura/ui/widget/tentura_selection_area.dart';
 import 'package:tentura/ui/widget/url_link_annotations.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
@@ -989,17 +991,32 @@ class RoomMessageTile extends StatelessWidget {
                   children: [
                     joinedRow,
                     SizedBox(height: tt.tightGap),
-                    _FoldableOfferQuote(
-                      text: l10n.beaconRoomParticipantJoinedOfferQuote(
-                        offerNote,
-                      ),
-                      style:
-                          TenturaText.roomSystemLabel(
-                            scheme.onSurfaceVariant,
-                          ).copyWith(
-                            fontWeight: theme.textTheme.labelSmall?.fontWeight,
-                            fontStyle: FontStyle.italic,
+                    // What the helper offered: two lines, a tap shows the
+                    // rest.
+                    TenturaFold(
+                      builder: (_, expanded, toggle) => GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: toggle,
+                        child: Text(
+                          l10n.beaconRoomParticipantJoinedOfferQuote(offerNote),
+                          key: const Key(
+                            'room-participant-joined-offer-quote',
                           ),
+                          textAlign: TextAlign.center,
+                          maxLines: expanded ? null : 2,
+                          overflow: expanded
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style:
+                              TenturaText.roomSystemLabel(
+                                scheme.onSurfaceVariant,
+                              ).copyWith(
+                                fontWeight:
+                                    theme.textTheme.labelSmall?.fontWeight,
+                                fontStyle: FontStyle.italic,
+                              ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1597,38 +1614,91 @@ class RoomMessageTile extends StatelessWidget {
             // Links in the text are Tab stops that open on Enter (#617).
             child: RoomMessageLinkFocus(
               text: display,
-              builder: (context, focusedUrl) {
+              builder: (_, focusedUrl) {
                 final annotations = focusedUrl == null
                     ? mentionAnnotations
                     : annotationsFor(focusedUrl);
-                return useInlineMeta && trailingMetrics != null
-                    ? RoomMessageTextBody(
-                        display: display,
-                        dateLine: dateLine,
-                        bodyStyle: bodyStyle,
-                        metaStyle: metaStyle,
-                        metrics: trailingMetrics,
-                        mentionAnnotations: annotations,
-                        explicitSpans: explicitMentionSpans,
-                        explicitMentionStyle: explicitMentionStyle,
-                        trailingGlyph: inlineReceiptGlyph,
-                        dateLineWidget: dateLineWidget,
-                      )
-                    // Full body either way: a reaction row must not
-                    // fold the text into "read more" (#351).
-                    : TenturaSelectionArea(
+                final bodySpan = buildRoomMessageBodySpanWithExplicitMentions(
+                  data: display,
+                  textStyle: bodyStyle,
+                  plainTextAnnotations: annotations,
+                  explicitSpans: explicitMentionSpans,
+                  explicitMentionStyle: explicitMentionStyle,
+                );
+                return TenturaFold(
+                  key: ValueKey('room-message-fold-${message.id}'),
+                  storageId: 'room-message-fold-${message.id}',
+                  builder: (_, expanded, toggle) => LayoutBuilder(
+                    builder: (_, constraints) {
+                      final long = isLongRoomMessageBody(
+                        bodySpan: bodySpan,
+                        maxWidth: constraints.maxWidth,
+                        textDirection: textDirection,
+                        textScaler: textScaler,
+                      );
+                      final maxLines = long && !expanded
+                          ? kRoomMessageFoldedLines
+                          : null;
+                      final foldControl = long
+                          ? TenturaTextAction(
+                              label: expanded
+                                  ? l10n.beaconRoomMessageCollapse
+                                  : l10n.beaconRoomMessageShowInFull,
+                              flushStart: true,
+                              flushEnd: true,
+                              onPressed: () {
+                                // Before folding: a row that shrinks far above
+                                // the screen is dropped by the list.
+                                if (expanded) {
+                                  Scrollable.ensureVisible(
+                                    context,
+                                    alignmentPolicy:
+                                        ScrollPositionAlignmentPolicy
+                                            .keepVisibleAtStart,
+                                  );
+                                }
+                                toggle();
+                              },
+                            )
+                          : null;
+                      if (useInlineMeta && trailingMetrics != null) {
+                        return RoomMessageTextBody(
+                          display: display,
+                          dateLine: dateLine,
+                          bodyStyle: bodyStyle,
+                          metaStyle: metaStyle,
+                          metrics: trailingMetrics,
+                          mentionAnnotations: annotations,
+                          explicitSpans: explicitMentionSpans,
+                          explicitMentionStyle: explicitMentionStyle,
+                          trailingGlyph: inlineReceiptGlyph,
+                          dateLineWidget: dateLineWidget,
+                          maxLines: maxLines,
+                          foldControl: foldControl,
+                        );
+                      }
+                      // A reaction row or an attachment does not change what
+                      // folds: only the length does (#351).
+                      final text = TenturaSelectionArea(
                         child: Text.rich(
-                          buildRoomMessageBodySpanWithExplicitMentions(
-                            data: display,
-                            textStyle: bodyStyle,
-                            plainTextAnnotations: annotations,
-                            explicitSpans: explicitMentionSpans,
-                            explicitMentionStyle: explicitMentionStyle,
-                          ),
+                          bodySpan,
                           style: bodyStyle,
                           textAlign: TextAlign.start,
+                          maxLines: maxLines,
+                          overflow: maxLines == null
+                              ? null
+                              : TextOverflow.ellipsis,
                         ),
                       );
+                      if (foldControl == null) return text;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [text, foldControl],
+                      );
+                    },
+                  ),
+                );
               },
             ),
           ),
@@ -1851,7 +1921,15 @@ class RoomMessageTile extends StatelessWidget {
                     explicitSpans: explicitMentionSpans,
                     explicitMentionStyle: explicitMentionStyle,
                   );
-            if (useInlineMeta && trailingMetrics != null) {
+            if (isLongRoomMessageBody(
+              bodySpan: bodySpan,
+              maxWidth: contentCap,
+              textDirection: textDirection,
+              textScaler: textScaler,
+            )) {
+              // Folded or not, it takes the full width, control included.
+              tightTextWidth = contentCap;
+            } else if (useInlineMeta && trailingMetrics != null) {
               tightTextWidth = measureTightBodyWidthWithTrailingReserve(
                 bodySpan: bodySpan,
                 trailingReserveWidth: trailingMetrics.reserveWidth,
@@ -2923,34 +3001,6 @@ class _RoomReactionChipPill extends StatelessWidget {
 
 /// The helper's quoted offer under an admission line: folded to two lines,
 /// a tap shows all of it and another folds it again.
-class _FoldableOfferQuote extends StatefulWidget {
-  const _FoldableOfferQuote({required this.text, required this.style});
-
-  final String text;
-  final TextStyle? style;
-
-  @override
-  State<_FoldableOfferQuote> createState() => _FoldableOfferQuoteState();
-}
-
-class _FoldableOfferQuoteState extends State<_FoldableOfferQuote> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onTap: () => setState(() => _expanded = !_expanded),
-    child: Text(
-      widget.text,
-      key: const Key('room-participant-joined-offer-quote'),
-      textAlign: TextAlign.center,
-      maxLines: _expanded ? null : 2,
-      overflow: _expanded ? TextOverflow.visible : TextOverflow.ellipsis,
-      style: widget.style,
-    ),
-  );
-}
-
 /// Pointer-adaptive interaction wrapper for a message bubble.
 ///
 /// Touch: a plain tap opens the action sheet like Telegram (or the linked item,

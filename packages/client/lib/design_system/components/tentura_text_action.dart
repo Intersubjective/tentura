@@ -16,6 +16,7 @@ class TenturaTextAction extends StatelessWidget {
     this.semanticsIdentifier,
     this.semanticsLabel,
     this.flushStart = false,
+    this.flushEnd = false,
     this.minInteractive = false,
     this.inActionRow = false,
   });
@@ -31,6 +32,9 @@ class TenturaTextAction extends StatelessWidget {
 
   /// Zero start padding so the label aligns with body text above it.
   final bool flushStart;
+
+  /// Zero end padding, for a long label in a narrow column.
+  final bool flushEnd;
 
   /// When true, uses [kMinInteractiveDimension] (48) instead of the dense 44
   /// visual minimum. The padded touch target is at least 48 either way.
@@ -58,9 +62,12 @@ class TenturaTextAction extends StatelessWidget {
     final button = TextButton(
       onPressed: onPressed,
       style: TextButton.styleFrom(
-        padding: flushStart
-            ? const EdgeInsetsDirectional.only(end: 12, top: 10, bottom: 10)
-            : const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          flushStart ? 0 : 12,
+          10,
+          flushEnd ? 0 : 12,
+          10,
+        ),
         minimumSize: Size(minSide, minSide),
         tapTargetSize: MaterialTapTargetSize.padded,
         foregroundColor: color,

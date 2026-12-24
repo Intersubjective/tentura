@@ -5551,6 +5551,8 @@
   "beaconRoomDeleteMessageConfirmBody": "This message will be permanently deleted.",
   "beaconRoomDeleteMessageConfirmAction": "Delete",
   "beaconRoomMessageViaAssistant": "via assistant",
+  "beaconRoomMessageShowInFull": "Show in full",
+  "beaconRoomMessageCollapse": "Collapse",
   "beaconRoomMessageEdited": "Edited",
   "@beaconRoomMessageEdited": {
     "description": "Shown next to the message time when the message text was edited"

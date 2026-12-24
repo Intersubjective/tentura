@@ -18,6 +18,7 @@ import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:web/web.dart' as web;
 
 import '../test/features/beacon_threads/support/bubble_touch.dart';
+import '../test/features/beacon_threads/support/folded_message_finders.dart';
 import '../test/support/room_message_actions_copy.dart';
 import 'support/e2e_test_helpers.dart';
 
@@ -39,6 +40,7 @@ Future<Finder> _openChat(
   WidgetTester tester, {
   required bool post,
   int earlierMessages = 0,
+  String? longMessage,
 }) async {
   await launchApp(app.main);
   final fixture = await bootstrapFixture(runId: uniqueRunId('reply-actions'));
@@ -86,6 +88,13 @@ Future<Finder> _openChat(
     final messageId = await GetIt.I<BeaconThreadsCase>().createMessage(
       beaconId: id,
       body: 'Plan, step $i\nMeet at the gate\nBring gloves',
+    );
+    expect(messageId, isNotNull);
+  }
+  if (longMessage != null) {
+    final messageId = await GetIt.I<BeaconThreadsCase>().createMessage(
+      beaconId: id,
+      body: longMessage,
     );
     expect(messageId, isNotNull);
   }
@@ -238,6 +247,55 @@ void main() {
       } finally {
         handle.dispose();
       }
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.android}),
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  testWidgets(
+    'Chrome on touch opens and folds a long message without opening its '
+    'actions, while a tap on its text still does',
+    (tester) async {
+      final body = numberedLines(30);
+      await _openChat(tester, post: true, longMessage: body);
+      final title = lookupL10n(
+        const Locale('en'),
+      ).beaconRoomMessageActionsTitle;
+      final tile = find.byWidgetPredicate(
+        (widget) => widget is RoomMessageTile && widget.message.body == body,
+      );
+      expect(tile, findsOneWidget);
+
+      Future<void> touch(String label) async {
+        final control = find.descendant(
+          of: tile,
+          matching: foldControl(label),
+        );
+        expect(control, findsOneWidget);
+        await Scrollable.ensureVisible(
+          tester.element(control),
+          alignment: 0.8,
+        );
+        await pumpSettleBounded(tester);
+        await tester.tap(control);
+        // Past the bubble's double-tap window.
+        await tester.pump(const Duration(milliseconds: 400));
+        await pumpSettleBounded(tester);
+        expect(find.text(title), findsNothing);
+      }
+
+      await touch('Show in full');
+      expect(
+        find.descendant(of: tile, matching: foldControl('Collapse')),
+        findsOneWidget,
+      );
+      await touch('Collapse');
+      expect(visibleNumberedLines(tester, tile, 30), firstLines(8));
+
+      await tester.tapAt(
+        visibleTextRect(tester, tile, numberedLine(2))!.center,
+      );
+      await _expectOneSheetAndDismiss(tester, title);
     },
     variant: const TargetPlatformVariant({TargetPlatform.android}),
     timeout: const Timeout(Duration(minutes: 3)),

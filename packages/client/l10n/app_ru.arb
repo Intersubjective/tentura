@@ -4810,6 +4810,8 @@
   "beaconRoomDeleteMessageConfirmBody": "Это сообщение будет удалено без возможности восстановления.",
   "beaconRoomDeleteMessageConfirmAction": "Удалить",
   "beaconRoomMessageViaAssistant": "через ассистента",
+  "beaconRoomMessageShowInFull": "Показать полностью",
+  "beaconRoomMessageCollapse": "Свернуть",
   "beaconRoomMessageEdited": "Изменено",
   "beaconRoomMessageEditedAt": "Изменено в {time}",
   "beaconPeopleParticipantUpdated": "Обновлено {when}",
