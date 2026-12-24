@@ -13,6 +13,7 @@ import 'package:tentura/design_system/components/room_message_bubble_shape.dart'
 import 'package:tentura/design_system/components/tentura_avatar.dart';
 import 'package:tentura/design_system/components/tentura_avatar_stack.dart';
 import 'package:tentura/design_system/components/tentura_focus_ring.dart';
+import 'package:tentura/design_system/components/tentura_menu_anchor.dart';
 import 'package:tentura/design_system/components/tentura_type_label.dart';
 import 'package:tentura/design_system/tentura_radii.dart';
 import 'package:tentura/design_system/tentura_spacing.dart';
@@ -3504,7 +3505,7 @@ class _HoverActionToolbar extends StatelessWidget {
               onPressed: onReply,
             ),
           if (onPickReaction != null)
-            MenuAnchor(
+            TenturaMenuAnchor(
               onOpen: () => onPickerOpenChanged(true),
               onClose: () => onPickerOpenChanged(false),
               menuChildren: [

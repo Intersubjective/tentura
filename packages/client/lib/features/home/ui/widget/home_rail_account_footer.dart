@@ -122,7 +122,7 @@ class _RailAccountBody extends StatelessWidget {
           ),
         ),
         if (hasAccount)
-          MenuAnchor(
+          TenturaMenuAnchor(
             menuChildren: buildAccountMenuChildren(context),
             builder: (context, controller, _) => visual(
               menuOpen: controller.isOpen,
