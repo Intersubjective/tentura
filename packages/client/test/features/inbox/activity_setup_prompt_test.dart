@@ -141,7 +141,10 @@ Finder _expectEnglishSingle(WidgetTester tester) {
   expect(tester.getSize(paintedFace), const Size.square(40));
   final action = _inPin(find.widgetWithText(FilledButton, 'Set up access'));
   expect(action, findsOneWidget);
-  expect(tester.getSize(action).height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  expect(
+    tester.getSize(action).height,
+    greaterThanOrEqualTo(kMinInteractiveDimension),
+  );
   final button = tester.widget<FilledButton>(action);
   final context = tester.element(action);
   expect(

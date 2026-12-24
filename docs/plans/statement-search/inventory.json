@@ -1268,6 +1268,7 @@
     {"category": "tests", "path": "packages/client/test/features/settings/settings_screen_routing_mute_presence_test.dart", "symbol": "CapabilityRepositoryPort", "owner": "U04", "decision": "remove", "hits": 15},
     {"category": "tests", "path": "packages/client/test/features/updates/history_read_all_keeps_activity_rows_wire_test.dart", "symbol": "'needs'", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/updates/invite_accepted_receipt_card_test.dart", "symbol": "InviteSeedPromptState", "owner": "U08", "decision": "remove", "hits": 18},
+    {"category": "tests", "path": "packages/client/test/features/updates/issue_1614_invite_setup_touch_phone_ru_test.dart", "symbol": "InviteSeedPromptState", "owner": "U08", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/client/test/features/updates/invite_accepted_setup_sheet_test.dart", "symbol": "InviteSeedPromptState", "owner": "U08", "decision": "remove", "hits": 31},
     {"category": "tests", "path": "packages/client/test/features/updates/issue_259_prompt_batch_skip_all_test.dart", "symbol": "InviteSeedPromptState", "owner": "U08", "decision": "remove", "hits": 6},
     {"category": "tests", "path": "packages/client/test/features/updates/prompt_pinning_test.dart", "symbol": "InviteSeedPromptState", "owner": "U08", "decision": "remove", "hits": 9},

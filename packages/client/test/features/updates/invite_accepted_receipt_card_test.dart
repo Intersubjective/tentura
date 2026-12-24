@@ -149,6 +149,7 @@ void main() {
     bool activityOfferBoundedShell = false,
   }) async {
     final retry = onRetryPromptFetch ?? ((_) async {});
+    var projection = promptProjection;
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -165,7 +166,7 @@ void main() {
                 builder: (context, setState) {
                   return InviteAcceptedReceiptCard(
                     receipt: receipt ?? _inviteReceipt(),
-                    promptProjection: promptProjection,
+                    promptProjection: projection,
                     onRetryPromptFetch: retry,
                     setupCase: setupCase,
                     activityOfferBoundedShell: activityOfferBoundedShell,
@@ -174,7 +175,7 @@ void main() {
                     onMarkUnseen: () {},
                     onPromptSettled: (subjectId, state) {
                       setState(
-                        () => promptProjection = PromptProjection.known(state),
+                        () => projection = PromptProjection.known(state),
                       );
                     },
                   );
