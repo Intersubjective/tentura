@@ -148,7 +148,7 @@ void main() {
     testWidgets('name field and primary action stay visible with $label', (
       tester,
     ) async {
-      await _openSheet(tester, surface: surface);
+      await _openSheet(tester, surface: surface, showHomeBar: true);
       final copy = lookupL10n(const Locale('ru'));
       final name = _nameField(copy);
       await tester.tap(name, warnIfMissed: false);
