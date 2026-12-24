@@ -71,6 +71,8 @@ breaking each other. CI is unaffected (ephemeral runners, its own selection).
    free, and refuses to start rather than use disk. `run_tests.sh` runs big
    server file lists in chunks of `TENTURA_TEST_CHUNK` (80) files, so one
    `dart test` call holds ~2 GB of kernels instead of 15-20 GB.
+   On a host smaller than the measured one, `TENTURA_TEST_MAX_JOBS=N` lowers
+   every computed `-j` to at most N.
 
 ## Profiles
 
