@@ -1,8 +1,7 @@
-import 'package:tentura_server/domain/entity/gql_public/user_public_record.dart';
-import 'package:tentura_server/domain/entity/user_block_entity.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
 import 'package:tentura_server/domain/port/user_profile_batch_lookup_port.dart';
 
+import '../../user_block_json.dart';
 import '../custom_types.dart';
 import '../gql_nodel_base.dart';
 import '../input/_input_types.dart';
@@ -47,37 +46,39 @@ final class QueryUserBlock extends GqlNodeBase {
       for (final intent in intents) {
         final profile = profiles[intent.blockedId];
         if (profile == null) continue;
-        rows.add(_blockIntentToGqlMap(intent: intent, profile: profile));
+        rows.add({
+          'blocked': userPublicToGqlMap(profile),
+          ...blockIntentJson(intent),
+        });
       }
       return rows;
     },
   );
 
-  GraphQLObjectField<dynamic, dynamic> get blockInherited =>
-      GraphQLObjectField(
-        'blockInherited',
-        GraphQLListType(gqlTypeUserPublic.nonNullable()),
-        arguments: [_originId.field],
-        resolve: (_, args) async {
-          final viewerId = getCredentials(args).sub;
-          final inherited = await _blocks.listInherited(
-            blockerId: viewerId,
-            originId: _originId.fromArgsNonNullable(args),
-          );
-          if (inherited.isEmpty) {
-            return <Map<String, dynamic>>[];
-          }
-          final profiles = await _profiles.userPublicRecordsByIds(
-            ids: inherited.map((row) => row.blockedId),
-            reciprocalPeerIds: const {},
-          );
-          return [
-            for (final row in inherited)
-              if (profiles[row.blockedId] case final profile?)
-                userPublicToGqlMap(profile),
-          ];
-        },
+  GraphQLObjectField<dynamic, dynamic> get blockInherited => GraphQLObjectField(
+    'blockInherited',
+    GraphQLListType(gqlTypeUserPublic.nonNullable()),
+    arguments: [_originId.field],
+    resolve: (_, args) async {
+      final viewerId = getCredentials(args).sub;
+      final inherited = await _blocks.listInherited(
+        blockerId: viewerId,
+        originId: _originId.fromArgsNonNullable(args),
       );
+      if (inherited.isEmpty) {
+        return <Map<String, dynamic>>[];
+      }
+      final profiles = await _profiles.userPublicRecordsByIds(
+        ids: inherited.map((row) => row.blockedId),
+        reciprocalPeerIds: const {},
+      );
+      return [
+        for (final row in inherited)
+          if (profiles[row.blockedId] case final profile?)
+            userPublicToGqlMap(profile),
+      ];
+    },
+  );
 
   GraphQLObjectField<dynamic, dynamic> get blockPreview => GraphQLObjectField(
     'blockPreview',
@@ -90,26 +91,7 @@ final class QueryUserBlock extends GqlNodeBase {
         blockedId: _objectId.fromArgsNonNullable(args),
         cascadeMode: _cascadeMode.fromArgs(args) ?? 0,
       );
-      return _blockPreviewToGqlMap(preview);
+      return blockPreviewJson(preview);
     },
   );
 }
-
-Map<String, dynamic> _blockIntentToGqlMap({
-  required UserBlockIntentEntity intent,
-  required UserPublicRecord profile,
-}) =>
-    {
-      'blocked': userPublicToGqlMap(profile),
-      'cascadeMode': intent.cascadeMode,
-      'inheritedCount': intent.materializedCount,
-      'cascadeCapped': intent.cascadeStatus == 3,
-      'cascadePending': intent.cascadeStatus == 0 || intent.cascadeStatus == 1,
-    };
-
-Map<String, dynamic> _blockPreviewToGqlMap(BlockPreviewEntity preview) => {
-  'cascadeCandidateCount': preview.cascadeCandidateCount,
-  'cascadeCapped': preview.cascadeCapped,
-  'openCommitmentCount': preview.openCommitmentCount,
-  'willWithdrawEdge': preview.willWithdrawEdge,
-};

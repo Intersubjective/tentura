@@ -33,11 +33,19 @@ Future<void> main() => TrustPgFixture.register('trust_tools', (fixture) {
       final properties = requireJsonMap(schema['properties']);
       expect(
         properties.keys,
-        unorderedEquals(['person_id', 'operation_id', 'confirm']),
+        unorderedEquals([
+          'person_id',
+          'operation_id',
+          'confirm',
+          if (tool == blockTool) 'cascade',
+        ]),
       );
       expect(properties['person_id'], containsPair('type', 'string'));
       expect(properties['operation_id'], containsPair('type', 'string'));
       expect(properties['confirm'], containsPair('type', 'boolean'));
+      if (tool == blockTool) {
+        expect(properties['cascade'], containsPair('type', 'boolean'));
+      }
     });
   }
 

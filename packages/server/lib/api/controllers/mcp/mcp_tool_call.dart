@@ -28,6 +28,7 @@ import 'mcp_invites_prepare.dart';
 import 'mcp_knowledge_writes.dart';
 import 'mcp_media.dart';
 import 'mcp_onboarding_resume.dart';
+import 'mcp_personal_writes.dart';
 import 'mcp_post_writes.dart';
 import 'mcp_read_output.dart';
 import 'mcp_registry.dart';
@@ -162,10 +163,14 @@ final class McpToolCall {
     final post = mcpPostChanges[name];
     final forward = forwardWrites[name];
     final fact = factWrites[name];
+    final trust = trustWrites[name];
+    final personal = personalWrites[name];
     final privateEdit =
         fact?.private == true ||
         outwardEdit == false ||
         post?.private == true ||
+        trust?.private == true ||
+        personal?.private == true ||
         forward?.private == true;
     if (!privateEdit &&
         (tool.readOnlyHint || !(tool.openWorldHint || tool.destructiveHint))) {
@@ -185,8 +190,7 @@ final class McpToolCall {
       );
     }
 
-    final trustWrite = isMcpTrustWrite(name);
-    if (trustWrite) validateMcpTrustArguments(arguments);
+    trust?.validate(arguments);
 
     final id = arguments['operation_id'];
     final confirm = arguments['confirm'];
@@ -216,6 +220,7 @@ final class McpToolCall {
             fact != null ||
             reviewWrite ||
             grows ||
+            personal != null ||
             forward != null) &&
         id == null &&
         echoedId == null) {
@@ -235,6 +240,12 @@ final class McpToolCall {
     var business = agentBusinessArguments(arguments);
     invitation?.validate(business);
     forward?.validate(business);
+    personal?.validate(business);
+    if (personal == PersonalWrite.availability &&
+        await operations.completedResult(key) == null) {
+      // A replay of an applied pause stays valid after its date has passed.
+      validateMcpPauseWindow(business);
+    }
     if (name == mcpOfferWithdrawName) {
       // Do not request approval for a withdrawal the caller cannot make.
       final reason = business['reason'];
@@ -402,7 +413,7 @@ final class McpToolCall {
     // The onboarding resume only returns links, like preparing invitations:
     // its notes and Post draft stay private and no text leaves Tentura.
     final privateMatch =
-        tool.openWorldHint && !trustWrite && name != mcpOnboardingResumeName
+        tool.openWorldHint && trust == null && name != mcpOnboardingResumeName
         ? await _checkOutwardText(principal.userId, [
             ...business.values,
             outwardText,

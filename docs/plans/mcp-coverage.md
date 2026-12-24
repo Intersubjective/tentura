@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests), `h02_pg_test.dart` (Request reuse and Requests grown from Posts), `t01_pg_test.dart` (Activity and obligations) and `t02_pg_test.dart` (reconciling Activity). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `n05_pg_test.dart` (personal cooperation controls), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests), `h02_pg_test.dart` (Request reuse and Requests grown from Posts), `t01_pg_test.dart` (Activity and obligations) and `t02_pg_test.dart` (reconciling Activity). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 285 |
-| partial | 51 |
-| missing | 34 |
-| excluded | 123 |
+| full | 304 |
+| partial | 52 |
+| missing | 9 |
+| excluded | 128 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 256, partial 36, missing 26, excluded 19
-- REST/media: full 8, partial 2, missing 2, excluded 45
-- non-GQL: full 16, partial 13, missing 6, excluded 49
+- GraphQL: full 272, partial 37, missing 6, excluded 22
+- REST/media: full 10, partial 0, missing 0, excluded 47
+- non-GQL: full 17, partial 15, missing 3, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -92,8 +92,9 @@ Non-GQL rows list each routed screen once and each device call site (clipboard, 
 
 - account deletion: 1 rows
 - complaints: 2 rows
-- credentials: 21 rows
+- credentials: 23 rows
 - device-only: 43 rows
+- dormant feature: 3 rows
 - grant management: 13 rows
 - internal/dev: 33 rows
 - sessions: 10 rows
@@ -376,6 +377,39 @@ Evidence: `scripts/run_tests.sh server-files test/agent/parity/t01_pg_test.dart`
 Reads never mark anything seen. Every write takes an `operation_id`, commits through the app's own case and answers in the app's words: `complete`, `partial`, `stale`, `denied`, `pending` or `expired`, with a reason for each skipped member. An undo is open for 30 seconds. `tentura_inbox_set_status` rejects quietly: the note stays with its author, and nobody is notified. `tentura_cant_help` is still the way to tell the author.
 
 Evidence: `scripts/run_tests.sh server-files test/agent/parity/t02_pg_test.dart` (HTTP MCP, PostgreSQL, app GraphQL and Hasura comparison, stale snapshots, bounded sweeps, undo, tombstones, two-session convergence, replay, access loss, schemas, inventory and guides). The inbox cases need an isolated Hasura and fail locally without it.
+
+## N05 Complete personal cooperation controls
+
+- `gql.BeaconFetchPinned` excluded: The pinned Requests list (FavoritesCubit) is registered but no screen shows it. A Post’s own pin is read with tentura_post_get.
+- `gql.BeaconPinById` full: `tentura_post_pin` (`requests.write`). Posts only: the app’s Post menu is the only live pin control.
+- `gql.BeaconUnpinById` full: `tentura_post_unpin` (`requests.write`).
+- `gql.BlockInherited` full: `tentura_block_inherited` (`tentura.read`).
+- `gql.BlockPreview` full: `tentura_block_preview` (`tentura.read`). `cascade: true` is the app’s cascade mode 1.
+- `gql.EmailDiscoverability` full: `tentura_personal_settings` (`tentura.read`).
+- `gql.EmailDiscoverabilitySet` full: `tentura_profile_update` (`profile.write`).
+- `gql.LikeBeaconById` excluded: No screen offers a like on a Request; only the repository method for it remains.
+- `gql.MyBlocks` full: `tentura_blocks_list` (`tentura.read`).
+- `gql.NoisyWallEnabled` full: `tentura_personal_settings` (`tentura.read`).
+- `gql.NotificationPreferencesFetch` full: `tentura_personal_settings` (`tentura.read`).
+- `gql.NotificationPreferencesUpdate` full: `tentura_notification_preferences_set` (`profile.write`). Unknown names are refused; the app’s mutation drops them.
+- `gql.SetNoisyWallEnabled` full: `tentura_noisy_wall_set` (`trust.write`).
+- `gql.UserAvailabilityPause` full: `tentura_availability_set` (`profile.write`). `action: pause` with `resume_on` from tomorrow to 90 days ahead in UTC.
+- `gql.UserAvailabilityResume` full: `tentura_availability_set` (`profile.write`). `action: resume`. Clears only the date.
+- `gql.UserAvailabilitySetLimited` full: `tentura_availability_set` (`profile.write`). `action: set_limited` with `is_limited`.
+- `gql.UserBlockPromote` full: `tentura_block_promote` (`trust.write`). Only for a person blocked through someone else.
+- `gql.UserSubscribe` excluded: No repository, cubit or screen calls it; only the generated operation and its routing entry remain.
+- `gql.UserVote` full: `tentura_connect`, `tentura_disconnect` (`trust.write`). Adds or removes one mark, as the app does. A negative amount is not offered.
+- `route.get.api-v2-accounts-me-profile` full: `tentura_overview` (`tentura.read`).
+- `route.get.email-unsubscribe` excluded: The page opens with the signed token from an email link. That token is a credential of the email’s recipient; tentura_notification_preferences_set changes the same email preferences under a grant.
+- `route.patch.api-v2-accounts-me-profile` full: `tentura_profile_update` (`profile.write`).
+- `route.post.email-unsubscribe` excluded: The unsubscribe is authorized by the signed token from an email link, a credential of the email’s recipient. tentura_notification_preferences_set changes the same email preferences under a grant.
+- `screen.BlockedUsersScreen` full: `tentura_blocks_list`, `tentura_block_inherited` (`tentura.read`). `tentura_unblock` and `tentura_block_promote` (`trust.write`) act on a listed person.
+
+`tentura_block` also takes an optional `cascade`, and `tentura_post_get` also returns the caller’s own `pinnedAt`. Only `tentura_availability_set` is outward: other people see it, so it follows the grant’s confirmation mode and costs one daily unit. Notification preferences, the noisy wall, pins and promoting an existing block are private to the caller. No call here creates or changes a trust mark, and `tentura_personal_settings` returns no email address, credential, session, push token or grant.
+
+Post mute (P01) and routing mutes (R04) were already delivered and are unchanged.
+
+Evidence: `scripts/run_tests.sh server-files test/agent/parity/n05_pg_test.dart` (HTTP MCP, app GraphQL and PostgreSQL: defaults, two-way agreement, bounds, refusals, cascade confirmation, inherited blocks, pins, scopes, revocation, budget, replay, privacy, schemas, inventory and guides).
 
 ## H02 Fork work and grow Requests from Posts
 
@@ -678,37 +712,13 @@ Evidence: `packages/server/test/agent/parity/r04_pg_test.dart` (HTTP MCP, app Gr
 
 ### N05 Complete personal cooperation controls
 
-- `gql.BeaconFetchPinned` missing: Beacon Fetch Pinned (query, favorites)
-- `gql.BeaconPinById` missing: Beacon Pin By Id (mutation, favorites)
-- `gql.BeaconUnpinById` missing: Beacon Unpin By Id (mutation, favorites)
-- `gql.BlockInherited` missing: Block Inherited (query, block)
-- `gql.BlockPreview` missing: Block Preview (query, block)
-- `gql.EmailDiscoverability` missing: Email Discoverability (query, settings)
-- `gql.EmailDiscoverabilityExplainerDismiss` missing: Email Discoverability Explainer Dismiss (mutation, settings)
-- `gql.EmailDiscoverabilityExplainerDismissed` missing: Email Discoverability Explainer Dismissed (query, settings)
-- `gql.EmailDiscoverabilitySet` missing: Email Discoverability Set (mutation, settings)
-- `gql.LikeBeaconById` missing: Like Beacon By Id (mutation, like)
-- `gql.MyBlocks` missing: My Blocks (query, block)
-- `gql.NoisyWallEnabled` missing: Noisy Wall Enabled (query, settings)
-- `gql.NotificationPreferencesFetch` missing: Notification Preferences Fetch (query, notification_settings)
-- `gql.NotificationPreferencesUpdate` missing: Notification Preferences Update (mutation, notification_settings)
-- `gql.ProfileUpdate` partial: Profile Update (mutation, profile)
-- `gql.SetNoisyWallEnabled` missing: Set Noisy Wall Enabled (mutation, settings)
-- `gql.UserAvailabilityPause` missing: User Availability Pause (mutation, profile)
-- `gql.UserAvailabilityResume` missing: User Availability Resume (mutation, profile)
-- `gql.UserAvailabilitySetLimited` missing: User Availability Set Limited (mutation, profile)
-- `gql.UserBlockPromote` missing: User Block Promote (mutation, block)
-- `gql.UserSubscribe` missing: User Subscribe (mutation, data)
-- `gql.UserVote` partial: User Vote (mutation, like)
-- `route.get.api-v2-accounts-me-profile` partial: Read my profile
-- `route.get.email-unsubscribe` missing: Open the email unsubscribe page
-- `route.patch.api-v2-accounts-me-profile` partial: Update my profile
-- `route.post.email-unsubscribe` missing: Unsubscribe from email notifications
-- `screen.BlockedUsersScreen` missing: Open Blocked Users Screen (navigation)
-- `screen.NotificationSettingsScreen` missing: Open Notification Settings Screen (navigation)
-- `screen.ProfileEditScreen` partial: Open Profile Edit Screen (navigation)
-- `screen.ProfileScreen` partial: Open Profile Screen (navigation)
-- `screen.SettingsScreen` missing: Open Settings Screen (navigation)
+- `gql.EmailDiscoverabilityExplainerDismiss` partial: `tentura_profile_update` (`profile.write`). Hiding the one-time explainer card without choosing is app chrome. Choosing discoverability through tentura_profile_update also answers the card.
+- `gql.EmailDiscoverabilityExplainerDismissed` partial: `tentura_personal_settings` (`tentura.read`). Whether the one-time explainer card was hidden is app chrome. tentura_personal_settings returns the setting the card explains.
+- `gql.ProfileUpdate` partial: `tentura_profile_update` (`profile.write`). tentura_profile_update changes the name, bio, handle and discoverability; uploading or removing the public profile picture stays in the app.
+- `screen.NotificationSettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP reads and changes every stored notification preference; the push permission of this device stays in the app.
+- `screen.ProfileEditScreen` partial: `tentura_profile_update` (`profile.write`). MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app.
+- `screen.ProfileScreen` partial: `tentura_overview`, `tentura_personal_settings` (`tentura.read`). MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app.
+- `screen.SettingsScreen` partial: `tentura_personal_settings` (`tentura.read`). MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app.
 
 ## Evidence
 

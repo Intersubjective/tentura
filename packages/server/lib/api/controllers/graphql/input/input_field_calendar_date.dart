@@ -2,32 +2,23 @@ part of '_input_types.dart';
 
 final _calendarDatePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
-/// Strict ISO calendar-date parser: canonical `YYYY-MM-DD` only.
-DateTime parseCalendarDate(String value, {String fieldName = 'resumeOn'}) {
-  if (!_calendarDatePattern.hasMatch(value)) {
-    throw ArgumentError.value(
-      value,
-      fieldName,
-      'must be a canonical ISO calendar date YYYY-MM-DD',
-    );
-  }
-
-  final parts = value.split('-');
-  final year = int.parse(parts[0]);
-  final month = int.parse(parts[1]);
-  final day = int.parse(parts[2]);
-
+/// The UTC date [value] names as canonical `YYYY-MM-DD`, or null.
+DateTime? tryParseCalendarDate(String value) {
+  if (!_calendarDatePattern.hasMatch(value)) return null;
+  final [year, month, day] = value.split('-').map(int.parse).toList();
   final date = DateTime.utc(year, month, day);
-  if (date.year != year || date.month != month || date.day != day) {
-    throw ArgumentError.value(
+  // DateTime normalizes calendar overflows.
+  return date.month == month && date.day == day ? date : null;
+}
+
+/// Strict ISO calendar-date parser: canonical `YYYY-MM-DD` only.
+DateTime parseCalendarDate(String value, {String fieldName = 'resumeOn'}) =>
+    tryParseCalendarDate(value) ??
+    (throw ArgumentError.value(
       value,
       fieldName,
-      'is not a valid calendar date',
-    );
-  }
-
-  return date;
-}
+      'must be a valid canonical ISO calendar date YYYY-MM-DD',
+    ));
 
 class InputFieldCalendarDate {
   InputFieldCalendarDate({required String fieldName})

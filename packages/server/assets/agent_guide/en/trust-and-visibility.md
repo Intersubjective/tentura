@@ -31,3 +31,23 @@ These reads need `tentura.read`. Use `tentura_network_statistics` for current ac
 - `tentura_network_changes` lists visible direct joins, newest first. Give UTC timestamps: `since` inclusive and `until` exclusive (default: now). Past trust changes are not recorded. Neither previous totals nor removals are available. Never infer a removal or its cause from changing visibility.
 
 For lists, pass `limit` (1–100, default 50) and reuse `nextCursor` as `cursor` with the same selection and grant until it is null.
+
+## My settings
+
+Read the user's own name, bio, handle, discoverability, availability, noisy wall and notification preferences with `tentura_personal_settings` (`tentura.read`). For each change below use a new `operation_id` and reuse it only for an identical retry. None of these settings adds or removes a trust mark.
+
+Other people notice discoverability and availability, so ask the user before changing either:
+
+- `tentura_profile_update` (`profile.write`) with `discoverability` decides whether people who already have the user's email can find them on Tentura.
+- `tentura_availability_set` (`profile.write`) takes an `action`. `set_limited` with `is_limited` asks people to send only important Requests. `pause` with `resume_on` (YYYY-MM-DD, from tomorrow to 90 days ahead in UTC) stops new Requests until that date. `resume` ends the pause and keeps the limited mark.
+
+The next two are private to the user:
+
+- `tentura_notification_preferences_set` (`profile.write`) changes only the fields you pass. An empty list turns off every category of that channel. Quiet hours are minutes after midnight (0–1439) at `tz_offset_minutes` from UTC. Use `clear_quiet_hours: true` or `clear_snooze: true` to remove them.
+- `tentura_noisy_wall_set` (`trust.write`) with `enabled` lets Tentura lower, for a while and only in the user's own view, people whose forwards they keep ignoring. Those people may be unable to forward Requests to the user meanwhile. Nobody is notified.
+
+## Blocked people
+
+Before blocking, preview the result with `tentura_block_preview` (`tentura.read`) and `person_id`. `openCommitmentCount` counts open commitments that blocking does not cancel, and `willWithdrawEdge` says whether the user's vouch stops counting. With `cascade: true`, `cascadeCandidateCount` counts people invited through that person who would be hidden too; `cascadeCapped` means there are at least that many. Tell the user, ask for their decision, then call `tentura_block` (`trust.write`) with the same `person_id` and `cascade`.
+
+`tentura_blocks_list` shows the people the user blocked directly. `tentura_block_inherited` with `origin_id` shows who is blocked because of one of them (both `tentura.read`, with `limit` and `cursor`). `tentura_unblock` on that person also unblocks everyone in their inherited list. To keep one of those people blocked, ask the user and call `tentura_block_promote` (`trust.write`) with their `person_id` first.

@@ -525,6 +525,29 @@ WHERE b.id = \$2 AND ($_readableRequest OR $_ownDraft)
     return row?.read<String>('id');
   }
 
+  Future<void> setPinned(
+    String userId,
+    String beaconId, {
+    required bool pinned,
+  }) async {
+    if (pinned) {
+      await _db.customStatement(
+        r'''
+INSERT INTO public.beacon_pinned (user_id, beacon_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+''',
+        [userId, beaconId],
+      );
+    } else {
+      await _db.customStatement(
+        r'''
+DELETE FROM public.beacon_pinned WHERE user_id = $1 AND beacon_id = $2
+''',
+        [userId, beaconId],
+      );
+    }
+  }
+
   /// Use the same visibility predicate as Request state. A visible row
   /// counts as success even when the caller's archive already matches.
   Future<bool> setArchived(

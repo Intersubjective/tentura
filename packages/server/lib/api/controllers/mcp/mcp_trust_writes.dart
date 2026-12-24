@@ -5,67 +5,95 @@ import 'package:tentura_server/domain/use_case/user_trust_edge_case.dart';
 import 'mcp_registry.dart';
 import 'mcp_tool_call.dart';
 
-enum _TrustAction {
-  connect('Connect to a person'),
-  disconnect('Disconnect from a person', destructive: true),
-  block('Block a person', destructive: true),
-  unblock('Unblock a person');
-
-  const _TrustAction(this.title, {this.destructive = false});
-
-  final String title;
-  final bool destructive;
-
-  String get toolName => 'tentura_$name';
-}
-
 const _string = {'type': 'string'};
-const _properties = {
-  'person_id': _string,
-  'operation_id': _string,
+const _person = {'person_id': _string, 'operation_id': _string};
+const _confirmed = {
+  ..._person,
   'confirm': {'type': 'boolean'},
 };
+
+enum TrustWrite {
+  connect('tentura_connect', 'Connect to a person', _confirmed),
+  disconnect(
+    'tentura_disconnect',
+    'Disconnect from a person',
+    _confirmed,
+    destructive: true,
+  ),
+  block('tentura_block', 'Block a person', {
+    ..._confirmed,
+    'cascade': {
+      'type': 'boolean',
+      'description':
+          'Also block people who joined through this person. Preview it with '
+          'tentura_block_preview first.',
+    },
+  }, destructive: true),
+  unblock('tentura_unblock', 'Unblock a person', _confirmed),
+
+  /// Changes only which of the caller's own blocks outlives another.
+  promote(
+    'tentura_block_promote',
+    'Keep someone blocked who is blocked only through another person',
+    _person,
+    private: true,
+  );
+
+  const TrustWrite(
+    this.tool,
+    this.title,
+    this.properties, {
+    this.destructive = false,
+    this.private = false,
+  });
+
+  final String tool;
+  final String title;
+  final Map<String, Object?> properties;
+  final bool destructive;
+  final bool private;
+
+  /// Refuse malformed targets before creating a claim or asking for
+  /// confirmation.
+  void validate(Map<String, Object?> arguments) {
+    final person = arguments['person_id'];
+    final operation = arguments['operation_id'];
+    if (person is! String ||
+        !_userId.hasMatch(person) ||
+        operation is! String ||
+        operation.isEmpty ||
+        const ['confirm', 'cascade'].any(
+          (key) => arguments.containsKey(key) && arguments[key] is! bool,
+        ) ||
+        !arguments.keys.every(properties.containsKey)) {
+      throw const FormatException(
+        'Expected one person_id and operation controls',
+      );
+    }
+  }
+}
+
 final _userId = RegExp(r'^U[0-9a-f]{12}$');
 const _unavailable = McpPrivateWriteRefusal({'code': 'person_unavailable'});
 
-final _trustToolNames = _TrustAction.values
-    .map((action) => action.toolName)
-    .toSet();
-
-bool isMcpTrustWrite(String name) => _trustToolNames.contains(name);
-
-/// Refuse malformed targets before creating a claim or asking for confirmation.
-void validateMcpTrustArguments(Map<String, Object?> arguments) {
-  final person = arguments['person_id'];
-  final operation = arguments['operation_id'];
-  if (person is! String ||
-      !_userId.hasMatch(person) ||
-      operation is! String ||
-      operation.isEmpty ||
-      (arguments.containsKey('confirm') && arguments['confirm'] is! bool) ||
-      !arguments.keys.every(_properties.containsKey)) {
-    throw const FormatException(
-      'Expected one person_id and operation controls',
-    );
-  }
-}
+final trustWrites = {for (final write in TrustWrite.values) write.tool: write};
 
 Map<String, McpPrincipalTool> mcpTrustWrites(
   UserTrustEdgeCase trust,
   UserBlockCase blocks,
   Future<bool> Function(String viewer, String person) isVisible,
 ) => {
-  for (final action in _TrustAction.values)
-    action.toolName: (
+  for (final action in TrustWrite.values)
+    action.tool: (
       title: action.title,
       requiredScopes: const ['trust.write'],
       readOnlyHint: false,
-      openWorldHint: !action.destructive,
+      openWorldHint: !action.destructive && !action.private,
       destructiveHint: action.destructive,
-      inputSchema: const {
+      inputSchema: {
         'type': 'object',
-        'properties': _properties,
-        'required': ['person_id', 'operation_id'],
+        'properties': action.properties,
+        'required': const ['person_id', 'operation_id'],
         'additionalProperties': false,
       },
       outputSchema: const {
@@ -82,9 +110,9 @@ Map<String, McpPrincipalTool> mcpTrustWrites(
         if (owner == person) throw _unavailable;
         try {
           switch (action) {
-            case _TrustAction.connect:
-            case _TrustAction.disconnect:
-              final connecting = action == _TrustAction.connect;
+            case TrustWrite.connect:
+            case TrustWrite.disconnect:
+              final connecting = action == TrustWrite.connect;
               if (connecting && !await isVisible(owner, person)) {
                 throw _unavailable;
               }
@@ -93,14 +121,20 @@ Map<String, McpPrincipalTool> mcpTrustWrites(
                 objectUserId: person,
                 amount: connecting ? 1 : 0,
               );
-            case _TrustAction.block:
+            case TrustWrite.block:
               await blocks.block(
                 blockerId: owner,
                 blockedId: person,
-                cascadeMode: 0,
+                cascadeMode: arguments['cascade'] == true ? 1 : 0,
               );
-            case _TrustAction.unblock:
+            case TrustWrite.unblock:
               await blocks.unblock(blockerId: owner, blockedId: person);
+            case TrustWrite.promote:
+              final promoted = await blocks.promoteToDirect(
+                blockerId: owner,
+                blockedId: person,
+              );
+              if (!promoted) throw _unavailable;
           }
         } on IdNotFoundException {
           throw _unavailable;

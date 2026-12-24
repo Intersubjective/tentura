@@ -10,12 +10,15 @@ const plans = '$repoRoot/docs/plans';
 const checker = 'tool/check_mcp_coverage.dart';
 const statuses = {'full', 'partial', 'missing', 'excluded'};
 
-/// Check the exact additive Baton and Activity contracts before comparing
-/// with snapshots from before those actions. Keep every earlier field and
+/// Check the exact additive Baton, Activity and personal control contracts
+/// before comparing with snapshots from before those actions. Keep every earlier field and
 /// legacy call pinned.
 InventoryJson beforeBatonActions(String name, Object? tool) {
   if (tool is! InventoryJson) fail('Missing schema for $name');
-  final current = _beforeActivityTargets(name, tool);
+  final current = _beforePersonalControls(
+    name,
+    _beforeActivityTargets(name, tool),
+  );
   if (name != 'tentura_discussion_act') return current;
   if (current case {
     'inputSchema':
@@ -60,6 +63,51 @@ InventoryJson beforeBatonActions(String name, Object? tool) {
     }
   }
   fail('Expected the discussion action schemas');
+}
+
+/// Restore the schemas from before a block could cascade and a Post could show
+/// the caller's own pin, after checking exactly those two additions.
+InventoryJson _beforePersonalControls(String name, InventoryJson tool) {
+  final (schema, field, addition) = switch (name) {
+    'tentura_block' => (
+      'inputSchema',
+      'cascade',
+      const {
+        'type': 'boolean',
+        'description':
+            'Also block people who joined through this person. '
+            'Preview it with tentura_block_preview first.',
+      },
+    ),
+    'tentura_post_get' => (
+      'outputSchema',
+      'pinnedAt',
+      const {
+        'type': ['string', 'null'],
+      },
+    ),
+    _ => (null, null, null),
+  };
+  if (schema == null) return tool;
+  if (tool[schema]
+      case final InventoryJson current &&
+          {
+            'properties': final InventoryJson properties,
+          }) {
+    final original = {...properties};
+    expect(original.remove(field), addition, reason: name);
+    return {
+      ...tool,
+      schema: {
+        for (final MapEntry(:key, :value) in current.entries)
+          if (key != 'properties')
+            key: value
+          else if (original.isNotEmpty)
+            key: original,
+      },
+    };
+  }
+  fail('Expected the $name $schema');
 }
 
 /// Restore the pre-T01 `tentura_request_state` schemas after checking the

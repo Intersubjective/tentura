@@ -217,6 +217,8 @@ Use `tentura_post_state` with `post_id` (`tentura.read`) to check your role. The
 
 Ask before changing participation or ending a Post. Use `requests.write`, `post_id` and a new `operation_id` for each change. An addressee loses Chat access with `tentura_post_leave` and can rejoin with `tentura_post_return`. To silence notifications without leaving, the author or an addressee can use `tentura_post_mute` (optional `muted_until` with time zone) and undo it with `tentura_post_unmute`.
 
+To keep a Post at the top of the user's own list, the author or an addressee can use `tentura_post_pin` and undo it with `tentura_post_unpin` (`requests.write`, `post_id`, a new `operation_id`). Nobody else sees the pin. `pinnedAt` in `tentura_post_get` shows when it was pinned, or null.
+
 Only the author can end an open Post early. Use `tentura_post_shorten` with an `expires_at` timestamp including time zone, after now and before the current end, or `tentura_post_close` to end it now.
 
 ## Files and images

@@ -41,6 +41,9 @@ const _draftFields = {
 };
 const postUnavailable = McpPrivateWriteRefusal({'code': 'post_unavailable'});
 
+typedef SetPostPinned =
+    Future<void> Function(String user, String post, {required bool pinned});
+
 Map<String, McpPrincipalTool> mcpPostWrites(
   NotificationPreferenceCase preferences,
   PostLockPort locks,
@@ -49,9 +52,16 @@ Map<String, McpPrincipalTool> mcpPostWrites(
   ForwardCase forwards,
   MutatingUnitOfWorkPort work,
   AgentOperationPort operations,
+  SetPostPinned setPinned,
 ) => {
   for (final change in McpPostChange.values)
-    change.tool: _lifecycle(change, posts, preferences, locks),
+    change.tool: _lifecycle(
+      change,
+      posts,
+      preferences,
+      locks,
+      setPinned,
+    ),
   _draft: (
     title: 'Save a private text Post draft',
     requiredScopes: const ['requests.write'],
@@ -293,12 +303,14 @@ Map<String, McpPrincipalTool> mcpPostWrites(
 };
 
 /// Membership and lifetime affect the conversation. Only notification
-/// preferences are private; none of these operations deletes history.
+/// preferences and pins are private; none of these operations deletes history.
 enum McpPostChange {
   leave('leave', 'Leave an addressed Post'),
   returnTo('return', 'Return to a Post I left'),
   mute('mute', 'Mute my Post notifications', private: true),
   unmute('unmute', 'Clear my Post mute', private: true),
+  pin('pin', 'Pin a Post in my list', private: true),
+  unpin('unpin', 'Remove my Post pin', private: true),
   shorten('shorten', 'End my open Post earlier'),
   close('close', 'Close my open Post now');
 
@@ -318,6 +330,7 @@ McpPrincipalTool _lifecycle(
   PostCase posts,
   NotificationPreferenceCase preferences,
   PostLockPort locks,
+  SetPostPinned setPinned,
 ) {
   const instant = {'type': 'string', 'format': 'date-time'};
   final fields = {
@@ -366,14 +379,16 @@ McpPrincipalTool _lifecycle(
             await posts.shorten(
               userId: user,
               beaconId: id,
-              expiresAt: _instant(args['expires_at']),
+              expiresAt: mcpInstant(args['expires_at']),
             );
           case McpPostChange.close:
             await posts.close(userId: user, beaconId: id);
           case McpPostChange.mute:
           case McpPostChange.unmute:
-            // NotificationPreferenceCase also serves Requests. Recheck Post
-            // access under the same lock as leave before changing the mute.
+          case McpPostChange.pin:
+          case McpPostChange.unpin:
+            // Mutes and pins also serve Requests. Recheck Post access under
+            // the same lock as leave before changing either.
             await locks.lockForPostMutation(id);
             if (await posts.postSummary(viewerId: user, beaconId: id) == null) {
               throw postUnavailable;
@@ -383,11 +398,13 @@ McpPrincipalTool _lifecycle(
                 accountId: user,
                 beaconId: id,
                 mutedUntil: args.containsKey('muted_until')
-                    ? _instant(args['muted_until'])
+                    ? mcpInstant(args['muted_until'])
                     : null,
               );
-            } else {
+            } else if (change == McpPostChange.unmute) {
               await preferences.clearBeaconMute(accountId: user, beaconId: id);
+            } else {
+              await setPinned(user, id, pinned: change == McpPostChange.pin);
             }
         }
       } on IdNotFoundException {
@@ -423,7 +440,7 @@ McpPrincipalTool _lifecycle(
   );
 }
 
-DateTime _instant(Object? value) {
+DateTime mcpInstant(Object? value) {
   final time = value is String ? DateTime.tryParse(value) : null;
   if (time == null || !time.isUtc) {
     throw const FormatException('Expected timestamp with offset');

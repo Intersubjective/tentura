@@ -60,6 +60,25 @@ ORDER BY b.id
   }
 
   @override
+  Future<Set<String>> lockBlockOrigins({
+    required String blockerId,
+    required String blockedId,
+  }) async {
+    await _lockBlockPair(blockerId, blockedId);
+    final rows = await _db
+        .customSelect(
+          r'''
+SELECT origin_id FROM public.user_block
+WHERE blocker_id = $1 AND blocked_id = $2
+FOR UPDATE
+''',
+          variables: [Variable<String>(blockerId), Variable<String>(blockedId)],
+        )
+        .get();
+    return {for (final row in rows) row.read<String>('origin_id')};
+  }
+
+  @override
   Future<void> lockInviteSender(String inviterId) =>
       PostLockRepository(_db).lockSenderBlockBarrier(inviterId);
 

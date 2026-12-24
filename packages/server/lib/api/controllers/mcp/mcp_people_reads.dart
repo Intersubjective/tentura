@@ -41,11 +41,13 @@ import 'package:tentura_server/domain/entity/post_bud.dart';
 import 'package:tentura_server/domain/entity/post_bud_invite_candidate.dart';
 import 'package:tentura_server/domain/entity/user_entity.dart';
 import 'package:tentura_server/domain/exception.dart';
+import 'package:tentura_server/domain/policy/public_user_availability_policy.dart';
 import 'package:tentura_server/domain/port/agent_beacon_read_repository_port.dart';
 import 'package:tentura_server/domain/port/agent_inbox_port.dart';
 import 'package:tentura_server/domain/port/attention_query_port.dart';
 import 'package:tentura_server/domain/port/beacon_hierarchy_repository_port.dart';
 import 'package:tentura_server/domain/port/effective_limits_service.dart';
+import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/person_capability_event_repository_port.dart';
 import 'package:tentura_server/domain/port/person_visibility_repository_port.dart';
 import 'package:tentura_server/domain/port/user_block_repository_port.dart';
@@ -82,16 +84,22 @@ import 'package:tentura_server/domain/use_case/constellation_field_requests_case
 import 'package:tentura_server/domain/use_case/constellation_tag_magnet_case.dart';
 import 'package:tentura_server/domain/use_case/constellation_layout_snapshot_case.dart';
 import 'package:tentura_server/domain/use_case/forward_case.dart';
+import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
 import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/use_case/people_tags_case.dart';
 import 'package:tentura_server/domain/use_case/person_context_case.dart';
 import 'package:tentura_server/domain/use_case/person_note_case.dart';
 import 'package:tentura_server/domain/use_case/post_bud_case.dart';
 import 'package:tentura_server/domain/use_case/post_case.dart';
+import 'package:tentura_server/domain/use_case/trust_preference_case.dart';
+import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/domain/util/search_words.dart';
 
 import '../capability_cues_json.dart';
+import '../graphql/query/query_notification_preferences.dart'
+    show mapNotificationPreferences;
 import '../tag_evidence_json.dart';
+import '../user_block_json.dart';
 import 'mcp_attention.dart' show activityTargetJson;
 import 'mcp_post_writes.dart';
 import 'mcp_registry.dart';
@@ -104,6 +112,7 @@ part 'mcp_fact_reads.dart';
 part 'mcp_field_reads.dart';
 part 'mcp_forward_reads.dart';
 part 'mcp_participant_reads.dart';
+part 'mcp_personal_reads.dart';
 part 'mcp_plan_reads.dart';
 part 'mcp_invitation_reads.dart';
 part 'mcp_network_reads.dart';
@@ -174,6 +183,10 @@ final class McpPeopleReads {
     required this._plans,
     required this._coordination,
     required this._settings,
+    required this._availability,
+    required this._notificationPreferences,
+    required this._trustPreferences,
+    required this._discoverability,
     required List<int> secret,
   }) : _cursorMac = Hmac(sha256, secret),
        _tagEvidenceCursor = TagEvidenceCursorCodec(secret);
@@ -259,6 +272,10 @@ final class McpPeopleReads {
   final BeaconPlanCase _plans;
   final CoordinationCase _coordination;
   final Uri _settings;
+  final UserAvailabilityCase _availability;
+  final NotificationPreferenceCase _notificationPreferences;
+  final TrustPreferenceCase _trustPreferences;
+  final EmailDiscoverabilityPort _discoverability;
   final Hmac _cursorMac;
   final TagEvidenceCursorCodec _tagEvidenceCursor;
 
@@ -282,6 +299,7 @@ final class McpPeopleReads {
     ..._participantReads,
     ..._childReads,
     ..._factReads,
+    ..._personalReads,
     ..._planReads,
     ..._forwardReads,
     ..._networkReads,
@@ -627,6 +645,7 @@ final class McpPeopleReads {
       },
       requiredFields: const ['post_id'],
       outputFields: const ['post_id', 'authorId', 'rootExcerpt', 'expiresAt'],
+      outputProperties: const {'pinnedAt': _activityNullableString},
     ),
     'tentura_post_list': _readTool(
       'List my Posts, including my drafts',
@@ -772,6 +791,7 @@ final class McpPeopleReads {
       'rootImageCount': post.rootImageCount,
       'status': post.status.smallintValue,
       'expiresAt': post.expiresAt?.toUtc().toIso8601String(),
+      'pinnedAt': post.pinnedAt?.toUtc().toIso8601String(),
     };
   }
 

@@ -1142,6 +1142,57 @@
         }
       ]
     },
+    "tentura_availability_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": [
+              "set_limited",
+              "pause",
+              "resume"
+            ]
+          },
+          "is_limited": {
+            "type": "boolean"
+          },
+          "resume_on": {
+            "type": "string",
+            "format": "date",
+            "description": "For pause: YYYY-MM-DD, from tomorrow to 90 days ahead in UTC."
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operation_id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "performed_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "performed_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "action": "set_limited",
+          "is_limited": true,
+          "operation_id": "legacy-availability"
+        }
+      ]
+    },
     "tentura_block": {
       "inputSchema": {
         "type": "object",
@@ -1154,6 +1205,10 @@
           },
           "confirm": {
             "type": "boolean"
+          },
+          "cascade": {
+            "type": "boolean",
+            "description": "Also block people who joined through this person. Preview it with tentura_block_preview first."
           }
         },
         "required": [
@@ -1177,6 +1232,206 @@
         {
           "person_id": "U0a1b2c3d4e5f",
           "operation_id": "legacy-block"
+        }
+      ]
+    },
+    "tentura_block_inherited": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "origin_id": {
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "origin_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "origin_id": "U0a1b2c3d4e5f",
+          "limit": 10
+        }
+      ]
+    },
+    "tentura_block_preview": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          },
+          "cascade": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "person_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "cascadeCandidateCount": {
+            "type": "integer"
+          },
+          "cascadeCapped": {
+            "type": "boolean"
+          },
+          "openCommitmentCount": {
+            "type": "integer"
+          },
+          "willWithdrawEdge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cascadeCandidateCount",
+          "cascadeCapped",
+          "openCommitmentCount",
+          "willWithdrawEdge"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "person_id": "U0a1b2c3d4e5f",
+          "cascade": true
+        }
+      ]
+    },
+    "tentura_block_promote": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "person_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "person_id": "U0a1b2c3d4e5f",
+          "operation_id": "legacy-block-promote"
+        }
+      ]
+    },
+    "tentura_blocks_list": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "displayName": {
+                  "type": "object"
+                },
+                "cascadeMode": {
+                  "type": "integer"
+                },
+                "inheritedCount": {
+                  "type": "integer"
+                },
+                "cascadeCapped": {
+                  "type": "boolean"
+                },
+                "cascadePending": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "limit": 10
         }
       ]
     },
@@ -5512,6 +5767,148 @@
         {}
       ]
     },
+    "tentura_noisy_wall_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "performed_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "performed_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "enabled": true,
+          "operation_id": "legacy-noisy-wall"
+        }
+      ]
+    },
+    "tentura_notification_preferences_set": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "push_categories": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "asksOfMe",
+                "unblocksMe",
+                "coordination",
+                "connections",
+                "ambient",
+                "postsSharedWithMe"
+              ]
+            }
+          },
+          "email_categories": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "asksOfMe",
+                "unblocksMe",
+                "coordination",
+                "connections",
+                "ambient",
+                "postsSharedWithMe"
+              ]
+            }
+          },
+          "muted_in_app_event_classes": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "coordination_churn",
+                "request_progress"
+              ]
+            }
+          },
+          "quiet_hours_start": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "quiet_hours_end": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "clear_quiet_hours": {
+            "type": "boolean"
+          },
+          "tz_offset_minutes": {
+            "type": "integer",
+            "minimum": -720,
+            "maximum": 840
+          },
+          "email_digest": {
+            "enum": [
+              "off",
+              "daily",
+              "weekly"
+            ]
+          },
+          "snooze_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clear_snooze": {
+            "type": "boolean"
+          },
+          "lock_screen_safe": {
+            "type": "boolean"
+          },
+          "locale": {
+            "enum": [
+              "en",
+              "ru"
+            ]
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "performed_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "performed_count"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "email_digest": "weekly",
+          "operation_id": "legacy-notification-preferences"
+        }
+      ]
+    },
     "tentura_offer_accept": {
       "inputSchema": {
         "type": "object",
@@ -7538,6 +7935,118 @@
         }
       ]
     },
+    "tentura_personal_settings": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "object"
+          },
+          "bio": {
+            "type": "object"
+          },
+          "handle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discoverability": {
+            "type": "boolean"
+          },
+          "availability": {
+            "type": "object",
+            "properties": {
+              "isLimited": {
+                "type": "boolean"
+              },
+              "resumeOn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "noisyWallEnabled": {
+            "type": "boolean"
+          },
+          "notifications": {
+            "type": "object",
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "pushCategories": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "emailCategories": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "mutedInAppEventClasses": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "quietHoursStart": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "quietHoursEnd": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "tzOffsetMinutes": {
+                "type": "integer"
+              },
+              "emailDigest": {
+                "type": "string"
+              },
+              "snoozeUntil": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lockScreenSafe": {
+                "type": "boolean"
+              },
+              "locale": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "displayName",
+          "bio",
+          "handle",
+          "discoverability",
+          "availability",
+          "noisyWallEnabled",
+          "notifications"
+        ]
+      },
+      "legacyCalls": [
+        {}
+      ]
+    },
     "tentura_phantom_add_to_my_map": {
       "inputSchema": {
         "type": "object",
@@ -8492,6 +9001,14 @@
       },
       "outputSchema": {
         "type": "object",
+        "properties": {
+          "pinnedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "required": [
           "post_id",
           "authorId",
@@ -8606,6 +9123,41 @@
         {
           "post_id": "B0a1b2c3d4e5f",
           "operation_id": "legacy-post-mute"
+        }
+      ]
+    },
+    "tentura_post_pin": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-pin"
         }
       ]
     },
@@ -8948,6 +9500,41 @@
         {
           "post_id": "B0a1b2c3d4e5f",
           "operation_id": "legacy-post-unmute"
+        }
+      ]
+    },
+    "tentura_post_unpin": {
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "post_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "post_id"
+        ]
+      },
+      "legacyCalls": [
+        {
+          "post_id": "B0a1b2c3d4e5f",
+          "operation_id": "legacy-post-unpin"
         }
       ]
     },

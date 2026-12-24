@@ -62,6 +62,7 @@ import 'package:tentura_server/domain/port/oauth_rate_limiter_port.dart';
 import 'package:tentura_server/domain/port/owner_graph_transaction_port.dart';
 import 'package:tentura_server/domain/port/private_avatar_repository_port.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
+import 'package:tentura_server/domain/port/email_discoverability_port.dart';
 import 'package:tentura_server/domain/port/room_baton_repository_port.dart';
 import 'package:tentura_server/domain/port/user_contact_repository_port.dart';
 import 'package:tentura_server/domain/use_case/agent_attention_case.dart';
@@ -123,6 +124,8 @@ import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_tie_case.dart';
 import 'package:tentura_server/domain/use_case/polling_case.dart';
 import 'package:tentura_server/domain/use_case/notification_preference_case.dart';
+import 'package:tentura_server/domain/use_case/trust_preference_case.dart';
+import 'package:tentura_server/domain/use_case/user_availability_case.dart';
 import 'package:tentura_server/domain/use_case/obligation_reconciliation_case.dart';
 import 'package:tentura_server/domain/use_case/offer_accepted_dismissal_case.dart';
 import 'package:tentura_server/domain/use_case/post_bud_case.dart';
@@ -165,6 +168,7 @@ import 'controllers/mcp/mcp_invites_prepare.dart';
 import 'controllers/mcp/mcp_onboarding_resume.dart';
 import 'controllers/mcp/mcp_people_add.dart';
 import 'controllers/mcp/mcp_people_reads.dart';
+import 'controllers/mcp/mcp_personal_writes.dart';
 import 'controllers/mcp/mcp_person_remove.dart';
 import 'controllers/mcp/mcp_person_update.dart';
 import 'controllers/mcp/mcp_forward_writes.dart';
@@ -688,6 +692,10 @@ class RootRouter {
       room: GetIt.I<BeaconRoomCase>(),
       coordination: GetIt.I<CoordinationCase>(),
       settings: publicOrigin.resolve('/#/settings/sign-in-methods'),
+      availability: GetIt.I<UserAvailabilityCase>(),
+      notificationPreferences: GetIt.I<NotificationPreferenceCase>(),
+      trustPreferences: GetIt.I<TrustPreferenceCase>(),
+      discoverability: GetIt.I<EmailDiscoverabilityPort>(),
       secret: _env.privateKey.seed,
     );
     late final operations = AgentOperationRepository(GetIt.I<TenturaDb>());
@@ -774,6 +782,11 @@ class RootRouter {
             peopleReadRepository.isVisible,
           ),
           mcpProfileUpdateName: mcpProfileUpdate(GetIt.I<UserCase>()),
+          ...mcpPersonalWrites(
+            GetIt.I<UserAvailabilityCase>(),
+            GetIt.I<NotificationPreferenceCase>(),
+            GetIt.I<TrustPreferenceCase>(),
+          ),
           ...requestWrites.tools,
           ...mcpForwardWrites(
             GetIt.I<ForwardCase>(),
@@ -790,6 +803,7 @@ class RootRouter {
             GetIt.I<ForwardCase>(),
             GetIt.I<MutatingUnitOfWorkPort>(),
             operations,
+            agentBeacons.setPinned,
           ),
           ...mcpDiscussionWrites(GetIt.I<BeaconRoomCase>()),
           for (final write in FactWrite.values)

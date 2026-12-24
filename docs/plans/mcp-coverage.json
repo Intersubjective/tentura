@@ -4044,6 +4044,140 @@
         "scope"
       ],
       "reasonCodes": []
+    },
+    "tentura_personal_settings": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_blocks_list": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_block_inherited": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": []
+    },
+    "tentura_block_preview": {
+      "kind": "read",
+      "scopes": [
+        "tentura.read"
+      ],
+      "restrictions": [
+        "scope"
+      ],
+      "reasonCodes": [
+        "person_unavailable"
+      ]
+    },
+    "tentura_block_promote": {
+      "kind": "private",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "person_unavailable"
+      ]
+    },
+    "tentura_noisy_wall_set": {
+      "kind": "private",
+      "scopes": [
+        "trust.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress"
+      ]
+    },
+    "tentura_availability_set": {
+      "kind": "outward",
+      "scopes": [
+        "profile.write"
+      ],
+      "restrictions": [
+        "scope",
+        "confirmation",
+        "outward_budget",
+        "replay"
+      ],
+      "reasonCodes": [
+        "confirmation_required",
+        "confirmation_refused",
+        "operation_id_reused",
+        "operation_in_progress",
+        "rate_limited"
+      ]
+    },
+    "tentura_notification_preferences_set": {
+      "kind": "private",
+      "scopes": [
+        "profile.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress"
+      ]
+    },
+    "tentura_post_pin": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable"
+      ]
+    },
+    "tentura_post_unpin": {
+      "kind": "private",
+      "scopes": [
+        "requests.write"
+      ],
+      "restrictions": [
+        "scope",
+        "replay"
+      ],
+      "reasonCodes": [
+        "operation_id_reused",
+        "operation_in_progress",
+        "post_unavailable"
+      ]
     }
   },
   "rows": [
@@ -5577,9 +5711,11 @@
       "outputSchema": "selection set of BeaconFetchPinned (beacon_pinned) in packages/client/lib/features/favorites/data/gql/beacon_fetch_pinned.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "The pinned Requests list (FavoritesCubit) is registered but no screen shows it. A Post’s own pin is read with tentura_post_get."
     },
     {
       "id": "gql.BeaconFork",
@@ -6133,15 +6269,23 @@
       "operation": "BeaconPinById",
       "uiEntry": "packages/client/lib/features/favorites/data/repository/favorites_remote_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `insert_beacon_pinned_one` over packages/server/lib/data/database/migration/m0209.dart#m0209",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation BeaconPinById in packages/client/lib/features/favorites/data/gql/beacon_pin_by_id.graphql",
-      "outputSchema": "selection set of BeaconPinById (insert_beacon_pinned_one) in packages/client/lib/features/favorites/data/gql/beacon_pin_by_id.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `insert_beacon_pinned_one` over packages/server/lib/data/database/migration/m0209.dart#m0209; MCP tentura_post_pin (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation BeaconPinById in packages/client/lib/features/favorites/data/gql/beacon_pin_by_id.graphql; tools/list inputSchema of tentura_post_pin",
+      "outputSchema": "selection set of BeaconPinById (insert_beacon_pinned_one) in packages/client/lib/features/favorites/data/gql/beacon_pin_by_id.graphql; tools/list outputSchema of tentura_post_pin",
+      "tools": [
+        "tentura_post_pin"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/posts/mcp_post_pin_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconPlanAck",
@@ -6647,15 +6791,23 @@
       "operation": "BeaconUnpinById",
       "uiEntry": "packages/client/lib/features/favorites/data/repository/favorites_remote_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura)",
-      "liveHandler": "Hasura `delete_beacon_pinned_by_pk` over packages/server/lib/data/database/migration/m0209.dart#m0209",
-      "authorization": "user session JWT; Hasura role user row permissions",
-      "inputSchema": "variables of mutation BeaconUnpinById in packages/client/lib/features/favorites/data/gql/beacon_unpin_by_id.graphql",
-      "outputSchema": "selection set of BeaconUnpinById (delete_beacon_pinned_by_pk) in packages/client/lib/features/favorites/data/gql/beacon_unpin_by_id.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "Hasura `delete_beacon_pinned_by_pk` over packages/server/lib/data/database/migration/m0209.dart#m0209; MCP tentura_post_unpin (packages/server/lib/api/controllers/mcp/mcp_post_writes.dart#mcpPostWrites)",
+      "authorization": "user session JWT; Hasura role user row permissions; MCP OAuth scope requests.write",
+      "inputSchema": "variables of mutation BeaconUnpinById in packages/client/lib/features/favorites/data/gql/beacon_unpin_by_id.graphql; tools/list inputSchema of tentura_post_unpin",
+      "outputSchema": "selection set of BeaconUnpinById (delete_beacon_pinned_by_pk) in packages/client/lib/features/favorites/data/gql/beacon_unpin_by_id.graphql; tools/list outputSchema of tentura_post_unpin",
+      "tools": [
+        "tentura_post_unpin"
+      ],
+      "visibleUnder": [
+        "full",
+        "requests.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/posts/mcp_post_pin_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BeaconUpdate",
@@ -6815,15 +6967,23 @@
       "operation": "BlockInherited",
       "uiEntry": "packages/client/lib/features/block/data/repository/block_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.blockInherited",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BlockInherited in packages/client/lib/features/block/data/gql/block_inherited_fetch.graphql",
-      "outputSchema": "selection set of BlockInherited (blockInherited) in packages/client/lib/features/block/data/gql/block_inherited_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.blockInherited; MCP tentura_block_inherited (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BlockInherited in packages/client/lib/features/block/data/gql/block_inherited_fetch.graphql; tools/list inputSchema of tentura_block_inherited",
+      "outputSchema": "selection set of BlockInherited (blockInherited) in packages/client/lib/features/block/data/gql/block_inherited_fetch.graphql; tools/list outputSchema of tentura_block_inherited",
+      "tools": [
+        "tentura_block_inherited"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/user_block_graphql_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_blocks_read_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.BlockPreview",
@@ -6832,15 +6992,23 @@
       "operation": "BlockPreview",
       "uiEntry": "packages/client/lib/features/block/data/repository/block_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.blockPreview",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BlockPreview in packages/client/lib/features/block/data/gql/block_preview_fetch.graphql",
-      "outputSchema": "selection set of BlockPreview (blockPreview) in packages/client/lib/features/block/data/gql/block_preview_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.blockPreview; MCP tentura_block_preview (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BlockPreview in packages/client/lib/features/block/data/gql/block_preview_fetch.graphql; tools/list inputSchema of tentura_block_preview",
+      "outputSchema": "selection set of BlockPreview (blockPreview) in packages/client/lib/features/block/data/gql/block_preview_fetch.graphql; tools/list outputSchema of tentura_block_preview",
+      "tools": [
+        "tentura_block_preview"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/user_block_graphql_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_block_preview_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.CapabilityPrivateLabelSet",
@@ -7818,15 +7986,23 @@
       "operation": "EmailDiscoverability",
       "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.read",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query EmailDiscoverability in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "outputSchema": "selection set of EmailDiscoverability (emailDiscoverability) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.read; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query EmailDiscoverability in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of EmailDiscoverability (emailDiscoverability) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.EmailDiscoverabilitySet",
@@ -7835,15 +8011,23 @@
       "operation": "EmailDiscoverabilitySet",
       "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.set",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation EmailDiscoverabilitySet in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "outputSchema": "selection set of EmailDiscoverabilitySet (emailDiscoverabilitySet) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.set; MCP tentura_profile_update (packages/server/lib/api/controllers/mcp/mcp_profile_update.dart#mcpProfileUpdate)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation EmailDiscoverabilitySet in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list inputSchema of tentura_profile_update",
+      "outputSchema": "selection set of EmailDiscoverabilitySet (emailDiscoverabilitySet) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list outputSchema of tentura_profile_update",
+      "tools": [
+        "tentura_profile_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.EmailDiscoverabilityExplainerDismissed",
@@ -7852,15 +8036,24 @@
       "operation": "EmailDiscoverabilityExplainerDismissed",
       "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.explainerDismissed",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query EmailDiscoverabilityExplainerDismissed in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismissed (emailDiscoverabilityExplainerDismissed) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.explainerDismissed; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query EmailDiscoverabilityExplainerDismissed in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismissed (emailDiscoverabilityExplainerDismissed) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "Whether the one-time explainer card was hidden is app chrome. tentura_personal_settings returns the setting the card explains."
     },
     {
       "id": "gql.EmailDiscoverabilityExplainerDismiss",
@@ -7869,15 +8062,24 @@
       "operation": "EmailDiscoverabilityExplainerDismiss",
       "uiEntry": "packages/client/lib/features/settings/data/repository/email_discoverability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.dismissExplainer",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation EmailDiscoverabilityExplainerDismiss in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismiss (emailDiscoverabilityExplainerDismiss) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/email_discoverability_fields.dart#EmailDiscoverabilityFields.dismissExplainer; MCP tentura_profile_update (packages/server/lib/api/controllers/mcp/mcp_profile_update.dart#mcpProfileUpdate)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation EmailDiscoverabilityExplainerDismiss in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list inputSchema of tentura_profile_update",
+      "outputSchema": "selection set of EmailDiscoverabilityExplainerDismiss (emailDiscoverabilityExplainerDismiss) in packages/client/lib/features/settings/data/gql/email_discoverability.graphql; tools/list outputSchema of tentura_profile_update",
+      "tools": [
+        "tentura_profile_update"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "Hiding the one-time explainer card without choosing is app chrome. Choosing discoverability through tentura_profile_update also answers the card."
     },
     {
       "id": "gql.EmailSendTest",
@@ -9068,9 +9270,11 @@
       "outputSchema": "selection set of LikeBeaconById (insert_vote_beacon_one) in packages/client/lib/features/like/data/gql/like_beacon_by_id.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "No screen offers a like on a Request; only the repository method for it remains."
     },
     {
       "id": "gql.MarkBeaconPeopleSeen",
@@ -9196,15 +9400,23 @@
       "operation": "MyBlocks",
       "uiEntry": "packages/client/lib/features/block/data/repository/block_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.myBlocks",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query MyBlocks in packages/client/lib/features/block/data/gql/my_blocks_fetch.graphql",
-      "outputSchema": "selection set of MyBlocks (myBlocks) in packages/client/lib/features/block/data/gql/my_blocks_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_user_block.dart#QueryUserBlock.myBlocks; MCP tentura_blocks_list (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query MyBlocks in packages/client/lib/features/block/data/gql/my_blocks_fetch.graphql; tools/list inputSchema of tentura_blocks_list",
+      "outputSchema": "selection set of MyBlocks (myBlocks) in packages/client/lib/features/block/data/gql/my_blocks_fetch.graphql; tools/list outputSchema of tentura_blocks_list",
+      "tools": [
+        "tentura_blocks_list"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/forward_candidates_reach_pg_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_blocks_read_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.MyContacts",
@@ -9481,15 +9693,23 @@
       "operation": "NoisyWallEnabled",
       "uiEntry": "packages/client/lib/features/settings/data/repository/trust_preference_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_trust_preference.dart#QueryTrustPreference.noisyWallEnabled",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query NoisyWallEnabled in packages/client/lib/features/settings/data/gql/noisy_wall_enabled.graphql",
-      "outputSchema": "selection set of NoisyWallEnabled (noisyWallEnabled) in packages/client/lib/features/settings/data/gql/noisy_wall_enabled.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_trust_preference.dart#QueryTrustPreference.noisyWallEnabled; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query NoisyWallEnabled in packages/client/lib/features/settings/data/gql/noisy_wall_enabled.graphql; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of NoisyWallEnabled (noisyWallEnabled) in packages/client/lib/features/settings/data/gql/noisy_wall_enabled.graphql; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/data/database/m0216_noisy_wall_flag_pg_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_noisy_wall_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.NotificationPreferencesFetch",
@@ -9498,15 +9718,23 @@
       "operation": "NotificationPreferencesFetch",
       "uiEntry": "packages/client/lib/features/notification_settings/data/repository/notification_settings_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_notification_preferences.dart#QueryNotificationPreferences.notificationPreferences",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query NotificationPreferencesFetch in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql",
-      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_notification_preferences.dart#QueryNotificationPreferences.notificationPreferences; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query NotificationPreferencesFetch in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "selection set of NotificationPreferencesFetch (notificationPreferences) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_fetch.graphql; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/email_discoverability_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_notification_preferences_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.NotificationPreferencesUpdate",
@@ -9515,15 +9743,23 @@
       "operation": "NotificationPreferencesUpdate",
       "uiEntry": "packages/client/lib/features/notification_settings/data/repository/notification_settings_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_notification_preferences.dart#MutationNotificationPreferences.notificationPreferencesUpdate",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql",
-      "outputSchema": "selection set of NotificationPreferencesUpdate (notificationPreferencesUpdate) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_notification_preferences.dart#MutationNotificationPreferences.notificationPreferencesUpdate; MCP tentura_notification_preferences_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation NotificationPreferencesUpdate in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list inputSchema of tentura_notification_preferences_set",
+      "outputSchema": "selection set of NotificationPreferencesUpdate (notificationPreferencesUpdate) in packages/client/lib/features/notification_settings/data/gql/notification_preferences_update.graphql; tools/list outputSchema of tentura_notification_preferences_set",
+      "tools": [
+        "tentura_notification_preferences_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/client/test/features/notification_settings/shared_post_email_settings_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_notification_preferences_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.OfferAcceptedDismissals",
@@ -11160,7 +11396,8 @@
       },
       "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_profile_update_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_profile_update_pg_test.dart",
+      "reviewedReason": "tentura_profile_update changes the name, bio, handle and discoverability; uploading or removing the public profile picture stays in the app."
     },
     {
       "id": "gql.RatingFetch",
@@ -11697,15 +11934,23 @@
       "operation": "SetNoisyWallEnabled",
       "uiEntry": "packages/client/lib/features/settings/data/repository/trust_preference_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_trust_preference.dart#MutationTrustPreference.setNoisyWallEnabled",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation SetNoisyWallEnabled in packages/client/lib/features/settings/data/gql/set_noisy_wall_enabled.graphql",
-      "outputSchema": "selection set of SetNoisyWallEnabled (setNoisyWallEnabled) in packages/client/lib/features/settings/data/gql/set_noisy_wall_enabled.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_trust_preference.dart#MutationTrustPreference.setNoisyWallEnabled; MCP tentura_noisy_wall_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope trust.write",
+      "inputSchema": "variables of mutation SetNoisyWallEnabled in packages/client/lib/features/settings/data/gql/set_noisy_wall_enabled.graphql; tools/list inputSchema of tentura_noisy_wall_set",
+      "outputSchema": "selection set of SetNoisyWallEnabled (setNoisyWallEnabled) in packages/client/lib/features/settings/data/gql/set_noisy_wall_enabled.graphql; tools/list outputSchema of tentura_noisy_wall_set",
+      "tools": [
+        "tentura_noisy_wall_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "trust.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/data/database/m0216_noisy_wall_flag_pg_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_noisy_wall_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.SetRoutingMute",
@@ -11843,15 +12088,23 @@
       "operation": "UserAvailabilityPause",
       "uiEntry": "packages/client/lib/features/profile/data/repository/profile_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilityPause",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation UserAvailabilityPause in packages/client/lib/features/profile/data/gql/availability_pause.graphql",
-      "outputSchema": "selection set of UserAvailabilityPause (userAvailabilityPause) in packages/client/lib/features/profile/data/gql/availability_pause.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilityPause; MCP tentura_availability_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation UserAvailabilityPause in packages/client/lib/features/profile/data/gql/availability_pause.graphql; tools/list inputSchema of tentura_availability_set",
+      "outputSchema": "selection set of UserAvailabilityPause (userAvailabilityPause) in packages/client/lib/features/profile/data/gql/availability_pause.graphql; tools/list outputSchema of tentura_availability_set",
+      "tools": [
+        "tentura_availability_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_availability_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_availability_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserAvailabilityResume",
@@ -11860,15 +12113,23 @@
       "operation": "UserAvailabilityResume",
       "uiEntry": "packages/client/lib/features/profile/data/repository/profile_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilityResume",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation UserAvailabilityResume in packages/client/lib/features/profile/data/gql/availability_resume.graphql",
-      "outputSchema": "selection set of UserAvailabilityResume (userAvailabilityResume) in packages/client/lib/features/profile/data/gql/availability_resume.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilityResume; MCP tentura_availability_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation UserAvailabilityResume in packages/client/lib/features/profile/data/gql/availability_resume.graphql; tools/list inputSchema of tentura_availability_set",
+      "outputSchema": "selection set of UserAvailabilityResume (userAvailabilityResume) in packages/client/lib/features/profile/data/gql/availability_resume.graphql; tools/list outputSchema of tentura_availability_set",
+      "tools": [
+        "tentura_availability_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_availability_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_availability_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserAvailabilitySetLimited",
@@ -11877,15 +12138,23 @@
       "operation": "UserAvailabilitySetLimited",
       "uiEntry": "packages/client/lib/features/profile/data/repository/profile_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilitySetLimited",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation UserAvailabilitySetLimited in packages/client/lib/features/profile/data/gql/availability_set_limited.graphql",
-      "outputSchema": "selection set of UserAvailabilitySetLimited (userAvailabilitySetLimited) in packages/client/lib/features/profile/data/gql/availability_set_limited.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_availability.dart#MutationAvailability.userAvailabilitySetLimited; MCP tentura_availability_set (packages/server/lib/api/controllers/mcp/mcp_personal_writes.dart#mcpPersonalWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope profile.write",
+      "inputSchema": "variables of mutation UserAvailabilitySetLimited in packages/client/lib/features/profile/data/gql/availability_set_limited.graphql; tools/list inputSchema of tentura_availability_set",
+      "outputSchema": "selection set of UserAvailabilitySetLimited (userAvailabilitySetLimited) in packages/client/lib/features/profile/data/gql/availability_set_limited.graphql; tools/list outputSchema of tentura_availability_set",
+      "tools": [
+        "tentura_availability_set"
+      ],
+      "visibleUnder": [
+        "full",
+        "profile.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/mutation_availability_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_availability_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserBlock",
@@ -11918,15 +12187,23 @@
       "operation": "UserBlockPromote",
       "uiEntry": "packages/client/lib/features/block/data/repository/block_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_user_block.dart#MutationUserBlock.userBlockPromote",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of mutation UserBlockPromote in packages/client/lib/features/block/data/gql/block_promote.graphql",
-      "outputSchema": "selection set of UserBlockPromote (userBlockPromote) in packages/client/lib/features/block/data/gql/block_promote.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_user_block.dart#MutationUserBlock.userBlockPromote; MCP tentura_block_promote (packages/server/lib/api/controllers/mcp/mcp_trust_writes.dart#mcpTrustWrites)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope trust.write",
+      "inputSchema": "variables of mutation UserBlockPromote in packages/client/lib/features/block/data/gql/block_promote.graphql; tools/list inputSchema of tentura_block_promote",
+      "outputSchema": "selection set of UserBlockPromote (userBlockPromote) in packages/client/lib/features/block/data/gql/block_promote.graphql; tools/list outputSchema of tentura_block_promote",
+      "tools": [
+        "tentura_block_promote"
+      ],
+      "visibleUnder": [
+        "full",
+        "trust.write"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/graphql/user_block_graphql_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_block_promote_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "gql.UserFetchById",
@@ -11986,9 +12263,11 @@
       "outputSchema": "selection set of UserSubscribe (userSubscribe) in packages/client/lib/data/gql/user_subscribe.graphql",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart",
+      "exclusion": "dormant feature",
+      "exclusionReason": "No repository, cubit or screen calls it; only the generated operation and its routing entry remain."
     },
     {
       "id": "gql.UserUnblock",
@@ -12022,7 +12301,7 @@
       "uiEntry": "packages/client/lib/features/like/data/repository/like_remote_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
       "liveHandler": "packages/server/lib/api/controllers/graphql/mutation/mutation_user_vote.dart#MutationUserVote.userVote; MCP tentura_connect (packages/server/lib/api/controllers/mcp/mcp_trust_writes.dart#mcpTrustWrites); MCP tentura_disconnect (packages/server/lib/api/controllers/mcp/mcp_trust_writes.dart#mcpTrustWrites)",
-      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope trust.write / trust.write",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope trust.write",
       "inputSchema": "variables of mutation UserVote in packages/client/lib/features/like/data/gql/like_user_by_id.graphql; tools/list inputSchema of tentura_connect; tools/list inputSchema of tentura_disconnect",
       "outputSchema": "selection set of UserVote (userVote) in packages/client/lib/features/like/data/gql/like_user_by_id.graphql; tools/list outputSchema of tentura_connect; tools/list outputSchema of tentura_disconnect",
       "tools": [
@@ -12036,9 +12315,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_pg_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_trust_tools_pg_test.dart"
     },
     {
       "id": "gql.UsersFetchByIds",
@@ -12504,9 +12783,11 @@
       "outputSchema": "HTTP response of UnsubscribeController.getPage",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/unsubscribe_controller_test.dart"
+      "testPath": "packages/server/test/api/controllers/unsubscribe_controller_test.dart",
+      "exclusion": "credentials",
+      "exclusionReason": "The page opens with the signed token from an email link. That token is a credential of the email’s recipient; tentura_notification_preferences_set changes the same email preferences under a grant."
     },
     {
       "id": "route.post.email-unsubscribe",
@@ -12521,9 +12802,11 @@
       "outputSchema": "HTTP response of UnsubscribeController.post",
       "tools": [],
       "visibleUnder": [],
-      "status": "missing",
+      "status": "excluded",
       "owner": "N05",
-      "testPath": "packages/server/test/api/controllers/unsubscribe_controller_test.dart"
+      "testPath": "packages/server/test/api/controllers/unsubscribe_controller_test.dart",
+      "exclusion": "credentials",
+      "exclusionReason": "The unsubscribe is authorized by the signed token from an email link, a credential of the email’s recipient. tentura_notification_preferences_set changes the same email preferences under a grant."
     },
     {
       "id": "route.post.api-v2-push-action",
@@ -12687,7 +12970,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N05",
       "testPath": "packages/server/test/agent/mcp/mcp_overview_pg_test.dart"
     },
@@ -12712,9 +12995,9 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_profile_update_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart"
     },
     {
       "id": "route.get.qa-latest-email",
@@ -13413,15 +13696,24 @@
       "screen": "BlockedUsersScreen",
       "uiEntry": "packages/client/lib/features/block/ui/screen/blocked_users_screen.dart#BlockedUsersScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/block/ui/screen/blocked_users_screen.dart#BlockedUsersScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/block/ui/screen/blocked_users_screen.dart#BlockedUsersScreen; MCP tentura_blocks_list (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads); MCP tentura_block_inherited (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Unblock with `tentura_unblock` or keep an inherited block with `tentura_block_promote` (`trust.write`), as recorded under `gql.UserUnblock` and `gql.UserBlockPromote`.",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_blocks_list; tools/list inputSchema of tentura_block_inherited",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_blocks_list; tools/list outputSchema of tentura_block_inherited",
+      "tools": [
+        "tentura_blocks_list",
+        "tentura_block_inherited"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "full",
       "owner": "N05",
-      "testPath": "packages/client/test/features/block/ui/screen/blocked_users_screen_test.dart"
+      "testPath": "packages/server/test/agent/trust/mcp_blocks_read_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      }
     },
     {
       "id": "screen.ComplaintScreen",
@@ -13834,15 +14126,24 @@
       "screen": "NotificationSettingsScreen",
       "uiEntry": "packages/client/lib/features/notification_settings/ui/screen/notification_settings_screen.dart#NotificationSettingsScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/notification_settings/ui/screen/notification_settings_screen.dart#NotificationSettingsScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/notification_settings/ui/screen/notification_settings_screen.dart#NotificationSettingsScreen; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Change preferences with `tentura_notification_preferences_set` (`profile.write`), as recorded under `gql.NotificationPreferencesUpdate`",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_notification_preferences_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "MCP reads and changes every stored notification preference; the push permission of this device stays in the app."
     },
     {
       "id": "screen.PeopleAutoTagScreen",
@@ -14010,7 +14311,8 @@
       },
       "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_profile_update_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_profile_update_pg_test.dart",
+      "reviewedReason": "MCP edits the same text fields; choosing, cropping or removing the public profile picture stays in the app."
     },
     {
       "id": "screen.ProfileScreen",
@@ -14019,12 +14321,13 @@
       "screen": "ProfileScreen",
       "uiEntry": "packages/client/lib/features/profile/ui/screen/profile_screen.dart#ProfileScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/profile/ui/screen/profile_screen.dart#ProfileScreen; MCP tentura_overview (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
-      "authorization": "signed-in client session; MCP OAuth scope tentura.read",
-      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_overview",
-      "outputSchema": "rendered screen; tools/list outputSchema of tentura_overview",
+      "liveHandler": "packages/client/lib/features/profile/ui/screen/profile_screen.dart#ProfileScreen; MCP tentura_overview (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools); MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Change availability with `tentura_availability_set` (`profile.write`), as recorded under `gql.UserAvailabilitySetLimited`",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_overview; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_overview; tools/list outputSchema of tentura_personal_settings",
       "tools": [
-        "tentura_overview"
+        "tentura_overview",
+        "tentura_personal_settings"
       ],
       "visibleUnder": [
         "full",
@@ -14035,7 +14338,8 @@
       },
       "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_overview_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "reviewedReason": "MCP reads the profile and availability this screen shows; the public profile picture, the joiner review entry and the menu links stay in the app."
     },
     {
       "id": "screen.ProfileViewScreen",
@@ -14140,15 +14444,24 @@
       "screen": "SettingsScreen",
       "uiEntry": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#SettingsScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#SettingsScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/settings/ui/screen/settings_screen.dart#SettingsScreen; MCP tentura_personal_settings (packages/server/lib/api/controllers/mcp/mcp_personal_reads.dart#_PersonalReads)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read. Change them with `tentura_profile_update` (`profile.write`) and `tentura_noisy_wall_set` (`trust.write`), as recorded under `gql.EmailDiscoverabilitySet` and `gql.SetNoisyWallEnabled`",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_personal_settings",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_personal_settings",
+      "tools": [
+        "tentura_personal_settings"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "N05",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_personal_settings_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "MCP covers discoverability and the noisy wall; language, theme, the map choice, intro replays, legal pages, the seed, sign-ins, assistant access, local reset and account deletion stay in the app."
     },
     {
       "id": "screen.UpdatesScreen",
