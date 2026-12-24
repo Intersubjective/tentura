@@ -31,6 +31,7 @@ Future<void> showAddPerson(
   return showTenturaAdaptiveSheet<void>(
     context: context,
     showSnackBars: true,
+    useRootNavigator: true,
     builder: (_) => _PhantomCreateSheet(
       create: create,
       position: position,
@@ -565,63 +566,54 @@ class _PhantomCreateSheetState extends State<_PhantomCreateSheet> {
     return TenturaSheetDismissGuard(
       isDirty: _isDirty,
       canDismiss: !_busy,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+      child: SingleChildScrollView(
+        controller: _scroll,
+        padding: tt.cardPadding.copyWith(
+          bottom:
+              tt.cardPadding.bottom + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Flexible(
-              child: SingleChildScrollView(
-                controller: _scroll,
-                padding: tt.cardPadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TenturaSheetHeader(
-                      title: step == null
-                          ? l10n.personCreateTitle
-                          : l10n.personAddedToMapHeading(_name.trim()),
-                      titleFocusNode: step == null ? null : _savedHeading,
-                      closeEnabled: !_busy,
-                      onClose: _close,
-                    ),
-                    SizedBox(height: tt.rowGap),
-                    if (step == null)
-                      ..._draftFields(l10n, tt, textTheme)
-                    else
-                      ..._inviteFields(l10n, tt, step, textTheme),
-                  ],
-                ),
-              ),
+            TenturaSheetHeader(
+              title: step == null
+                  ? l10n.personCreateTitle
+                  : l10n.personAddedToMapHeading(_name.trim()),
+              titleFocusNode: step == null ? null : _savedHeading,
+              closeEnabled: !_busy,
+              onClose: _close,
+              padding: EdgeInsets.zero,
             ),
-            Padding(
-              padding: tt.cardPadding,
-              child: SnackBarClearance(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (step == null) ...[
-                      if (_saveError case final message?) ...[
-                        _status(message, TenturaTone.danger),
-                        SizedBox(height: tt.rowGap),
-                      ],
-                      FilledButton(
-                        onPressed: !_busy && !_noteTooLong && _validName != null
-                            ? _save
-                            : null,
-                        child: Text(l10n.personCreateAddToMap),
-                      ),
-                      TextButton(
-                        onPressed: _canEditDraft ? _importContacts : null,
-                        child: Text(l10n.personCreateImportContacts),
-                      ),
-                    ] else
-                      ..._inviteActions(l10n, step),
-                  ],
-                ),
+            SizedBox(height: tt.rowGap),
+            if (step == null)
+              ..._draftFields(l10n, tt, textTheme)
+            else
+              ..._inviteFields(l10n, tt, step, textTheme),
+            SnackBarClearance(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: tt.sectionGap),
+                  if (step == null) ...[
+                    if (_saveError case final message?) ...[
+                      _status(message, TenturaTone.danger),
+                      SizedBox(height: tt.rowGap),
+                    ],
+                    FilledButton(
+                      onPressed: !_busy && !_noteTooLong && _validName != null
+                          ? _save
+                          : null,
+                      child: Text(l10n.personCreateAddToMap),
+                    ),
+                    TextButton(
+                      onPressed: _canEditDraft ? _importContacts : null,
+                      child: Text(l10n.personCreateImportContacts),
+                    ),
+                  ] else
+                    ..._inviteActions(l10n, step),
+                ],
               ),
             ),
           ],
