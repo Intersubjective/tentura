@@ -64,6 +64,10 @@ ORDER BY b.id
     required String blockerId,
     required String blockedId,
   }) async {
+    // Match the lock order of block writes and the user_block insert trigger.
+    await _db.customStatement(
+      'SELECT public.beacon_hierarchy_acquire_mutation_lock()',
+    );
     await _lockBlockPair(blockerId, blockedId);
     final rows = await _db
         .customSelect(
@@ -262,6 +266,12 @@ WHERE blocker_id = $1 AND updated_at >= $2
     required String blockerId,
     required String blockedId,
   }) => _db.withJoinedTransaction(() async {
+    final origins = await lockBlockOrigins(
+      blockerId: blockerId,
+      blockedId: blockedId,
+    );
+    if (origins.isEmpty || origins.contains(blockedId)) return;
+
     await _db.customStatement(
       r'''
 INSERT INTO public.user_block (blocker_id, blocked_id, origin_id)
@@ -276,10 +286,7 @@ INSERT INTO public.user_block_intent (
   blocker_id, blocked_id, cascade_mode, cascade_status,
   created_at, updated_at
 ) VALUES ($1, $2, 0, 2, now(), now())
-ON CONFLICT (blocker_id, blocked_id) DO UPDATE SET
-  cascade_mode = 0,
-  cascade_status = 2,
-  updated_at = now()
+ON CONFLICT (blocker_id, blocked_id) DO NOTHING
 ''',
       [blockerId, blockedId],
     );

@@ -9,6 +9,7 @@ import 'package:tentura_server/data/database/tentura_db.dart'
     hide isNotNull, isNull;
 import 'package:tentura_server/data/repository/trust_ledger_repository.dart';
 import 'package:tentura_server/data/repository/user_block_repository.dart';
+import 'package:tentura_server/domain/entity/user_block_entity.dart';
 import 'package:tentura_server/domain/invite_genealogy/invite_genealogy_node_key.dart';
 import 'package:tentura_server/domain/trust/ledger_evidence.dart';
 import 'package:tentura_server/domain/trust/trust_evidence_kind.dart';
@@ -339,6 +340,100 @@ WHERE blocker_id = '$aliceId' AND blocked_id = '$bobId'
       await tearDownDisposablePgWriter(session: session);
     });
   }
+
+  // Check standalone repository writes, where the SQL can still create an
+  // ineligible block or reset a cascade. The already-guarded GraphQL path
+  // has separate coverage in mcp_block_promote_pg_test.dart.
+  group('Block promotion eligibility', () {
+    Future<List<String>> blockOrigins(String blocker, String blocked) => db
+        .customSelect(
+          '''
+SELECT origin_id FROM public.user_block
+WHERE blocker_id = '$blocker' AND blocked_id = '$blocked'
+ORDER BY origin_id
+''',
+        )
+        .map((row) => row.read<String>('origin_id'))
+        .get();
+
+    for (final inheritedBySomeoneElse in [false, true]) {
+      test(
+        inheritedBySomeoneElse
+            ? 'another owner’s inherited block cannot become my direct block'
+            : 'an unblocked person stays unblocked',
+        () async {
+          if (inheritedBySomeoneElse) {
+            await materializeMode1Cascade();
+            expect(
+              await hasInheritedRow(
+                blockerId: aliceId,
+                blockedId: p1Id,
+                originId: bobId,
+              ),
+              isTrue,
+            );
+          }
+          expect(await blockOrigins(veraId, p1Id), isEmpty);
+          expect(await blockHides(veraId, p1Id), isFalse);
+          final intents = await repo.listIntents(veraId);
+
+          try {
+            await repo.promoteToDirect(blockerId: veraId, blockedId: p1Id);
+          } catch (_) {
+            // This boundary does not prescribe an error for an ineligible
+            // target. Even if the call throws, verify the persisted state.
+          }
+
+          expect(
+            await blockOrigins(veraId, p1Id),
+            isEmpty,
+            reason: 'Promotion must not create any block row for this owner',
+          );
+          expect(await repo.listIntents(veraId), intents);
+          expect(await blockHides(veraId, p1Id), isFalse);
+        },
+        skip: skipReason,
+      );
+    }
+
+    for (final alsoInherited in [false, true]) {
+      test(
+        alsoInherited
+            ? 'a direct block keeps its cascade even when also inherited'
+            : 'a direct block keeps its cascade without an inherited block',
+        () async {
+          // p2 is Bob's descendant, so Alice inherits a block on p2
+          // when her cascade against Bob is materialized.
+          if (alsoInherited) await materializeMode1Cascade();
+          expect(
+            await hasInheritedRow(
+              blockerId: aliceId,
+              blockedId: p2Id,
+              originId: bobId,
+            ),
+            alsoInherited,
+          );
+          await repo.block(blockerId: aliceId, blockedId: p2Id, cascadeMode: 1);
+          Future<UserBlockIntentEntity> directIntent() async =>
+              (await repo.listIntents(aliceId)).singleWhere(
+                (intent) => intent.blockedId == p2Id,
+              );
+          final before = await directIntent();
+          final origins = await blockOrigins(aliceId, p2Id);
+          expect(origins, contains(p2Id));
+          expect(before.cascadeMode, 1);
+
+          await repo.promoteToDirect(blockerId: aliceId, blockedId: p2Id);
+
+          final after = await directIntent();
+          expect(after.cascadeMode, before.cascadeMode);
+          expect(after, before);
+          expect(await blockOrigins(aliceId, p2Id), origins);
+        },
+        skip: skipReason,
+      );
+    }
+  });
 
   test(
     'T-F1: inherited P1 released when P1↔V becomes mutual (V is A-trusted)',
