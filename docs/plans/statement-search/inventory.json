@@ -1049,7 +1049,7 @@
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_detail_header_wire_test.dart", "symbol": "'needs'", "owner": "R04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_people_tab_test.dart", "symbol": "ForwardCapabilityChips", "owner": "R04", "decision": "remove", "hits": 10},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_surface_tabs_test.dart", "symbol": "'needs'", "owner": "R04", "decision": "remove", "hits": 1},
-    {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_view_action_flows_test.dart", "symbol": "helpTypes", "owner": "R04", "decision": "remove", "hits": 2},
+    {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_view_action_flows_test.dart", "symbol": "helpTypes", "owner": "R04", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_view_first_load_latch_test.dart", "symbol": "helpType", "owner": "R04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_view_initial_load_test.dart", "symbol": "helpType", "owner": "R04", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/beacon_view/beacon_view_offer_help_test.dart", "symbol": "helpTypes", "owner": "R04", "decision": "remove", "hits": 2},
