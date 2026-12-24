@@ -278,7 +278,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (headerPadding != null) headerPadding,
+                          ?headerPadding,
                           widget.child,
                         ],
                       ),
@@ -300,7 +300,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                                       CrossAxisAlignment.stretch,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    if (headerPadding != null) headerPadding,
+                                    ?headerPadding,
                                     widget.child,
                                   ],
                                 ),
@@ -313,7 +313,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (headerPadding != null) headerPadding,
+                      ?headerPadding,
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

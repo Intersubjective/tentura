@@ -8,7 +8,6 @@ import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/home/ui/bloc/home_tab_reselect_cubit.dart';
 import 'package:tentura/features/home/ui/widget/home_account_avatar_button.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
-import 'package:tentura/ui/l10n/l10n.dart';
 
 import '../widget/posts_tab_view.dart';
 
@@ -65,7 +64,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         context,
         title: const SizedBox.shrink(),
         tone: TenturaTopBarTone.primary,
-        alignment: TenturaTopBarAlignment.content,
         account: homeTopBarAccount(context),
       ),
       body: SafeArea(

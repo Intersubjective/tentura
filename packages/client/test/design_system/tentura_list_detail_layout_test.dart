@@ -54,11 +54,11 @@ void main() {
       MaterialApp(
         theme: TenturaTheme.light(),
         home: TenturaResponsiveScope(
-          child: Scaffold(
+          child: const Scaffold(
             body: TenturaListDetailLayout(
               listPaneWidth: TenturaSpacing.peopleListPaneWidth,
-              list: const Text('list'),
-              detail: const Text('detail'),
+              list: Text('list'),
+              detail: Text('detail'),
             ),
           ),
         ),

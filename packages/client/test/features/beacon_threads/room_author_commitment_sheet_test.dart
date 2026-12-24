@@ -144,7 +144,6 @@ void main() {
       participants: [
         _participant(
           helpType: '["transport"]',
-          roleLabel: '',
           offerNote: 'На месте.',
         ),
       ],
@@ -165,7 +164,6 @@ void main() {
         participants: [
           _participant(
             helpType: '["transport","storage","tools","money"]',
-            roleLabel: '',
             offerNote: 'I can store the parts.',
           ),
         ],

@@ -2898,7 +2898,6 @@ class _RoomReactionChipPill extends StatelessWidget {
                   profiles: reactors,
                   size: kReactorAvatarStripSize,
                   overlap: kReactorAvatarStripOverlap,
-                  max: kReactorAvatarStripMaxVisible,
                   selfUserId: viewerId,
                   faceBuilder: (context, profile) => TenturaAvatar.tiny(
                     profile: profile,

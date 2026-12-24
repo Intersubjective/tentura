@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get_it/get_it.dart';
 
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/domain/entity/profile.dart';
@@ -100,7 +98,7 @@ void main() {
     await tester.tap(find.byKey(HomeAccountAvatarButton.buttonKey));
     await tester.pumpAndSettle();
 
-    final profileName = tester.getTopLeft(find.text(profile.displayName!));
+    final profileName = tester.getTopLeft(find.text(profile.displayName));
     final settings = tester.getTopLeft(find.text(l10n.labelSettings));
     expect(settings.dx, closeTo(profileName.dx, 1));
     expect(tester.takeException(), isNull);
