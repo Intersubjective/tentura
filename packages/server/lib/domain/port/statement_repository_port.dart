@@ -157,6 +157,8 @@ abstract interface class StatementRepositoryPort {
 
   /// Reserve once per author/key, in the same transaction as the revision.
   /// Neither the decision nor the social graph affects this allowance.
+  /// Self-publications have their own daily count, without the pair limit or
+  /// cooldown that protect other people.
   Future<void> reserveSubmission({
     required String authorId,
     required String subjectId,

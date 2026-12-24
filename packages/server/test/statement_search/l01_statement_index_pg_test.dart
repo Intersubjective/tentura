@@ -821,9 +821,11 @@ VALUES ('Bstatement001', '$a', 'Old request', '', now())
 
     test('a very long unbroken word does not prevent approval', () async {
       // Incompressible, so it cannot fit an index entry by compression.
+      // Four-byte letters: far over an entry in bytes, yet within the limit on
+      // a statement's length in code points.
       final random = Random(1);
       final word = String.fromCharCodes([
-        for (var i = 0; i < 10000; i++) 0x61 + random.nextInt(26),
+        for (var i = 0; i < 2000; i++) 0x10428 + random.nextInt(40),
       ]);
       final receipt = await approved('$_postgres $word');
       await expectHits(_postgres, {

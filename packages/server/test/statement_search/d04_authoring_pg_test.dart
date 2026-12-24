@@ -249,6 +249,7 @@ void main() {
   // created since, whatever it is called.
   late Set<String> storage;
   var sequence = 0;
+  final overlong = '🙂' * 2049;
 
   Future<Set<String>> publicTables() async => {
     for (final row in await f.pg.execute(
@@ -352,7 +353,8 @@ void main() {
 
   Future<_Shown> publish({
     DateTime? time,
-    String subject = a,
+    String author = a,
+    String? subject,
     String? key,
     String text = _wording,
     _Shown? base,
@@ -360,8 +362,8 @@ void main() {
     time ?? _start,
     () async => _Shown(
       await commands().publish(
-        authorId: a,
-        subjectId: subject,
+        authorId: author,
+        subjectId: subject ?? author,
         text: text,
         submissionKey: key ?? 'submission-${++sequence}',
         statementId: base?.statementId,
@@ -369,6 +371,23 @@ void main() {
       ),
     ),
   );
+
+  /// One first publication followed by edits a minute apart.
+  Future<_Shown> publishSeries(int total, {_Shown? first}) async {
+    var latest = first ?? await publish();
+    expect(latest.status, 'published');
+    for (var i = 1; i < total; i++) {
+      final next = await publish(
+        base: latest,
+        time: _start.add(Duration(minutes: i)),
+        text: 'Wording ${i + 1}',
+      );
+      expect(next.status, 'published');
+      expect(next.revisionId, isNot(latest.revisionId));
+      latest = next;
+    }
+    return latest;
+  }
 
   Future<_Shown> edit(
     _Shown base, {
@@ -1146,25 +1165,149 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
       expect(await snapshot(), before);
     });
 
-    test('uses none of the allowance for writing about others', () async {
-      var published = await publish();
-      // With the first publication, more than the daily limit for others.
-      for (var i = 1; i <= 10; i++) {
-        published = await publish(
-          base: published,
-          text: 'Version $i',
-          time: _start.add(Duration(minutes: i)),
-        );
-      }
-      expect(await allowance(_start.add(const Duration(hours: 1))), 10);
-      // Nor does an exhausted allowance prevent correcting one's own words.
-      final corrected = await publish(
-        base: published,
-        text: _rewording,
-        time: _start.add(const Duration(hours: 2)),
+    test(
+      'four publications on one day all succeed, with no cooldown or '
+      'per-pair limit',
+      () async {
+        // A minute apart, each expected to be published.
+        final latest = await publishSeries(4);
+        final current = (await listOwn(
+          time: _start.add(const Duration(hours: 1)),
+        )).single;
+        expect(current.revisionId, latest.revisionId);
+        expect(current.text, 'Wording 4');
+      },
+    );
+
+    for (final asEdit in [true, false]) {
+      test(
+        'the eleventh self-publication is refused as '
+        '${asEdit ? 'an edit' : 'a new description'} without changing storage',
+        () async {
+          final latest = await publishSeries(10);
+          final time = _start.add(const Duration(hours: 1));
+          final before = await snapshot();
+          await expectLater(
+            publish(base: asEdit ? latest : null, text: _rewording, time: time),
+            throwsA(isA<RateLimitedException>()),
+          );
+          expect(await snapshot(), before);
+          final current = (await listOwn(time: time)).single;
+          expect(current.revisionId, latest.revisionId);
+          expect(current.text, 'Wording 10');
+          await expectDiscovered([latest], [latest], subject: a);
+          // Only the author who used the ten slots is limited.
+          expect((await publish(author: b, time: time)).status, 'published');
+        },
       );
-      await expectDiscovered([published, corrected], [corrected], subject: a);
+    }
+
+    test('a self-publication slot reopens exactly 24 hours later', () async {
+      final latest = await publishSeries(10);
+      await expectLater(
+        publish(base: latest, time: _day(1).subtract(_tick)),
+        throwsA(isA<RateLimitedException>()),
+      );
+      final next = await publish(base: latest, time: _day(1), text: _rewording);
+      expect(next.status, 'published');
+      expect(next.revisionId, isNot(latest.revisionId));
+      final current = (await listOwn(time: _day(1))).single;
+      expect(current.revisionId, next.revisionId);
+      expect(current.text, _rewording);
+      // Only the oldest publication left the window, so one slot reopened.
+      // The second one, made a minute later, holds its slot for that minute.
+      final secondExpires = _day(1).add(const Duration(minutes: 1));
+      await expectLater(
+        publish(base: next, time: secondExpires.subtract(_tick)),
+        throwsA(isA<RateLimitedException>()),
+      );
+      expect(
+        (await publish(base: next, time: secondExpires)).status,
+        'published',
+      );
     });
+
+    test(
+      'replaying the first publication uses no slot before or at the cap',
+      () async {
+        const key = 'original-publication';
+        final first = await publish(key: key);
+        final beforeRetry = await snapshot();
+        expect((await publish(key: key)).fields, first.fields);
+        expect(await snapshot(), beforeRetry);
+        await publishSeries(10, first: first);
+        final atCap = _start.add(const Duration(hours: 1));
+        final before = await snapshot();
+        expect((await publish(key: key, time: atCap)).fields, first.fields);
+        expect(await snapshot(), before);
+        await expectLater(
+          publish(time: atCap),
+          throwsA(isA<RateLimitedException>()),
+        );
+      },
+    );
+
+    test(
+      'withdrawing a self-description does not refund a publication slot',
+      () async {
+        final latest = await publishSeries(10);
+        final time = _start.add(const Duration(hours: 1));
+        await withdraw(latest, time: time);
+        expect(await listOwn(time: time), isEmpty);
+        await expectDiscovered([latest], [], subject: a);
+        await expectLater(
+          publish(time: time),
+          throwsA(isA<RateLimitedException>()),
+        );
+      },
+    );
+
+    /// Submissions about ten different people, all of which must be accepted;
+    /// the eleventh shows that the daily allowance for others is used up.
+    Future<void> useUpSubmissions(DateTime time) async {
+      for (final person in _others.take(10)) {
+        final sent = await submit(person, time: time);
+        expect(sent.status, 'submitted');
+        expect(sent.subjectId, person);
+      }
+      await expectLater(
+        submit(_others[10], time: time),
+        throwsA(isA<RateLimitedException>()),
+      );
+    }
+
+    test(
+      'an author who used up the submissions about others can still publish '
+      'a self-description',
+      () async {
+        await useUpSubmissions(_start);
+        final time = _start.add(const Duration(hours: 1));
+        final first = await publish(time: time);
+        expect(first.status, 'published');
+        final corrected = await publish(
+          base: first,
+          text: _rewording,
+          time: time.add(const Duration(minutes: 1)),
+        );
+        expect(corrected.status, 'published');
+        await expectDiscovered([first, corrected], [corrected], subject: a);
+      },
+    );
+
+    test(
+      'an author who used up the self-publications can still submit about ten '
+      'other people',
+      () async {
+        // All about the same author and subject: more than the pair limit.
+        await publishSeries(10);
+        final time = _start.add(const Duration(hours: 1));
+        await useUpSubmissions(time);
+        await expectLater(
+          publish(time: time),
+          throwsA(isA<RateLimitedException>()),
+        );
+      },
+    );
   });
 
   group('editing', () {
@@ -1211,6 +1354,34 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
         },
       );
     }
+
+    test(
+      'an overlong edit after cooldown preserves the approved wording',
+      () async {
+        final first = await submit(b);
+        await decide(first, 'approved');
+        await expectDiscovered([first], [first]);
+        final time = _day(7);
+        // Only one daily slot remains. An invalid edit must not take it.
+        for (final person in _others.take(9)) {
+          await submit(person, time: time);
+        }
+        final before = await snapshot();
+        await expectLater(
+          edit(first, text: overlong, time: time),
+          throwsA(isA<IdWrongException>()),
+        );
+        expect(await snapshot(), before);
+        final current = (await f.store.readCurrent(first.statementId))!;
+        expect(current.revisionId, first.revisionId);
+        expect(current.text, _wording);
+        expect(current.decision, 'approved');
+        await expectDiscovered([first], [first]);
+        final valid = await edit(first, time: time);
+        expect(valid.status, 'submitted');
+        expect(valid.revisionId, isNot(first.revisionId));
+      },
+    );
 
     test('from a superseded version is rejected as stale', () async {
       final first = await submit(b);
@@ -1413,6 +1584,59 @@ WHERE beacon_id = '${_shared.id}' AND user_id = '$b' RETURNING user_id
 
   group('a rejected or aborted command leaves no trace', () {
     setUp(everyoneSeesEachOther);
+
+    test(
+      'an overlong submission leaves storage and its last slot untouched',
+      () async {
+        for (final person in _others.take(9)) {
+          await submit(person);
+        }
+        final before = await snapshot();
+        // The trailing space counts even though it would be removed by trim().
+        final padded = '${'🙂' * 2048} ';
+        await expectLater(
+          submit(b, text: padded),
+          throwsA(isA<IdWrongException>()),
+        );
+        expect(await snapshot(), before);
+        // 2050 code points that read as only 1025 characters.
+        await expectLater(
+          submit(b, text: 'e\u0301' * 1025),
+          throwsA(isA<IdWrongException>()),
+        );
+        expect(await snapshot(), before);
+        final valid = await submit(b);
+        expect(valid.status, 'submitted');
+        expect(valid.subjectId, b);
+      },
+    );
+
+    for (final asEdit in [false, true]) {
+      test(
+        'an overlong ${asEdit ? 'self-edit' : 'first self-publication'} '
+        'leaves storage and its last slot untouched',
+        () async {
+          // Nine used: the valid publication below is the tenth.
+          final latest = await publishSeries(9);
+          final base = asEdit ? latest : null;
+          final time = _start.add(const Duration(minutes: 9));
+          final before = await snapshot();
+          await expectLater(
+            publish(base: base, time: time, text: overlong),
+            throwsA(isA<IdWrongException>()),
+          );
+          expect(await snapshot(), before);
+          final valid = await publish(base: base, time: time, text: _rewording);
+          expect(valid.status, 'published');
+          expect(valid.revisionId, isNot(latest.revisionId));
+          await expectDiscovered(
+            [latest, valid],
+            [if (!asEdit) latest, valid],
+            subject: a,
+          );
+        },
+      );
+    }
 
     test('an invalid related Request', () async {
       final invalid = await _outcome(

@@ -90,6 +90,7 @@ ORDER BY b.created_at DESC, b.id
       return;
     }
     final now = clock.now().toUtc();
+    // Self-publications and submissions about others are counted apart.
     final counts = await _db
         .customSelect(
           r'''
@@ -99,6 +100,7 @@ SELECT count(*) FILTER (WHERE created_at > $3::timestamptz) AS daily,
 FROM public.statement_reservation
 CROSS JOIN LATERAL (SELECT COALESCE(subject_id, unavailable_subject_id) AS subject) reference
 WHERE author_id = $1 AND created_at > $5::timestamptz
+  AND (subject = $1) = ($2 = $1)
 ''',
           variables: [
             Variable.withString(authorId),
@@ -109,9 +111,11 @@ WHERE author_id = $1 AND created_at > $5::timestamptz
           ],
         )
         .getSingle();
+    // The pair limit and cooldown protect other people.
     if (counts.read<int>('daily') >= statementAuthorLimit ||
-        counts.read<int>('pair') >= statementPairLimit ||
-        counts.read<int>('cooling') != 0) {
+        (subjectId != authorId &&
+            (counts.read<int>('pair') >= statementPairLimit ||
+                counts.read<int>('cooling') != 0))) {
       throw const RateLimitedException();
     }
     final subject = await _resolveSubject(subjectId);

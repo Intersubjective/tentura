@@ -659,6 +659,68 @@ VALUES ('$request', '$d', '$person')
     }
   }
 
+  group('statement text length', () {
+    final maximum = '🙂' * 2048;
+    final tooLong = '$maximum🙂';
+
+    test('a submission preserves 2048 code points and refuses 2049', () async {
+      final receipt = await submit(text: maximum);
+      final item = (await own()).single;
+      expect(item['revisionId'], receipt['revisionId']);
+      expect(item['text'], maximum);
+
+      passCooldown();
+      await api.refused(a, 'statementSubmit', {
+        'subjectId': b,
+        'submissionKey': 'overlong-submission',
+        'text': tooLong,
+      }, _wrongId);
+    });
+
+    test(
+      'a first self-description accepts 2048 code points and refuses 2049',
+      () async {
+        final receipt = await publish(author: a, text: maximum);
+        expect(receipt['receipt'], 'published');
+        await onProfile(receipt, subject: a, text: maximum);
+        await api.refused(a, 'statementPublish', {
+          'submissionKey': 'overlong-first-publication',
+          'text': tooLong,
+        }, _wrongId);
+      },
+    );
+
+    test(
+      'an overlong self-edit leaves the original wording on the profile',
+      () async {
+        final original = await publish(author: a);
+        await api.refused(
+          a,
+          'statementPublish',
+          revising(original, text: tooLong),
+          _wrongId,
+        );
+        final item = (await own()).single;
+        expect(item['revisionId'], original['revisionId']);
+        expect(item['text'], _self);
+        expect(await profile(c, a), [shown(original, subject: a, text: _self)]);
+        await onProfile(original, subject: a, text: _self);
+      },
+    );
+  });
+
+  test(
+    'the eleventh self-publication reports a rate limit over GraphQL',
+    () async {
+      var latest = await publish(author: a);
+      for (var i = 1; i < 10; i++) {
+        latest = await publish(author: a, base: latest, text: 'Wording $i');
+        expect(latest['receipt'], 'published');
+      }
+      await api.refused(a, 'statementPublish', revising(latest), _rateLimited);
+    },
+  );
+
   group('submitting and publishing', () {
     test('a submission returns a thirty-day receipt and reaches only the '
         'subject, for review', () async {

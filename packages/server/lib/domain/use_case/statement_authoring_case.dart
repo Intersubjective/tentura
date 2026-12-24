@@ -1,5 +1,6 @@
 import 'package:injectable/injectable.dart';
 
+import 'package:tentura_root/consts.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/mutating_unit_of_work_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
@@ -185,7 +186,9 @@ final class StatementAuthoringCase {
     required Future<StatementIds> Function() write,
   }) async {
     if (submissionKey.trim().isEmpty) throw const IdWrongException();
-    if (text.trim().isEmpty || text.contains('\u0000')) {
+    if (text.trim().isEmpty ||
+        text.contains('\u0000') ||
+        text.runes.length > kDescriptionMaxLength) {
       throw const IdWrongException(description: 'Invalid statement text');
     }
     return _unitOfWork.run(
@@ -217,17 +220,14 @@ final class StatementAuthoringCase {
       subjectId: subjectId,
       requestId: requestId,
     );
-    // The allowance protects other people. One's own words need none, and
-    // publishing them is the approval.
-    if (subjectId != authorId) {
-      await _statements.reserveSubmission(
-        authorId: authorId,
-        subjectId: subjectId,
-        submissionKey: submissionKey,
-      );
-      return write();
-    }
+    await _statements.reserveSubmission(
+      authorId: authorId,
+      subjectId: subjectId,
+      submissionKey: submissionKey,
+    );
     final saved = await write();
+    if (subjectId != authorId) return saved;
+    // Publishing one's own words is the approval.
     await _statements.decide(
       statementId: saved.statementId,
       revisionId: saved.revisionId,

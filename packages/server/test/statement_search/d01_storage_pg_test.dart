@@ -295,6 +295,48 @@ WHERE i.indrelid = 'public."${layout.revision}"'::regclass AND i.indisunique AND
       expect(await snapshot(), before);
     }
 
+    test(
+      'direct revision inserts enforce the 2048-code-point body limit',
+      () async {
+        final statement = await store.create();
+        final maximum = '🙂' * 2048;
+        Future<Result> insertRevision(int number, String text) => pg.execute(
+          Sql.named('''
+INSERT INTO public.statement_revision
+  (id, statement_id, author_id, submission_key, revision_number, body)
+VALUES (@id, @statement, @author, @key, @number, @body)
+RETURNING body
+'''),
+          parameters: {
+            'id': 'Rboundary00$number',
+            'statement': statement.statementId,
+            'author': _a,
+            'key': 'body-boundary-$number',
+            'number': number,
+            'body': text,
+          },
+        );
+
+        expect((await insertRevision(2, maximum)).single.single, maximum);
+        try {
+          await insertRevision(3, '$maximum🙂');
+          fail('PostgreSQL accepted a revision body of 2049 code points');
+        } on ServerException catch (error) {
+          expect(error.code, _check);
+          expect(error.constraintName, isNotEmpty);
+          final constraints = await pg.execute(
+            Sql.named('''
+SELECT conname FROM pg_constraint
+WHERE conrelid = 'public.statement_revision'::regclass
+  AND contype = 'c' AND conname = @name
+'''),
+            parameters: {'name': error.constraintName},
+          );
+          expect(constraints.single.single, error.constraintName);
+        }
+      },
+    );
+
     Future<void> rejectsAtPort(
       String state,
       Future<void> Function() write,
