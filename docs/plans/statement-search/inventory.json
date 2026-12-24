@@ -1021,6 +1021,7 @@
     {"category": "tests", "path": "packages/client/test/features/beacon/post_bud_repository_test.dart", "symbol": "primaryNeedSlug", "owner": "R02", "decision": "remove", "hits": 4},
     {"category": "tests", "path": "packages/client/test/features/beacon_create/beacon_create_case_test.dart", "symbol": "primaryNeedSlug", "owner": "R02", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/client/test/features/beacon_create/beacon_create_cover_test.dart", "symbol": "setPrimaryNeedSlug", "owner": "R02", "decision": "remove", "hits": 20},
+    {"category": "tests", "path": "packages/client/test/features/beacon_create/copy_existing_handoff_wire_test.dart", "symbol": "primaryNeedSlug", "owner": "X01", "decision": "remove", "hits": 1},
     {"category": "tests", "path": "packages/client/test/features/beacon_create/cover_block_test.dart", "symbol": "TenturaCapabilityGlyph", "owner": "R02", "decision": "remove", "hits": 9},
     {"category": "tests", "path": "packages/client/test/features/beacon_create/cover_symbol_sheet_test.dart", "symbol": "primaryNeedSlug", "owner": "R02", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/client/test/features/beacon_create/draft_exit_baseline_test.dart", "symbol": "'needs'", "owner": "R02", "decision": "remove", "hits": 1},
