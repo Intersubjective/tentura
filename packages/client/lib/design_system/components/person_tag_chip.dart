@@ -201,12 +201,7 @@ class PersonTagChip extends StatelessWidget {
       child: labelRow,
     );
     Widget actionTarget(Widget child) => ConstrainedBox(
-      constraints: compact
-          ? BoxConstraints(
-              minWidth: kMinInteractiveDimension,
-              minHeight: tt.tagHeight,
-            )
-          : TenturaSpacing.interactiveMinConstraints,
+      constraints: TenturaSpacing.interactiveMinConstraints,
       child: Center(widthFactor: 1, heightFactor: 1, child: child),
     );
     final row = Row(
@@ -217,34 +212,48 @@ class PersonTagChip extends StatelessWidget {
         else
           labelSemantics,
         if (onKeep != null)
-          Semantics(
-            button: true,
-            label: keepSemanticsLabel ?? keepLabel,
-            excludeSemantics: true,
-            child: InkResponse(
-              onTap: onKeep,
-              radius: 14,
-              child: actionTarget(
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
-                  child: Text(
-                    keepLabel ?? '',
-                    style: labelStyle,
+          SizedBox(
+            width: kMinInteractiveDimension,
+            height: tt.tagHeight,
+            child: OverflowBox(
+              maxHeight: kMinInteractiveDimension,
+              child: Semantics(
+                button: true,
+                label: keepSemanticsLabel ?? keepLabel,
+                excludeSemantics: true,
+                child: InkResponse(
+                  onTap: onKeep,
+                  radius: 14,
+                  child: actionTarget(
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: tt.tightGap),
+                      child: Text(
+                        keepLabel ?? '',
+                        style: labelStyle,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         if (onRemove != null)
-          Semantics(
-            button: true,
-            label: MaterialLocalizations.of(context).deleteButtonTooltip,
-            excludeSemantics: true,
-            child: InkResponse(
-              onTap: onRemove,
-              radius: 14,
-              child: actionTarget(
-                Icon(Icons.close, size: 16, color: scheme.onSurface),
+          SizedBox(
+            width: kMinInteractiveDimension,
+            height: tt.tagHeight,
+            child: OverflowBox(
+              maxHeight: kMinInteractiveDimension,
+              child: Semantics(
+                button: true,
+                label: MaterialLocalizations.of(context).deleteButtonTooltip,
+                excludeSemantics: true,
+                child: InkResponse(
+                  onTap: onRemove,
+                  radius: 14,
+                  child: actionTarget(
+                    Icon(Icons.close, size: 16, color: scheme.onSurface),
+                  ),
+                ),
               ),
             ),
           ),

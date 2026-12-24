@@ -312,18 +312,20 @@ void main() {
           locale: const Locale('ru'),
         );
         final content = label == '×' ? _removeControl : find.text(label);
-        final control = find
+        final hitSlot = find
             .ancestor(
               of: content,
               matching: find.byWidgetPredicate(
-                (widget) => widget is InkResponse && widget.onTap != null,
+                (widget) =>
+                    widget is SizedBox &&
+                    widget.width == kMinInteractiveDimension,
               ),
             )
             .first;
-        final region = tester.getRect(control);
-        await tester.tapAt(region.topCenter + const Offset(0, 1));
+        final region = tester.getRect(hitSlot);
+        await tester.tapAt(region.centerRight - const Offset(1, 0));
         expect(activated, [action]);
-        expect(region.size.shortestSide, greaterThanOrEqualTo(48));
+        expect(region.width, greaterThanOrEqualTo(48));
       });
     }
   });
@@ -357,6 +359,44 @@ void main() {
       await tester.pump();
       expect(removed, 1);
     });
+
+    testWidgets(
+      'RU phone compact × delete keeps the chip short but hits 48 dp at the edge',
+      (tester) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var removed = 0;
+        await _pump(
+          tester,
+          Wrap(
+            children: [
+              PersonTagChip(
+                glyph: 'С',
+                name: 'Соседи',
+                colorIndex: 2,
+                compact: true,
+                onRemove: () => removed++,
+              ),
+            ],
+          ),
+          locale: const Locale('ru'),
+        );
+        final hitSlot = find.ancestor(
+          of: _removeControl,
+          matching: find.byWidgetPredicate(
+            (w) => w is SizedBox && w.width == kMinInteractiveDimension,
+          ),
+        );
+        final region = tester.getRect(hitSlot);
+        expect(region.width, greaterThanOrEqualTo(48));
+        await tester.tapAt(region.centerRight - const Offset(1, 0));
+        await tester.pump();
+        expect(removed, 1);
+        expect(tester.getSize(find.byType(PersonTagChip)).height, 24);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     for (final brightness in [Brightness.light, Brightness.dark]) {
       testWidgets('$brightness: selected shows check and primary border', (
