@@ -1,6 +1,8 @@
 @Tags(['pg'])
 library;
 
+import 'dart:convert';
+
 import 'package:test/test.dart';
 
 import '../mcp/mcp_pg_fixture.dart';
@@ -48,6 +50,23 @@ Future<void> main() => McpPgFixture.register('mcp_dart_peer', (fixture) {
         peer.calls.singleWhere((call) => call.method == 'tools/call').name,
         peerReadTool,
       );
+    });
+
+    test('mcp_dart reads a Request through the production tools on '
+        '$revision', () async {
+      final harness = fixture();
+      final request = await seedReadableRequest(harness);
+      final peer = await McpPeerFixture.start(harness, production: true);
+      final result = await peer.run('mcp_dart', request.token, [
+        revision,
+        requestStateTool,
+        jsonEncode({'request_id': request.id}),
+      ]);
+
+      expect(result['revision'], revision);
+      expect(result['listed'], contains(requestStateTool));
+      expect(result['listed'], isNot(contains(peerReadTool)));
+      expect(result['content'], request.state);
     });
   }
 });

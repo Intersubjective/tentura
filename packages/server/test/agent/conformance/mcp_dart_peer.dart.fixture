@@ -4,7 +4,17 @@ import 'dart:io';
 import 'package:mcp_dart/mcp_dart.dart';
 
 Future<void> main(List<String> args) async {
-  final [endpoint, revision, toolName] = args;
+  final [endpoint, revision, toolName, ...rest] = args;
+  final arguments = rest.isEmpty
+      ? null
+      : switch (jsonDecode(rest.single)) {
+          final Map<String, dynamic> object => object,
+          final other => throw ArgumentError.value(
+            other,
+            'tool arguments',
+            'Expected a JSON object',
+          ),
+        };
   final client = McpClient(
     const Implementation(name: 'Tentura conformance peer', version: '1.0'),
     options: McpClientOptions(
@@ -28,7 +38,11 @@ Future<void> main(List<String> args) async {
     await client.connect(transport);
     final listed = (await client.listTools()).tools;
     final tool = listed.singleWhere((tool) => tool.name == toolName);
-    final result = await client.callTool(CallToolRequest(name: tool.name));
+    final result = await client.callTool(
+      arguments == null
+          ? CallToolRequest(name: tool.name)
+          : CallToolRequest(name: tool.name, arguments: arguments),
+    );
     if (result.isError) throw StateError('Tool returned an error');
     final content = result.content.single as TextContent;
     stdout.writeln(

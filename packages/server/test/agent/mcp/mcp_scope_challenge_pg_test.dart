@@ -1,13 +1,17 @@
-@Tags(['pg'])
+@Tags(['pg', 'repo-files'])
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:test/test.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
 import '../../support/field_arrange_pg_fixture.dart';
+import '../authorize/oauth_authorize_pg_fixture.dart' show authorizeScopes;
 import '../trust/mcp_trust_pg_fixture.dart';
+import 'mcp_coverage_fixture.dart';
+import 'mcp_parity_fixture.dart' show legacySchemaSnapshot;
 import 'mcp_people_read_pg_fixture.dart';
 import 'mcp_pg_fixture.dart';
 import 'mcp_transport_fixture.dart';
@@ -323,6 +327,62 @@ Future<void> main() {
         }
       });
 
+      group('A grant with one scope', () {
+        for (final grant in authorizeScopes) {
+          test('$grant is refused every other kind of production tool, '
+              'without effect', () async {
+            final harness = fixture();
+            // The normal registry; this suite's own probe adds a test method.
+            final probe = createMcpProbe(
+              harness.oauth.api,
+              Uri.parse(harness.oauth.origin),
+              requestContext: const {},
+            );
+            final calls =
+                (jsonDecode(File(legacySchemaSnapshot).readAsStringSync())
+                        as JsonObject)['tools']!
+                    as JsonObject;
+            // One tool for each combination of scopes and kind the grant
+            // lacks, called with arguments the tool accepts.
+            final outside = <String, String>{};
+            for (final MapEntry(key: tool, value: action) in actionDescriptors(
+              readInventory(),
+            ).entries) {
+              final scopes = names(action, 'scopes');
+              if (scopes.any((scope) => scope != grant)) {
+                outside.putIfAbsent('$scopes ${action['kind']}', () => tool);
+              }
+            }
+            expect(outside, hasLength(greaterThan(8)));
+            final token = (await harness.issue(scopes: [grant])).access;
+            final listed = listedMcpToolNames(await listMcpTools(probe, token));
+            final before = await _publicData(harness);
+            for (final tool in outside.values) {
+              expect(listed, isNot(contains(tool)));
+              final arguments =
+                  ((calls[tool]! as JsonObject)['legacyCalls']!
+                          as List<Object?>)
+                      .first;
+              final denied = await probe.post(
+                'tools/call',
+                token: token,
+                revision: '2025-11-25',
+                params: {'name': tool, 'arguments': arguments},
+              );
+              expect(denied.statusCode, 403, reason: '$tool: ${denied.body}');
+              final missing = names(
+                actionDescriptors(readInventory())[tool]!,
+                'scopes',
+              ).where((scope) => scope != grant);
+              for (final scope in missing) {
+                expectMcpScopeDenial(denied, scope);
+              }
+            }
+            expect(await _publicData(harness), before);
+          });
+        }
+      });
+
       test('challenges for every required scope before dispatch', () async {
         final harness = fixture();
         final limited = await harness.issue(scopes: ['people.write']);
@@ -377,3 +437,17 @@ Object? _withoutRpcId(String body) {
     return body;
   }
 }
+
+/// A digest of the rows of every public table, except the grant's own usage
+/// record and call-rate counter.
+Future<Map<String, String>> _publicData(McpPgFixture harness) async => {
+  for (final row in await harness.oauth.query('''
+SELECT c.relname::text, md5(query_to_xml(
+         format('SELECT * FROM public.%I t ORDER BY t::text', c.relname),
+         true, false, '')::text)
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind = 'r'
+  AND c.relname NOT IN ('agent_grant', 'agent_call_window')
+'''))
+    row[0]! as String: row[1]! as String,
+};

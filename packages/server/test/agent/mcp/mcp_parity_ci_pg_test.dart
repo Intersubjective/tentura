@@ -9,10 +9,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/domain/exception_codes.dart';
 import 'package:tentura_server/domain/port/remote_storage_port.dart';
 
 import '../../../tool/mcp_conformance/probe.dart';
@@ -79,6 +81,11 @@ Future<void> main() => McpPgFixture.register('parity', (fixture) {
         }
       }
     },
+  );
+
+  test(
+    'every payload and field clients already used is still accepted and advertised',
+    expectLegacyPayloadContract,
   );
 
   test(
@@ -426,8 +433,105 @@ Future<void> expectCheckoutAudit() async {
   }
 }
 
+/// The public contract at the start of the final inventory pass. Refreshing
+/// mcp-legacy-schemas.json never touches this file, and the digest makes an
+/// edit to it visible. New tools, optional inputs and outputs are fine.
+void expectLegacyPayloadContract() {
+  final file = File('test/agent/mcp/legacy_payload_contract.json');
+  expect(
+    sha256.convert(file.readAsBytesSync()).toString(),
+    '35314ba9ea5290d120bf8d626561b1e20c52fea05f987f3615ae99b2440ccc01',
+    reason: 'The recorded contract is fixed; keep the tools compatible',
+  );
+  final contract = jsonDecode(file.readAsStringSync()) as InventoryJson;
+  final frozen = _frozenTools(_readSnapshot());
+  expect(frozen.keys, containsAll(contract.keys));
+  for (final MapEntry(key: name, :value) in contract.entries) {
+    final before = value! as InventoryJson;
+    final tool = frozen[name]! as InventoryJson;
+    final input = _schemaPaths(tool['inputSchema']);
+    final output = _schemaPaths(tool['outputSchema']);
+    Set<String> recorded(String key) => names(before, key).toSet();
+    expect(
+      recorded('inputs').difference(input.properties),
+      isEmpty,
+      reason: '$name lost an input',
+    );
+    expect(
+      recorded('inputValues').difference(input.values),
+      isEmpty,
+      reason: '$name no longer accepts an input value',
+    );
+    expect(
+      recorded('outputs').difference(output.properties),
+      isEmpty,
+      reason: '$name lost an output',
+    );
+    // A field inside a new optional object may be required there.
+    final added = input.properties.difference(recorded('inputs'));
+    expect(
+      input.required
+          .difference(recorded('required'))
+          .where(
+            (path) => !added.any(
+              (parent) =>
+                  path.startsWith('$parent.') || path.startsWith('$parent[]'),
+            ),
+          ),
+      isEmpty,
+      reason: '$name requires an input old clients do not send',
+    );
+    final calls = (tool['legacyCalls']! as List<Object?>)
+        .map(jsonEncode)
+        .toList();
+    expect(
+      calls,
+      containsAll((before['calls']! as List<Object?>).map(jsonEncode)),
+      reason: '$name lost or changed a recorded call',
+    );
+  }
+}
+
+/// Dotted property paths of a JSON Schema, `[]` for list items.
+({Set<String> properties, Set<String> required, Set<String> values})
+_schemaPaths(Object? root) {
+  final properties = <String>{};
+  final required = <String>{};
+  final values = <String>{};
+  void walk(Object? schema, String at) {
+    if (schema is! InventoryJson) return;
+    final parent = at.isEmpty ? '' : at.substring(0, at.length - 1);
+    for (final MapEntry(:key, :value)
+        in (schema['properties'] as InventoryJson? ?? const {}).entries) {
+      properties.add('$at$key');
+      walk(value, '$at$key.');
+    }
+    for (final name in schema['required'] as List<Object?>? ?? const []) {
+      required.add('$at$name');
+    }
+    for (final value in schema['enum'] as List<Object?>? ?? const []) {
+      values.add('$parent=${jsonEncode(value)}');
+    }
+    walk(schema['items'], '$parent[].');
+    for (final key in ['anyOf', 'oneOf', 'allOf']) {
+      for (final option in schema[key] as List<Object?>? ?? const []) {
+        walk(option, at);
+      }
+    }
+  }
+
+  walk(root, '');
+  return (properties: properties, required: required, values: values);
+}
+
 Future<void> expectLegacyCalls(McpPgFixture harness) async {
   final frozen = _frozenTools(_readSnapshot());
+  final descriptors = actionDescriptors(readInventory());
+  // Documented in mcp-coverage.md as outside the reason-code set.
+  final tagCodes = {
+    for (final code in PeopleTagsExceptionCode.values) code.name,
+  };
+  final undeclaredCodes = <String>{};
   expect(frozen, isNotEmpty);
   await _seedLegacyCallSubjects(harness);
   const brokenCodes = {
@@ -479,6 +583,11 @@ Future<void> expectLegacyCalls(McpPgFixture harness) async {
       final structured = result['structuredContent'];
       if (result['isError'] == true) {
         final code = structured is Map ? structured['code'] : null;
+        if (code is String &&
+            !tagCodes.contains(code) &&
+            !names(descriptors[name]!, 'reasonCodes').contains(code)) {
+          undeclaredCodes.add('$name $code');
+        }
         expect(
           code,
           isNot(isIn(brokenCodes)),
@@ -512,6 +621,11 @@ Future<void> expectLegacyCalls(McpPgFixture harness) async {
       );
     }
   }
+  expect(
+    undeclaredCodes,
+    isEmpty,
+    reason: 'Refusal codes missing from the tool descriptor in actions',
+  );
 }
 
 /// Seeds what [legacyCallPerson], [legacyCallRequest], [legacyCallPhantom] and

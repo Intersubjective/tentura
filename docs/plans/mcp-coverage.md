@@ -21,7 +21,7 @@ Additions need evidence: a row's `testPath` must name a file that exists in the 
 
 ### Agent parity regression tests
 
-HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `n05_pg_test.dart` (personal cooperation controls), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests), `h02_pg_test.dart` (Request reuse and Requests grown from Posts), `t01_pg_test.dart` (Activity and obligations) and `t02_pg_test.dart` (reconciling Activity). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
+HTTP/PostgreSQL MCP milestone evidence lives under `packages/server/test/agent/parity/`, one `<milestone>_pg_test.dart` entrypoint per delivered milestone of [mcp-community-parity.md](mcp-community-parity.md): `l01_pg_test.dart`, `l02_pg_test.dart`, `b01_pg_test.dart`, `b02_pg_test.dart`, `b03_pg_test.dart`, `b04_pg_test.dart`, `b05_pg_test.dart`, `b06_pg_test.dart`, `b07_pg_test.dart`, `b08_pg_test.dart`, `b09_pg_test.dart`, `b10_pg_test.dart`, `b11_pg_test.dart`, `b13_pg_test.dart`, `b14_pg_test.dart`, `m01_pg_test.dart` (structured conversations), `m02_pg_test.dart` (authorized media), `m03_pg_test.dart` (conversation actions), `n01_pg_test.dart` (personal knowledge), `n02_pg_test.dart` (invitations and personal links), `n03_pg_test.dart` (Field and tags), `n04_pg_test.dart` (network reads), `n05_pg_test.dart` (personal cooperation controls), `p01_pg_test.dart` (Post lifecycle), `r01_pg_test.dart` (participants and admission), `r02_pg_test.dart` (delegated coordination), `r03_pg_test.dart` (scoped forwarding), `r04_pg_test.dart` (manual forwarding), `r05_pg_test.dart` (Request media and lifecycle), `r06_pg_test.dart` (Request review), `c01_pg_test.dart` (Polls), `c02_pg_test.dart` (Batons and Together), `f01_pg_test.dart` (scoped Fact reads), `f02_pg_test.dart` (Fact writes and quotes), `f03_pg_test.dart` (copying and saving Facts), `h01_pg_test.dart` (child Requests), `h02_pg_test.dart` (Request reuse and Requests grown from Posts), `t01_pg_test.dart` (Activity and obligations), `t02_pg_test.dart` (reconciling Activity) and `z01_pg_test.dart` (residual inventory, guides and client compatibility). Each carries the `pg` tag, so the CI pg shards run it. `mcp_parity_ci_test.dart` fails when a file there is not such an entrypoint, has no `pg` tag or is missing from this list, or when this report cites a parity file that does not exist; add the new entrypoint to this list in the same change. Not every milestone has an entrypoint: milestone **B12** has none, and `owner: "B12"` on inventory rows names a delivery owner, not a parity filename. When choosing `scripts/run_tests.sh server-files`, use each row's concrete `testPath`, the bead's `alloy_test_cmd`, or `scripts/affected_tests.py`; never infer the next `bNN_pg_test.dart` from a plan milestone.
 
 No blind exclusions: an `excluded` row carries an allowed `exclusion` category and a specific `exclusionReason` that says why this action stays out of MCP. An excluded row must not list a tool that tools/list advertises under any grant; the audit names that tool.
 
@@ -54,18 +54,18 @@ Negative fixture: `packages/server/tool/mcp_coverage/negative_manifest.json` (`n
 
 | Status | Rows |
 |---|---|
-| full | 304 |
-| partial | 52 |
-| missing | 9 |
+| full | 308 |
+| partial | 57 |
+| missing | 0 |
 | excluded | 128 |
 
 Total rows: 493.
 
 By surface:
 
-- GraphQL: full 272, partial 37, missing 6, excluded 22
+- GraphQL: full 276, partial 39, missing 0, excluded 22
 - REST/media: full 10, partial 0, missing 0, excluded 47
-- non-GQL: full 17, partial 15, missing 3, excluded 49
+- non-GQL: full 17, partial 18, missing 0, excluded 49
 - MCP-only: full 5, partial 0, missing 0, excluded 10
 
 ## Row contract
@@ -493,71 +493,84 @@ Evidence: `packages/server/test/agent/parity/f03_pg_test.dart`. Run `scripts/run
 
 ## Missing work
 
-Every missing or partial row, grouped by its owning delivery ID. Assigned before any implementation.
+Every missing or partial row, grouped by its owning delivery ID. Z01 left no row missing. Each partial row says what MCP does not do. When that is a cooperation read or action, the row names the follow-up in the [delivery order](mcp-community-parity.md#delivery-order) that adds it, and Z04 waits for it:
+
+| Follow-up | Adds |
+|---|---|
+| G01 | another person's Requests, profile text and our shared history |
+| G02 | the Request and Post details still omitted from reads |
+| G03 | Post forward changes, per-recipient notes and recipient suggestions |
+| G04 | the remaining draft fields and Post mentions |
+
+The other partial rows leave only app layout or device UI.
 
 ### B01 Read actionable Request state
 
-- `gql.BeaconDisplayStatuses` missing: Beacon Display Statuses (query, beacon_view)
-- `gql.BeaconFetchById` partial: Beacon Fetch By Id (query, beacon)
-- `screen.BeaconViewHostScreen` partial: Open Beacon View Host Screen (navigation)
-- `screen.BeaconViewOperationalScreen` partial: Open Beacon View Operational Screen (navigation)
+- `gql.BeaconDisplayStatuses` partial: `tentura_request_state`, `tentura_request_pending_forwards` (`tentura.read`). tentura_request_state returns one Request's status, Final check timing and allowed actions, and tentura_request_pending_forwards its pending deliveries; the phase label, suggested-action slot and batch lookup for list cards stay in the app.
+- `gql.BeaconFetchById` partial: `tentura_request_get` (`tentura.read`). MCP returns the text, needs, timing and photo IDs of a Request, but not its location, context, tags or discoverability. Follow-up: G02.
+- `screen.BeaconViewHostScreen` partial: `tentura_request_get`, `tentura_request_state` (`tentura.read`). MCP does not return the location, context, tags, discoverability or current Next step this screen shows. Follow-up: G02.
+- `screen.BeaconViewOperationalScreen` partial: `tentura_request_get` (`tentura.read`). MCP does not return the location, context, tags, discoverability or current Next step this screen shows. Follow-up: G02.
 
 ### B02 Find existing work before drafting
 
-- `gql.BeaconsFetchByUserId` partial: Beacons Fetch By User Id (query, beacon)
-- `screen.BeaconScreen` partial: Open Beacon Screen (navigation)
-- `screen.InvolvedBeaconScreen` partial: Open Involved Beacon Screen (navigation)
+- `gql.BeaconsFetchByUserId` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01.
+- `screen.BeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP lists my own Requests but not the Requests on another person's profile. Follow-up: G01.
+- `screen.InvolvedBeaconScreen` partial: `tentura_requests_list`, `tentura_request_search` (`tentura.read`). MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01.
 
-`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded, steward, offered, context), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet.
+`tentura_request_search` (scope tentura.read) finds the caller's readable Requests and own drafts by folded title and description words (at most 100 characters, the first 6 words), status and relation (author, helper, forwarded, steward, offered, context), paged like `tentura_requests_list`. Hidden matches never show in items, cursors or errors. Evidence: `packages/server/test/agent/parity/b02_pg_test.dart`. Still partial: these screens also list one other person's Requests (a profile's Requests, and one author's Requests forwarded to me). Neither MCP read filters by author yet (G01).
 
 ### B03 Explain reachability and batch people context
 
-- `gql.BeaconsInvolvedWithAuthor` partial: Beacons Involved With Author (query, beacon)
-- `gql.PersonFriendContextBatch` partial: Person Friend Context Batch (query, capability)
-- `gql.PersonSharedContexts` partial: Person Shared Contexts (query, profile_view)
-- `gql.PersonTopCapabilitiesBatch` partial: Person Top Capabilities Batch (query, capability)
-- `gql.ProfileCoCommitted` partial: Profile Co Committed (query, profile_view)
-- `gql.UserFetchById` partial: User Fetch By Id (query, profile)
-- `screen.ProfileViewScreen` partial: Open Profile View Screen (navigation)
+`gql.PersonSharedContexts` full: `tentura_people_context` returns the same shared active Requests with their titles.
+
+- `gql.BeaconsInvolvedWithAuthor` partial: `tentura_people_context` (`tentura.read`). MCP cannot list one author's Requests that were forwarded to me; tentura_people_context returns only shared active ones. Follow-up: G01.
+- `gql.PersonFriendContextBatch` partial: `tentura_person_explain_reachability` (`tentura.read`). MCP does not count the active Requests I forwarded to each person or those we are both involved in. Follow-up: G01.
+- `gql.PersonTopCapabilitiesBatch` partial: `tentura_people_context` (`tentura.read`). tentura_people_context returns all personal help tags with their source; the shortened, reordered chip list on each row stays in the app.
+- `gql.ProfileCoCommitted` partial: `tentura_people_context` (`tentura.read`). MCP returns up to 20 shared active Requests, not finished ones or the offers we both made on them. Follow-up: G01.
+- `gql.UserFetchById` partial: `tentura_person_get`, `tentura_people_context`, `tentura_person_explain_reachability` (`tentura.read`). MCP does not return another person's bio, availability or join date. Follow-up: G01.
+- `screen.ProfileViewScreen` partial: `tentura_person_get`, `tentura_people_context`, `tentura_person_explain_reachability` (`tentura.read`). MCP does not return another person's bio and availability, their Requests or our finished shared work. Follow-up: G01.
 
 `tentura_person_explain_reachability` applies the forwarding predicate and reports mutual visibility, shared active Requests and up to 20 visible reciprocal connections. The connection count covers only the IDs shown. `tentura_people_context` returns the viewer's vote, subjective help tags and up to 20 shared active Requests per readable person for 1–100 supplied IDs. Both require `tentura.read`. Evidence: `packages/server/test/agent/parity/b03_pg_test.dart` compares the domain decision, blocked and hidden peers, dossier fields and SQL statement counts for 1 and 50 people. Still partial: the summaries do not reproduce the full profile, historical co-commitments, author filtering, friend activity statistics or capability ranking.
 
 ### B04 Choose eligible Request recipients
 
-- `gql.BeaconLineageForwardSuggestions` missing: Beacon Lineage Forward Suggestions (query, forward)
-- `gql.ForwardCandidateContextFetch` partial: Forward Candidate Context Fetch (query, forward_candidate_context)
-- `gql.ForwardCandidatesFetch` partial: Forward Candidates Fetch (query, forward)
-- `gql.ForwardContext` missing: Forward Context (query, capability)
-- `screen.ForwardBeaconScreen` partial: Open Forward Beacon Screen (navigation)
-- `screen.PersonForwardScreen` missing: Open Person Forward Screen (navigation)
+- `gql.BeaconLineageForwardSuggestions` partial: `tentura_request_forward_candidates` (`tentura.read`). MCP lists eligible recipients, but not the people and note suggested from related Requests. Follow-up: G03.
+- `gql.ForwardCandidateContextFetch` partial: `tentura_candidate_assess`, `tentura_request_forward_candidates` (`tentura.read`). MCP returns the path status and each visible node's kind, ID and name; node pictures and the candidate's join date stay in the app.
+- `gql.ForwardCandidatesFetch` partial: `tentura_request_forward_candidates` (`tentura.read`). MCP lists candidates for one Request with their name, reach reason and restrictions; profile pictures and presence on each row stay in the app.
+- `gql.ForwardContext` partial: `tentura_request_forward_candidates`, `tentura_people_context` (`tentura.read`). MCP returns help tags per person, but not which candidates match the needs of this Request. Raw ranking stays internal. Follow-up: G03.
+- `screen.ForwardBeaconScreen` partial: `tentura_request_share`, `tentura_request_forward_candidates` (`requests.write`, `tentura.read`). MCP cannot set per-recipient notes and reasons in one share, or read the suggestions this screen shows. Follow-up: G03.
+- `screen.PersonForwardScreen` partial: `tentura_requests_list`, `tentura_request_forward_candidates`, `tentura_request_share` (`requests.write`, `tentura.read`). MCP reaches the same share from the Request side: list my Requests, check the person with tentura_request_forward_candidates, then share. The person-first list layout stays in the app.
 
 `tentura_request_forward_candidates` (`tentura.read`) takes `request_id` and optional `limit`/`cursor`. For a forwardable Request it returns `items` in `ForwardCandidatesCase` order with ID, display name, reach reason and restrictions, plus `nextCursor`. Supply `candidate_id` instead of paging for the authorized `ForwardCandidateContextCase` status, node kinds, IDs and visible names in `context`. Both reads use the Request’s visibility context. The screen also uses `tentura_request_share` (`requests.write`) to recheck only the approved recipients. Evidence: `packages/server/test/agent/parity/b04_pg_test.dart` (HTTP and PostgreSQL, including share replay). Still partial: this Request-specific projection omits profile details, voucher previews and ranking signals; it does not reproduce the other suggestion and person-first flows above.
 
 ### B05 Prepare real Request drafts
 
-- `gql.BeaconCreate` partial: Beacon Create (mutation, beacon)
-- `gql.BeaconPublish` partial: Beacon Publish (mutation, beacon)
-- `gql.BeaconUpdateDraft` partial: Beacon Update Draft (mutation, beacon)
-- `screen.BeaconCreateScreen` partial: Open Beacon Create Screen (navigation)
+`gql.BeaconPublish` full: `tentura_request_publish` publishes the same stored draft.
 
-`tentura_request_draft` (scope requests.write) saves a private Request draft through `BeaconCase.create` or, with `request_id`, edits the author's own draft in place through `BeaconCase.updateDraft`: title, description, needs with their primary need, and timing (`start_at`, `end_at` as RFC 3339 date-times, `deadline_date` as `YYYY-MM-DD`, which needs `end_at` and no `start_at`). Omitted fields keep their stored values; needs and timing are each replaced as a group. Invalid input, a published Request or another author's draft is refused without a request ID or row. `tentura_request_search` with `status: draft`, `tentura_request_get` (text, schema unchanged) and `tentura_request_state` (status, with `expand: [requirements, timing]` for the needs, the primary one flagged, and the timing) resume and privately preview the author's own drafts under any of the author's grants; other people get the same refusal as for an unknown ID. `tentura_request_discard` (scope requests.write) deletes only the author's own draft through `BeaconCase.deleteByIdDeferringCleanup`; a published Request or another author's draft is refused and kept. `tentura_request_publish` (scope requests.write) publishes the draft once, keeping its timing and needs and delivering it to no one. Each write replays by `operation_id`. Evidence: `packages/server/test/agent/parity/b05_pg_test.dart`. Still partial: the drafts carry no cover image, location, context or tags, and deleting a published Request stays with R05.
+- `gql.BeaconCreate` partial: `tentura_request_draft` (`requests.write`). MCP cannot set the location, context, tags or discoverability of a draft; tentura_request_edit sets them only after publication. Follow-up: G04.
+- `gql.BeaconUpdateDraft` partial: `tentura_request_draft` (`requests.write`). MCP cannot change the location, context, tags or discoverability of a draft; tentura_request_edit does so only after publication. Follow-up: G04.
+- `screen.BeaconCreateScreen` partial: `tentura_request_draft`, `tentura_request_publish`, `tentura_request_discard` (`requests.write`). MCP cannot set the location, context, tags or discoverability before publication. Follow-up: G04.
+
+`tentura_request_draft` (scope requests.write) saves a private Request draft through `BeaconCase.create` or, with `request_id`, edits the author's own draft in place through `BeaconCase.updateDraft`: title, description, needs with their primary need, and timing (`start_at`, `end_at` as RFC 3339 date-times, `deadline_date` as `YYYY-MM-DD`, which needs `end_at` and no `start_at`). Omitted fields keep their stored values; needs and timing are each replaced as a group. Invalid input, a published Request or another author's draft is refused without a request ID or row. `tentura_request_search` with `status: draft`, `tentura_request_get` (text, schema unchanged) and `tentura_request_state` (status, with `expand: [requirements, timing]` for the needs, the primary one flagged, and the timing) resume and privately preview the author's own drafts under any of the author's grants; other people get the same refusal as for an unknown ID. `tentura_request_discard` (scope requests.write) deletes only the author's own draft through `BeaconCase.deleteByIdDeferringCleanup`; a published Request or another author's draft is refused and kept. `tentura_request_publish` (scope requests.write) publishes the draft once, keeping its timing and needs and delivering it to no one. Each write replays by `operation_id`. Evidence: `packages/server/test/agent/parity/b05_pg_test.dart`. Still partial: drafts take no location, context, tags or discoverability until they are published (G04). Photos go through `tentura_request_media_stage` and `tentura_request_media_set`, and `tentura_request_delete` removes a published Request (both R05).
 
 ### B06 Prepare addressed Posts
 
-- `gql.MyPosts` partial: My Posts (query, inbox)
-- `gql.PostPublish` partial: Post Publish (mutation, beacon)
-- `gql.PostSummary` partial: Post Summary (query, inbox)
-- `gql.PostUpdateDraft` partial: Post Update Draft (mutation, beacon)
-- `screen.PostCreateScreen` partial: Open Post Create Screen (navigation)
+`gql.PostUpdateDraft` full: `tentura_post_draft` edits the same text, forward policy and lifetime.
 
-`tentura_post_list` and `tentura_post_get` (`tentura.read`) project `PostCase.myPosts` and `postSummary` for the caller, not public search. `tentura_post_recipients` (`tentura.read`) previews real accounts for the author using Field candidates and the Post forward gate. Both lists use `limit` and `cursor`. `tentura_post_draft` (`requests.write`) saves or edits a private text draft. Only `tentura_post_publish` (`requests.write`) opens it and delivers to the approved IDs, with optional notes. No phantom delivery or Request substitution. Both writes use `operation_id`. Partial: compact summaries, text only; attachment add/remove and publication with images stay with M02. HTTP/PostgreSQL evidence: `packages/server/test/agent/parity/b06_pg_test.dart`.
+- `gql.MyPosts` partial: `tentura_post_list` (`tentura.read`). MCP lists my Posts by ID and status, without the latest reply or the reply, unread, participant and not-opened counts. Follow-up: G02.
+- `gql.PostPublish` partial: `tentura_post_publish` (`requests.write`). MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04.
+- `gql.PostSummary` partial: `tentura_post_get`, `tentura_post_recipients` (`tentura.read`). MCP omits the latest reply, participants, mute state and the reply, unread, not-opened and declined counts. Follow-up: G02.
+- `screen.PostCreateScreen` partial: `tentura_post_draft`, `tentura_post_recipients`, `tentura_post_publish` (`requests.write`, `tentura.read`). MCP cannot mention people in the Post it publishes. Follow-up: G04.
+
+`tentura_post_list` and `tentura_post_get` (`tentura.read`) project `PostCase.myPosts` and `postSummary` for the caller, not public search. `tentura_post_recipients` (`tentura.read`) previews real accounts for the author using Field candidates and the Post forward gate. Both lists use `limit` and `cursor`. `tentura_post_draft` (`requests.write`) saves or edits a private text draft. Only `tentura_post_publish` (`requests.write`) opens it and delivers to the approved IDs, with optional notes. No phantom delivery or Request substitution. Both writes use `operation_id`. Partial: summaries omit the latest reply and counts (G02), and publication cannot mention people (G04). `tentura_post_attachment_add` and `tentura_post_attachment_remove` (M02) manage the draft files that publication delivers. HTTP/PostgreSQL evidence: `packages/server/test/agent/parity/b06_pg_test.dart`.
 
 ### B08 Prepare personal invitations and resume delivery
 
-- `gql.ForwardBeacon` partial: Forward Beacon (mutation, forward)
-- `gql.PhantomInviteEnsure` partial: Phantom Invite Ensure (mutation, phantoms)
+`gql.PhantomInviteEnsure` full: `tentura_invites_prepare` returns the same reusable personal link.
 
-`tentura_invites_prepare` (`people.write`) returns each selected person's single reusable personal link through `PhantomCase.phantomInviteEnsureBatch`, creating it only when none is live. Person-linked links do not expire, so an old link is returned unchanged; after the owner deletes it, the next call issues a new code. While a `tentura_request_share` (`requests.write`) to that person is pending, the link is the share's `invite_link` with `?r=<request_id>` and the item carries `request_title`; a draft `request_id` yields the plain link. Accounts in a share go to `delivered`; people not on Tentura go only to `pending` and receive the Request when they accept. After acceptance the person reports `joining`, then `merged`, with no link. Another owner's person is `not_found` in `tentura_invites_prepare` and refused as `request_unavailable` by `tentura_request_share`, as is an unpublished draft, which queues nothing for later delivery. Replaying an `operation_id` repeats the first outcome with each person's current link, even after a rotation, without new rows, notifications or budget. Evidence: `packages/server/test/agent/parity/b08_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL rotation, deletion and `beaconPendingForwards` reads). Still partial: rotating or deleting a link stays in the UI, and the other forwarding controls stay with R04.
+- `gql.ForwardBeacon` partial: `tentura_request_share` (`requests.write`). One MCP share sends the same note to every recipient and cannot set capability reasons or choose which inbound forward to credit. Follow-up: G03.
+
+`tentura_invites_prepare` (`people.write`) returns each selected person's single reusable personal link through `PhantomCase.phantomInviteEnsureBatch`, creating it only when none is live. Person-linked links do not expire, so an old link is returned unchanged; after the owner deletes it, the next call issues a new code. While a `tentura_request_share` (`requests.write`) to that person is pending, the link is the share's `invite_link` with `?r=<request_id>` and the item carries `request_title`; a draft `request_id` yields the plain link. Accounts in a share go to `delivered`; people not on Tentura go only to `pending` and receive the Request when they accept. After acceptance the person reports `joining`, then `merged`, with no link. Another owner's person is `not_found` in `tentura_invites_prepare` and refused as `request_unavailable` by `tentura_request_share`, as is an unpublished draft, which queues nothing for later delivery. Replaying an `operation_id` repeats the first outcome with each person's current link, even after a rotation, without new rows, notifications or budget. Evidence: `packages/server/test/agent/parity/b08_pg_test.dart` (HTTP MCP and PostgreSQL, with UI GraphQL rotation, deletion and `beaconPendingForwards` reads). `tentura_phantom_invite_rotate` and `tentura_invitation_delete` rotate or delete a link (N02), and R04 covers the later forwarding controls. Still partial: one share sends the same note to everyone (G03).
 
 ### B09 Organize the Field after inviting
 
@@ -577,7 +590,7 @@ Evidence: `packages/server/test/agent/parity/b11_pg_test.dart` checks HTTP promp
 
 ### B12 Offer onboarding after registration
 
-- `screen.IntroScreen` missing: Open Intro Screen (navigation)
+- `screen.IntroScreen` partial: `tentura_guide` (any grant). tentura_guide explains what Tentura is; the native app's three static intro pages and whether this device has shown them are app chrome. Evidence: `packages/server/test/agent/parity/b11_pg_test.dart`.
 
 The registration banner and prompt entry are not part of the server onboarding change.
 
@@ -619,15 +632,15 @@ Circle cooperation by day 7, repeat work and new organizers by day 30 are measur
 
 ### M01 Read structured conversations
 
-Rows `gql.RoomMessageList` and `gql.RoomMessageTarget` are full through `tentura_discussion_read`. Each item keeps the app's projection for the same viewer: `replyTo` (hidden or deleted parents give `null`), `mentions` and `mentionSpans`, `quotedFact` and `linkedFactCardId`, attachment metadata (no URL or storage key; downloads are M02), `editedAt` (the app keeps no per-revision history), `reactions` and `myReaction`, system notices as `event` with `authorId` `null`, `linkedItem`, `linkedPollingId` and `promotedRequestId` (only when the viewer can read the child). The optional `message_id` looks up one item in the same scope through `BeaconRoomCase.readDiscussion`; a message the viewer cannot see, from another Request, from the other scope or that does not exist returns the same `-32602`. The other rows below stay with M01.
+Rows `gql.RoomMessageList` and `gql.RoomMessageTarget` are full through `tentura_discussion_read`. Each item keeps the app's projection for the same viewer: `replyTo` (hidden or deleted parents give `null`), `mentions` and `mentionSpans`, `quotedFact` and `linkedFactCardId`, attachment metadata (no URL or storage key; downloads are M02), `editedAt` (the app keeps no per-revision history), `reactions` and `myReaction`, system notices as `event` with `authorId` `null`, `linkedItem`, `linkedPollingId` and `promotedRequestId` (only when the viewer can read the child). The optional `message_id` looks up one item in the same scope through `BeaconRoomCase.readDiscussion`; a message the viewer cannot see, from another Request, from the other scope or that does not exist returns the same `-32602`. The rows below are partial.
 
 Evidence: `packages/server/test/agent/parity/m01_pg_test.dart` (HTTP MCP and PostgreSQL) runs the existing `mcp_discussion_read_pg_test.dart`, `mcp_discussion_structured_read_pg_test.dart` and `mcp_discussion_read_inventory_test.dart`.
 
-- `gql.BeaconLobby` missing: Beacon Lobby (query, beacon_lobby)
-- `gql.BeaconRoomStateGet` missing: Beacon Room State Get (query, beacon_threads)
-- `gql.BeaconThreadsList` missing: Beacon Threads List (query, beacon_threads)
-- `screen.BeaconLobbyScreen` missing: Open Beacon Lobby Screen (navigation)
-- `screen.ConversationsScreen` partial: Open Conversations Screen (navigation)
+- `gql.BeaconLobby` partial: `tentura_questions_access` (`tentura.read`). MCP reports my own Questions standing, but the author cannot list the people removed from Questions. Follow-up: G02.
+- `gql.BeaconRoomStateGet` partial: `tentura_discussion_act` (`discussions.write`). MCP has no read of the current Next step: tentura_discussion_act returns the line and its revision only after a save or on a conflict. Follow-up: G02.
+- `gql.BeaconThreadsList` partial: `tentura_discussion_read` (`discussions.read`). tentura_discussion_read returns the latest messages and their authors; the preview line, unread badge and message count on the room's entry row stay in the app.
+- `screen.BeaconLobbyScreen` partial: `tentura_questions_access`, `tentura_discussion_read`, `tentura_discussion_post`, `tentura_questions_ban`, `tentura_questions_unban` (`discussions.read`, `discussions.write`, `requests.write`, `tentura.read`). MCP reads and posts Questions and removes or restores a reader, but cannot list the people already removed. Follow-up: G02.
+- `screen.ConversationsScreen` partial: `tentura_discussion_read` (`discussions.read`). tentura_post_list and tentura_discussion_read cover the Posts and their Chat; MCP omits the latest reply and the counts on each row. Follow-up: G02.
 
 ### M02 Transfer authorized media
 
@@ -653,13 +666,13 @@ Evidence: `packages/server/test/agent/parity/m03_pg_test.dart` (HTTP MCP and Pos
 
 `screen.ForwardsGraphScreen` full: `tentura_request_forward_tree` (`tentura.read`)
 
-- `gql.BeaconInvolvementData` partial: `tentura_request_forward_tree` (`tentura.read`). R03: Watcher and withdrawn involvement lists are not part of the live delivery tree.
-- `gql.BeaconInvolvementsData` partial: `tentura_request_forward_tree` (`tentura.read`). R03: No batch involvement lookup across Requests or watcher lists.
-- `gql.ForwardEdgesFetch` partial: `tentura_request_forward_tree` (`tentura.read`). R03: Cancelled history and pending placeholder deliveries remain outside the live tree.
+- `gql.BeaconInvolvementData` partial: `tentura_request_forward_tree` (`tentura.read`). Watcher and withdrawn involvement lists are not part of the live delivery tree. Follow-up: G02.
+- `gql.BeaconInvolvementsData` partial: `tentura_request_forward_tree` (`tentura.read`). No batch involvement lookup across Requests or watcher lists. Follow-up: G02.
+- `gql.ForwardEdgesFetch` partial: `tentura_request_forward_tree` (`tentura.read`). Cancelled history remains outside the live tree, and pending placeholder deliveries are read separately with tentura_request_pending_forwards. Follow-up: G02.
 
 `gql.ForwardReasonsFetch` full: `tentura_request_forward_tree` and `tentura_request_pending_forwards` (`tentura.read`). Pending rows are separate from live edges.
 
-- `gql.ProfileForwardedToUser` partial: `tentura_request_forward_tree` (`tentura.read`). R03: No cross-Request profile history lookup by recipient.
+- `gql.ProfileForwardedToUser` partial: `tentura_request_forward_tree` (`tentura.read`). No cross-Request profile history lookup by recipient. Follow-up: G01.
 
 With `tentura.read`, the tree follows the viewer's live graph. Its optional `helper_id` selects a path instead of edges. `deadEnd` describes visible deliveries only. Inbound sources are the caller's own. Notes and reasons are private to the endpoints. `tentura_request_forward_candidates` preserves route status and IDs and adds each visible node's kind and name, not a trust assessment.
 
@@ -673,13 +686,13 @@ Evidence: `packages/server/test/agent/parity/r03_pg_test.dart` (HTTP MCP and Pos
 
 `gql.ConfirmOfferedRequestForward` full: `tentura_offered_forward_confirm` (`requests.write`). Sender’s current offer, Request and merge must match. Delivery rechecks blocks.
 
-- `gql.ForwardCancel` partial: `tentura_share_cancel` (`requests.write`). Only unread, unacted-on Request shares; Post forwards remain outside this action.
+- `gql.ForwardCancel` partial: `tentura_share_cancel` (`requests.write`). Only unread, unacted-on Request shares; Post forwards remain outside this action. Follow-up: G03.
 
 `gql.ForwardPreapprovalRevoke` full: `tentura_share_preapproval_revoke` (`requests.write`). Author only, before admission. Keeps the forward active.
 
 `gql.ForwardRequestToPlaceholder` full: `tentura_request_share` (`requests.write`). Named placeholders only. Revoking the personal invitation before signup lapses pending deliveries.
 
-- `gql.ForwardUpdate` partial: `tentura_share_update` (`requests.write`). Only the sender’s live Request share; Post forwards remain outside this action.
+- `gql.ForwardUpdate` partial: `tentura_share_update` (`requests.write`). Only the sender’s live Request share; Post forwards remain outside this action. Follow-up: G03.
 
 `gql.MyRoutingTags` full: `tentura_routing_mutes` (`tentura.read`). Only the caller’s muted capability slugs.
 

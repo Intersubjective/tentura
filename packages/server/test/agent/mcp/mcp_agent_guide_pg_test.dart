@@ -204,6 +204,45 @@ Future<void> main() => McpPgFixture.register('agent_guide', (fixture) {
     }
   }
 
+  test(
+    'a client with tools only reads every advertised topic, with the English text of the resource',
+    () async {
+      final tools = listedMcpTools(await listMcpTools(probe, token));
+      final guide = tools.singleWhere((tool) => tool['name'] == _guideTool);
+      final fields =
+          (guide['inputSchema']! as JsonObject)['properties']! as JsonObject;
+      List<String> allowed(String field) =>
+          ((fields[field]! as JsonObject)['enum']! as List<Object?>)
+              .cast<String>();
+      expect(allowed('topic'), unorderedEquals(_topics));
+      Future<Object?> read(String topic, String lang) async {
+        final result = requireResult(
+          await callGuide({'topic': topic, 'lang': lang}),
+        );
+        expect(result['isError'], isNot(true));
+        return (result['structuredContent']! as JsonObject)['markdown'];
+      }
+
+      for (final topic in allowed('topic')) {
+        final resource = requireResult(
+          await probe.post(
+            'resources/read',
+            token: token,
+            revision: _revision,
+            params: {'uri': '$_guideUriPrefix$topic'},
+          ),
+        );
+        final english = (resource['contents']! as List<Object?>)
+            .cast<JsonObject>()
+            .single['text'];
+        expect(await read(topic, 'en'), english, reason: topic);
+        final russian = await read(topic, 'ru');
+        expect(russian, matches('[а-яё]{4,}'), reason: topic);
+        expect(russian, isNot(english), reason: topic);
+      }
+    },
+  );
+
   test('guide tool defaults to English and rejects an unknown topic', () async {
     final response = await callGuide({'topic': 'requests'});
     final invalid = await callGuide({'topic': 'no-such-topic'});

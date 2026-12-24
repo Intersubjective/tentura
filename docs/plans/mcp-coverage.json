@@ -5242,7 +5242,8 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart",
+      "gap": "MCP cannot set the location, context, tags or discoverability of a draft; tentura_request_edit sets them only after publication. Follow-up: G04."
     },
     {
       "id": "gql.BeaconDeleteById",
@@ -5276,15 +5277,25 @@
       "operation": "BeaconDisplayStatuses",
       "uiEntry": "packages/client/lib/features/beacon_view/data/repository/beacon_display_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_display.dart#QueryBeaconDisplay.beaconDisplayStatuses; packages/server/lib/api/controllers/graphql/query/query_pending_forward.dart#QueryPendingForward.fieldForRequest",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconDisplayStatuses in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql",
-      "outputSchema": "selection set of BeaconDisplayStatuses (beaconDisplayStatuses, beaconPendingForwards) in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_display.dart#QueryBeaconDisplay.beaconDisplayStatuses; packages/server/lib/api/controllers/graphql/query/query_pending_forward.dart#QueryPendingForward.fieldForRequest; MCP tentura_request_state and tentura_request_pending_forwards (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconDisplayStatuses in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql; tools/list inputSchema of tentura_request_state and tentura_request_pending_forwards",
+      "outputSchema": "selection set of BeaconDisplayStatuses (beaconDisplayStatuses, beaconPendingForwards) in packages/client/lib/features/beacon_view/data/gql/beacon_display_statuses.graphql; tools/list outputSchema of tentura_request_state and tentura_request_pending_forwards",
+      "tools": [
+        "tentura_request_state",
+        "tentura_request_pending_forwards"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "B01",
-      "testPath": "packages/server/test/api/controllers/graphql/request_list_batch_reads_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "tentura_request_state returns one Request's status, Final check timing and allowed actions, and tentura_request_pending_forwards its pending deliveries; the phase label, suggested-action slot and batch lookup for list cards stay in the app."
     },
     {
       "id": "gql.BeaconExtendClosure",
@@ -5696,7 +5707,8 @@
       },
       "status": "partial",
       "owner": "B01",
-      "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart",
+      "gap": "MCP returns the text, needs, timing and photo IDs of a Request, but not its location, context, tags or discoverability. Follow-up: G02."
     },
     {
       "id": "gql.BeaconFetchPinned",
@@ -5935,7 +5947,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "Watcher and withdrawn involvement lists are not part of the live delivery tree."
+      "gap": "Watcher and withdrawn involvement lists are not part of the live delivery tree. Follow-up: G02."
     },
     {
       "id": "gql.BeaconInvolvementsData",
@@ -5961,7 +5973,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "No batch involvement lookup across Requests or watcher lists."
+      "gap": "No batch involvement lookup across Requests or watcher lists. Follow-up: G02."
     },
     {
       "id": "gql.BeaconKindFetch",
@@ -5994,15 +6006,24 @@
       "operation": "BeaconLineageForwardSuggestions",
       "uiEntry": "packages/client/lib/features/forward/data/repository/forward_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_lineage_suggestions.dart#QueryLineageSuggestions.beaconLineageForwardSuggestions",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconLineageForwardSuggestions in packages/client/lib/features/forward/data/gql/beacon_lineage_suggestions.graphql",
-      "outputSchema": "selection set of BeaconLineageForwardSuggestions (beaconLineageForwardSuggestions) in packages/client/lib/features/forward/data/gql/beacon_lineage_suggestions.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_lineage_suggestions.dart#QueryLineageSuggestions.beaconLineageForwardSuggestions; MCP tentura_request_forward_candidates (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconLineageForwardSuggestions in packages/client/lib/features/forward/data/gql/beacon_lineage_suggestions.graphql; tools/list inputSchema of tentura_request_forward_candidates",
+      "outputSchema": "selection set of BeaconLineageForwardSuggestions (beaconLineageForwardSuggestions) in packages/client/lib/features/forward/data/gql/beacon_lineage_suggestions.graphql; tools/list outputSchema of tentura_request_forward_candidates",
+      "tools": [
+        "tentura_request_forward_candidates"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "B04",
-      "testPath": "packages/client/test/features/forward/forward_permission_test.dart"
+      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "MCP lists eligible recipients, but not the people and note suggested from related Requests. Follow-up: G03."
     },
     {
       "id": "gql.BeaconLobby",
@@ -6011,15 +6032,24 @@
       "operation": "BeaconLobby",
       "uiEntry": "packages/client/lib/features/beacon_lobby/data/repository/beacon_lobby_repository.dart",
       "transport": "GraphQL POST /api/v1/graphql (Hasura remote schema to Tentura V2)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_lobby.dart#QueryBeaconLobby.beaconLobby",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconLobby in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "outputSchema": "selection set of BeaconLobby (BeaconLobby) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_lobby.dart#QueryBeaconLobby.beaconLobby; MCP tentura_questions_access (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query BeaconLobby in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list inputSchema of tentura_questions_access",
+      "outputSchema": "selection set of BeaconLobby (BeaconLobby) in packages/client/lib/features/beacon_lobby/data/gql/beacon_lobby.graphql; tools/list outputSchema of tentura_questions_access",
+      "tools": [
+        "tentura_questions_access"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "M01",
-      "testPath": "packages/server/test/api/controllers/graphql/beacon_lobby_access_budded_post_member_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "MCP reports my own Questions standing, but the author cannot list the people removed from Questions. Follow-up: G02."
     },
     {
       "id": "gql.BeaconLobbyAccess",
@@ -6524,7 +6554,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "B05",
       "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
     },
@@ -6633,15 +6663,24 @@
       "operation": "BeaconRoomStateGet",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconRoomStateGet",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconRoomStateGet in packages/client/lib/features/beacon_threads/data/gql/beacon_room_state_get.graphql",
-      "outputSchema": "selection set of BeaconRoomStateGet (BeaconRoomStateGet) in packages/client/lib/features/beacon_threads/data/gql/beacon_room_state_get.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconRoomStateGet; MCP tentura_discussion_act (packages/server/lib/api/controllers/mcp/mcp_discussion_act.dart#mcpDiscussionAct)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.write",
+      "inputSchema": "variables of query BeaconRoomStateGet in packages/client/lib/features/beacon_threads/data/gql/beacon_room_state_get.graphql; tools/list inputSchema of tentura_discussion_act",
+      "outputSchema": "selection set of BeaconRoomStateGet (BeaconRoomStateGet) in packages/client/lib/features/beacon_threads/data/gql/beacon_room_state_get.graphql; tools/list outputSchema of tentura_discussion_act",
+      "tools": [
+        "tentura_discussion_act"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.write"
+      ],
+      "status": "partial",
       "owner": "M01",
-      "testPath": "packages/server/test/api/controllers/graphql/closure_member_offers_graphql_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/m03_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "MCP has no read of the current Next step: tentura_discussion_act returns the line and its revision only after a save or on a conflict. Follow-up: G02."
     },
     {
       "id": "gql.BeaconSetMedia",
@@ -6749,15 +6788,24 @@
       "operation": "BeaconThreadsList",
       "uiEntry": "packages/client/lib/features/beacon_threads/data/repository/beacon_threads_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconThreads",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query BeaconThreadsList in packages/client/lib/features/beacon_threads/data/gql/beacon_threads_list.graphql",
-      "outputSchema": "selection set of BeaconThreadsList (beaconThreads) in packages/client/lib/features/beacon_threads/data/gql/beacon_threads_list.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_beacon_room.dart#QueryBeaconRoom.beaconThreads; MCP tentura_discussion_read (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope discussions.read",
+      "inputSchema": "variables of query BeaconThreadsList in packages/client/lib/features/beacon_threads/data/gql/beacon_threads_list.graphql; tools/list inputSchema of tentura_discussion_read",
+      "outputSchema": "selection set of BeaconThreadsList (beaconThreads) in packages/client/lib/features/beacon_threads/data/gql/beacon_threads_list.graphql; tools/list outputSchema of tentura_discussion_read",
+      "tools": [
+        "tentura_discussion_read"
+      ],
+      "visibleUnder": [
+        "full",
+        "discussions.read"
+      ],
+      "status": "partial",
       "owner": "M01",
-      "testPath": "packages/server/test/agent/mcp/agent_parity_scaffold_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/m01_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "tentura_discussion_read returns the latest messages and their authors; the preview line, unread badge and message count on the room's entry row stay in the app."
     },
     {
       "id": "gql.BeaconUnarchive",
@@ -6858,7 +6906,8 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart",
+      "gap": "MCP cannot change the location, context, tags or discoverability of a draft; tentura_request_edit does so only after publication. Follow-up: G04."
     },
     {
       "id": "gql.BeaconUpdateSeenBy",
@@ -6933,7 +6982,8 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart",
+      "gap": "MCP cannot list one other person's Requests: neither Request read filters by author. Follow-up: G01."
     },
     {
       "id": "gql.BeaconsInvolvedWithAuthor",
@@ -6958,7 +7008,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "gap": "MCP cannot list one author's Requests that were forwarded to me; tentura_people_context returns only shared active ones. Follow-up: G01."
     },
     {
       "id": "gql.BlockInherited",
@@ -8276,7 +8327,8 @@
       },
       "status": "partial",
       "owner": "B08",
-      "testPath": "packages/server/test/agent/parity/b08_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b08_pg_test.dart",
+      "gap": "One MCP share sends the same note to every recipient and cannot set capability reasons or choose which inbound forward to credit. Follow-up: G03."
     },
     {
       "id": "gql.ForwardCancel",
@@ -8302,7 +8354,7 @@
       "status": "partial",
       "owner": "R04",
       "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
-      "gap": "Only unread, unacted-on Request shares; Post forwards remain outside this action."
+      "gap": "Only unread, unacted-on Request shares; Post forwards remain outside this action. Follow-up: G03."
     },
     {
       "id": "gql.ForwardCandidateContextFetch",
@@ -8328,7 +8380,8 @@
       },
       "status": "partial",
       "owner": "B04",
-      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
+      "reviewedReason": "MCP returns the path status and each visible node's kind, ID and name; node pictures and the candidate's join date stay in the app."
     },
     {
       "id": "gql.ForwardCandidatesFetch",
@@ -8353,7 +8406,8 @@
       "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "reviewedReason": "MCP lists candidates for one Request with their name, reach reason and restrictions; profile pictures and presence on each row stay in the app."
     },
     {
       "id": "gql.ForwardContext",
@@ -8362,15 +8416,25 @@
       "operation": "ForwardContext",
       "uiEntry": "packages/client/lib/features/capability/data/repository/capability_repository.dart",
       "transport": "GraphQL POST /api/v2/graphql (Tentura V2, client-routed)",
-      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.forwardContext",
-      "authorization": "user session JWT; V2 resolver checks credentials",
-      "inputSchema": "variables of query ForwardContext in packages/client/lib/features/capability/data/gql/forward_context_fetch.graphql",
-      "outputSchema": "selection set of ForwardContext (forwardContext) in packages/client/lib/features/capability/data/gql/forward_context_fetch.graphql",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/server/lib/api/controllers/graphql/query/query_capability_projection.dart#QueryCapabilityProjection.forwardContext; MCP tentura_request_forward_candidates and tentura_people_context (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools)",
+      "authorization": "user session JWT; V2 resolver checks credentials; MCP OAuth scope tentura.read",
+      "inputSchema": "variables of query ForwardContext in packages/client/lib/features/capability/data/gql/forward_context_fetch.graphql; tools/list inputSchema of tentura_request_forward_candidates and tentura_people_context",
+      "outputSchema": "selection set of ForwardContext (forwardContext) in packages/client/lib/features/capability/data/gql/forward_context_fetch.graphql; tools/list outputSchema of tentura_request_forward_candidates and tentura_people_context",
+      "tools": [
+        "tentura_request_forward_candidates",
+        "tentura_people_context"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read"
+      ],
+      "status": "partial",
       "owner": "B04",
-      "testPath": "packages/server/test/api/controllers/graphql/query_capability_projection_test.dart"
+      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "MCP returns help tags per person, but not which candidates match the needs of this Request. Raw ranking stays internal. Follow-up: G03."
     },
     {
       "id": "gql.ForwardEdgesFetch",
@@ -8396,7 +8460,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "Cancelled history and pending placeholder deliveries remain outside the live tree."
+      "gap": "Cancelled history remains outside the live tree, and pending placeholder deliveries are read separately with tentura_request_pending_forwards. Follow-up: G02."
     },
     {
       "id": "gql.ForwardInboundSources",
@@ -8519,7 +8583,7 @@
       "status": "partial",
       "owner": "R04",
       "testPath": "packages/server/test/agent/parity/r04_pg_test.dart",
-      "gap": "Only the sender’s live Request share; Post forwards remain outside this action.",
+      "gap": "Only the sender’s live Request share; Post forwards remain outside this action. Follow-up: G03.",
       "flags": {
         "AGENT_API_ENABLED": true
       }
@@ -9538,7 +9602,8 @@
       "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "gap": "MCP lists my Posts by ID and status, without the latest reply or the reply, unread, participant and not-opened counts. Follow-up: G02."
     },
     {
       "id": "gql.MyPrivateLabelsForUser",
@@ -9983,7 +10048,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "gap": "MCP does not count the active Requests I forwarded to each person or those we are both involved in. Follow-up: G01."
     },
     {
       "id": "gql.PersonNote",
@@ -10156,7 +10222,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "B03",
       "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
     },
@@ -10436,7 +10502,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "reviewedReason": "tentura_people_context returns all personal help tags with their source; the shortened, reordered chip list on each row stays in the app."
     },
     {
       "id": "gql.PhantomAddToMyMap",
@@ -10707,7 +10774,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "status": "partial",
+      "status": "full",
       "owner": "B08",
       "testPath": "packages/server/test/agent/parity/b08_pg_test.dart"
     },
@@ -11203,7 +11270,8 @@
       "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "gap": "MCP publishes the text, attachments and notes, but cannot mention people in the Post. Follow-up: G04."
     },
     {
       "id": "gql.PostReturn",
@@ -11277,7 +11345,8 @@
       "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "gap": "MCP omits the latest reply, participants, mute state and the reply, unread, not-opened and declined counts. Follow-up: G02."
     },
     {
       "id": "gql.PostUpdateDraft",
@@ -11297,7 +11366,7 @@
         "full",
         "requests.write"
       ],
-      "status": "partial",
+      "status": "full",
       "owner": "B06",
       "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
       "flags": {
@@ -11327,7 +11396,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "gap": "MCP returns up to 20 shared active Requests, not finished ones or the offers we both made on them. Follow-up: G01."
     },
     {
       "id": "gql.ProfileDelete",
@@ -11371,7 +11441,7 @@
       "flags": {
         "AGENT_API_ENABLED": true
       },
-      "gap": "No cross-Request profile history lookup by recipient."
+      "gap": "No cross-Request profile history lookup by recipient. Follow-up: G01."
     },
     {
       "id": "gql.ProfileUpdate",
@@ -12230,7 +12300,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "gap": "MCP does not return another person's bio, availability or join date. Follow-up: G01."
     },
     {
       "id": "gql.UserRecalculateBookkeeping",
@@ -13593,7 +13664,8 @@
       },
       "status": "partial",
       "owner": "B05",
-      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b05_pg_test.dart",
+      "gap": "MCP cannot set the location, context, tags or discoverability before publication. Follow-up: G04."
     },
     {
       "id": "screen.BeaconLobbyScreen",
@@ -13602,15 +13674,27 @@
       "screen": "BeaconLobbyScreen",
       "uiEntry": "packages/client/lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart#BeaconLobbyScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart#BeaconLobbyScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/beacon_lobby/ui/screen/beacon_lobby_screen.dart#BeaconLobbyScreen; MCP tentura_questions_access and tentura_discussion_read (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools); tentura_discussion_post (packages/server/lib/api/controllers/mcp/mcp_discussion_writes.dart#mcpDiscussionWrites); tentura_questions_ban and tentura_questions_unban (packages/server/lib/api/controllers/mcp/mcp_request_writes.dart#McpRequestWrites.tools)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read, discussions.read, discussions.write and requests.write",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_questions_access and tentura_discussion_read and tentura_discussion_post and tentura_questions_ban and tentura_questions_unban",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_questions_access and tentura_discussion_read and tentura_discussion_post and tentura_questions_ban and tentura_questions_unban",
+      "tools": [
+        "tentura_questions_access",
+        "tentura_discussion_read",
+        "tentura_discussion_post",
+        "tentura_questions_ban",
+        "tentura_questions_unban"
+      ],
+      "visibleUnder": [
+        "full"
+      ],
+      "status": "partial",
       "owner": "M01",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/r02_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "gap": "MCP reads and posts Questions and removes or restores a reader, but cannot list the people already removed. Follow-up: G02."
     },
     {
       "id": "screen.BeaconScreen",
@@ -13636,7 +13720,8 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart",
+      "gap": "MCP lists my own Requests but not the Requests on another person's profile. Follow-up: G01."
     },
     {
       "id": "screen.BeaconViewHostScreen",
@@ -13662,7 +13747,8 @@
       },
       "status": "partial",
       "owner": "B01",
-      "testPath": "packages/server/test/agent/parity/b01_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b01_pg_test.dart",
+      "gap": "MCP does not return the location, context, tags, discoverability or current Next step this screen shows. Follow-up: G02."
     },
     {
       "id": "screen.BeaconViewOperationalScreen",
@@ -13687,7 +13773,8 @@
       },
       "status": "partial",
       "owner": "B01",
-      "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_request_get_pg_test.dart",
+      "gap": "MCP does not return the location, context, tags, discoverability or current Next step this screen shows. Follow-up: G02."
     },
     {
       "id": "screen.BlockedUsersScreen",
@@ -13781,7 +13868,8 @@
       },
       "status": "partial",
       "owner": "M01",
-      "testPath": "packages/server/test/agent/mcp/mcp_discussion_read_pg_test.dart"
+      "testPath": "packages/server/test/agent/mcp/mcp_discussion_read_pg_test.dart",
+      "gap": "tentura_post_list and tentura_discussion_read cover the Posts and their Chat; MCP omits the latest reply and the counts on each row. Follow-up: G02."
     },
     {
       "id": "screen.CredentialsScreen",
@@ -13842,7 +13930,8 @@
       },
       "status": "partial",
       "owner": "B04",
-      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
+      "gap": "MCP cannot set per-recipient notes and reasons in one share, or read the suggestions this screen shows. Follow-up: G03."
     },
     {
       "id": "screen.ForwardsGraphScreen",
@@ -14033,15 +14122,32 @@
       "screen": "IntroScreen",
       "uiEntry": "packages/client/lib/features/intro/ui/screen/intro_screen.dart#IntroScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/intro/ui/screen/intro_screen.dart#IntroScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/intro/ui/screen/intro_screen.dart#IntroScreen; MCP tentura_guide (packages/server/lib/api/controllers/mcp/mcp_agent_guide.dart#loadMcpAgentGuide)",
+      "authorization": "signed-in client session; MCP any authorized grant",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_guide",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_guide",
+      "tools": [
+        "tentura_guide"
+      ],
+      "visibleUnder": [
+        "full",
+        "tentura.read",
+        "profile.write",
+        "discussions.read",
+        "discussions.write",
+        "people.write",
+        "field.write",
+        "requests.write",
+        "admission.write",
+        "trust.write"
+      ],
+      "status": "partial",
       "owner": "B12",
-      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b11_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "tentura_guide explains what Tentura is; the native app's three static intro pages and whether this device has shown them are app chrome."
     },
     {
       "id": "screen.InviteGenealogyScreen",
@@ -14093,7 +14199,8 @@
       },
       "status": "partial",
       "owner": "B02",
-      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b02_pg_test.dart",
+      "gap": "MCP cannot narrow the Requests forwarded to me to one author. Follow-up: G01."
     },
     {
       "id": "screen.MyWorkScreen",
@@ -14228,15 +14335,25 @@
       "screen": "PersonForwardScreen",
       "uiEntry": "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart#PersonForwardScreen",
       "transport": "in-app navigation (auto_route); data via the GraphQL rows of its feature",
-      "liveHandler": "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart#PersonForwardScreen",
-      "authorization": "signed-in client session",
-      "inputSchema": "route parameters of the screen",
-      "outputSchema": "rendered screen",
-      "tools": [],
-      "visibleUnder": [],
-      "status": "missing",
+      "liveHandler": "packages/client/lib/features/forward/ui/screen/person_forward_screen.dart#PersonForwardScreen; MCP tentura_requests_list and tentura_request_forward_candidates (packages/server/lib/api/controllers/mcp/mcp_people_reads.dart#McpPeopleReads.tools); tentura_request_share (packages/server/lib/api/controllers/mcp/mcp_request_share.dart#mcpRequestShare)",
+      "authorization": "signed-in client session; MCP OAuth scope tentura.read and requests.write",
+      "inputSchema": "route parameters of the screen; tools/list inputSchema of tentura_requests_list and tentura_request_forward_candidates and tentura_request_share",
+      "outputSchema": "rendered screen; tools/list outputSchema of tentura_requests_list and tentura_request_forward_candidates and tentura_request_share",
+      "tools": [
+        "tentura_requests_list",
+        "tentura_request_forward_candidates",
+        "tentura_request_share"
+      ],
+      "visibleUnder": [
+        "full"
+      ],
+      "status": "partial",
       "owner": "B04",
-      "testPath": "packages/server/test/agent/mcp/mcp_coverage_inventory_test.dart"
+      "testPath": "packages/server/test/agent/parity/b04_pg_test.dart",
+      "flags": {
+        "AGENT_API_ENABLED": true
+      },
+      "reviewedReason": "MCP reaches the same share from the Request side: list my Requests, check the person with tentura_request_forward_candidates, then share. The person-first list layout stays in the app."
     },
     {
       "id": "screen.PostCreateScreen",
@@ -14262,7 +14379,8 @@
       "testPath": "packages/server/test/agent/parity/b06_pg_test.dart",
       "flags": {
         "AGENT_API_ENABLED": true
-      }
+      },
+      "gap": "MCP cannot mention people in the Post it publishes. Follow-up: G04."
     },
     {
       "id": "screen.PostViewHostScreen",
@@ -14366,7 +14484,8 @@
       },
       "status": "partial",
       "owner": "B03",
-      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart"
+      "testPath": "packages/server/test/agent/parity/b03_pg_test.dart",
+      "gap": "MCP does not return another person's bio and availability, their Requests or our finished shared work. Follow-up: G01."
     },
     {
       "id": "screen.RatingScreen",
