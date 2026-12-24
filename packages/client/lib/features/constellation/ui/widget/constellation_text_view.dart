@@ -309,6 +309,7 @@ class _ConstellationTextViewState extends State<ConstellationTextView> {
           id: phantom.id,
           name: phantom.displayName,
           privateAvatarObjectKey: phantom.privateAvatarObjectKey,
+          showPhantomAvatar: true,
           status: l10n.constellationPhantomStatus,
           tagNames: [
             for (final tag
@@ -655,6 +656,7 @@ class _PersonRow extends StatelessWidget {
     this.isNewOnField = false,
     this.status,
     this.tagNames = const [],
+    this.showPhantomAvatar = false,
   });
 
   final Key rowKey;
@@ -663,6 +665,7 @@ class _PersonRow extends StatelessWidget {
   final Profile? profile;
   final bool isViewer;
   final String? privateAvatarObjectKey;
+  final bool showPhantomAvatar;
   final bool selected;
   final bool isNewOnField;
   final String? status;
@@ -705,17 +708,26 @@ class _PersonRow extends StatelessWidget {
             ),
             child: Row(
               children: [
-                if (profile != null || privateAvatarObjectKey != null) ...[
-                  PrivatePersonAvatar(
-                    objectKey: privateAvatarObjectKey,
-                    size: tt.avatarTinySize,
-                    fallback: profile == null
-                        ? const SizedBox.shrink()
-                        : TenturaAvatar.tiny(
-                            profile: profile,
-                            isSelf: isViewer,
-                          ),
-                  ),
+                if (profile != null ||
+                    privateAvatarObjectKey != null ||
+                    showPhantomAvatar) ...[
+                  if (showPhantomAvatar && profile == null)
+                    PrivatePersonAvatar.phantom(
+                      size: tt.avatarTinySize,
+                      displayName: name,
+                      objectKey: privateAvatarObjectKey,
+                    )
+                  else
+                    PrivatePersonAvatar(
+                      objectKey: privateAvatarObjectKey,
+                      size: tt.avatarTinySize,
+                      fallback: profile == null
+                          ? const SizedBox.shrink()
+                          : TenturaAvatar.tiny(
+                              profile: profile,
+                              isSelf: isViewer,
+                            ),
+                    ),
                   SizedBox(width: tt.avatarTextGap),
                 ],
                 Expanded(
@@ -972,6 +984,7 @@ class _RequestTile extends StatelessWidget {
                                 ConstellationRequestStatusMarker(
                                   rawStatus: request.status,
                                   isPinned: isPinned,
+                                  showStatusTooltip: true,
                                 ),
                               ],
                             ),

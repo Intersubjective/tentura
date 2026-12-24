@@ -19,7 +19,7 @@ const _filters = {
   'Archived': MyWorkFilter.archived,
 };
 const _sortLabels = ['Newest first', 'Oldest first', 'A–Z'];
-const _scopeLabels = ['None', 'Created by me', 'All requests'];
+const _scopeLabels = ['No extra filter', 'Created by me', 'All requests'];
 
 Finder get _bar => find.byType(TenturaTopBar);
 Finder get _tune => descendantOf(_bar, find.byTooltip('Filter and sort'));
@@ -351,7 +351,7 @@ void main() {
           descendantOf(find.byType(BottomSheet), find.text('Show')),
           findsOneWidget,
         );
-        _expectRadios(tester, _scopeLabels, 'None');
+        _expectRadios(tester, _scopeLabels, 'No extra filter');
         await _tap(tester, _radio(tester, 'Oldest first'));
         expect(desk.sorts, [MyWorkSort.oldest]);
         expect(find.byType(BottomSheet), findsNothing);
@@ -391,7 +391,7 @@ void main() {
                   : find.text('Show'),
               findsOneWidget,
             );
-            _expectRadios(tester, _scopeLabels, 'None');
+            _expectRadios(tester, _scopeLabels, 'No extra filter');
             expect(desk.filters, isEmpty);
             if (compact && filter.value == MyWorkFilter.helpOffered) {
               expect(descendantOf(sheet, find.text('Helping')), findsOneWidget);
@@ -426,7 +426,7 @@ void main() {
             await _tap(tester, trigger);
             expect(sheet, compact ? findsOneWidget : findsNothing);
             expect(find.text('Show'), findsOneWidget);
-            _expectRadios(tester, _scopeLabels, 'None');
+            _expectRadios(tester, _scopeLabels, 'No extra filter');
             await _tap(tester, _radio(tester, label));
             expect(desk.filters, [filter]);
             expect(_radio(tester, label), findsNothing);

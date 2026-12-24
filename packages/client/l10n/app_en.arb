@@ -3306,7 +3306,7 @@
   "myWorkFilterSortTitle": "Filter and sort",
   "myWorkSortSectionLabel": "Sort",
   "myWorkShowSectionLabel": "Show",
-  "myWorkScopeNone": "None",
+  "myWorkScopeNone": "No extra filter",
   "myWorkFilterArchived": "Archived",
   "@myWorkFilterArchived": {
     "context": "MyWorkScreen"
