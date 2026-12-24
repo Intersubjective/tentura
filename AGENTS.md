@@ -197,6 +197,8 @@ every package's full suite — and must pass the required `PR checks` status to 
 
 ## Workflow gotchas (learned the hard way)
 
+- **Temporary working folders** (git worktrees, scratch clones, prototypes, separate plans) go under a sibling folder `../tentura-work/<name>`, never directly next to the repository. Remove a worktree when its branch is landed (`git worktree remove`).
+
 - After a migration that touches a Hasura-visible column, run `bash scripts/hasura_apply_metadata.sh` on the local stack; a missing metadata update looks like a code bug.
 - A migration number is never reused or edited in place. When a rebase onto `origin/main` collides on a number, renumber your own migration (file, `Migration('NNNN')`, registry entry, and any test or doc that names the version) and keep the order.
 - Hand-landing a bead: read the log of EVERY test chunk (`run_tests.sh` prints one block per chunk), not only the last; a red pg shard in an early chunk is easy to miss.
