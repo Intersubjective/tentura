@@ -259,7 +259,8 @@ class BasicChatBody extends StatefulWidget {
 
   final Widget? header;
 
-  /// Builds a header that can listen for the same flash as a message tile.
+  /// Builds a scrollable header that can listen for the same flash as a
+  /// message tile. A short header keeps its natural height.
   final Widget Function(ValueListenable<String?> highlightedMessageId)?
   headerBuilder;
 
@@ -854,15 +855,16 @@ class BasicChatBodyState extends State<BasicChatBody> {
         message.id: index + listHeaderCount,
     };
     final onMessageActions = widget.onMessageActions;
+    final scrollableHeader = widget.headerBuilder?.call(_highlightedMessageId);
 
     return TenturaChatColumn(
       child: LayoutBuilder(
         builder: (context, constraints) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ?(widget.headerBuilder?.call(_highlightedMessageId) ??
-                widget.header),
-            Expanded(
+            if (scrollableHeader == null) ?widget.header,
+            _expandTimeline(
+              scrollableHeader,
               child: !showListContent
                   ? Center(child: Text(widget.errorText))
                   : widget.isLoading && messages.isEmpty
@@ -1102,6 +1104,28 @@ class BasicChatBodyState extends State<BasicChatBody> {
                 child: _buildComposerRow(context),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Expanded _expandTimeline(Widget? header, {required Widget child}) {
+    if (header == null) return Expanded(child: child);
+    return Expanded(
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // This space is measured after the composer and its notices. Leave
+            // part of it for the timeline even when the header has a large Post.
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 2 / 3,
+              ),
+              child: SingleChildScrollView(primary: false, child: header),
+            ),
+            Expanded(child: child),
           ],
         ),
       ),

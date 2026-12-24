@@ -6480,7 +6480,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "Пост закрыт. Разговор продолжается в запросе «{title}».",
+  "roomPostClosedNotice": "Пост закрыт. Продолжить можно в запросе «{title}».",
   "@roomPostClosedNotice": {
     "placeholders": {
       "title": {
@@ -6492,7 +6492,7 @@
   "postArchivedMarker": "в архиве",
   "roomPostExpiredNotice": "Срок поста истёк. Пост в архиве.",
   "roomPostClosedByAuthorNotice": "Автор завершил пост. Пост в архиве.",
-  "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.",
+  "postArchivedComposerHint": "Пост в архиве — писать нельзя. Продолжить можно в запросе.",
   "postExpiredComposerNotice": "Срок действия поста истёк. Ответы доступны только для чтения.",
   "inviteCardTitle": "{name} зовёт вас помочь",
   "@inviteCardTitle": {

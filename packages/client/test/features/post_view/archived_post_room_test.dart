@@ -58,6 +58,7 @@ import '../../ui/effect/fake_ui_effect_port.dart';
 import '../beacon_threads/support/room_body_harness.dart';
 import '../beacon_view/beacon_view_screen_harness.dart'
     show BeaconViewHarnessRouter;
+import 'support/post_viewport_expectations.dart';
 
 const _postId = 'Bpostarchive1';
 const _rootId = 'Mpostroot001';
@@ -67,8 +68,6 @@ const _reader = Profile(id: 'Ureader', displayName: 'Мария');
 final _createdAt = DateTime.utc(2026, 10, 24, 12);
 final _now = DateTime.utc(2026, 10, 27, 12);
 
-const _archivedHint =
-    'Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.';
 const _budLabel = 'Оформить запрос';
 const _leaveLabel = 'Выйти из поста';
 const _leaveConfirm = 'Выйти';
@@ -249,6 +248,7 @@ Future<({_Router router, FakeAppNavigator navigator})> _pump(
   List<RoomMessage>? messages,
   _Membership? membership,
   FakeUiEffectPort? effects,
+  Size surface = const Size(700, 900),
 }) async {
   final getIt = GetIt.I;
   await getIt.reset();
@@ -321,7 +321,6 @@ Future<({_Router router, FakeAppNavigator navigator})> _pump(
   });
 
   final router = _Router();
-  const surface = Size(700, 900);
   await tester.binding.setSurfaceSize(surface);
   addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -335,7 +334,7 @@ Future<({_Router router, FakeAppNavigator navigator})> _pump(
         supportedLocales: L10n.supportedLocales,
         locale: locale,
         home: MediaQuery(
-          data: const MediaQueryData(size: surface),
+          data: MediaQueryData(size: surface),
           child: TenturaResponsiveScope(
             child: MultiBlocProvider(
               providers: [
@@ -449,6 +448,81 @@ final _enabledComposer = _inRoom(
 );
 
 void main() {
+  group('Read-only controls on a phone:', () {
+    for (final archive in _Archive.values) {
+      for (final (language, action) in [
+        ('en', 'Make a request'),
+        ('ru', _budLabel),
+      ]) {
+        testWidgets(
+          'a long ${archive == _Archive.closed ? 'archived' : 'expired'} '
+          'Post exposes the full notice and opens the Request composer ($language)',
+          (tester) async {
+            final (:navigator, router: _) = await _pump(
+              tester,
+              archive: archive,
+              locale: Locale(language),
+              surface: phonePostViewport,
+              messages: [
+                _msg(
+                  _rootId,
+                  _author,
+                  [
+                    for (var i = 1; i <= 36; i++) 'Stop $i: check the route.',
+                  ].join('\n'),
+                ),
+                _messages.last,
+              ],
+            );
+            void checkLayout() => expect(tester.takeException(), isNull);
+            checkLayout();
+            expect(_enabledComposer, findsNothing);
+            final l10n = L10n.of(tester.element(find.byType(BeaconRoomBody)))!;
+            final notice = find.byKey(const Key('Room.PostArchivedHint'));
+            final button = find.byKey(const Key('Room.PostArchivedBudAction'));
+            final noticeText = find.descendant(
+              of: notice,
+              matching: find.text(
+                archive == _Archive.expired
+                    ? l10n.postExpiredComposerNotice
+                    : l10n.postArchivedComposerHint,
+              ),
+              matchRoot: true,
+            );
+            final buttonText = find.descendant(
+              of: button,
+              matching: find.text(action),
+            );
+            await scrollPostUntilVisible(
+              tester,
+              phonePostViewport,
+              () =>
+                  fullyVisible(tester, notice, phonePostViewport) &&
+                  fullyVisible(tester, noticeText, phonePostViewport),
+              description: 'the full read-only notice',
+              checkFrame: checkLayout,
+            );
+            await scrollPostUntilVisible(
+              tester,
+              phonePostViewport,
+              () =>
+                  fullyVisible(tester, button, phonePostViewport) &&
+                  fullyVisible(tester, buttonText, phonePostViewport),
+              description: 'the whole "$action" button',
+              checkFrame: checkLayout,
+            );
+            await tester.tap(button);
+            await _settle(tester);
+            expect(navigator.intents, [
+              const NavIntent('createBeacon', {'parentBeaconId': _postId}),
+            ]);
+            checkLayout();
+          },
+        );
+      }
+    }
+  });
+
   group('Post Details:', () {
     for (final (locale, notice) in [
       ('en', 'This post has expired. Replies are read-only.'),
@@ -479,11 +553,12 @@ void main() {
           'запрос» instead of the composer', (tester) async {
         await _pump(tester, archive: archive);
 
+        final l10n = L10n.of(tester.element(find.byType(BeaconRoomBody)))!;
         expect(
           _inRoom(
             find.text(
               archive == _Archive.closed
-                  ? _archivedHint
+                  ? l10n.postArchivedComposerHint
                   : 'Срок действия поста истёк. Ответы доступны только для чтения.',
             ),
           ),

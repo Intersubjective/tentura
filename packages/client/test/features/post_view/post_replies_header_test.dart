@@ -13,6 +13,7 @@ import 'package:tentura/features/beacon_threads/ui/widget/room_date_separator.da
 import 'package:tentura/features/beacon_threads/ui/widget/room_message_tile.dart';
 import 'package:tentura/features/inbox/data/repository/posts_repository.dart';
 import 'package:tentura/features/post_view/ui/screen/post_view_screen.dart';
+import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura/ui/l10n/l10n_en.dart';
 
 import '../../support/phone_surface.dart';
@@ -23,6 +24,7 @@ import '../inbox/posts_tab_wire_test_support.dart' show myPostsWireRow;
 import 'post_chat_without_facts_strip_test.dart'
     show postChatHarnessId, postChatHarnessRootId, pumpPostChatScreen;
 import 'support/post_replies_header_finders.dart';
+import 'support/post_viewport_expectations.dart';
 
 const _viewer = Profile(id: roomHintWireViewerId, displayName: 'Maria');
 const _anna = Profile(id: 'Ureplyanna01', displayName: 'Anna');
@@ -36,9 +38,6 @@ const _system = Profile();
 const _expiryHintEn = 'This post has expired. Replies are read-only.';
 const _expiryHintRu =
     'Срок действия поста истёк. Ответы доступны только для чтения.';
-const _archiveHintEn =
-    "The post is archived, so you can't write here. "
-    'You can continue the conversation in a request.';
 const _closeReasons = ['expired', 'closedByAuthor', 'budded'];
 
 Map<String, dynamic> _closeNotice(String reason) => {
@@ -94,12 +93,35 @@ _openPost(
   DateTime? expiresAt,
   int? serverReplyCount,
   bool rootOnPage = true,
-  Size size = const Size(390, 844),
+  Size? size = const Size(390, 844),
+  String? rootBodyWithPhoto,
 }) async {
   final server = RoomHintWireServer()
     ..messageRows = [
       if (rootOnPage)
-        _row(postChatHarnessRootId, _rootText, 0, author: _viewer),
+        {
+          ..._row(
+            postChatHarnessRootId,
+            rootBodyWithPhoto ?? _rootText,
+            0,
+            author: _viewer,
+          ),
+          if (rootBodyWithPhoto != null)
+            'attachmentsJson': jsonEncode([
+              {
+                'id': 'Aroutephoto01',
+                'kind': BeaconRoomMessageAttachmentKind.image,
+                'position': 0,
+                'mime': 'image/jpeg',
+                'fileName': 'Bike route.jpg',
+                'sizeBytes': 2400,
+                'imageId': 'Iroutephoto01',
+                'imageAuthorId': _viewer.id,
+                'width': 400,
+                'height': 300,
+              },
+            ]),
+        },
       ...replies,
     ];
   if (serverReplyCount != null) {
@@ -140,7 +162,14 @@ _openPost(
   await _waitForRows(tester, room, server.messageRows);
   expect(server.queried, contains('RoomMessageList'));
   expect(find.byType(PostViewScreen), findsOneWidget);
-  expect(find.byType(PostRootPinCard), findsOneWidget);
+  if (rootBodyWithPhoto != null) {
+    final root = room.state.messages.singleWhere(
+      (message) => message.id == postChatHarnessRootId,
+    );
+    expect(root.attachments.single.imageId, 'Iroutephoto01');
+  } else {
+    expect(find.byType(PostRootPinCard), findsOneWidget);
+  }
   expect(messageTile(postChatHarnessRootId), findsNothing);
   if (serverReplyCount != null) {
     expect(server.queried, contains('PostSummary'));
@@ -196,6 +225,62 @@ void _expectOneLineBubble(WidgetTester tester, String id, String text) {
 }
 
 void main() {
+  group('Long Post on a short phone:', () {
+    for (final language in ['en', 'ru']) {
+      for (final replyCount in [0, 3]) {
+        testWidgets('the reply field can be seen and focused ($language, '
+            '$replyCount replies)', (tester) async {
+          await _openPost(
+            tester,
+            [
+              if (replyCount != 0) ...[
+                _row(_first, 'Ladder ready', 1),
+                _row(_second, 'Can bring it', 3),
+                _row(_third, 'See you there', 4, author: _viewer),
+              ],
+            ],
+            locale: Locale(language),
+            size: shortPostViewport,
+            rootBodyWithPhoto: postWithPhotoBody,
+          );
+          await focusPostReply(tester, shortPostViewport);
+          await expectFocusedPostHeaderCollapsesOrScrolls(tester);
+        });
+      }
+    }
+
+    testWidgets('resizing for the keyboard keeps the focused draft', (
+      tester,
+    ) async {
+      resizePostViewport(tester, phonePostViewport);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _openPost(
+        tester,
+        [],
+        locale: const Locale('ru'),
+        size: null,
+        rootBodyWithPhoto: postForKeyboardResizeBody,
+      );
+      await expectDraftSurvivesViewportResize(tester);
+    });
+
+    testWidgets(
+      'scroll to the end of the Post without losing the reply field',
+      (
+        tester,
+      ) async {
+        await _openPost(
+          tester,
+          [],
+          locale: const Locale('ru'),
+          size: shortPostViewport,
+          rootBodyWithPhoto: postWithPhotoBody,
+        );
+        await expectPostReadableWithReplyVisible(tester);
+      },
+    );
+  });
+
   group('Post Details:', () {
     for (final (locale, title, emptyLabel, hint) in [
       (
@@ -389,7 +474,8 @@ void main() {
           expiresAt: _pastDeadline,
         );
         expect(_closedNotice, findsOneWidget);
-        _expectReadOnlyHint(tester, _archiveHintEn);
+        final l10n = L10n.of(tester.element(_archivedHint))!;
+        _expectReadOnlyHint(tester, l10n.postArchivedComposerHint);
       });
     }
   });

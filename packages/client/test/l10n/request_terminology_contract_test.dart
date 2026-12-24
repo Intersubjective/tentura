@@ -156,4 +156,79 @@ void main() {
       expect(ru.toLowerCase(), isNot(contains('разговор')), reason: key);
     }
   });
+
+  group('Read-only Post copy:', () {
+    const title = 'Ladder';
+    final en = L10nEn();
+    final ru = L10nRu();
+    for (final (language, arb, archive, closed) in [
+      (
+        'en',
+        enArb,
+        en.postArchivedComposerHint,
+        en.roomPostClosedNotice(title),
+      ),
+      (
+        'ru',
+        ruArb,
+        ru.postArchivedComposerHint,
+        ru.roomPostClosedNotice(title),
+      ),
+    ]) {
+      final russian = language == 'ru';
+      final forbidden = russian
+          ? RegExp('разговор|(?:^|[^а-яё])чат', caseSensitive: false)
+          : RegExp(r'\b(?:conversation|chat)', caseSensitive: false);
+      void expectPostAndRequest(String copy) {
+        final lowercase = copy.toLowerCase();
+        expect(lowercase, contains(russian ? 'пост' : 'post'));
+        expect(lowercase, contains(russian ? 'запрос' : 'request'));
+        expect(copy, isNot(matches(forbidden)));
+      }
+
+      test('archive hint explains why and where to continue ($language)', () {
+        expect(archive, arb['postArchivedComposerHint']);
+        expectPostAndRequest(archive);
+        final copy = archive.toLowerCase();
+        expect(copy, contains(russian ? 'архив' : 'archiv'));
+        // A no-writing expression must relate the restriction to writing or
+        // replying, not just put unrelated words somewhere in the hint.
+        final write = russian
+            ? '(?:писа|напиш|ответ)'
+            : '(?:writ|posting|repl)';
+        final restriction = russian
+            ? '(?:нельзя|невозмож|недоступ|запрещ|не (?:мож|принима|получ))'
+            : '(?:can.t|cannot|no longer|not |no |disabled|closed to)';
+        final readOnly = russian ? 'только для чтени' : 'read.only';
+        expect(
+          copy,
+          matches(
+            '$readOnly|$restriction[^.!?]*$write|$write[^.!?]*$restriction',
+          ),
+        );
+        final continuation = russian
+            ? '(?:продолж|дальше|перей|переход|перен|возобнов)'
+            : '(?:continu|resume|carry on|keep|pick up|move|go to)';
+        final request = russian ? 'запрос' : 'request';
+        expect(
+          copy,
+          matches(
+            '$continuation[^.!?]*$request|$request[^.!?]*$continuation',
+          ),
+        );
+      });
+
+      test('closed notice names the destination Request ($language)', () {
+        final template = arb['roomPostClosedNotice'] as String;
+        expect(template, contains('{title}'));
+        expect(closed, template.replaceAll('{title}', title));
+        expectPostAndRequest(closed);
+        expect(
+          closed.toLowerCase(),
+          matches(russian ? '(?:закры|заверш)' : r'\b(?:clos|end|finish)'),
+        );
+        expect(closed, contains(title));
+      });
+    }
+  });
 }

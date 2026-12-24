@@ -8858,7 +8858,7 @@
       }
     }
   },
-  "roomPostClosedNotice": "The post is closed. The conversation continues in the request «{title}».",
+  "roomPostClosedNotice": "The post is closed. Continue in the request «{title}».",
   "@roomPostClosedNotice": {
     "description": "Post room notice once the Post was closed by budding a Request.",
     "placeholders": {
@@ -8883,7 +8883,7 @@
   "@roomPostClosedByAuthorNotice": {
     "description": "Post room notice once the author closed the Post early."
   },
-  "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue the conversation in a request.",
+  "postArchivedComposerHint": "The post is archived, so you can't write here. You can continue in a request.",
   "postExpiredComposerNotice": "This post has expired. Replies are read-only.",
   "@postArchivedComposerHint": {
     "description": "Archived Post room: shown instead of the composer, above the «Make a request» button."

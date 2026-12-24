@@ -363,16 +363,13 @@ void main() {
       'stays', (tester) async {
     await _pump(tester, viewer: _reader, status: BeaconStatus.closed);
 
+    final l10n = L10n.of(tester.element(find.byType(BeaconRoomBody)))!;
     expect(
-      find.text(
-        'Пост закрыт. Разговор продолжается в запросе «Велопрогулка в субботу».',
-      ),
+      find.text(l10n.roomPostClosedNotice('Велопрогулка в субботу')),
       findsOneWidget,
     );
     expect(
-      find.text(
-        'Пост в архиве — писать нельзя. Продолжить разговор можно в запросе.',
-      ),
+      find.text(l10n.postArchivedComposerHint),
       findsOneWidget,
     );
     expect(_forwardButton, findsNothing);
