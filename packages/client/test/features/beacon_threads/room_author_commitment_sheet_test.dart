@@ -136,6 +136,27 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Refs #1657a: role placeholder stays inside avatar gutter ru', (
+    tester,
+  ) async {
+    await pumpTile(
+      tester,
+      participants: [
+        _participant(
+          helpType: '["transport"]',
+          roleLabel: '',
+          offerNote: 'На месте.',
+        ),
+      ],
+    );
+    final label = find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs));
+    final avatar = find.byType(TenturaAvatar).first;
+    expect(
+      tester.getSize(label).width,
+      lessThanOrEqualTo(tester.getSize(avatar).width + 1),
+    );
+  });
+
   testWidgets(
     'group-end incoming tile shows role placeholder, not capability glyphs',
     (tester) async {
@@ -170,7 +191,9 @@ void main() {
       ],
     );
 
-    await tester.tap(find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs)));
+    await tester.tap(
+      find.byKey(TestIds.key(TestIds.roomAuthorCommitmentGlyphs)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Alex River'), findsWidgets);
