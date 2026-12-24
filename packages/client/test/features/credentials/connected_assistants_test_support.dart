@@ -489,6 +489,7 @@ class GrantServer {
   bool rejectUndo = false;
   bool agentApiAvailable = true;
   bool signedIn = true;
+  List<Map<String, Object?>>? authoredRequests;
   final mutations = <String>[];
   bool returnNullEmailExplainerDismissal = false;
   int nullEmailExplainerReplies = 0;
@@ -749,6 +750,24 @@ class GrantServer {
           return null;
         }
         return false;
+      case 'beacon' when authoredRequests != null:
+        return switch (field.alias?.value) {
+          'authoredNonArchived' => authoredRequests,
+          'obligationBeacons' => <Object>[],
+          _ => null,
+        };
+      case 'beacon_help_offer'
+          when authoredRequests != null &&
+              field.alias?.value == 'helpOfferedNonArchived':
+      case 'beacon_archived'
+          when authoredRequests != null &&
+              field.alias?.value == 'archivedIdHints':
+      case 'myWorkAttention' ||
+              'myWorkLastActivityEvent' ||
+              'InboxRoomContextBatch' ||
+              'beaconDisplayStatuses'
+          when authoredRequests != null:
+        return <Object>[];
       case 'liveObligationBeacons':
         return <String>[];
       case '__typename':

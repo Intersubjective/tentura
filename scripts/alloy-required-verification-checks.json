@@ -10,5 +10,10 @@
       "1",
       "test/data/repository/constellation_field_repository_pg_test.dart"
     ]
+  },
+  "tentura-y05fe": {
+    "cwd": ".",
+    "executor": "scripts/run-alloy-pass-gate-tentura-y05fe.sh",
+    "argv": []
   }
 }

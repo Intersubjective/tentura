@@ -278,6 +278,7 @@ Future<void> _showMyWorkFilterSort(BuildContext context) async {
   if (context.windowClass == WindowClass.compact) {
     apply = await showTenturaAdaptiveSheet<VoidCallback>(
       context: context,
+      useRootNavigator: true,
       useBottomSafeArea: true,
       builder: (context) => TenturaSheetBody(
         header: TenturaSheetHeader(

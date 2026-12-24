@@ -79,17 +79,18 @@ final class FeedbackPromptCase {
   }
 
   /// Takes back [actionId] while the window is open. False when it is too late
-  /// or another choice has been made since.
+  /// or another choice has been made since. An action that this card never had
+  /// is "not found", whoever it belongs to.
   Future<bool> undo({
     required String accountId,
     required String cardId,
     required String actionId,
   }) => _withCard(accountId, cardId, (prompt) async {
-    final action = await _prompts.findAction(prompt, id: actionId);
+    final action =
+        await _prompts.findAction(prompt, id: actionId) ??
+        (throw const IdNotFoundException());
     final now = clock.now().toUtc();
-    if (action == null || now.isAfter(action.at.add(feedbackUndoWindow))) {
-      return false;
-    }
+    if (now.isAfter(action.at.add(feedbackUndoWindow))) return false;
     if (action.undone) return !prompt.putAway;
     await _prompts.undo(prompt, actionId: action.id, at: now);
     return true;

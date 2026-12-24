@@ -85,7 +85,11 @@ Finder _titleText(String text) => find.descendant(
   matching: find.text(text),
 );
 
-void _expectFullTitle(WidgetTester tester, String fullText) {
+void _expectTitle(
+  WidgetTester tester,
+  String fullText, {
+  bool allowEllipsis = false,
+}) {
   final title = _titleText(fullText);
   expect(title, findsOneWidget);
   expect(
@@ -94,30 +98,72 @@ void _expectFullTitle(WidgetTester tester, String fullText) {
   );
   final paragraph = tester.renderObject<RenderParagraph>(title);
   expect(paragraph.text.toPlainText(), fullText);
-  expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
-  expect(paragraph.didExceedMaxLines, isFalse);
+  final truncated = paragraph.didExceedMaxLines;
+  if (allowEllipsis && truncated) {
+    expect(
+      paragraph.overflow,
+      TextOverflow.ellipsis,
+      reason: 'Truncated «$fullText» must end with an ellipsis, not a cut',
+    );
+    final marker = TextPainter(
+      text: TextSpan(text: '…', style: paragraph.text.style),
+      textDirection: paragraph.textDirection,
+      textScaler: paragraph.textScaler,
+      locale: paragraph.locale,
+    )..layout();
+    final markerWidth = marker.width;
+    marker.dispose();
+    expect(paragraph.size.width, greaterThanOrEqualTo(markerWidth));
+  } else {
+    expect(truncated, isFalse, reason: '«$fullText» must be shown in full');
+  }
   final bar = tester.getRect(find.byType(TenturaTopBar));
   expect(titleFits(tester, title, bar), isTrue);
-  // No glyph runs past the title box, under the toolbar icons.
+  final titleRect = tester.getRect(title);
+  expect(titleRect.width, closeTo(paragraph.size.width, 0.01));
+  expect(titleRect.height, closeTo(paragraph.size.height, 0.01));
+
+  // Check visible letter boxes, including any prefix of the ellipsized word.
+  // Looking up the entire word at once can miss letters at a truncation edge.
+  final lineTops = <double>{};
   var offset = 0;
   for (final word in fullText.split(' ')) {
-    final boxes = paragraph.getBoxesForSelection(
-      TextSelection(baseOffset: offset, extentOffset: offset + word.length),
-    );
-    expect(
-      boxes.map((box) => box.top).toSet(),
-      hasLength(1),
-      reason: '«$word» must not break in the middle',
-    );
-    for (final box in boxes) {
-      expect(box.right, lessThanOrEqualTo(paragraph.size.width + 0.5));
+    final wordTops = <double>{};
+    for (var i = 0; i < word.length; i++) {
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: offset + i, extentOffset: offset + i + 1),
+      );
+      if (!truncated) {
+        expect(boxes, isNotEmpty, reason: 'No letter of «$word» may disappear');
+      }
+      for (final box in boxes) {
+        wordTops.add(box.top);
+        expect(box.left, greaterThanOrEqualTo(-0.5));
+        expect(box.right, lessThanOrEqualTo(paragraph.size.width + 0.5));
+        expect(box.top, greaterThanOrEqualTo(-0.5));
+        expect(box.bottom, lessThanOrEqualTo(paragraph.size.height + 0.5));
+      }
     }
+    expect(
+      wordTops.length,
+      lessThanOrEqualTo(1),
+      reason: '«$word» must not break in the middle between lines',
+    );
+    lineTops.addAll(wordTops);
     offset += word.length + 1;
   }
+  if (!allowEllipsis) {
+    expect(lineTops.length, lessThanOrEqualTo(2));
+  }
+  final context = tester.element(title);
   final expectedSize = TenturaText.titleLarge(
-    Theme.of(tester.element(title)).colorScheme.onSurface,
-  ).fontSize;
+    Theme.of(context).colorScheme.onSurface,
+  ).fontSize!;
   expect(paragraph.text.style?.fontSize, expectedSize);
+  expect(
+    paragraph.textScaler.scale(expectedSize),
+    MediaQuery.textScalerOf(context).scale(expectedSize),
+  );
 }
 
 /// Pumps the real screen, so its own title and toolbar height are under test.
@@ -164,10 +210,51 @@ Future<_StubGraphCubit> _pumpScreen(
 
 const _overflowKey = Key('invite_genealogy.toolbar.overflow');
 
+List<Finder> _primaryControls() => [
+  find.byKey(TestIds.key(TestIds.graphBack)),
+  find.byKey(TestIds.key(TestIds.graphFit)),
+  find.byKey(_overflowKey),
+];
+
 void main() {
   setUpAll(loadBundledBodyFont);
 
   group('Invite genealogy toolbar', () {
+    for (final (view, targetId, text) in [
+      ('own tree', null, 'Дерево приглашений'),
+      ('shared lineage', 'Uother', 'Общая линия приглашений'),
+    ]) {
+      testWidgets(
+        'RU 320×568 $view title fits or ends with an ellipsis',
+        (tester) async {
+          await _pumpScreen(
+            tester,
+            targetId: targetId,
+            surface: const Size(320, 568),
+          );
+          _expectTitle(tester, text, allowEllipsis: true);
+
+          final title = tester.getRect(_titleText(text));
+          final leading = find.descendant(
+            of: find.byType(TenturaTopBar),
+            matching: find.byIcon(Icons.arrow_back),
+          );
+          expect(
+            title.left,
+            greaterThanOrEqualTo(tester.getRect(leading).right),
+          );
+          for (final control in _primaryControls()) {
+            expect(control.hitTestable(), findsOneWidget);
+            expect(
+              title.right,
+              lessThanOrEqualTo(tester.getRect(control).left),
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     for (final (view, targetId) in [('author', null), ('between', 'Uother')]) {
       testWidgets(
         'RU 375×667 $view view: full title beside the primary icons',
@@ -177,14 +264,10 @@ void main() {
           final text = targetId == null
               ? l10n.showInviteGenealogy
               : l10n.inviteGenealogyBetweenTitle;
-          _expectFullTitle(tester, text);
+          _expectTitle(tester, text);
 
           final title = tester.getRect(_titleText(text));
-          for (final control in [
-            find.byKey(TestIds.key(TestIds.graphBack)),
-            find.byKey(TestIds.key(TestIds.graphFit)),
-            find.byKey(_overflowKey),
-          ]) {
+          for (final control in _primaryControls()) {
             expect(control.hitTestable(), findsOneWidget);
             final rect = tester.getRect(control);
             expect(rect.left, greaterThanOrEqualTo(title.right - 0.5));
@@ -201,7 +284,7 @@ void main() {
       ) async {
         final l10n = L10nRu();
         await _pumpScreen(tester, targetId: targetId, textScale: 1.3);
-        _expectFullTitle(
+        _expectTitle(
           tester,
           targetId == null
               ? l10n.showInviteGenealogy

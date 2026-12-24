@@ -19,6 +19,7 @@ final class QueryStatement extends GqlNodeBase {
 
   static final _subjectId = InputFieldString(fieldName: 'subjectId');
   static final _revisionId = InputFieldString(fieldName: 'revisionId');
+  static final _responseId = InputFieldString(fieldName: 'responseId');
 
   static final _ownStatement = GraphQLObjectType('OwnStatement', null)
     ..fields.addAll([
@@ -49,6 +50,15 @@ final class QueryStatement extends GqlNodeBase {
       field('decision', graphQLString),
     ]);
 
+  static final _statementResponse = GraphQLObjectType('StatementResponse', null)
+    ..fields.addAll([
+      field('revisionId', graphQLString.nonNullable()),
+      field('subjectId', graphQLString.nonNullable()),
+      field('text', graphQLString.nonNullable()),
+      field('decision', graphQLString.nonNullable()),
+      field('note', graphQLString.nonNullable()),
+    ]);
+
   static List<GraphQLObjectField<dynamic, dynamic>> get _visibleFields => [
     field('statementId', graphQLString.nonNullable()),
     field('revisionId', graphQLString.nonNullable()),
@@ -64,6 +74,7 @@ final class QueryStatement extends GqlNodeBase {
     sharedRequests,
     reviewList,
     reviewDetail,
+    responseDetail,
     profileList,
     profileDetail,
   ];
@@ -123,6 +134,27 @@ final class QueryStatement extends GqlNodeBase {
         revisionId: _revisionId.fromArgsNonNullable(args),
       ),
     ),
+  );
+
+  /// The return note on a statement by the signed-in author, with the wording
+  /// that was reviewed. Takes the ID of its Activity item or of the revision.
+  GraphQLObjectField<dynamic, dynamic> get responseDetail => GraphQLObjectField(
+    'statementResponseDetail',
+    _statementResponse.nonNullable(),
+    arguments: [_responseId.field],
+    resolve: (_, args) async {
+      final response = await _reviewCase.openResponse(
+        viewerId: getCredentials(args).sub,
+        responseId: _responseId.fromArgsNonNullable(args),
+      );
+      return {
+        'revisionId': response.revisionId,
+        'subjectId': response.subjectId,
+        'text': response.text,
+        'decision': response.outcome.name,
+        'note': response.note,
+      };
+    },
   );
 
   GraphQLObjectField<dynamic, dynamic> get profileList => GraphQLObjectField(
