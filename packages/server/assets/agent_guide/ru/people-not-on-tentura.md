@@ -62,7 +62,7 @@
 - `tentura_phantom_add_to_my_map`: скопировать только отображаемое имя в новую личную запись.
 - `tentura_phantom_invite_from_shared`: скопировать имя и подготовить личную ссылку для копии.
 - `tentura_phantom_hide`: скрыть общую запись только на своей карте.
-- `tentura_phantom_hidden_entries`: посмотреть скрытые записи.
+- `tentura_phantom_hidden_entries`: посмотреть общие записи, которые вы скрыли.
 - `tentura_phantom_unhide`: снова показать скрытую запись.
 - `tentura_phantom_request_removal`: попросить владельца удалить запись. Не повторяйте просьбу.
 

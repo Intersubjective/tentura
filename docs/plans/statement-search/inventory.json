@@ -1455,6 +1455,7 @@
     {"category": "tests", "path": "packages/server/test/agent/evals/todos_to_requests_db_grader_pg_test.dart", "symbol": "primary_need", "owner": "X06", "decision": "remove", "hits": 2},
     {"category": "tests", "path": "packages/server/test/agent/mcp/agent_guide_files_test.dart", "symbol": "tentura_person_tag_evidence", "owner": "X04", "decision": "remove", "hits": 5},
     {"category": "tests", "path": "packages/server/test/agent/mcp/field_tags_legacy_contract.json", "symbol": "tentura_person_tag_evidence", "owner": "X04", "decision": "remove", "hits": 1},
+    {"category": "tests", "path": "packages/server/test/agent/mcp/legacy_payload_contract.json", "symbol": "tentura_person_tag_evidence", "owner": "X04", "decision": "remove", "hits": 210},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_account_security_exclusions_pg_test.dart", "symbol": "tentura_seed_routing_attestation", "owner": "X04", "decision": "remove", "hits": 3},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_candidate_assess_pg_test.dart", "symbol": "_helpTypes", "owner": "X04", "decision": "remove", "hits": 7},
     {"category": "tests", "path": "packages/server/test/agent/mcp/mcp_capability_labels_pg_test.dart", "symbol": "phantomCapabilityLabelsSet", "owner": "X04", "decision": "remove", "hits": 8},

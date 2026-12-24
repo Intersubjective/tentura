@@ -348,6 +348,150 @@ VALUES (@id, @member, @role, @access)
     );
 
     test(
+      'a full expansion returns the core and exactly the advertised sections',
+      () async {
+        const sections = [..._sections, 'activity'];
+        final access = await token(author);
+        final state = listedMcpTools(
+          await listMcpTools(harness.probe, access),
+        ).singleWhere((tool) => tool['name'] == _tool);
+        final fields =
+            (state['inputSchema']! as JsonObject)['properties']! as JsonObject;
+        final expand = fields['expand']! as JsonObject;
+        expect(
+          (expand['items']! as JsonObject)['enum'],
+          unorderedEquals(sections),
+        );
+        final outputs =
+            (state['outputSchema']! as JsonObject)['properties']! as JsonObject;
+        expect(
+          outputs.keys.where((key) => !_core.contains(key)),
+          unorderedEquals(sections),
+        );
+        for (final viewer in [author, await admit()]) {
+          final output = await read(await token(viewer), expand: sections);
+          expect(output.keys, unorderedEquals([..._core, ...sections]));
+          expect(_page(output, 'activity')['nextCursor'], isNull);
+        }
+      },
+    );
+
+    group('permissions predict the outcome of the documented tools', () {
+      const tools = {
+        'forward': 'tentura_request_share',
+        'edit': 'tentura_request_update',
+        'close': 'tentura_request_close',
+      };
+      for (final (label, isAuthor, status, expected) in const [
+        ('author', true, BeaconStatus.open, {'edit', 'close', 'forward'}),
+        ('admitted helper', false, BeaconStatus.open, {'forward'}),
+        (
+          'author of a cancelled Request',
+          true,
+          BeaconStatus.cancelled,
+          <String>{},
+        ),
+      ]) {
+        test(label, () async {
+          request = generateId('B');
+          await harness.oauth.query(
+            '''
+INSERT INTO public.beacon
+  (id, user_id, title, description, kind, status, published_at)
+VALUES (@id, @author, 'Plant the garden', 'Bring tools and seedlings.', 0,
+        @status, now())
+''',
+            {
+              'id': request,
+              'author': author,
+              'status': status.smallintValue,
+            },
+          );
+          final helper = await admit();
+          final user = isAuthor ? author : helper;
+          final recipient = await people.createUser('Another gardener');
+          await people.voteFor(user, recipient);
+          await people.voteFor(recipient, user);
+          await harness.oauth.query('DELETE FROM public.oauth_authorize_tx');
+          final access = await people.token(
+            user,
+            scopes: ['tentura.read', 'requests.write'],
+          );
+          final permissions =
+              (await read(
+                    access,
+                    expand: ['permissions'],
+                  ))['permissions']!
+                  as List<Object?>;
+          expect(permissions, unorderedEquals(expected));
+
+          Future<List<Object?>> stored() async => (await harness.oauth.query(
+            '''
+SELECT title, description, status,
+       (SELECT count(*) FROM public.beacon_forward_edge WHERE beacon_id = b.id)
+FROM public.beacon b WHERE id = @id
+''',
+            {'id': request},
+          )).single.toList();
+
+          // Close last: it ends the state the other two need.
+          for (final MapEntry(key: permission, value: tool) in tools.entries) {
+            final arguments = <String, Object?>{
+              'request_id': request,
+              'operation_id': 'probe-$permission',
+              if (permission == 'edit') 'title': 'Plant the garden on Sunday',
+              if (permission == 'forward') 'recipients': [recipient],
+            };
+            final before = await stored();
+            Future<JsonObject> attempt({bool confirm = false}) async {
+              final response = await callPeopleReadTool(harness, access, tool, {
+                ...arguments,
+                if (confirm) 'confirm': true,
+              });
+              expect(response.statusCode, 200, reason: response.body);
+              return jsonDecode(response.body) as JsonObject;
+            }
+
+            var envelope = await attempt();
+            if (envelope['result'] case {
+              'structuredContent': {'code': 'confirmation_required'},
+            }) {
+              expect(await stored(), before, reason: '$tool before approval');
+              envelope = await attempt(confirm: true);
+            }
+            final result = envelope['result'] as JsonObject?;
+            final after = await stored();
+            if (permissions.contains(permission)) {
+              expect(result, isNotNull, reason: '$tool: $envelope');
+              expect(result!['isError'], isNot(true), reason: '$tool: $result');
+              switch (permission) {
+                case 'edit':
+                  expect(after.first, 'Plant the garden on Sunday');
+                case 'forward':
+                  expect(after.last, (before.last! as int) + 1);
+                case 'close':
+                  expect(after[2], isNot(BeaconStatus.open.smallintValue));
+              }
+            } else {
+              expect(
+                result == null || result['isError'] == true,
+                isTrue,
+                reason: '$tool succeeded without `$permission`: $envelope',
+              );
+              expect(after, before, reason: '$tool changed the Request');
+              if (permission == 'forward' && result != null) {
+                expect(
+                  result['structuredContent'],
+                  isNot(containsPair('delivered', isNotEmpty)),
+                );
+              }
+            }
+          }
+        });
+      }
+    });
+
+    test(
       'refuses unknown expansions without returning partial state',
       () async {
         final access = await token(author);

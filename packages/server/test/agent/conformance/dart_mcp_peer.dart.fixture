@@ -5,7 +5,17 @@ import 'package:dart_mcp/client.dart';
 import 'package:dart_mcp/streamable_http.dart';
 
 Future<void> main(List<String> args) async {
-  final [endpoint, toolName, mode] = args;
+  final [endpoint, toolName, mode, ...rest] = args;
+  final arguments = rest.isEmpty
+      ? null
+      : switch (jsonDecode(rest.single)) {
+          final Map<String, Object?> object => object,
+          final other => throw ArgumentError.value(
+            other,
+            'tool arguments',
+            'Expected a JSON object',
+          ),
+        };
   final client = MCPClient(
     Implementation(name: 'Tentura conformance peer', version: '1.0'),
   );
@@ -32,7 +42,9 @@ Future<void> main(List<String> args) async {
         : toolName;
     CallToolResult? result;
     try {
-      result = await server.callTool(CallToolRequest(name: target));
+      result = await server.callTool(
+        CallToolRequest(name: target, arguments: arguments),
+      );
     } on Exception catch (error) {
       if (mode == 'allow') rethrow;
       output['error'] = error.toString();

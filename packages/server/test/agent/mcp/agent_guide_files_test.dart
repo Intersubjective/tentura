@@ -9,12 +9,14 @@ import 'package:test/test.dart';
 
 import 'mcp_coverage_fixture.dart' show InventoryJson, inventoryRows, names;
 import 'mcp_network_tools.dart' show networkReads;
+import 'mcp_parity_fixture.dart' show legacySchemaSnapshot;
 import 'mcp_phantom_lifecycle_tools.dart';
 
 const _guidePath = 'packages/server/assets/agent_guide';
 const _scriptPath = 'scripts/check-user-facing-terminology.sh';
 
 void main() {
+  completeSurfaceGuideTests();
   networkGuideTests();
   fieldAndTagsGuideTests();
   personalKnowledgeGuideTests();
@@ -979,5 +981,312 @@ void networkGuideTests() {
         );
       },
     );
+  }
+}
+
+/// Tools whose guide entry carries a complete call example.
+const _exampleTools = [
+  'tentura_attention_ack',
+  'tentura_candidate_assess',
+  'tentura_connect',
+  'tentura_disconnect',
+  'tentura_offer_withdraw',
+  'tentura_overview',
+  'tentura_request_update',
+  'tentura_requests_list',
+];
+
+/// The frozen schemas mcp_parity_ci_pg_test.dart proves equal to tools/list.
+Map<String, InventoryJson> _frozenInputs() {
+  final snapshot =
+      jsonDecode(File(legacySchemaSnapshot).readAsStringSync())
+          as InventoryJson;
+  return {
+    for (final MapEntry(:key, :value)
+        in (snapshot['tools']! as InventoryJson).entries)
+      key: (value! as InventoryJson)['inputSchema']! as InventoryJson,
+  };
+}
+
+/// Paragraphs, list items and table rows: what a reader takes in at once.
+List<String> _guideBlocks(String page) => page
+    .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*|]|\d+\.)\s?)'))
+    .where((block) => block.trim().isNotEmpty)
+    .toList();
+
+/// Whether [block] explains something in [lang] beyond names and code.
+bool _hasProse(String block, String lang) =>
+    RegExp(lang == 'ru' ? '[а-яё]{2,}' : '[a-z]{2,}', caseSensitive: false)
+        .allMatches(
+          block
+              .replaceAll(RegExp(r'```[\s\S]*?```|`[^`]*`'), ' ')
+              .replaceAll(RegExp(r'\b\w*_\w*\b'), ' '),
+        )
+        .length >=
+    4;
+
+/// Every `action` argument in [schema], with its allowed values.
+Iterable<String> _actionValues(Object? schema) sync* {
+  if (schema is List) {
+    for (final entry in schema) {
+      yield* _actionValues(entry);
+    }
+  } else if (schema is InventoryJson) {
+    if (schema['properties'] case {
+      'action': {'enum': final List<Object?> values},
+    }) {
+      yield* values.cast<String>();
+    }
+    for (final entry in schema.values) {
+      yield* _actionValues(entry);
+    }
+  }
+}
+
+/// JSON objects of arguments, each under the last tool named before it.
+Map<String, List<InventoryJson>> _callExamples(String page) {
+  final examples = <String, List<InventoryJson>>{};
+  final tools = RegExp(r'\btentura_\w+').allMatches(page).toList();
+  var at = page.indexOf('{');
+  while (at >= 0) {
+    final end = _jsonEnd(page, at);
+    Object? value;
+    if (end != null) {
+      try {
+        value = jsonDecode(page.substring(at, end));
+      } on FormatException {
+        // Shorthand such as `{kind, id}` is not a call example.
+      }
+    }
+    final named = tools.where((tool) => tool.end <= at);
+    if (value is InventoryJson && named.isNotEmpty) {
+      examples.putIfAbsent(named.last[0]!, () => []).add(value);
+      at = page.indexOf('{', end!);
+    } else {
+      at = page.indexOf('{', at + 1);
+    }
+  }
+  return examples;
+}
+
+int? _jsonEnd(String text, int start) {
+  var depth = 0;
+  var quoted = false;
+  for (var i = start; i < text.length; i++) {
+    final char = text[i];
+    if (quoted) {
+      if (char == r'\') {
+        i++;
+      } else if (char == '"') {
+        quoted = false;
+      }
+    } else if (char == '"') {
+      quoted = true;
+    } else if (char == '{') {
+      depth++;
+    } else if (char == '}' && --depth == 0) {
+      return i + 1;
+    }
+  }
+  return null;
+}
+
+/// Why the server would refuse [arguments], checking the keywords these
+/// tools' input schemas use.
+List<String> _argumentErrors(InventoryJson arguments, InventoryJson schema) {
+  final fields =
+      schema['properties'] as InventoryJson? ?? const <String, Object?>{};
+  return [
+    for (final name in schema['required'] as List<Object?>? ?? const [])
+      if (!arguments.containsKey(name)) 'missing $name',
+    for (final MapEntry(key: name, :value) in arguments.entries)
+      if (fields[name] case final InventoryJson field) ...[
+        if (field['enum'] case final List<Object?> allowed
+            when !allowed.contains(value))
+          '$name: $value is not one of $allowed',
+        if (!switch (field['type']) {
+          'string' => value is String,
+          'integer' => value is int,
+          'boolean' => value is bool,
+          'array' => value is List,
+          _ => true,
+        })
+          '$name: $value is not a ${field['type']}',
+      ] else
+        'unknown $name',
+  ];
+}
+
+void completeSurfaceGuideTests() {
+  for (final lang in ['en', 'ru']) {
+    group('Complete tool guidance in $lang', () {
+      late Map<String, InventoryJson> inputs;
+      late List<String> pages;
+      late String requests;
+      setUp(() {
+        inputs = _frozenInputs();
+        pages = [
+          for (final file in _guideFiles(lang)) file.readAsStringSync(),
+        ];
+        requests = File(
+          'assets/agent_guide/$lang/requests.md',
+        ).readAsStringSync();
+      });
+
+      test('every tool is explained in words', () {
+        final blocks = pages.expand(_guideBlocks).toList();
+        expect([
+          for (final tool in inputs.keys)
+            if (!blocks.any(
+              (block) =>
+                  RegExp('\\b$tool\\b').hasMatch(block) &&
+                  _hasProse(block, lang),
+            ))
+              tool,
+        ], isEmpty);
+      });
+
+      test('every action value is explained on a page about its tool', () {
+        final unexplained = <String>[];
+        var checked = 0;
+        for (final MapEntry(key: tool, value: input) in inputs.entries) {
+          final blocks = pages
+              .where((page) => RegExp('\\b$tool\\b').hasMatch(page))
+              .expand(_guideBlocks)
+              .toList();
+          for (final action in _actionValues(input)) {
+            checked++;
+            final named = RegExp('\\b$action\\b');
+            if (!blocks.any(
+              (block) => named.hasMatch(block) && _hasProse(block, lang),
+            )) {
+              unexplained.add('$tool $action');
+            }
+          }
+        }
+        expect(checked, isPositive);
+        expect(unexplained, isEmpty);
+      });
+
+      test('names only tools and prompts that exist', () {
+        final known = {...inputs.keys, ...loadMcpAgentGuide().prompts.keys};
+        expect(
+          {
+            for (final page in pages)
+              for (final match in RegExp(r'\btentura_\w+').allMatches(page))
+                match[0]!,
+          }.difference(known),
+          isEmpty,
+        );
+      });
+
+      for (final tool in _exampleTools) {
+        test('$tool has a call example the server accepts', () {
+          final examples = [
+            for (final page in pages) ...?_callExamples(page)[tool],
+          ];
+          expect(examples, isNotEmpty, reason: 'No JSON arguments for $tool');
+          for (final example in examples) {
+            expect(
+              _argumentErrors(example, inputs[tool]!),
+              isEmpty,
+              reason: '$tool $example',
+            );
+          }
+          if (tool == 'tentura_offer_withdraw') {
+            expect(examples, everyElement(contains('operation_id')));
+          }
+          if (tool == 'tentura_request_update') {
+            // The Request ID alone changes nothing and is refused.
+            expect(
+              examples,
+              everyElement(
+                anyOf(
+                  contains('title'),
+                  contains('description'),
+                  contains('status'),
+                ),
+              ),
+            );
+          }
+        });
+      }
+
+      test('Request state guidance lists every section it can return', () {
+        final expand =
+            (inputs['tentura_request_state']!['properties']!
+                    as InventoryJson)['expand']!
+                as InventoryJson;
+        final sections =
+            ((expand['items']! as InventoryJson)['enum']! as List<Object?>)
+                .cast<String>();
+        expect(
+          sections,
+          unorderedEquals([
+            'requirements',
+            'media',
+            'timing',
+            'obligations',
+            'permissions',
+            'links',
+            'activity',
+          ]),
+        );
+        expect(
+          _guideBlocks(requests),
+          anyElement(
+            allOf([
+              contains('tentura_request_state'),
+              contains('`expand`'),
+              for (final section in sections) contains('`$section`'),
+            ]),
+          ),
+        );
+      });
+
+      test('no section is said to be filled in a later version', () {
+        final promise = RegExp(
+          lang == 'en'
+              ? r'\b(?:later|future|upcoming|next|newer)\s+(?:versions?|releases?)\b'
+              : '(?:следующ|будущ|поздн|нов)[а-яё]* (?:верси|выпуск|релиз)[а-яё]*',
+          caseSensitive: false,
+        );
+        expect(
+          _guideBlocks(requests)
+              .where((block) => block.contains('tentura_request_state'))
+              .expand((block) => block.split(RegExp(r'(?<=[.!?])\s+')))
+              .where(promise.hasMatch),
+          isEmpty,
+        );
+      });
+
+      test('each permission is paired with the tool it allows', () {
+        const pairs = {
+          'edit': 'tentura_request_update',
+          'close': 'tentura_request_close',
+          'forward': 'tentura_request_share',
+        };
+        // Sentences and list items; one may pair several, in the same order.
+        final units = _guideBlocks(
+          requests,
+        ).expand((block) => block.split(RegExp(r'(?<=[.!?;])\s+'))).toList();
+        List<String> ordered(String unit, Iterable<String> names) =>
+            names.where((name) => unit.contains('`$name`')).toList()..sort(
+              (a, b) => unit.indexOf('`$a`').compareTo(unit.indexOf('`$b`')),
+            );
+        for (final MapEntry(key: permission, value: tool) in pairs.entries) {
+          expect(
+            units.where((unit) {
+              final permissions = ordered(unit, pairs.keys);
+              return permissions.contains(permission) &&
+                  ordered(unit, pairs.values).join(' ') ==
+                      permissions.map((name) => pairs[name]).join(' ');
+            }),
+            isNotEmpty,
+            reason: 'Pair `$permission` with $tool',
+          );
+        }
+      });
+    });
   }
 }

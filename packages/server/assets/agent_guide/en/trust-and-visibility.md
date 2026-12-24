@@ -4,6 +4,8 @@ Connections express who you know. Visibility between people is mutual where Tent
 
 Forwarding lets someone see the Request and decide whether to offer help. Admission to the discussion is a separate decision. Connect only to a person the user has chosen and can already see. An email match alone never authorizes a connection.
 
+With `trust.write`, `tentura_connect` records that the user trusts one person they chose and can already see. Example: `{"person_id": "U0a1b2c3d4e5f", "operation_id": "connect-1"}`. `tentura_disconnect` takes that trust back and may change whom each of them can see or reach. Explain this and ask first. Example: `{"person_id": "U0a1b2c3d4e5f", "operation_id": "disconnect-1"}`. If the server returns `confirmation_required`, ask the user, then repeat the same arguments with `confirm: true`.
+
 ## Check reach and shared work
 
 Use `tentura_person_explain_reachability` with `person_id` to check whether a person is reachable for forwarding. `reasons` can show mutual visibility, shared active Requests and up to 20 visible mutual connections. `n` counts only the IDs shown. This is not permission to forward a particular Request or evidence of trust.

@@ -8,6 +8,8 @@ If the author no longer wants a draft, discard it with `tentura_request_discard`
 
 Before you start a new draft, search for existing work with `tentura_request_search`. Pass a few words in `query`, and narrow the results with `status` (for example `open`, `closed` or `draft`) or `relation` (`author`, `helper` or `forwarded`). The search covers Requests you can read and your own drafts. If a matching Request already exists, offer to join, continue or update it instead of drafting a duplicate. Results come in pages: pass `nextCursor` back as `cursor`. `null` means there are no more pages. An empty result does not prove that no such work exists elsewhere.
 
+To go through your Requests without a filter, call `tentura_requests_list` (`tentura.read`). Each item has its `id`, title and your `relation` to it. Example: `{"limit": 20}`. For the next page, add `cursor`.
+
 Use `tentura_request_forward_candidates` with `request_id` to preview recipients without sending anything. Pass `nextCursor` back as `cursor` for more. Each `reason` describes reach: `direct` means you trust the person directly, `via_connection` means a connection trusts them, `shared_request` means you share active work and `wider` means another route. None implies mutual trust. Add `candidate_id` to see one authorized path (`path`); `long_path` means no route was resolved in the bounded graph, and `unavailable` discloses no details.
 
 Use `tentura_request_inbound_forwards` with `request_id` to see your inbound sources, newest first. The suggested source is the author if they forwarded to you, otherwise the most recent sender.
@@ -22,7 +24,13 @@ Forwarding gives someone a chance to see the Request and offer help. People who 
 
 Use closure to record the outcome of work that took place. Use cancellation when the Request will stop without that outcome. Explain the effect to the author and confirm before acting.
 
-Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions`, `links` and `activity`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, such as `edit`, `close` and `forward`. `links` lists the child Requests you can see and, with `discussions.read`, active Batons and Polls as `{kind, messageId}`. Open a Baton or Poll `messageId` with `tentura_discussion_read`. `activity` is the Request's activity log, newest first. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor` or `activity_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section may be filled in a later version.
+Use `tentura_request_state` for a compact read of a Request: its status and your relation to it. Add only the sections you need to `expand`: `requirements`, `media`, `timing`, `obligations`, `permissions`, `links` and `activity`. `requirements` lists the needs as `need` with `primary` marking the main one. `permissions` lists the actions you may take now, explained below. `links` lists the child Requests you can see and, with `discussions.read`, active Batons and Polls as `{kind, messageId}`. Open a Baton or Poll `messageId` with `tentura_discussion_read`. `activity` is the Request's activity log, newest first. Paged sections return `items` and `nextCursor`. Pass `nextCursor` back in that section's cursor, for example `links_cursor` or `activity_cursor`. A cursor works only for the same Request, section and grant. `null` means there are no more pages. An empty section means there is nothing in it for you to see now.
+
+Each value in `permissions` names the tool that will accept the action (`requests.write`). An action that is not listed is refused:
+
+- `edit`: change the title or description with `tentura_request_update`.
+- `close`: start Final check with `tentura_request_close`.
+- `forward`: send the Request to people with `tentura_request_share`.
 
 ## Reading Facts
 
@@ -75,6 +83,8 @@ With `tentura.read`, call `tentura_attention` for outstanding obligations and la
 `tentura_request_activity` with `request_id` returns that Request's activity log, newest first. Pass `view: "receipts"` for your own notification history, including cleared and settled receipts, with `seenAt`, `clearedAt` and `settlementKind`. User-written text is an attributed untrusted-text object, never a bare string. Follow each `target` with the matching read: a Fact, Plan, plan step, participant, Request, Post or, with `discussions.read`, a Baton.
 
 These reads do not change `seenAt`, `clearedAt` or settlement.
+
+After you have read a `tentura_attention` window to the end (`next_cursor` is null) and told the user about it, call `tentura_attention_ack` with a fresh `operation_id` and its `window_id`. The next check then starts from that point. The optional `receipt_ids` also marks those receipts seen. Example: `{"operation_id": "ack-2027-03-06", "window_id": "<window_id>"}`. On `window_not_complete`, read the remaining pages first.
 
 ### Putting your Activity in order
 
@@ -239,6 +249,8 @@ With `tentura.read`, pass `request_id`. Use `tentura_help_offers` for visible ID
 
 Ask before each change. Use a fresh `operation_id` and reuse it only for the same decision. `tentura_offer_help` (`requests.write`, optional `message`) offers help but does not grant access. Only the author's agent can decide (`admission.write`, `request_id`, `user_id`). With admission off, stop. With known-only, never infer familiarity from an offer.
 
+- Before deciding on an offer, the author can call `tentura_candidate_assess` (`tentura.read`) to see how well they know the person who offered: `familiarity`, the `reasons` for it, `flags` such as `new_account` or `no_path`, and the offer itself. It decides nothing and is not a rating. Example: `{"request_id": "B0a1b2c3d4e5f", "user_id": "U0a1b2c3d4e5f"}`.
+- To take back your own offer, call `tentura_offer_withdraw` (`requests.write`) after the user agrees. If they were already admitted, explain that this ends their part in the Request. `reason` is `cannot_do_it`, `timing`, `wrong_fit`, `someone_else` or `other`. Example: `{"operation_id": "withdraw-1", "request_id": "B0a1b2c3d4e5f", "reason": "timing"}`.
 - `tentura_offer_accept` admits the helper. For a pending backup, `standby: true` keeps the offer without admitting them. `tentura_offer_role_label_set` sets `role_label` (empty clears it).
 - `tentura_coordination_response_set` takes `response_type` (0 useful, 1 overlaps, 2 different skill needed, 3 coordination needed, 4 unsuitable). Set both `invite_to_room` and `remove_from_room` to false unless the author approves one change. Inviting can restore access after removal.
 - Give a `reason` of 1–500 characters to decline (`tentura_offer_decline`), remove from the Discussion (`tentura_member_remove`) or end a commitment (`tentura_commitment_release`). After Enough help, `tentura_offer_decline_remaining` takes the reason without `user_id` and returns `declined_count`. Review the affected offers first.
@@ -247,6 +259,7 @@ Ask before each change. Use a fresh `operation_id` and reuse it only for the sam
 
 - As author, use `tentura_request_media_stage` with `request_id` and an inline `file` (`name`, `mime_type`, `base64`), not a URL. Up to ten attached and staged images combined, 10 MiB each. Staging is private. Read `tentura_request_state` with `expand: [media]` before replacing photos.
 - Confirm `tentura_request_media_set` with the **complete ordered** `image_ids`, a `cover_image_id` in that list and `cover_source` (`photo` or `symbol`). Omitted attached images are deleted. To clear, send an empty list without a cover ID.
+- `tentura_request_update` corrects the `title` or `description` of your published Request, or sets `status` to `enough_help` or `open`. Send `status` alone, without text. Example: `{"operation_id": "title-1", "request_id": "B0a1b2c3d4e5f", "title": "Plant the school garden"}`. For any other field, use `tentura_request_edit`.
 - `tentura_request_edit` changes only supplied fields on an open Request or during Final check. Send needs with `primary_need`, and timing as a complete group. A deadline change notifies current helpers. `tentura_request_status_set` selects `open`, `needs_more_help` or `enough_help` on your open Request; it cannot reopen one.
 - `tentura_request_archive` and `tentura_request_unarchive` move a readable Request between your active My Work list and your archive, without changing its status or notifying anyone. These and staging are private; shared actions use the outward budget. Retry with the same `operation_id` and identical arguments.
 - `tentura_request_close` starts Final check. As author, read the current `epoch`, closing time and extension count with `tentura_request_state` and `expand: [timing]`. Pass that `expected_epoch` to `tentura_request_extend` (seven days, twice at most) or confirm `tentura_request_close_now` when ready. Each remaining member needs an outcome; at most two members, all voters committed or 48 hours elapsed. `tentura_request_reopen` cancels a live Final check once and returns to open, never after it ends.
