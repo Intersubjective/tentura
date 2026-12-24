@@ -18,7 +18,7 @@ Use `tentura_people_list` for visible people and shared history, and `tentura_pe
 
 Use `tentura_contacts_list` for private names and `tentura_person_note_search` for a substring in your own notes. Set a user's `contact_name`, an invited person's `capabilities`, or either person's `note` or `photo` with `tentura_person_update`. Remove them with `tentura_contact_delete`, `tentura_person_note_delete` or `tentura_person_photo_delete`. Photos are downloaded only in the owner's authenticated app. Read private labels with `tentura_person_private_labels` and replace a user's labels with `tentura_person_private_labels_set`. Manage personal contexts by name with `tentura_contexts_list`, `tentura_context_add` and `tentura_context_delete`.
 
-Keep these edits private. Sharing labels with the person (`tentura_capability_set_viewer_visible`) or attesting to a direct invitee's routing skills (`tentura_seed_routing_attestation`) is a separate outward action. Show the person and proposed `slugs` to the user first. Confirm only after approval and reuse the same `operation_id` for retries. Each action spends one outward unit; neither changes trust.
+Keep these edits private. Sharing labels with the person (`tentura_capability_set_viewer_visible`) or attesting to a direct invitee's routing skills (`tentura_seed_routing_attestation`) is a separate outward action. Show the person and proposed `slugs` to the user first. Confirm only after approval and reuse the same `operation_id` for retries. Each action spends one outward unit; neither changes trust. For a routing attestation, omit `slugs` to leave it unchanged or send `[]` to withdraw it. Neither changes the prompt state.
 
 ## Working with the current Field
 
