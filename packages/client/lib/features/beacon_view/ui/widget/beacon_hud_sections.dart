@@ -36,6 +36,12 @@ class BeaconHudOutcomeSection extends StatelessWidget {
     final completed = beacon.status == BeaconStatus.closed;
     final foreground = completed ? tt.onGoodContainer : tt.textMuted;
     final contributors = beacon.admittedHelperUsers;
+    final helperOverflow = (beacon.admittedHelperCount - contributors.length)
+        .clamp(0, 999);
+    final contributorNames = contributors.map((p) => p.shownName).join(', ');
+    final contributorLabel = helperOverflow > 0
+        ? '$contributorNames, +$helperOverflow'
+        : contributorNames;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -70,11 +76,12 @@ class BeaconHudOutcomeSection extends StatelessWidget {
               TenturaAvatarStack(
                 profiles: contributors,
                 sizeBucket: TenturaAvatarSize.tiny,
+                overflowCount: helperOverflow > 0 ? helperOverflow : 0,
               ),
               SizedBox(width: tt.avatarTextGap),
               Expanded(
                 child: Text(
-                  contributors.map((profile) => profile.shownName).join(', '),
+                  contributorLabel,
                   style: TenturaText.bodySmall(foreground),
                 ),
               ),
