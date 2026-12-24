@@ -5158,8 +5158,7 @@
         },
         "required": [
           "operation_id",
-          "subject_id",
-          "slugs"
+          "subject_id"
         ],
         "additionalProperties": false
       },
@@ -13621,8 +13620,7 @@
         },
         "required": [
           "operation_id",
-          "person_id",
-          "slugs"
+          "person_id"
         ],
         "additionalProperties": false
       },

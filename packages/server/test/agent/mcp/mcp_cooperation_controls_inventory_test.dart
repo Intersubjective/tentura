@@ -226,7 +226,14 @@ void main() {
         if (fields.isEmpty) output.remove('properties');
       }
       for (final entry in before.entries) {
-        expect(after[entry.key], entry.value, reason: entry.key);
+        expect(
+          beforeOptionalSeedSlugs(
+            entry.key,
+            after[entry.key]! as InventoryJson,
+          ),
+          entry.value,
+          reason: entry.key,
+        );
       }
     },
     skip: shallowCiHistorySkip,

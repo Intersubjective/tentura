@@ -114,13 +114,16 @@ final class InviteSeedAttestationCase extends UseCaseBase {
     );
   }
 
+  /// Omission answers the prompt only; an empty selection withdraws the seed.
   Future<void> answer({
     required String actorId,
     required String subjectId,
-    required List<String> slugs,
+    required List<String>? slugs,
   }) async {
     await _authorizeInviter(actorId: actorId, subjectId: subjectId);
-    final validated = validateCapabilitySlugPayload(slugs);
+    final validated = slugs == null
+        ? null
+        : validateCapabilitySlugPayload(slugs);
     await _unitOfWork.run(
       actorUserId: actorId,
       action: () async {
@@ -128,6 +131,7 @@ final class InviteSeedAttestationCase extends UseCaseBase {
           inviterId: actorId,
           inviteeId: subjectId,
         );
+        if (validated == null) return;
         await _capabilityEvidence.upsertSeedAttestation(
           observerId: actorId,
           subjectId: subjectId,
@@ -157,9 +161,10 @@ final class InviteSeedAttestationCase extends UseCaseBase {
   Future<void> replaceAttestation({
     required String actorId,
     required String subjectId,
-    required List<String> slugs,
+    required List<String>? slugs,
   }) async {
     await _authorizeInviter(actorId: actorId, subjectId: subjectId);
+    if (slugs == null) return;
     final validated = validateCapabilitySlugPayload(slugs);
     await _capabilityEvidence.upsertSeedAttestation(
       observerId: actorId,

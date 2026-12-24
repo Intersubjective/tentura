@@ -1,0 +1,1057 @@
+@Tags(['pg', 'repo-files'])
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:test/test.dart';
+
+import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/repository/commitment_repository.dart';
+import 'package:tentura_server/domain/commitment/commitment_event_kind.dart';
+import 'package:tentura_server/domain/use_case/closure_finalize_sweep_case.dart';
+import 'package:tentura_server/utils/id.dart';
+
+import '../../tool/mcp_conformance/probe.dart';
+import '../agent/mcp/mcp_capability_outward_pg_test.dart' show seedDirectInvite;
+import '../agent/mcp/mcp_phantom_lifecycle_fixture.dart';
+import '../agent/mcp/mcp_transport_fixture.dart';
+import '../agent/requests/mcp_fact_fixture.dart' show FactRoom;
+import 'optional_input_contract.dart' as contract;
+
+const _modes = ['omitted', 'empty', 'populated', 'null'];
+const _pets = ['pets'];
+
+String _list(String key, String mode) => switch (mode) {
+  'omitted' => '',
+  'empty' => '$key: []',
+  'null' => '$key: null',
+  _ => '$key: ["pets"]',
+};
+
+JsonObject _array(String key, String mode) => {
+  if (mode != 'omitted') key: mode == 'empty' ? <String>[] : _pets,
+};
+
+Future<void> main() => McpPgFixture.register('optional_inputs', (fixture) {
+  test(
+    'legacy and tag-free writes agree with the compatibility matrix on both transports',
+    () async {
+      final api = fixture();
+      final actors = LifecycleActors();
+      Future<KnowledgeViewer> actor(String name) =>
+          actors(api, name, allScopes: true);
+      final author = await actor('Author');
+      final helper = await actor('Helper');
+      final stranger = await actor('Stranger');
+      final people = author.people;
+      await people.voteFor(author.id, helper.id);
+      await people.voteFor(helper.id, author.id);
+      final sql = author.sql;
+      final failures = <String>[];
+      final executed = <String>{};
+      // Run independent cells even when one mutation rejects its input. Report
+      // each failure with its own operation and payload, not just the first one.
+      Future<void> check(String label, Future<void> Function() body) async {
+        try {
+          await body();
+        } on Object catch (e, stack) {
+          failures.add(
+            '$label: $e\n${stack.toString().split('\n').take(5).join('\n')}',
+          );
+        }
+      }
+
+      Future<void> replay(
+        String op,
+        String input,
+        Future<void> Function(String) body, {
+        String variant = '',
+      }) async {
+        for (final mode in _modes) {
+          // V2 rejects literal null inside input objects during coercion,
+          // before resolution. MCP's non-null JSON types can also reject it.
+          if (mode == 'null' &&
+              (op.startsWith('tentura_') ||
+                  op == 'phantomCreateBatch' ||
+                  input == 'recipientReasons.slugs')) {
+            continue;
+          }
+          await check('$op $input $variant $mode', () async {
+            // Keep this many independent writes out of the publication window.
+            await sql(
+              "UPDATE beacon SET created_at=now()-interval '2 days' WHERE user_id=@id",
+              {'id': author.id},
+            );
+            await body(mode);
+            for (final name in input.split(' ')) {
+              // Clearing needs does not send an empty primary. The blank
+              // scalar has its own validation replay below.
+              if (mode == 'empty' && name.startsWith('primary')) continue;
+              final path = switch (op) {
+                'phantomCreateBatch' || 'tentura_people_add' => 'rows.$name',
+                _ => name,
+              };
+              executed.add('$op.$path:$mode');
+            }
+          });
+        }
+      }
+
+      Future<JsonObject> tool(
+        KnowledgeViewer who,
+        String op,
+        JsonObject args,
+      ) async {
+        final input = {'operation_id': generateId('O'), ...args};
+        var result = requireResult(await who.call(op, input));
+        if (result['structuredContent'] case {
+          'code': 'confirmation_required',
+        }) {
+          result = requireResult(
+            await who.call(op, {...input, 'confirm': true}),
+          );
+        }
+        expect(result['isError'], isNot(true), reason: '$op $result');
+        return result['structuredContent']! as JsonObject;
+      }
+
+      Future<T> mutateAs<T extends Object>(
+        String field,
+        String arguments, [
+        String selection = '',
+      ]) async {
+        final value = await author.mutate(field, arguments, selection);
+        if (value is T) return value;
+        fail('$field should return $T, got ${value.runtimeType}');
+      }
+
+      Future<String> create({bool draft = false, String needs = 'pets'}) async {
+        final result = await mutateAs<JsonObject>(
+          'beaconCreate',
+          'title:"Walk the dog" description:"In the garden" draft:$draft needs:"$needs" primaryNeedSlug:"pets"',
+          '{id}',
+        );
+        return result['id']! as String;
+      }
+
+      Future<void> stored(
+        String id,
+        String needs, {
+        String? title,
+        bool? draft,
+      }) async {
+        final row = (await sql(
+          'SELECT needs, primary_need_slug, title, published_at FROM beacon WHERE id=@id',
+          {'id': id},
+        )).single;
+        expect(row['needs'], needs);
+        expect(row['primary_need_slug'], needs.isEmpty ? isNull : 'pets');
+        if (needs.isEmpty) {
+          expect(
+            await sql(
+              'SELECT id FROM person_capability_event WHERE beacon_id=@id',
+              {'id': id},
+            ),
+            isEmpty,
+          );
+        }
+        if (title != null) expect(row['title'], title);
+        if (draft != null) {
+          expect(row['published_at'], draft ? isNull : isNotNull);
+        }
+      }
+
+      Future<({String post, String message})> post() async {
+        final room = await FactRoom.create(api, owner: author.id, post: true);
+        final root = (await sql(
+          'SELECT post_root_message_id FROM beacon WHERE id=@id',
+          {'id': room.id},
+        )).single;
+        return (
+          post: room.id,
+          message: root['post_root_message_id']! as String,
+        );
+      }
+
+      for (final (op, draft) in [
+        ('beaconCreate', false),
+        ('beaconCreate', true),
+        ('beaconBudFromPost', false),
+        ('beaconChildCreate', false),
+        ('beaconUpdate', false),
+        ('beaconUpdateDraft', true),
+      ]) {
+        await replay(op, 'needs primaryNeedSlug', (mode) async {
+          final edit = op.startsWith('beaconUpdate');
+          final needs = edit ? 'pets' : 'pets,transport';
+          final args = switch (mode) {
+            'omitted' => '',
+            'empty' => 'needs:""',
+            'null' => 'needs:null primaryNeedSlug:null',
+            _ => 'needs:"$needs" primaryNeedSlug:"pets"',
+          };
+          var extra = '';
+          var key = 'id';
+          String? edited;
+          if (edit) {
+            edited = await create(draft: draft);
+            extra = 'id:"$edited" context:"Garden" tags:"" isDiscoverable:true';
+          } else if (op == 'beaconCreate') {
+            extra = 'draft:$draft';
+          } else {
+            extra = 'clientCommandId:"${generateId('C')}"';
+            if (op == 'beaconChildCreate') {
+              key = 'beaconId';
+              extra += ' parentBeaconId:"${await create()}"';
+            } else {
+              key = 'childBeaconId';
+              final source = await post();
+              extra +=
+                  ' postId:"${source.post}" sourceMessageId:"${source.message}"';
+            }
+          }
+          final result = await mutateAs<JsonObject>(
+            op,
+            'title:"Feed the pets" description:"In the garden" $extra $args',
+            '{$key}',
+          );
+          final id = result[key]! as String;
+          if (edit) expect(id, edited);
+          await stored(
+            id,
+            mode == 'populated' ? needs : '',
+            title: 'Feed the pets',
+            draft: draft,
+          );
+        }, variant: draft ? 'draft' : 'published');
+      }
+
+      for (final edit in [false, true]) {
+        const op = 'tentura_request_draft';
+        await replay(op, 'needs primary_need', (mode) async {
+          final id = edit ? await create(draft: true) : null;
+          final result = await tool(author, op, {
+            'title': 'Pet care',
+            if (edit) 'request_id': id,
+            ..._array('needs', mode),
+            if (mode == 'populated') 'primary_need': 'pets',
+          });
+          if (edit) expect(result['request_id'], id);
+          await stored(
+            result['request_id']! as String,
+            mode == 'populated' || edit && mode == 'omitted' ? 'pets' : '',
+            title: 'Pet care',
+            draft: true,
+          );
+        }, variant: edit ? 'edit' : 'create');
+      }
+      await check('tentura_request_update retains published needs', () async {
+        final id = await create();
+        await tool(author, 'tentura_request_update', {
+          'request_id': id,
+          'title': 'More dog walks',
+        });
+        await stored(id, 'pets', title: 'More dog walks');
+      });
+
+      Future<void> deliver(String id) async {
+        final delivery = await mutateAs<JsonObject>(
+          'beaconForward',
+          'id:"$id" recipientIds:["${helper.id}"]',
+          '{deliveredRecipientIds}',
+        );
+        expect(delivery['deliveredRecipientIds'], [helper.id]);
+      }
+
+      Future<List<JsonObject>> events(String id) => sql(
+        'SELECT tag_slug, source_type FROM person_capability_event WHERE beacon_id=@id',
+        {'id': id},
+      );
+      Future<void> offer(
+        String mode, {
+        bool edit = false,
+        bool mcp = false,
+      }) async {
+        final id = await create();
+        await deliver(id);
+        Future<void> send(String args) async {
+          expect(
+            await helper.mutate(
+              'beaconOfferHelp',
+              'id:"$id" message:"Happy to help" $args',
+            ),
+            isTrue,
+          );
+        }
+
+        if (edit) await send('helpTypes:["pets"]');
+        if (mcp) {
+          await tool(helper, 'tentura_offer_help', {
+            'request_id': id,
+            'message': 'Happy to help',
+          });
+        } else {
+          await send(_list('helpTypes', mode));
+        }
+        final row = (await sql(
+          'SELECT status, message, help_type FROM beacon_help_offer WHERE beacon_id=@id AND user_id=@user',
+          {'id': id, 'user': helper.id},
+        )).single;
+        expect(row['status'], 0);
+        expect(row['message'], 'Happy to help');
+        if (mode == 'populated') {
+          expect(jsonDecode(row['help_type']! as String), _pets);
+        } else {
+          expect(row['help_type'], isNull);
+        }
+        expect(await events(id), [
+          if (edit || mode == 'populated')
+            {'tag_slug': 'pets', 'source_type': 2},
+        ]);
+      }
+
+      await replay('beaconOfferHelp', 'helpTypes', offer);
+      await check(
+        'offer edit drops types, not history',
+        () => offer('omitted', edit: true),
+      );
+      await check('tentura_offer_help', () => offer('omitted', mcp: true));
+
+      Future<String> forward(String id, String args, {bool mcp = false}) async {
+        if (mcp) {
+          await tool(author, 'tentura_request_share', {
+            'request_id': id,
+            'recipients': [helper.id],
+            'notes': 'Please look',
+          });
+        } else {
+          final delivery = await mutateAs<JsonObject>(
+            'beaconForward',
+            'id:"$id" recipientIds:["${helper.id}"] note:"Please look" $args',
+            '{deliveredRecipientIds}',
+          );
+          expect(delivery['deliveredRecipientIds'], [helper.id]);
+        }
+        final edge = (await sql(
+          'SELECT id,note FROM beacon_forward_edge WHERE beacon_id=@id AND recipient_id=@recipient',
+          {'id': id, 'recipient': helper.id},
+        )).single;
+        expect(edge['note'], 'Please look');
+        return edge['id']! as String;
+      }
+
+      for (final input in ['reasons', 'recipientReasons']) {
+        await replay('beaconForward', input, (mode) async {
+          final id = await create();
+          final args = input == 'recipientReasons' && mode == 'populated'
+              ? 'recipientReasons:[{recipientId:"${helper.id}" slugs:["pets"]}]'
+              : _list(input, mode);
+          await forward(id, args);
+          expect(await events(id), [
+            if (mode == 'populated') {'tag_slug': 'pets', 'source_type': 1},
+          ]);
+        });
+      }
+      await replay('beaconForward', 'recipientReasons.slugs', (mode) async {
+        final id = await create();
+        await forward(
+          id,
+          'recipientReasons:[{recipientId:"${helper.id}" ${_list('slugs', mode)}}]',
+        );
+        expect(await events(id), [
+          if (mode == 'populated') {'tag_slug': 'pets', 'source_type': 1},
+        ]);
+      });
+      await check('tentura_request_share delivers without reasons', () async {
+        final id = await create();
+        await forward(id, '', mcp: true);
+        expect(await events(id), isEmpty);
+      });
+      await replay('beaconForwardUpdate', 'reasons', (mode) async {
+        final id = await create();
+        final edge = await forward(id, 'reasons:["transport"]');
+        expect(
+          await author.mutate(
+            'beaconForwardUpdate',
+            'id:"$edge" note:"Revised" ${_list('reasons', mode)}',
+          ),
+          isTrue,
+        );
+        expect(
+          (await sql('SELECT note FROM beacon_forward_edge WHERE id=@id', {
+            'id': edge,
+          })).single['note'],
+          'Revised',
+        );
+        expect(
+          await sql(
+            'SELECT tag_slug FROM person_capability_event WHERE forward_edge_id=@id AND deleted_at IS NULL',
+            {'id': edge},
+          ),
+          [
+            if (mode != 'empty')
+              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
+          ],
+        );
+      });
+      Future<String> closing() async {
+        final id = await create(needs: 'pets,transport');
+        await deliver(id);
+        await helper.mutate(
+          'beaconOfferHelp',
+          'id:"$id" message:"Count me in"',
+        );
+        for (final name in ['Peer One', 'Peer Two']) {
+          final peer = await people.createUser(name);
+          await sql(
+            'INSERT INTO beacon_help_offer (beacon_id,user_id,status) VALUES (@id,@user,0)',
+            {'id': id, 'user': peer},
+          );
+          await CommitmentRepository(getIt<TenturaDb>()).record(
+            beaconId: id,
+            userId: peer,
+            actorUserId: author.id,
+            kind: CommitmentEventKind.acknowledged,
+          );
+        }
+        await CommitmentRepository(getIt<TenturaDb>()).record(
+          beaconId: id,
+          userId: helper.id,
+          actorUserId: author.id,
+          kind: CommitmentEventKind.acknowledged,
+        );
+        expect(await author.mutate('beaconClose', 'beaconId:"$id"'), isTrue);
+        expect(
+          await author.mutate(
+            'closureSaveOutcome',
+            'beaconId:"$id" helperId:"${helper.id}" expectedEpoch:1 outcome:done',
+          ),
+          isTrue,
+        );
+        return id;
+      }
+
+      const save = 'closureSaveAcknowledgements';
+      String subject(String id, {int epoch = 1}) =>
+          'beaconId:"$id" helperId:"${helper.id}" expectedEpoch:$epoch';
+      Future<void> acknowledge(String id, String args) async {
+        expect(await author.mutate(save, '${subject(id)} $args'), isTrue);
+      }
+
+      await replay(save, 'slugs', (mode) async {
+        final id = await closing();
+        await acknowledge(id, 'slugs:["transport"]');
+        await acknowledge(id, _list('slugs', mode));
+        expect(
+          await sql(
+            'SELECT tag_slug FROM beacon_closure_acknowledgement WHERE beacon_id=@id AND evaluator_id=@who AND subject_id=@subject',
+            {'id': id, 'who': author.id, 'subject': helper.id},
+          ),
+          [
+            if (mode != 'empty')
+              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
+          ],
+        );
+      });
+      await check(
+        'finalizing after omission matches never saving acknowledgements',
+        () async {
+          Future<List<JsonObject>> finish({required bool omit}) async {
+            final id = await closing();
+            if (omit) await acknowledge(id, '');
+            await sql(
+              "UPDATE beacon_closure SET opened_at=now()-interval '8 days',closes_at=now()-interval '1 hour' WHERE beacon_id=@id",
+              {'id': id},
+            );
+            await getIt<ClosureFinalizeSweepCase>().runDue();
+            final completed = await sql(
+              'SELECT r.outcome,b.status=1 AS complete FROM beacon_closure_result r JOIN beacon_closure b ON b.beacon_id=r.beacon_id WHERE r.beacon_id=@id AND r.user_id=@user',
+              {'id': id, 'user': helper.id},
+            );
+            expect(completed, [
+              {'outcome': 1, 'complete': true},
+            ]);
+            expect(await events(id), isEmpty);
+            return completed;
+          }
+
+          final control = await finish(omit: false);
+          expect(await finish(omit: true), control);
+        },
+      );
+
+      final tag = await people.createTag(author.id, 'Neighbours');
+      var serial = 0;
+      Future<void> labels(String id, List<String> expected) async {
+        expect(
+          await sql(
+            'SELECT tag_slug FROM phantom_capability_label WHERE phantom_id=@id',
+            {'id': id},
+          ),
+          [
+            for (final slug in expected) {'tag_slug': slug},
+          ],
+        );
+      }
+
+      for (final op in [
+        'phantomCreate',
+        'phantomCreateBatch',
+        'tentura_people_add',
+      ]) {
+        await replay(op, 'capabilities', (mode) async {
+          final name = 'Dog walker ${++serial}';
+          const note = 'Nearby';
+          if (op == 'phantomCreate') {
+            expect(
+              await author.mutate(
+                op,
+                'name:"$name" ${_list('capabilities', mode)}',
+              ),
+              isNotEmpty,
+            );
+          } else if (op == 'tentura_people_add') {
+            await tool(author, op, {
+              'rows': [
+                {
+                  'name': name,
+                  'note': note,
+                  'tagIds': [tag],
+                  ..._array('capabilities', mode),
+                },
+              ],
+            });
+          } else {
+            final args =
+                'name:"$name" note:"$note" tagIds:["$tag"] ${_list('capabilities', mode)}';
+            final batch = await mutateAs<JsonObject>(
+              op,
+              'rows:[{$args}]',
+              '{created{rowIndex} refused{rowIndex}}',
+            );
+            expect(batch['created'], hasLength(1));
+            expect(batch['refused'], isEmpty);
+          }
+          final row = (await sql(
+            '''
+SELECT p.id,n.body,t.tag_id FROM phantom p
+LEFT JOIN person_note n ON n.subject_phantom_id=p.id
+LEFT JOIN phantom_tag_member t ON t.phantom_id=p.id AND t.tag_id=@tag
+WHERE p.owner_id=@owner AND p.display_name=@name''',
+            {'owner': author.id, 'name': name, 'tag': tag},
+          )).single;
+          if (op != 'phantomCreate') {
+            expect(row['body'], note);
+            expect(row['tag_id'], tag);
+          }
+          await labels(row['id']! as String, mode == 'populated' ? _pets : []);
+        });
+      }
+      await check(
+        'single contact with personal note and tags but no capabilities',
+        () async {
+          final id = await mutateAs<String>(
+            'phantomCreate',
+            'name:"Pet sitter" note:"Nearby" tagIds:["$tag"]',
+          );
+          expect(
+            await sql(
+              '''
+SELECT p.display_name,n.body,t.tag_id FROM phantom p
+JOIN person_note n ON n.subject_phantom_id=p.id
+JOIN phantom_tag_member t ON t.phantom_id=p.id
+WHERE p.owner_id=@owner AND p.id=@id''',
+              {'owner': author.id, 'id': id},
+            ),
+            [
+              {'display_name': 'Pet sitter', 'body': 'Nearby', 'tag_id': tag},
+            ],
+          );
+          await labels(id, []);
+        },
+      );
+      const setLabels = 'phantomCapabilityLabelsSet';
+      Future<String> tagged() async {
+        final id = await people.createPhantom(
+          author.id,
+          'Transport ${++serial}',
+        );
+        expect(
+          await author.mutate(setLabels, 'phantomId:"$id" slugs:["transport"]'),
+          isTrue,
+        );
+        return id;
+      }
+
+      for (final op in [setLabels, 'tentura_person_update']) {
+        await replay(op, op == setLabels ? 'slugs' : 'capabilities', (
+          mode,
+        ) async {
+          final id = await tagged();
+          if (op == setLabels) {
+            expect(
+              await author.mutate(
+                op,
+                'phantomId:"$id" ${_list('slugs', mode)}',
+              ),
+              isTrue,
+            );
+          } else {
+            await tool(author, op, {
+              'person_id': id,
+              'note': 'Next door',
+              ..._array('capabilities', mode),
+            });
+            expect(
+              (await sql(
+                'SELECT body FROM person_note WHERE subject_phantom_id=@id',
+                {'id': id},
+              )).single['body'],
+              'Next door',
+            );
+          }
+          await labels(id, switch (mode) {
+            'empty' => [],
+            'populated' => _pets,
+            _ => ['transport'],
+          });
+        });
+      }
+
+      Future<String> invited() async {
+        final guest = await people.createUser('Guest ${++serial}');
+        await people.voteFor(author.id, guest);
+        await seedDirectInvite(api, author.id, guest);
+        return guest;
+      }
+
+      Future<List<JsonObject>> ledger(String guest) => sql(
+        'SELECT id,tag_slug,deleted_at IS NULL AS active FROM person_capability_event WHERE subject_user_id=@guest AND observer_user_id=@owner ORDER BY tag_slug',
+        {'guest': guest, 'owner': author.id},
+      );
+      Future<int> state(String guest) async =>
+          (await sql(
+                'SELECT state FROM invite_seed_prompt_state WHERE invitee_user_id=@guest AND inviter_user_id=@owner',
+                {'guest': guest, 'owner': author.id},
+              )).single['state']!
+              as int;
+      const seed = 'seedRoutingAttestation';
+      const answer = 'inviteSeedPromptAnswer';
+      const seedTool = 'tentura_seed_routing_attestation';
+      const answerTool = 'tentura_invite_seed_prompt_answer';
+      for (final op in [answer, seed, answerTool, seedTool]) {
+        final mcp = op.startsWith('tentura_');
+        final answering = op == answer || op == answerTool;
+        if (mcp) {
+          await check('$op tools/list', () async {
+            final listed = listedMcpTools(
+              await listMcpTools(api.probe, author.token),
+            );
+            final schema =
+                listed.singleWhere((t) => t['name'] == op)['inputSchema']!
+                    as JsonObject;
+            expect(schema['properties'], contains('slugs'));
+            expect(schema['required'], isNot(contains('slugs')));
+          });
+        }
+        Future<void> send(String guest, String mode) async {
+          if (mcp) {
+            await tool(author, op, {
+              (answering ? 'subject_id' : 'person_id'): guest,
+              ..._array('slugs', mode),
+            });
+          } else {
+            expect(
+              await author.mutate(
+                op,
+                'subjectId:"$guest" ${_list('slugs', mode)}',
+              ),
+              isTrue,
+            );
+          }
+        }
+
+        await check(
+          '$op omission on a pending prompt without evidence',
+          () async {
+            final guest = await invited();
+            await send(guest, 'omitted');
+            expect(await ledger(guest), isEmpty);
+            expect(await state(guest), answering ? 1 : 0);
+          },
+        );
+        await replay(op, 'slugs', (mode) async {
+          final guest = await invited();
+          expect(
+            await author.mutate(seed, 'subjectId:"$guest" slugs:["transport"]'),
+            isTrue,
+          );
+          final before = await ledger(guest);
+          expect(before.single['active'], true);
+          final initial = await state(guest);
+          await send(guest, mode);
+          final after = await ledger(guest);
+          if (mode == 'omitted' || mode == 'null') {
+            expect(after, before);
+            expect(await state(guest), answering ? 1 : initial);
+          } else {
+            expect(
+              after.where((r) => r['active'] == true).map((r) => r['tag_slug']),
+              mode == 'empty' ? <String>[] : _pets,
+            );
+            if (answering) expect(await state(guest), 1);
+          }
+        });
+      }
+      // These tools also expose the legacy fields in the current tools/list.
+      for (final op in [
+        'tentura_request_create_child',
+        'tentura_request_edit',
+        'tentura_post_create_request',
+      ]) {
+        await replay(op, 'needs primary_need', (mode) async {
+          final edit = op == 'tentura_request_edit';
+          final id = edit ? await create() : null;
+          final result = await tool(author, op, {
+            'title': 'Another dog walk',
+            'description': 'In the garden',
+            if (edit) 'request_id': id,
+            if (op == 'tentura_request_create_child')
+              'parent_request_id': await create(),
+            if (op == 'tentura_post_create_request')
+              'post_id': (await post()).post,
+            ..._array('needs', mode),
+            if (mode == 'populated') 'primary_need': 'pets',
+          });
+          await stored(
+            id ?? result['request_id']! as String,
+            mode == 'populated' || edit && mode == 'omitted' ? 'pets' : '',
+            title: 'Another dog walk',
+          );
+        });
+      }
+      await replay('tentura_share_update', 'reasons', (mode) async {
+        final id = await create();
+        final edge = await forward(id, 'reasons:["transport"]');
+        await tool(author, 'tentura_share_update', {
+          'request_id': id,
+          'recipient_id': helper.id,
+          'note': 'Next week',
+          ..._array('reasons', mode),
+        });
+        expect(
+          (await sql('SELECT note FROM beacon_forward_edge WHERE id=@id', {
+            'id': edge,
+          })).single['note'],
+          'Next week',
+        );
+        expect(
+          await sql(
+            'SELECT tag_slug FROM person_capability_event WHERE forward_edge_id=@id AND deleted_at IS NULL',
+            {'id': edge},
+          ),
+          [
+            if (mode != 'empty')
+              {'tag_slug': mode == 'populated' ? 'pets' : 'transport'},
+          ],
+        );
+      });
+
+      // Snapshot the affected domain tables, including existing values: a
+      // denied edit or soft deletion is a write even when counts don't change.
+      Future<List<JsonObject>> snapshot() => sql(
+        [
+          for (final table in [
+            'beacon',
+            'beacon_help_offer',
+            'beacon_forward_edge',
+            'beacon_closure_acknowledgement',
+            'phantom_capability_label',
+            'person_capability_event',
+            'invite_seed_prompt_state',
+            'phantom',
+            'person_note',
+          ])
+            "SELECT '$table' AS source, jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t))::text AS rows FROM $table t",
+        ].join(' UNION ALL '),
+      );
+      Future<(Object?, Object?)> refused(
+        KnowledgeViewer who,
+        String mutation,
+      ) async {
+        final before = await snapshot();
+        final reply = await api.graphqlBody(who.jwt, 'mutation { $mutation }');
+        expect(
+          await snapshot(),
+          before,
+          reason: 'refused mutation must be atomic',
+        );
+        final error = jsonRows(reply['errors']).single;
+        expect(error['message'], isNotEmpty);
+        expect(
+          (error['extensions'] as JsonObject?)?['code']?.toString(),
+          isNot('1000'),
+          reason: 'not an internal error',
+        );
+        return (
+          error['message'],
+          (error['extensions'] as JsonObject?)?['code'],
+        );
+      }
+
+      Future<void> invalidTool(String op, JsonObject args) async {
+        final before = await snapshot();
+        final reply = await author.call(op, {
+          'operation_id': generateId('O'),
+          ...args,
+        });
+        expect(await snapshot(), before);
+        final body = jsonDecode(reply.body) as JsonObject;
+        if (body['error'] case final JsonObject error) {
+          expect(error['code'], -32602);
+        } else {
+          final result = body['result']! as JsonObject;
+          expect(result['isError'], isTrue);
+          final content = result['structuredContent']! as JsonObject;
+          expect(
+            content['code'],
+            isNot(anyOf('confirmation_required', '1000')),
+          );
+        }
+      }
+
+      await check('refusal setup', () async {
+        final private = await create();
+        final closed = await closing();
+        final phantom = await tagged();
+        final guest = await invited();
+        final blocked = await invited();
+        await sql(
+          'INSERT INTO user_block(blocker_id,blocked_id,origin_id) VALUES (@guest,@owner,@guest)',
+          {'guest': blocked, 'owner': author.id},
+        );
+        for (final (label, who, field, args, legacy, selection) in [
+          (
+            'non-author',
+            helper,
+            'beaconUpdate',
+            'id:"$private" title:"Not mine" description:"In the garden" context:"Changed" tags:"" isDiscoverable:true',
+            'needs:"pets" primaryNeedSlug:"pets"',
+            '{id}',
+          ),
+          (
+            'unreadable offer',
+            stranger,
+            'beaconOfferHelp',
+            'id:"$private" message:"Let me help"',
+            'helpTypes:["pets"]',
+            '',
+          ),
+          (
+            'unreadable forward',
+            stranger,
+            'beaconForward',
+            'id:"$private" recipientIds:["${helper.id}"]',
+            'reasons:["pets"]',
+            '{deliveredRecipientIds}',
+          ),
+          ('non-member', stranger, save, subject(closed), 'slugs:["pets"]', ''),
+          (
+            'stale epoch',
+            author,
+            save,
+            subject(closed, epoch: 2),
+            'slugs:["pets"]',
+            '',
+          ),
+          (
+            'other owner',
+            helper,
+            setLabels,
+            'phantomId:"$phantom"',
+            'slugs:["pets"]',
+            '',
+          ),
+          (
+            'non-inviter',
+            stranger,
+            answer,
+            'subjectId:"$guest"',
+            'slugs:["pets"]',
+            '',
+          ),
+          (
+            'blocked',
+            author,
+            answer,
+            'subjectId:"$blocked"',
+            'slugs:["pets"]',
+            '',
+          ),
+          (
+            'bad attribution',
+            author,
+            save,
+            '${subject(closed)} attribution:"public"',
+            'slugs:["pets"]',
+            '',
+          ),
+          (
+            'missing title',
+            author,
+            'beaconCreate',
+            'description:"In the garden"',
+            'needs:"pets"',
+            '{id}',
+          ),
+        ]) {
+          await check(label, () async {
+            final old = await refused(who, '$field($args $legacy)$selection');
+            expect(await refused(who, '$field($args)$selection'), old);
+          });
+        }
+        await deliver(private);
+        for (final (label, who, mutation) in [
+          (
+            'unknown slug',
+            author,
+            '$setLabels(phantomId:"$phantom" slugs:["unknown_capability"])',
+          ),
+          (
+            'primary not in needs',
+            author,
+            'beaconCreate(title:"Walk" description:"Outside" needs:"pets" primaryNeedSlug:"transport"){id}',
+          ),
+          (
+            'too many help types',
+            helper,
+            'beaconOfferHelp(id:"$private" message:"I can help" helpTypes:["pets","transport","storage","tools","calls"])',
+          ),
+        ]) {
+          await check(label, () async {
+            await refused(who, mutation);
+          });
+        }
+        final draft = await create(draft: true);
+        final source = await post();
+        for (final (op, args, field) in [
+          ('beaconCreate', '', 'id'),
+          (
+            'beaconUpdate',
+            'id:"$private" context:"Test" tags:"" isDiscoverable:true',
+            'id',
+          ),
+          (
+            'beaconUpdateDraft',
+            'id:"$draft" context:"Test" tags:"" isDiscoverable:true',
+            'id',
+          ),
+          (
+            'beaconBudFromPost',
+            'postId:"${source.post}" sourceMessageId:"${source.message}" clientCommandId:"${generateId('C')}"',
+            'childBeaconId',
+          ),
+          (
+            'beaconChildCreate',
+            'parentBeaconId:"$private" clientCommandId:"${generateId('C')}"',
+            'beaconId',
+          ),
+        ]) {
+          await check('$op blank primary is not a valid slug', () async {
+            final error = await refused(
+              author,
+              '$op(title:"Another walk" description:"In the garden" $args needs:"pets" primaryNeedSlug:""){$field}',
+            );
+            expect(error.$2, '1304');
+            executed.add('$op.primaryNeedSlug:empty');
+          });
+        }
+        for (final (op, args) in <(String, JsonObject)>[
+          ('tentura_request_draft', {}),
+          ('tentura_request_edit', {'request_id': private, 'confirm': true}),
+          ('tentura_request_create_child', {'parent_request_id': private}),
+          (
+            'tentura_post_create_request',
+            {'post_id': source.post, 'confirm': true},
+          ),
+        ]) {
+          await check('$op blank primary is not a valid slug', () async {
+            await invalidTool(op, {
+              'title': 'Another walk',
+              'description': 'In the garden',
+              'needs': _pets,
+              'primary_need': '',
+              ...args,
+            });
+            executed.add('$op.primary_need:empty');
+          });
+        }
+        for (final (op, args) in <(String, JsonObject)>[
+          ('tentura_request_update', {'title': 'Update title'}),
+          (answerTool, {'slugs': _pets}),
+          (seedTool, {'slugs': _pets}),
+          ('tentura_person_update', {'note': 'No target'}),
+        ]) {
+          await check('$op requires a target', () async {
+            await invalidTool(op, {
+              if (op != 'tentura_person_update') 'confirm': true,
+              ...args,
+            });
+            if (op == answerTool || op == seedTool) {
+              await invalidTool(op, {'confirm': true});
+            }
+          });
+        }
+      });
+      await check(
+        'the live tool schemas keep all previously published inputs',
+        () async {
+          final listed = listedMcpTools(
+            await listMcpTools(api.probe, author.token),
+          );
+          final live = contract.toolFlags({
+            for (final tool in listed) tool['name']! as String: tool,
+          });
+          final reviewed =
+              jsonDecode(
+                    File(
+                      '${contract.plans}/mcp-legacy-schemas.json',
+                    ).readAsStringSync(),
+                  )
+                  as JsonObject;
+          expect(
+            live,
+            contract.toolFlags(
+              (reviewed['tools']! as JsonObject).cast<String, JsonObject>(),
+            ),
+          );
+          expect(live.values, everyElement(isFalse));
+        },
+      );
+      await check(
+        'every matrix row replays omitted, empty and populated payloads',
+        () async {
+          expect(
+            File(contract.matrixPath).existsSync(),
+            isTrue,
+            reason: 'Missing checked-in compatibility matrix',
+          );
+          final matrix = contract.rows(contract.matrixPath);
+          final expected = {
+            for (final row in matrix)
+              for (final mode in ['omitted', 'empty', 'populated'])
+                '${contract.key(row)}:$mode',
+          };
+          expect(
+            executed.where((cell) => !cell.endsWith(':null')).toSet(),
+            expected,
+          );
+        },
+      );
+      if (failures.isNotEmpty) fail(failures.join('\n'));
+    },
+  );
+}, contactMatchHmacKeys: '1:people-add-test-key');

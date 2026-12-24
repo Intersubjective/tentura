@@ -47,7 +47,7 @@ Read with `tentura.read`; write with `people.write` and a stable `operation_id`.
 - `tentura_invites_prepare`: reuse the current personal link for each selected person.
 - `tentura_phantom_invite_rotate`: replace a personal link. The old code becomes unusable immediately.
 - `tentura_invite_prompt_states`: check prompts for the specified `subject_ids`.
-- `tentura_invite_seed_prompt_answer`: record only the routing tags explicitly selected by the user.
+- `tentura_invite_seed_prompt_answer`: record only the routing tags explicitly selected by the user. Omit `slugs` to mark the prompt answered without changing an existing attestation. Send `[]` to withdraw it.
 - `tentura_invite_seed_prompt_skip`: close the prompt without attesting to anything.
 - `tentura_person_update`: edit your own entry, not another owner's shared record.
 - `tentura_person_remove`: delete your own selected entry.

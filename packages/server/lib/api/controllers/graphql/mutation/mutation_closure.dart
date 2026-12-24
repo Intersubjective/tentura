@@ -177,9 +177,7 @@ final class MutationClosure extends GqlNodeBase {
       subjectId: args[_helperId.name] as String,
       beaconId: _beacon(args),
       expectedEpoch: _epoch(args),
-      slugs:
-          _slugs.fromArgs(args) ??
-          (throw GraphQLException.fromMessage('Missing acknowledgement slugs')),
+      slugs: _slugs.fromArgs(args),
       fitTagLimit: _fitTagLimit.fromArgsNonNullable(args),
       attribution: switch (_attribution.fromArgs(args)) {
         null || 'named' => ConfirmationAttribution.named,

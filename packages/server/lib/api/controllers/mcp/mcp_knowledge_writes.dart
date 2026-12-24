@@ -42,6 +42,7 @@ enum _Edit {
   String get tool => 'tentura_$suffix';
   bool get context => this == join || this == leave;
   bool get labels => outward || this == label;
+  bool get requiresLabels => labels && this != attest;
 }
 
 /// Outward edits always require approval. Private edits still claim an
@@ -83,7 +84,7 @@ Map<String, McpPrincipalTool> mcpKnowledgeWrites({
         'required': [
           'operation_id',
           if (edit.context) 'name' else 'person_id',
-          if (edit.labels) 'slugs',
+          if (edit.requiresLabels) 'slugs',
         ],
         'additionalProperties': false,
       },
@@ -131,7 +132,7 @@ Map<String, McpPrincipalTool> mcpKnowledgeWrites({
           throw _unavailable;
         }
         try {
-          if (edit.labels && args['slugs'] == null) {
+          if (edit.requiresLabels && args['slugs'] == null) {
             throw const IdWrongException();
           }
           final slugs = readContactValues(args['slugs']);
@@ -159,15 +160,11 @@ Map<String, McpPrincipalTool> mcpKnowledgeWrites({
                 slugs: slugs,
               );
             case _Edit.attest:
-              if (slugs.isEmpty) {
-                await seeds.withdraw(actorId: owner, subjectId: id);
-              } else {
-                await seeds.replaceAttestation(
-                  actorId: owner,
-                  subjectId: id,
-                  slugs: slugs,
-                );
-              }
+              await seeds.replaceAttestation(
+                actorId: owner,
+                subjectId: id,
+                slugs: args['slugs'] == null ? null : slugs,
+              );
             case _Edit.join || _Edit.leave:
               throw StateError('Expected a person edit');
           }

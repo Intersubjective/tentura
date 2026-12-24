@@ -1,4 +1,3 @@
-import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/use_case/phantom_case.dart';
 
 import 'gql_nodel_base.dart';
@@ -29,11 +28,7 @@ final class PhantomCapabilityLabelFields extends GqlNodeBase {
     resolve: (_, args) => _case.setCapabilityLabels(
       ownerId: getCredentials(args).sub,
       id: _phantomId.fromArgsNonNullable(args),
-      slugs:
-          _slugs.fromArgs(args) ??
-          (throw const IdWrongException(
-            description: 'Missing capability slugs',
-          )),
+      slugs: _slugs.fromArgs(args),
     ),
   );
 }
