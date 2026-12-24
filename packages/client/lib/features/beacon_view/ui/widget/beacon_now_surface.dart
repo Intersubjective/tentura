@@ -640,13 +640,18 @@ class _BeaconNowSurfaceState extends State<BeaconNowSurface> {
             // Request Questions: the row shows itself only when the
             // server policy lets this viewer read Questions.
             if (state.beacon.isRequest)
-              SliverToBoxAdapter(
-                child: Material(
-                  color: scheme.surface,
-                  child: BeaconLobbyEntryRow(
-                    beaconId: state.beacon.id,
-                    isAuthor: state.isBeaconMine,
-                    standing: beaconLobbyStanding(state),
+              SliverPadding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tt.screenHPadding,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Material(
+                    color: scheme.surface,
+                    child: BeaconLobbyEntryRow(
+                      beaconId: state.beacon.id,
+                      isAuthor: state.isBeaconMine,
+                      standing: beaconLobbyStanding(state),
+                    ),
                   ),
                 ),
               ),
