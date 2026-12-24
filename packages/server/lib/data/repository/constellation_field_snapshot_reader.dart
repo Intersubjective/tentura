@@ -719,14 +719,15 @@ WHERE b.kind = 1
     WHEN b.id = ANY(\$4::text[]) THEN false
     ELSE ${constellationBeaconContentReadableSql(viewerParam: r'$1', beaconAlias: 'b')}
   END
-  AND (
-    b.user_id = \$1
-    OR EXISTS (
-      SELECT 1 FROM public.beacon_participant bp
-      WHERE bp.beacon_id = b.id AND bp.user_id = \$1
-        AND bp.role = 6 AND bp.room_access = 3
-    )
-  )
+  -- The viewer's own Posts, as an array: it is compared before the checks
+  -- above run, whatever the plan.
+  AND b.id = ANY(ARRAY(
+    SELECT own.id FROM public.beacon own
+    WHERE own.user_id = \$1 AND own.kind = 1
+    UNION
+    SELECT bp.beacon_id FROM public.beacon_participant bp
+    WHERE bp.user_id = \$1 AND bp.role = 6 AND bp.room_access = 3
+  ))
   AND (
     (b.status = 0 AND b.expires_at > now())
     OR b.id = ANY(\$3::text[])
