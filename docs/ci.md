@@ -31,6 +31,12 @@ scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/native_encoder
 scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/native_linkage.sh
 ```
 
+`scripts/run_with_test_cleanup.sh -- bash scripts/statement_search/reference_scorecard.sh`
+additionally ranks the encoded reference examples with the production policy
+and prints memory, latency and queue figures beside `policy.json`. Run it by
+hand: a miss is reported, but only parity, ranking and bad-vector rejection
+decide the exit code (0 passed, 1 failed, 3 unavailable).
+
 ## MCP parity audit
 
 The `mcp-parity` job in the required Pipeline runs on every push and pull request,
