@@ -9,12 +9,16 @@ import 'package:postgres/postgres.dart';
 import 'package:test/test.dart';
 import 'package:uuid/uuid.dart';
 
+import 'package:tentura_root/domain/entity/beacon_status.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/beacon_room_consts.dart';
+import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/attention_repository.dart';
 import 'package:tentura_server/data/repository/inbox_repository.dart';
 import 'package:tentura_server/data/service/beacon_notification_service.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
+import 'package:tentura_server/domain/entity/beacon_kind.dart';
 import 'package:tentura_server/domain/entity/fcm_message_entity.dart';
 import 'package:tentura_server/domain/entity/fcm_token_entity.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
@@ -28,6 +32,7 @@ import 'package:tentura_server/domain/port/fcm_token_repository_port.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 import 'package:tentura_server/domain/use_case/statement_authoring_case.dart';
 import 'package:tentura_server/domain/use_case/statement_review_case.dart';
+import 'package:tentura_server/domain/use_case/task_worker_case.dart';
 
 import '../support/disposable_pg_target.dart';
 import '../support/pg_notification_recorder.dart';
@@ -130,6 +135,7 @@ TRUNCATE public.attention_channel_delivery, public.attention_channel_throttle,
 UPDATE public."user" SET display_name = '$authorName' WHERE id = '$a'
 ''');
     devices.sent.clear();
+    devices._handedOff.clear();
     devices.pushTargets.clear();
     devices.emailTargets.clear();
     devices
@@ -164,6 +170,55 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$a'
       requestId: linkedRequest,
     ),
   );
+
+  /// An open Request in which [a] and [b] both take part.
+  Future<void> shareRequest() async {
+    await pg.execute('''
+INSERT INTO public.beacon (id, user_id, title, description, kind, status, is_discoverable, published_at)
+VALUES ('$requestId', '$d', '$requestTitle', '', ${BeaconKind.request.value},
+        ${BeaconStatus.open.smallintValue}, false, now())
+''');
+    for (final person in [a, b]) {
+      await pg.execute('''
+INSERT INTO public.beacon_participant (beacon_id, user_id, role, room_access)
+VALUES ('$requestId', '$person', ${BeaconParticipantRoleBits.helper}, ${RoomAccessBits.admitted})
+''');
+    }
+  }
+
+  /// One pass of a freshly started production worker, so that no cadence
+  /// interval can skip a job. Visibility and expiry are read at [now]; jobs that
+  /// take the time from the worker itself still get the wall clock.
+  Future<void> sweepAt(DateTime now) => withClock(Clock.fixed(now), () async {
+    final worker = await getIt.getAsync<TaskWorkerCase>();
+    await worker.tick();
+    await getIt.resetLazySingleton<TaskWorkerCase>();
+  });
+
+  /// Only the shared score graph and its publication stamp change. There is
+  /// no vote, block or relationship event for a pair handler to consume.
+  Future<void> publishScores({required bool visible}) async {
+    const context = kConstellationContext;
+    final operation = visible
+        ? "mr_put_edge(src, dst, 0.75::double precision, '$context', 0)"
+        : "mr_delete_edge(src, dst, '$context'::text)";
+    await pg.execute('''
+SELECT $operation FROM (VALUES ('$a','$b'),('$b','$a')) e(src,dst)
+''');
+    await pg.execute('SELECT mr_sync(5000)');
+    await pg.execute('SELECT public.mr_bump_publish_epoch()');
+    expect(
+      await people.mutuallyVisiblePeerIds(
+        viewerId: b,
+        peerIds: [a],
+        context: context,
+      ),
+      visible ? equals({a}) : isEmpty,
+      reason: 'Confirm the published graph before exercising the worker',
+    );
+    expect(await pg.execute('SELECT 1 FROM public.vote_user'), isEmpty);
+    expect(await pg.execute('SELECT 1 FROM public.user_block'), isEmpty);
+  }
 
   Future<AttentionSurfaceSummary> summary([String account = b]) =>
       getIt<AttentionQueryPort>().surfaceSummary(accountId: account);
@@ -368,6 +423,14 @@ final class _Devices extends Fake
         FcmBatchQueuePort,
         EmailNotificationPort {
   final sent = <FcmNotificationEntity>[];
+  final _handedOff = <(String, FcmNotificationEntity)>[];
+
+  /// The pushes in [sent] that went to the device of [account].
+  List<FcmNotificationEntity> sentTo(String account) => [
+    for (final (token, message) in _handedOff)
+      if (token == 'device-$account') message,
+  ];
+
   Set<String> recipients = const {b};
   // Record before assertions: delivery workers may catch a bad hand-off.
   final pushTargets = <(String, String?, String?, NotificationKind?)>[];
@@ -378,6 +441,7 @@ final class _Devices extends Fake
     final token = tokens.join(',');
     pushTargets.add((token, message.actionUrl, message.beaconId, message.kind));
     expect(recipients.map((id) => 'device-$id'), contains(token));
+    _handedOff.add((token, message));
   }
 
   /// Fails the hand-off the way an unreachable token store would.

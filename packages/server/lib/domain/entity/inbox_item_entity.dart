@@ -6,8 +6,12 @@ part 'inbox_item_entity.freezed.dart';
 
 @freezed
 abstract class InboxItemEntity with _$InboxItemEntity {
-  /// An item is either a forwarded Request or a pending statement review.
-  @Assert('(beaconId == null) != (reviewRevisionId == null)')
+  /// An item is a forwarded Request, a pending statement review or a return
+  /// note, and only one of them.
+  @Assert(
+    '(beaconId == null ? 0 : 1) + (reviewRevisionId == null ? 0 : 1) '
+    '+ (responseRevisionId == null ? 0 : 1) == 1',
+  )
   const factory InboxItemEntity({
     required String userId,
     required DateTime latestForwardAt,
@@ -15,6 +19,9 @@ abstract class InboxItemEntity with _$InboxItemEntity {
 
     /// The revision a review item asks its subject to approve or decline.
     String? reviewRevisionId,
+
+    /// The revision whose subject has answered its author with a note.
+    String? responseRevisionId,
     @Default(0) int forwardCount,
     @Default('') String latestNotePreview,
 

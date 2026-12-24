@@ -108,16 +108,17 @@ WHERE id = $1 AND status = 'leased' AND lease_owner = $2''',
     required String workerId,
   }) async {
     final decision = job.decision;
-    if (decision.presentationKey != kStatementReviewPresentationKey) {
+    if (decision.presentationKey != kStatementReviewPresentationKey &&
+        decision.presentationKey != kStatementResponsePresentationKey) {
       return true;
     }
-    final reviews = StatementReviewDeliveryRepository(_database);
-    await reviews.reconcile([decision.recipientId]);
-    if (await reviews.isShown(decision.receiptId)) return true;
+    final statements = StatementReviewDeliveryRepository(_database);
+    await statements.reconcile([decision.recipientId]);
+    if (await statements.isShown(decision.receiptId)) return true;
     await _deadLetterUndeliverable(
       id: job.id,
       workerId: workerId,
-      reason: 'review is no longer available to its recipient',
+      reason: 'statement item is no longer available to its recipient',
     );
     return false;
   }

@@ -3,13 +3,14 @@ import 'package:drift_postgres/drift_postgres.dart' show PgDateTime;
 import 'package:injectable/injectable.dart';
 import 'package:postgres/postgres.dart' show Type, TypedValue;
 
+import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/exception.dart';
 import 'package:tentura_server/domain/port/statement_repository_port.dart';
 import 'package:tentura_server/utils/id.dart';
 
 import '../database/db_pipeline_trace.dart';
 import '../database/postgres_advisory_lock.dart';
-import '../database/tentura_db.dart';
+import '../database/tentura_db.dart' hide StatementResponse;
 import 'statement_review_delivery_repository.dart';
 import 'statement_revision_projection.dart';
 
@@ -303,7 +304,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE((
       r'INSERT INTO public.statement_change (statement_id, revision_id, kind) VALUES ($1, $2, $3)',
       [target.statementId, revisionId, target.change],
     );
-    await _deliverReview(target.statementId);
+    await _deliver(target.statementId);
     return (statementId: target.statementId, revisionId: revisionId);
   });
 
@@ -445,11 +446,11 @@ WHERE statement_id = $1 AND id = $2 AND created_at > $4::timestamptz
       ],
     );
     if (inserted == 0) throw const IdNotFoundException();
-    await _deliverReview(statementId);
+    await _deliver(statementId);
   }
 
-  /// Updates the subject's Activity with the change that caused it.
-  Future<void> _deliverReview(String statementId) =>
+  /// Updates the Activity of both people with the change that caused it.
+  Future<void> _deliver(String statementId) =>
       StatementReviewDeliveryRepository(_db).reconcileStatement(statementId);
 
   @override
@@ -457,12 +458,51 @@ WHERE statement_id = $1 AND id = $2 AND created_at > $4::timestamptz
     required String statementId,
     required String revisionId,
     required String text,
-  }) => _privateWrite(
-    () => _db.customStatement(
+  }) => _privateWrite(() async {
+    await _db.customStatement(
       r'INSERT INTO public.statement_response (statement_id, revision_id, body) VALUES ($1, $2, $3)',
       [statementId, revisionId, text],
-    ),
-  );
+    );
+    await _deliver(statementId);
+  });
+
+  @override
+  Future<StatementResponse?> findResponse({
+    required String authorId,
+    required String responseId,
+  }) async {
+    final row = await _db
+        .customSelect(
+          '''
+SELECT r.id AS revision_id, s.author_id, s.subject_id, r.body, d.decision,
+       response.body AS note
+FROM public.statement_response response
+JOIN public.statement_decision d USING (statement_id, revision_id)
+JOIN public.statement_revision r ON r.id = response.revision_id
+JOIN public.attributed_statement s ON s.id = response.statement_id
+WHERE s.author_id = \$1 AND s.subject_id IS NOT NULL
+  AND (r.id = \$2 OR r.id = (
+    SELECT n.target_entity_id FROM public.notification_outbox n
+    WHERE n.id = \$2 AND n.account_id = \$1
+      AND n.presentation_key = '$kStatementResponsePresentationKey'
+  ))
+''',
+          variables: [
+            Variable.withString(authorId),
+            Variable.withString(responseId),
+          ],
+        )
+        .getSingleOrNull();
+    if (row == null) return null;
+    return StatementResponse(
+      revisionId: row.read<String>('revision_id'),
+      authorId: row.read<String>('author_id'),
+      subjectId: row.read<String>('subject_id'),
+      text: row.read<String>('body'),
+      outcome: StatementOutcome.values.byName(row.read<String>('decision')),
+      note: row.read<String>('note'),
+    );
+  }
 
   @override
   Future<String?> readResponse({
@@ -503,6 +543,6 @@ SELECT id, current_revision_id, 'withdrawn' FROM withdrawn
 ''',
       [statementId, actorId],
     );
-    await _deliverReview(statementId);
+    await _deliver(statementId);
   });
 }

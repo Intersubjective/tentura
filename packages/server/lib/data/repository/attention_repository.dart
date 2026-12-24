@@ -1904,13 +1904,17 @@ WHERE ii.user_id = \$1
 UPDATE public.notification_outbox outbox
 SET
   seen_at = COALESCE(outbox.seen_at, now()),
-  -- A review stays listed until it is decided, so having seen it is all that
-  -- ends its count. Every other receipt is cleared separately (D02).
+  -- A review stays listed until it is decided and a return note until it is
+  -- erased, so having seen one is all that ends its count. Every other receipt is cleared separately (D02).
   cleared_at = CASE
-    WHEN outbox.presentation_key = '$kStatementReviewPresentationKey'
+    WHEN outbox.presentation_key IN (
+      '$kStatementReviewPresentationKey', '$kStatementResponsePresentationKey'
+    )
     THEN COALESCE(outbox.cleared_at, now()) ELSE outbox.cleared_at END,
   clear_reason = CASE
-    WHEN outbox.presentation_key = '$kStatementReviewPresentationKey'
+    WHEN outbox.presentation_key IN (
+      '$kStatementReviewPresentationKey', '$kStatementResponsePresentationKey'
+    )
     THEN COALESCE(outbox.clear_reason, 'explicit') ELSE outbox.clear_reason END
 WHERE outbox.account_id = \$1
   AND outbox.seen_at IS NULL

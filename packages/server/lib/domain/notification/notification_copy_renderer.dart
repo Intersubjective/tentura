@@ -180,6 +180,16 @@ class NotificationCopyRenderer {
       );
     }
 
+    if (presentationKey == kStatementResponsePresentationKey) {
+      return NotificationCopy(
+        headline: t('New response', 'Новый ответ'),
+        sentence: t(
+          'There is a private message for you in Activity',
+          'В «Активности» есть личное сообщение для вас',
+        ),
+      );
+    }
+
     final bookmarkOnly = presentationKey == 'closure_opened_bookmark_only';
     final type = bookmarkOnly
         ? AttentionEventType.closureOpened
@@ -760,6 +770,7 @@ class NotificationCopyRenderer {
       key == kRequestForwardLapsedPresentationKey ||
       key == kRequestForwardOfferedPresentationKey ||
       key == kStatementReviewPresentationKey ||
+      key == kStatementResponsePresentationKey ||
       AttentionEventType.values.any((type) => _snake(type.name) == key);
 
   static AttentionEventType _eventTypeOf(String key) {

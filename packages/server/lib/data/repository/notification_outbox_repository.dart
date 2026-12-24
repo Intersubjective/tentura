@@ -30,6 +30,7 @@ class NotificationOutboxRepository implements NotificationOutboxRepositoryPort {
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardLapsedPresentationKey' "
       "AND presentation_key IS DISTINCT FROM '$kRequestForwardOfferedPresentationKey' "
       "AND presentation_key IS DISTINCT FROM '$kStatementReviewPresentationKey' "
+      "AND presentation_key IS DISTINCT FROM '$kStatementResponsePresentationKey' "
       "AND presentation_key IS DISTINCT FROM '$kFeedbackPromptPresentationKey'";
 
   static const _columns = '''

@@ -16,6 +16,9 @@ const kRequestForwardOfferedPresentationKey = 'request_forward_offered';
 /// A statement about the recipient that waits for their approval.
 const kStatementReviewPresentationKey = 'statement_review_requested';
 
+/// The private note a subject returned to the author with their decision.
+const kStatementResponsePresentationKey = 'statement_response';
+
 /// Invites a participant of a finalized Request to write about the others.
 const kFeedbackPromptPresentationKey = 'feedback_prompt';
 
