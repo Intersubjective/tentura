@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logging/logging.dart';
@@ -38,6 +39,7 @@ import '../../support/fake_app_navigator.dart';
 import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../support/test_realtime_sync.dart';
+import '../../support/typography_expectations.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'beacon_view_case_test_support.dart';
 
@@ -680,6 +682,295 @@ void main() {
       );
     }
   }
+
+  group('offer help sheet footer labels', () {
+    setUpAll(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      // Real glyph widths: the test font would wrap at other places.
+      await loadBundledBodyFont();
+    });
+
+    for (final (code, cancelLabel, submitLabel, cancelRight, submitLeft) in [
+      ('en', 'Cancel', 'Offer help', 108.6, 120.6),
+      ('ru', 'Отмена', 'Предложить помощь', 115.2, 127.2),
+    ]) {
+      testWidgets(
+        'never break inside a word or shrink on a 320x568 phone ($code)',
+        (tester) async {
+          const screen = Size(320, 568);
+          await _openOfferHelpSheet(tester, Locale(code), screen);
+          expect(tester.takeException(), isNull);
+
+          for (final (label, isPrimary) in [
+            (submitLabel, true),
+            (cancelLabel, false),
+          ]) {
+            final text = _sheetText(label);
+            expect(text, findsOneWidget);
+            final paragraph = _paragraphOf(tester, text);
+            final button = _buttonOf(text);
+            final context = tester.element(button);
+            final buttonTheme = isPrimary
+                ? FilledButtonTheme.of(context).style
+                : TextButtonTheme.of(context).style;
+            final themed = buttonTheme!.textStyle!.resolve({
+              if (!tester.widget<ButtonStyleButton>(button).enabled)
+                WidgetState.disabled,
+            })!;
+            expect(
+              paragraph.text.style?.fontSize,
+              themed.fontSize,
+              reason: label,
+            );
+            expect(paragraph.textScaler.scale(100), 100, reason: label);
+            expect(
+              find.ancestor(of: text, matching: find.byType(FittedBox)),
+              findsNothing,
+            );
+            final onScreen = MatrixUtils.transformRect(
+              paragraph.getTransformTo(null),
+              Offset.zero & paragraph.size,
+            );
+            expect(
+              onScreen.width,
+              moreOrLessEquals(paragraph.size.width, epsilon: 0.01),
+              reason: '"$label" is scaled',
+            );
+            expect(
+              onScreen.height,
+              moreOrLessEquals(paragraph.size.height, epsilon: 0.01),
+              reason: '"$label" is scaled',
+            );
+
+            expect(paragraph.didExceedMaxLines, isFalse, reason: label);
+            final buttonRect = tester.getRect(button);
+            _expectContains(Offset.zero & screen, buttonRect, label);
+            for (var i = 0; i < label.length; i++) {
+              if (label[i] == ' ') continue;
+              final boxes = _boxesAt(paragraph, i);
+              final reason = '"$label" at character $i';
+              expect(boxes, isNotEmpty, reason: reason);
+              for (final box in boxes) {
+                final glyph = box.toRect();
+                _expectContains(Offset.zero & paragraph.size, glyph, reason);
+                _expectContains(
+                  buttonRect,
+                  MatrixUtils.transformRect(
+                    paragraph.getTransformTo(null),
+                    glyph,
+                  ),
+                  reason,
+                );
+                // A label can fit its layout box but still be cut off by a
+                // parent that clips its children.
+                RenderObject child = paragraph;
+                while (true) {
+                  final parent = child.parent;
+                  if (parent == null) break;
+                  final clip = parent.describeApproximatePaintClip(child);
+                  if (clip != null) {
+                    _expectContains(
+                      clip,
+                      MatrixUtils.transformRect(
+                        paragraph.getTransformTo(parent),
+                        glyph,
+                      ),
+                      reason,
+                    );
+                  }
+                  child = parent;
+                }
+              }
+            }
+
+            expect(
+              _lines(paragraph),
+              isPrimary
+                  ? anyOf(equals([label]), equals(label.split(' ')))
+                  : [label],
+              reason: isPrimary
+                  ? 'the two words may only wrap at the space'
+                  : 'a single word stays on one line',
+            );
+          }
+        },
+      );
+
+      testWidgets(
+        'keep their one-row layout on a 375x667 phone ($code)',
+        (tester) async {
+          await _openOfferHelpSheet(tester, Locale(code), kPhoneSurface);
+          final cancel = _sheetText(cancelLabel);
+          final submit = _sheetText(submitLabel);
+          expect(_lines(_paragraphOf(tester, cancel)), [cancelLabel]);
+          expect(_lines(_paragraphOf(tester, submit)), [submitLabel]);
+
+          // Bounds measured on the original sheet with the bundled font.
+          expect(
+            tester.getRect(_buttonOf(cancel)),
+            rectMoreOrLessEquals(
+              Rect.fromLTRB(16, 607, cancelRight, 655),
+              epsilon: 0.5,
+            ),
+          );
+          expect(
+            tester.getRect(_buttonOf(submit)),
+            rectMoreOrLessEquals(
+              Rect.fromLTRB(submitLeft, 607, 359, 655),
+              epsilon: 0.5,
+            ),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  });
+}
+
+void _expectContains(Rect outer, Rect inner, String label) {
+  final bounds = outer.inflate(0.5);
+  expect(bounds.expandToInclude(inner), bounds, reason: '$label is clipped');
+}
+
+/// Opens the first-offer sheet the way the app does, on a [screen]-sized phone.
+Future<void> _openOfferHelpSheet(
+  WidgetTester tester,
+  Locale locale,
+  Size screen,
+) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = screen;
+  addTearDown(tester.view.reset);
+  final l10n = lookupL10n(locale);
+  final cubit = (await tester.runAsync(_loadOfferHelpViewer))!;
+  await tester.pumpWidget(
+    MaterialApp(
+      locale: locale,
+      theme: TenturaTheme.light(),
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      // Above the navigator, as in the app, so the sheet gets phone tokens.
+      builder: (_, child) => TenturaResponsiveScope(child: child!),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(
+              beaconViewRunOfferHelpDialog(context, cubit, l10n),
+            ),
+            child: const Text('Open action'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Open action'));
+  await tester.pumpAndSettle();
+  expect(_sheetText(l10n.dialogOfferHelpTitle), findsOneWidget);
+}
+
+Future<BeaconViewCubit> _loadOfferHelpViewer() async {
+  final realtime = buildTestRealtimeSync();
+  addTearDown(realtime.port.dispose);
+  late BeaconViewCubit cubit;
+  await withRemoteWire(
+    {
+      'BeaconFetchById': {
+        '__typename': 'query_root',
+        'blocked_request_author': <Object>[],
+        'beacon_by_pk': {
+          '__typename': 'beacon',
+          'id': _id,
+          'title': 'Move a ladder',
+          'description': '',
+          'needs': '',
+          'tags': '',
+          'kind': 0,
+          'forward_policy': 1,
+          'cover_source': 0,
+          'is_discoverable': true,
+          'can_read_content': true,
+          'created_at': '2026-06-01T12:00:00Z',
+          'updated_at': '2026-06-01T12:00:00Z',
+          'status': BeaconStatus.open.smallintValue,
+          'viewer_can_forward': true,
+          'author': {
+            '__typename': 'user',
+            'id': _author.id,
+            'display_name': _author.displayName,
+            'description': '',
+          },
+          for (final key in [
+            'beacon_images',
+            'post_draft_attachments',
+            'active_help_offers',
+            'participant_help_offers',
+            'admitted_helpers',
+          ])
+            key: <Object>[],
+        },
+      },
+    },
+    [],
+    (remote) async {
+      final repo = BeaconRepository(remote, realtime.port);
+      addTearDown(repo.dispose);
+      cubit = BeaconViewCubit(
+        id: _id,
+        myProfile: _viewer,
+        beaconViewCase: buildTestBeaconViewCase(
+          beaconRepo: repo,
+          realtimeSyncCase: realtime.case_,
+        ),
+        effects: FakeUiEffectPort(),
+      );
+      addTearDown(cubit.close);
+      await _ready(cubit);
+    },
+    sessionSubject: _viewer.id,
+    deferClose: addTearDown,
+  );
+  return cubit;
+}
+
+Finder _sheetText(String text) => find.descendant(
+  of: find.byType(HelpOfferMessageDialog),
+  matching: find.text(text),
+);
+
+Finder _buttonOf(Finder label) => find.ancestor(
+  of: label,
+  matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+);
+
+RenderParagraph _paragraphOf(WidgetTester tester, Finder text) =>
+    tester.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)),
+    );
+
+List<TextBox> _boxesAt(RenderParagraph paragraph, int index) =>
+    paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: index, extentOffset: index + 1),
+    );
+
+/// The text of each laid-out line, without the space a line wrapped at.
+List<String> _lines(RenderParagraph paragraph) {
+  final text = paragraph.text.toPlainText();
+  final lines = <StringBuffer>[];
+  double? lineTop;
+  for (var i = 0; i < text.length; i++) {
+    final boxes = _boxesAt(paragraph, i);
+    if (boxes.isEmpty) continue;
+    if (text[i] != ' ') {
+      final top = boxes.first.top;
+      if (lineTop == null || (top - lineTop).abs() > 1) {
+        lines.add(StringBuffer());
+        lineTop = top;
+      }
+    }
+    lines.lastOrNull?.write(text[i]);
+  }
+  return [for (final line in lines) line.toString().trim()];
 }
 
 Future<void> _mountAction(
