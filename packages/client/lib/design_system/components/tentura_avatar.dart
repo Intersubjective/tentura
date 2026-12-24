@@ -250,21 +250,29 @@ class TenturaAvatar extends StatelessWidget {
       // #416: a tappable avatar is a button named after the person, not the
       // initials painted inside it.
       // #415: and it carries the focus state, so Tab shows on the web.
+      // Padded 48×48 hit region; painted face stays [s].
       final avatar = inner;
-      inner = TenturaFocusSemantics(
-        builder: (context, focused) => Semantics(
-          container: true,
-          button: true,
-          label: openProfileLabel(context, profile),
-          focused: focused,
-          onTap: onTap,
-          excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              child: avatar,
+      final hitExtent = s < kMinInteractiveDimension
+          ? kMinInteractiveDimension
+          : s;
+      inner = SizedBox(
+        width: hitExtent,
+        height: hitExtent,
+        child: TenturaFocusSemantics(
+          builder: (context, focused) => Semantics(
+            container: true,
+            button: true,
+            label: openProfileLabel(context, profile),
+            focused: focused,
+            onTap: onTap,
+            excludeSemantics: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: Center(child: avatar),
+              ),
             ),
           ),
         ),
