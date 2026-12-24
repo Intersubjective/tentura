@@ -34,7 +34,7 @@ void main() {
     'compact width keeps a single create control in the top bar (#1590)',
     (tester) async {
       final desk = stubRequestsDesk(loadedRequests(inProgress: 1));
-      await mountRequests(tester, desk, size: requestsPhone);
+      await mountRequests(tester, desk);
       final l10n = L10n.of(tester.element(requestsPageTitle))!;
       expect(find.byTooltip(l10n.newBeacon), findsOneWidget);
       expect(rail, findsNothing);

@@ -41,7 +41,6 @@ void main() {
       await mountRequests(
         tester,
         desk,
-        size: requestsPhone,
         locale: const Locale('ru'),
       );
       expect(_summaryEmpty(tester), isTrue);

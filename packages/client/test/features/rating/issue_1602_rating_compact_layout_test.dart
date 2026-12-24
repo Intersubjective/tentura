@@ -72,7 +72,7 @@ Future<void> _pumpRating(
             child: MultiBlocProvider(
               providers: [
                 BlocProvider<RatingCubit>.value(
-                  value: _RatingCubitStub(RatingState(items: _profiles)),
+                  value: _RatingCubitStub(const RatingState(items: _profiles)),
                 ),
                 BlocProvider<ProfileCubit>.value(value: _ProfileCubitStub()),
               ],
