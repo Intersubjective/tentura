@@ -1207,11 +1207,15 @@ ORDER BY tier, user_id
 
     // Viewer's voted variant IDs per poll (supports multiple/range)
     final myVariantIdsByPollingId = <String, List<String>>{};
+    final myScoreByVariant = <(String, String), int>{};
     for (final a in acts) {
       if (a.authorId == viewerUserId) {
         myVariantIdsByPollingId
             .putIfAbsent(a.pollingId, () => [])
             .add(a.pollingVariantId);
+        if (a.score case final int score when score >= 1 && score <= 5) {
+          myScoreByVariant[(a.pollingId, a.pollingVariantId)] = score;
+        }
       }
     }
 
@@ -1292,6 +1296,9 @@ ORDER BY tier, user_id
                   scoreSumByVariantId[v.id],
                   scoreCountByVariantId[v.id],
                 ),
+              if (myScoreByVariant[(pollId, v.id)] case final int score
+                  when isRange)
+                'myScore': score,
               if (exposeVoters) 'voterIds': voterIdsByVariantId[v.id] ?? [],
             },
         ],

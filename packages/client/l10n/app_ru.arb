@@ -6726,6 +6726,35 @@
       }
     }
   },
+  "beaconRoomPollAgainst": "против",
+  "beaconRoomPollStronglyFor": "очень за",
+  "beaconRoomPollRatingSegment": "{option}, {score} из 5",
+  "@beaconRoomPollRatingSegment": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "beaconRoomPollRatingAverage": "средняя оценка: {average}",
+  "@beaconRoomPollRatingAverage": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollOwnRating": "ваша оценка: {score}",
+  "@beaconRoomPollOwnRating": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "beaconRoomPollOptionSemantic": "{option}, {votes}",
   "@beaconRoomPollOptionSemantic": {
     "placeholders": {

@@ -11,6 +11,7 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
 
+import 'support/poll_rating_bar.dart';
 import 'support/room_body_harness.dart';
 
 const _viewer = Profile(id: 'viewer', displayName: 'Viewer');
@@ -114,6 +115,16 @@ Future<void> _pumpPoll(
   expect(find.byType(RoomPollCard), findsOneWidget);
 }
 
+void _expectResultBars(PollType type) {
+  if (type == PollType.range) {
+    expect(ratingBar('sunday'), findsOneWidget);
+    expect(ratingBar('saturday'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  } else {
+    expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+  }
+}
+
 Color? _textColor(WidgetTester tester, String label) {
   final finder = find.descendant(
     of: find.byType(RoomPollCard),
@@ -191,7 +202,7 @@ void main() {
       for (final pollType in PollType.values) {
         testWidgets(
           '${pollType.name} results retain selected and unselected row '
-          'backgrounds and readable icons after closing',
+          'backgrounds, readable icons and result bars after closing',
           (tester) async {
             await _pumpPoll(
               tester,
@@ -202,7 +213,7 @@ void main() {
             );
             // This baseline is genuinely open and voted, with voting enabled.
             expect(find.textContaining('Poll closed'), findsNothing);
-            expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+            _expectResultBars(pollType);
             final openDecorations = {
               for (final label in ['Sunday', 'Saturday'])
                 label: _rowDecoration(tester, label),
@@ -234,6 +245,7 @@ void main() {
               voted: true,
               pollType: pollType,
             );
+            _expectResultBars(pollType);
             expect({
               for (final label in resultLabels)
                 label: _textColor(tester, label),

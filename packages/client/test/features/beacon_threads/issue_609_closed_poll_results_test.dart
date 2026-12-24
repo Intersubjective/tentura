@@ -97,15 +97,24 @@ void main() {
   testWidgets('closed range poll shows averages and no rating controls', (
     tester,
   ) async {
+    var votes = 0;
     await tester.pumpWidget(
       _app(
         RoomPollCard(
           poll: _poll(pollType: PollType.range),
           isClosed: true,
-          onVote: (_, {score}) {},
+          onVote: (_, {score}) => votes++,
         ),
       ),
     );
+
+    final bar = tester.getRect(
+      find.byKey(const ValueKey('poll-rating-bar-$_sun')),
+    );
+    await tester.tapAt(bar.center);
+    await tester.dragFrom(bar.center, Offset(bar.width / 3, 0));
+    await tester.pumpAndSettle();
+    expect(votes, 0);
 
     expect(find.text('4.0/5'), findsOneWidget);
     expect(find.text('2.0/5'), findsOneWidget);

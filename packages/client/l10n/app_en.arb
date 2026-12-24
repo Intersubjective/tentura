@@ -10187,6 +10187,35 @@
       }
     }
   },
+  "beaconRoomPollAgainst": "against",
+  "beaconRoomPollStronglyFor": "strongly for",
+  "beaconRoomPollRatingSegment": "{option}, {score} of 5",
+  "@beaconRoomPollRatingSegment": {
+    "placeholders": {
+      "option": {
+        "type": "String"
+      },
+      "score": {
+        "type": "int"
+      }
+    }
+  },
+  "beaconRoomPollRatingAverage": "average: {average}",
+  "@beaconRoomPollRatingAverage": {
+    "placeholders": {
+      "average": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconRoomPollOwnRating": "your rating: {score}",
+  "@beaconRoomPollOwnRating": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      }
+    }
+  },
   "beaconRoomPollOptionSemantic": "{option}, {votes}",
   "@beaconRoomPollOptionSemantic": {
     "context": "Room poll: screen-reader name of an option's result bar; votes is beaconRoomPollVotesCount (#416)",
