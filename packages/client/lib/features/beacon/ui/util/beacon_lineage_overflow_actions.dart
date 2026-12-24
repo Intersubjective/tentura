@@ -23,10 +23,18 @@ import 'package:tentura/ui/navigation/app_navigator.dart';
 ///
 /// Saves nothing (#493): the editor opens on a local copy of
 /// [sourceBeaconId] and forks the server draft at the first edit or save.
+///
+/// A blank editor copying a source passes on what it was opened with: the
+/// recipients, their notes and the callbacks.
 Future<void> runBeaconCreateFromAction(
   BuildContext context, {
   required String sourceBeaconId,
   BeaconPlan? sourcePlan,
+  String forwardToUserId = '',
+  Set<String> initialRecipientIds = const {},
+  Map<String, String> initialNotes = const {},
+  void Function(Set<String>, Map<String, String>)? onRecipientsChanged,
+  VoidCallback? onPublished,
 }) async {
   if (sourceBeaconId.isEmpty) return;
   final facts = await _readableFacts(sourceBeaconId);
@@ -44,6 +52,11 @@ Future<void> runBeaconCreateFromAction(
     forkSourceId: sourceBeaconId,
     forkPlanTimes: encodePlanStepTimesQuery(times),
     forkFactIds: factIds,
+    forwardToUserId: forwardToUserId,
+    initialRecipientIds: initialRecipientIds,
+    initialNotes: initialNotes,
+    onRecipientsChanged: onRecipientsChanged,
+    onPublished: onPublished,
   );
 }
 

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:tentura_root/domain/entity/beacon_status.dart';
+import 'package:tentura_root/domain/enums.dart';
 
 import 'package:tentura/app/router/root_router.dart';
 import 'package:tentura/data/repository/clipboard_image_repository.dart';
@@ -17,10 +18,12 @@ import 'package:tentura/domain/entity/profile.dart';
 import 'package:tentura/domain/entity/repository_event.dart';
 import 'package:tentura/domain/port/beacon_write_port.dart';
 import 'package:tentura/domain/use_case/beacon_create_case.dart';
+import 'package:tentura/domain/use_case/post_publish_case.dart';
 import 'package:tentura/env.dart';
 import 'package:tentura/features/auth/domain/use_case/auth_case.dart';
 import 'package:tentura/features/auth/ui/bloc/auth_cubit.dart';
 import 'package:tentura/features/beacon/data/repository/beacon_repository.dart';
+import 'package:tentura/features/beacon/data/repository/post_publish_repository.dart';
 import 'package:tentura/features/beacon_create/ui/screen/beacon_create_screen.dart';
 import 'package:tentura/features/beacon_create/ui/screen/post_create_screen.dart';
 import 'package:tentura/features/beacon_threads/data/repository/beacon_fact_card_repository.dart';
@@ -39,6 +42,7 @@ import 'package:tentura/features/inbox/domain/port/posts_repository_port.dart';
 import 'package:tentura/features/my_work/data/repository/my_work_repository.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/features/settings/ui/bloc/settings_cubit.dart';
+import 'package:tentura/ui/bloc/presence_cubit.dart';
 import 'package:tentura/ui/bloc/screen_cubit.dart';
 import 'package:tentura/ui/effect/ui_effect_port.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
@@ -69,6 +73,7 @@ const postSourceId = 'Bpostsource1';
 const postSourceBody = 'hello';
 const postRootId = 'Mpostroot001';
 const readableFact = 'Ring the bell at the back door';
+const publishedScreenText = 'published-screen';
 const savedRequestId = 'Brequestdraft';
 const savedPostId = postDraftWireDraftId;
 
@@ -375,6 +380,13 @@ class _Profile extends Fake implements ProfileCubit {
   Stream<ProfileState> get stream => const Stream.empty();
 }
 
+class _Presence extends Fake implements PresenceCubit {
+  @override
+  Map<String, UserPresenceStatus> get state => const {};
+  @override
+  Stream<Map<String, UserPresenceStatus>> get stream => const Stream.empty();
+}
+
 class _ContextRepository extends Fake implements ContextRepository {
   @override
   Stream<RepositoryEvent<ContextEntity>> get changes => const Stream.empty();
@@ -418,6 +430,22 @@ class _EditorRouter extends RootRouter {
       path: kPathPostNew,
       keepHistory: false,
       fullscreenDialog: true,
+    ),
+    // Where a published Post or Request lands; a stand-in for the real screen.
+    AutoRoute(
+      page: PageInfo(
+        BeaconViewRoute.name,
+        builder: (_) => const Text(publishedScreenText),
+      ),
+      path: '$kPathBeaconView/:id',
+    ),
+    // The Post spelling of the same screen.
+    AutoRoute(
+      page: PageInfo(
+        PostViewRoute.name,
+        builder: (_) => const Text(publishedScreenText),
+      ),
+      path: '$kPathPostView/:id',
     ),
   ];
 }
@@ -475,6 +503,9 @@ Future<void> withCopyEditor(
               ..registerSingleton<BeaconCreateCase>(
                 buildBeaconCreateCase(beacons: writePort ?? beacons),
               )
+              ..registerSingleton<PostPublishCase>(
+                PostPublishCase(PostPublishRepository(remote)),
+              )
               ..registerSingleton<ForwardCase>(
                 buildTestForwardCase(forwards, accountId: pickerViewer),
               )
@@ -502,6 +533,7 @@ Future<void> withCopyEditor(
                 MultiBlocProvider(
                   providers: [
                     BlocProvider<ProfileCubit>.value(value: profile),
+                    BlocProvider<PresenceCubit>.value(value: _Presence()),
                     BlocProvider<ScreenCubit>(
                       create: (_) => ScreenCubit.local(effects),
                     ),
