@@ -951,10 +951,75 @@ class _AuthoredActiveCard extends StatelessWidget {
             _ => null,
           };
 
+    final previewHeader = _myWorkSharedPreviewHeader(
+      context,
+      vm: vm,
+      currentUserId: currentUserId,
+      statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
+      titleFooter: !omitLatest && vm.hasRoomLatestMessage
+          ? _myWorkLatestMessage(vm, currentUserId, muted: needsYou)
+          : null,
+      menu: BeaconOverflowMenu(
+        beacon: b,
+        onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
+            ? () => _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
+            : null,
+        onCancelBeacon:
+            !refreshing &&
+                beaconAllowsCancel(
+                  b,
+                  serverCanCancel: vm.displayStatus?.canCancel,
+                )
+            ? () async {
+                await Future<void>.delayed(Duration.zero);
+                if (!context.mounted) return;
+                try {
+                  await closureRepo.beaconCancel(b.id);
+                } catch (e) {
+                  if (context.mounted) {
+                    showSnackBar(
+                      context,
+                      isError: true,
+                      text: e.toString(),
+                      error: e,
+                    );
+                  }
+                }
+              }
+            : null,
+        onEdit: beaconAllowsEdit(b)
+            ? () => unawaited(
+                GetIt.I<AppNavigator>().createBeacon(editId: b.id),
+              )
+            : null,
+        onForward: b.viewerCanForward
+            ? () => unawaited(
+                GetIt.I<AppNavigator>().forwardBeacon(b.id),
+              )
+            : null,
+        onForwardsGraph: () => context.read<ScreenCubit>().showForwardsGraphFor(
+          b.id,
+          kind: b.kind,
+        ),
+        onCreateFrom: beaconAllowsLineageOverflow(b)
+            ? () async {
+                await runBeaconCreateFromAction(
+                  context,
+                  sourceBeaconId: b.id,
+                );
+              }
+            : null,
+        onDelete: refreshing
+            ? null
+            : () => _confirmAndDeleteMyWorkBeacon(context, vm: vm),
+      ),
+    );
+
     return BeaconCardShell(
       bodyMinHeight: 0,
       attention: needsYou,
       decisionPane: decisionPane,
+      headerBand: decisionPane == null ? null : previewHeader,
       onTap: () => _openBeaconOrSelect(context, vm),
       marker: _myWorkAttentionMarker(attentionMarked: attentionMarked),
       footer: _composeMyWorkFooter(
@@ -972,71 +1037,7 @@ class _AuthoredActiveCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _myWorkSharedPreviewHeader(
-            context,
-            vm: vm,
-            currentUserId: currentUserId,
-            statusSemanticsIdentifier: TestIds.myWorkRoomStatus(b.id),
-            titleFooter: !omitLatest && vm.hasRoomLatestMessage
-                ? _myWorkLatestMessage(vm, currentUserId, muted: needsYou)
-                : null,
-            menu: BeaconOverflowMenu(
-              beacon: b,
-              onCloseBeacon: !refreshing && myWorkCloseBeaconEnabled(vm)
-                  ? () =>
-                        _confirmAndCloseMyWorkBeacon(context, closureRepo, b.id)
-                  : null,
-              onCancelBeacon:
-                  !refreshing &&
-                      beaconAllowsCancel(
-                        b,
-                        serverCanCancel: vm.displayStatus?.canCancel,
-                      )
-                  ? () async {
-                      await Future<void>.delayed(Duration.zero);
-                      if (!context.mounted) return;
-                      try {
-                        await closureRepo.beaconCancel(b.id);
-                      } catch (e) {
-                        if (context.mounted) {
-                          showSnackBar(
-                            context,
-                            isError: true,
-                            text: e.toString(),
-                            error: e,
-                          );
-                        }
-                      }
-                    }
-                  : null,
-              onEdit: beaconAllowsEdit(b)
-                  ? () => unawaited(
-                      GetIt.I<AppNavigator>().createBeacon(editId: b.id),
-                    )
-                  : null,
-              onForward: b.viewerCanForward
-                  ? () => unawaited(
-                      GetIt.I<AppNavigator>().forwardBeacon(b.id),
-                    )
-                  : null,
-              onForwardsGraph: () =>
-                  context.read<ScreenCubit>().showForwardsGraphFor(
-                    b.id,
-                    kind: b.kind,
-                  ),
-              onCreateFrom: beaconAllowsLineageOverflow(b)
-                  ? () async {
-                      await runBeaconCreateFromAction(
-                        context,
-                        sourceBeaconId: b.id,
-                      );
-                    }
-                  : null,
-              onDelete: refreshing
-                  ? null
-                  : () => _confirmAndDeleteMyWorkBeacon(context, vm: vm),
-            ),
-          ),
+          if (decisionPane == null) previewHeader,
           _myWorkPartOfParentLine(context, vm),
           _myWorkActiveMetadata(
             context,

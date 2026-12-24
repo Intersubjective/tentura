@@ -76,6 +76,7 @@ class BeaconCardShell extends StatefulWidget {
     this.marker,
     this.footer,
     this.decisionPane,
+    this.headerBand,
     this.muted = false,
     this.selected = false,
     this.attention = false,
@@ -102,6 +103,10 @@ class BeaconCardShell extends StatefulWidget {
 
   /// A decision and its preview, beside the body at card widths of 720+.
   final Widget? decisionPane;
+
+  /// Identity header that spans the full card width when [decisionPane] sits
+  /// beside the body on wide layouts (#1653).
+  final Widget? headerBand;
 
   /// Retained for existing callers; muting no longer changes the surface.
   final bool muted;
@@ -168,20 +173,21 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
     final start = isLtr ? inset.left : inset.right;
     final end = isLtr ? inset.right : inset.left;
     final decisionPane = widget.decisionPane;
+    final headerBand = widget.headerBand;
     final hasSupportingContent =
         marker != null || footer != null || decisionPane != null;
-    final body = Padding(
+    Widget paddedChild(Widget child, {required bool last}) => Padding(
       padding:
           widget.padding ??
           EdgeInsetsDirectional.fromSTEB(
             start,
-            inset.top,
+            headerBand == null ? inset.top : 0,
             end,
-            hasSupportingContent ? 0 : inset.bottom,
+            last && !hasSupportingContent ? inset.bottom : 0,
           ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: widget.bodyMinHeight),
-        child: widget.child,
+        child: child,
       ),
     );
     Widget support(Widget child, {required bool last}) => Padding(
@@ -194,7 +200,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
       child: child,
     );
 
-    final tappableBody = Semantics(
+    Widget wrapTappable(Widget content) => Semantics(
       selected: widget.selected,
       button: onTap != null ? true : null,
       label: onTap == null
@@ -203,7 +209,7 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                 L10n.of(context)?.openBeacon ??
                 'Open request',
       child: onTap == null
-          ? body
+          ? content
           : InkWell(
               onTap: onTap,
               mouseCursor: SystemMouseCursors.click,
@@ -212,9 +218,24 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                 Colors.transparent,
               ),
               splashFactory: NoSplash.splashFactory,
-              child: body,
+              child: content,
             ),
     );
+
+    Widget tappableBodyFor(Widget child, {required bool last}) =>
+        wrapTappable(paddedChild(child, last: last));
+
+    final headerPadding = headerBand == null
+        ? null
+        : Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              start,
+              inset.top,
+              end,
+              decisionPane == null ? 0 : tt.rowGap,
+            ),
+            child: headerBand,
+          );
 
     final content = Stack(
       children: [
@@ -250,7 +271,19 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (decisionPane == null)
-              tappableBody
+              tappableBodyFor(
+                headerBand == null
+                    ? widget.child
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (headerPadding != null) headerPadding,
+                          widget.child,
+                        ],
+                      ),
+                last: marker == null && footer == null,
+              )
             else
               LayoutBuilder(
                 builder: (context, constraints) {
@@ -259,25 +292,47 @@ class _BeaconCardShellState extends State<BeaconCardShell> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        tappableBody,
+                        tappableBodyFor(
+                          headerBand == null
+                              ? widget.child
+                              : Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (headerPadding != null) headerPadding,
+                                    widget.child,
+                                  ],
+                                ),
+                          last: last,
+                        ),
                         support(decisionPane, last: last),
                       ],
                     );
                   }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(flex: 3, child: tappableBody),
-                      Expanded(
-                        flex: 2,
-                        child: Padding(
-                          padding: EdgeInsetsDirectional.only(
-                            top: inset.top,
-                            end: end,
-                            bottom: last ? inset.bottom : 0,
+                      if (headerPadding != null) headerPadding,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: tappableBodyFor(widget.child, last: last),
                           ),
-                          child: decisionPane,
-                        ),
+                          Expanded(
+                            flex: 2,
+                            child: Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                top: headerBand == null ? inset.top : 0,
+                                end: end,
+                                bottom: last ? inset.bottom : 0,
+                              ),
+                              child: decisionPane,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   );
