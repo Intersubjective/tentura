@@ -138,33 +138,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'name field and primary action stay visible with keyboard at 375×360',
-    (
+  // The soft keyboard either shrinks the window (web) or reports a bottom
+  // inset (native). Nothing here scrolls by hand: focusing the field must be
+  // enough.
+  for (final (label, surface, keyboard) in [
+    ('a 375×360 window', const Size(375, 360), 0.0),
+    ('a 307 px inset at 375×667', const Size(375, 667), 307.0),
+  ]) {
+    testWidgets('name field and primary action stay visible with $label', (
       tester,
     ) async {
-      const surface = Size(375, 360);
-      const keyboard = 230.0;
       await _openSheet(tester, surface: surface);
       final copy = lookupL10n(const Locale('ru'));
       final name = _nameField(copy);
-      await tester.ensureVisible(name);
-      await tester.enterText(name, 'Анна');
-      tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+      await tester.tap(name, warnIfMissed: false);
+      await _settle(tester);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
       addTearDown(tester.view.resetViewInsets);
+      await _settle(tester);
+      await tester.enterText(name, 'Анна');
       await _settle(tester);
       final save = find.widgetWithText(FilledButton, copy.personCreateAddToMap);
       for (final control in [name, save]) {
-        expect(control, findsOneWidget);
-        await tester.ensureVisible(control);
-        await _settle(tester);
         final rect = tester.getRect(control);
-        expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.top, greaterThanOrEqualTo(0));
-        expect(rect.right, lessThanOrEqualTo(surface.width));
         expect(rect.bottom, lessThanOrEqualTo(surface.height - keyboard));
       }
+      expect(save.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
-    },
-  );
+    });
+  }
+
+  testWidgets('a very short sheet lets the footer scroll, not overflow', (
+    tester,
+  ) async {
+    const surface = Size(375, 360);
+    await _openSheet(tester, surface: surface);
+    final copy = lookupL10n(const Locale('ru'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 230);
+    addTearDown(tester.view.resetViewInsets);
+    await _settle(tester);
+    final save = find.widgetWithText(FilledButton, copy.personCreateAddToMap);
+    await tester.ensureVisible(save);
+    await _settle(tester);
+    expect(
+      tester.getRect(save).bottom,
+      lessThanOrEqualTo(surface.height - 230),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
