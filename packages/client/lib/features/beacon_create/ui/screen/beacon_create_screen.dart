@@ -978,7 +978,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                         // stays enabled but wears the neutral disabled colours
                         // instead of a 40 % washed-out brand (UI review #197).
                         SizedBox(
-                          height: tt.buttonHeight,
                           width: double.infinity,
                           child: FilledButton(
                             key: TestIds.key(TestIds.requestRecipientsTab),
@@ -1027,7 +1026,6 @@ class _BeaconCreateScreenState extends State<BeaconCreateScreen>
                       if (state.isLive) ...[
                         SizedBox(height: tt.rowGap),
                         SizedBox(
-                          height: tt.buttonHeight,
                           width: double.infinity,
                           child: OutlinedButton(
                             key: TestIds.key(TestIds.requestRecipientsTab),

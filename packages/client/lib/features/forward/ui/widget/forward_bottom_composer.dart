@@ -109,7 +109,6 @@ class ForwardBottomComposer extends StatelessWidget {
                 SizedBox(height: tt.rowGap / 2),
               ],
               SizedBox(
-                height: tt.buttonHeight,
                 // The identifier sits on the button's own node: a wrapper
                 // that also said `button` showed a second «Send» button
                 // around the real one (#723), as in help_offer_tile.dart.
