@@ -16,6 +16,7 @@ class TenturaListDetailLayout extends StatelessWidget {
   const TenturaListDetailLayout({
     required this.detail,
     this.list,
+    this.listPaneWidth = TenturaSpacing.listPaneWidth,
     super.key,
   });
 
@@ -23,12 +24,17 @@ class TenturaListDetailLayout extends StatelessWidget {
 
   /// Use the same admission rule on a list root that must fall back to
   /// the list (rather than the detail) on a narrow window.
-  static bool fits(BoxConstraints constraints) =>
+  static bool fits(
+    BoxConstraints constraints, {
+    double listPaneWidth = TenturaSpacing.listPaneWidth,
+  }) =>
       constraints.maxWidth >=
-      TenturaSpacing.listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
+      listPaneWidth + TenturaSpacing.supportingPrimaryMinWidth;
 
   /// The source list, or null when the detail was not opened from one.
   final Widget? list;
+
+  final double listPaneWidth;
 
   final Widget detail;
 
@@ -38,7 +44,7 @@ class TenturaListDetailLayout extends StatelessWidget {
     if (list == null) return detail;
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (!fits(constraints)) return detail;
+        if (!fits(constraints, listPaneWidth: listPaneWidth)) return detail;
         // One Scaffold over both panes: two sibling Scaffolds would both be
         // roots of the app messenger and paint every SnackBar twice (#495).
         return Scaffold(
@@ -48,7 +54,7 @@ class TenturaListDetailLayout extends StatelessWidget {
             children: [
               SizedBox(
                 key: listPaneKey,
-                width: TenturaSpacing.listPaneWidth,
+                width: listPaneWidth,
                 child: list,
               ),
               const TenturaVerticalHairline(),

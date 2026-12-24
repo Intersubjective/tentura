@@ -46,6 +46,29 @@ void main() {
     expect(tester.getSize(pane).width, 360);
   });
 
+  testWidgets('Refs #1658: custom list pane width is honored', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: TenturaTheme.light(),
+        home: TenturaResponsiveScope(
+          child: Scaffold(
+            body: TenturaListDetailLayout(
+              listPaneWidth: TenturaSpacing.peopleListPaneWidth,
+              list: const Text('list'),
+              detail: const Text('detail'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final pane = find.byKey(TenturaListDetailLayout.listPaneKey);
+    expect(tester.getSize(pane).width, TenturaSpacing.peopleListPaneWidth);
+  });
+
   testWidgets('narrow: detail only', (tester) async {
     await _pump(tester, const Size(390, 844));
 

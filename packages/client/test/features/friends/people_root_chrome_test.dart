@@ -207,7 +207,10 @@ void main() {
               expect(pane, findsOneWidget);
               expect(
                 tester.getSize(pane).width,
-                closeTo(360, tester.element(pane).tt.tightGap),
+                closeTo(
+                  TenturaSpacing.peopleListPaneWidth,
+                  tester.element(pane).tt.tightGap,
+                ),
               );
               final (title, body) = locale == _ru
                   ? ('Выберите человека', 'Здесь появятся профиль и действия')
