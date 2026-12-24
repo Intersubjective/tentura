@@ -562,7 +562,7 @@ final class QueryAttention extends GqlNodeBase {
       },
       _ => const <String>{},
     };
-    final payload = <String, Object>{
+    final payload = <String, Object?>{
       for (final entry in receipt.presentationPayload.entries)
         if ((attentionPresentationPayloadAllowedKeys.contains(entry.key) ||
                 personalNoticeKeys.contains(entry.key)) &&
@@ -578,7 +578,12 @@ final class QueryAttention extends GqlNodeBase {
             entry.value is int)
           entry.key: entry.value! as int
         else if (entry.key == 'path')
-          entry.key: ?_safeForwardPath(entry.value),
+          entry.key: ?_safeForwardPath(entry.value)
+        // Whom the card's owner may write about, read live for this response
+        // and never stored with the receipt.
+        else if (entry.key == 'collaborators' &&
+            receipt.presentationKey == kFeedbackPromptPresentationKey)
+          entry.key: entry.value,
     };
     if (payload.length != receipt.presentationPayload.length) {
       _log.warning('Omitted unsupported attention presentation fields');

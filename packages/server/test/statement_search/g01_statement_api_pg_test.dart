@@ -67,6 +67,9 @@ const _profileFields = [
 ];
 const _reviewFields = [..._profileFields, 'decision'];
 
+/// The only operation that returns a note, and only to the statement's author.
+const _responseDetail = 'statementResponseDetail';
+
 const _operations = <String, _Operation>{
   'statementSubmit': (
     mutation: true,
@@ -131,6 +134,11 @@ const _operations = <String, _Operation>{
     mutation: false,
     args: _revision,
     fields: _reviewFields,
+  ),
+  _responseDetail: (
+    mutation: false,
+    args: {'responseId': 'String!'},
+    fields: ['revisionId', 'subjectId', 'text', 'decision', 'note'],
   ),
   'statementProfileList': (
     mutation: false,
@@ -269,8 +277,9 @@ final class _Api {
       variables: variables,
       bearer: bearer,
     );
-    // Only the author reads a return note, and through another operation.
-    expect(reply.raw, isNot(contains(_note)), reason: name);
+    if (name != _responseDetail || reply.errors.isNotEmpty) {
+      expect(reply.raw, isNot(contains(_note)), reason: name);
+    }
     return reply;
   }
 
@@ -1261,6 +1270,7 @@ VALUES ('HAdeclined001', '${declined.id}', '$b', '$d',
         'statementSharedRequests': (a, {'subjectId': b}),
         'statementReviewList': (b, {}),
         'statementReviewDetail': (b, only(live)),
+        _responseDetail: (c, {'responseId': live['revisionId']}),
         'statementProfileList': (a, {'subjectId': b}),
         'statementProfileDetail': (a, only(live)),
       };

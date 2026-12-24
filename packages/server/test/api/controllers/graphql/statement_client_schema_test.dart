@@ -85,6 +85,57 @@ void main() {
     }
   });
 
+  test('Activity details and feedback actions match V2 in the client schema '
+      'and derive the actor from the session', () {
+    const details = {
+      'statementResponseDetail': ['responseId'],
+      'feedbackPromptDetail': ['cardId'],
+    };
+    const actions = {
+      'feedbackPromptLater': ['cardId', 'actionKey'],
+      'feedbackPromptDismiss': ['cardId', 'actionKey'],
+      'feedbackPromptUndo': ['cardId', 'actionId'],
+    };
+    final roots = <GraphQLObjectField<dynamic, dynamic>>[];
+    for (final (root, served, required) in [
+      ('query_root', queries, details),
+      ('mutation_root', mutations, actions),
+    ]) {
+      final client = _committed(sdl, root);
+      expect(served.keys, containsAll(required.keys), reason: root);
+      for (final MapEntry(:key, :value) in required.entries) {
+        expect(
+          _served(served[key]!).args.keys,
+          unorderedEquals(value),
+          reason: key,
+        );
+      }
+      bool relevant(String name) =>
+          required.containsKey(name) || name.startsWith('feedbackPrompt');
+      roots.addAll(served.values.where((field) => relevant(field.name)));
+      expect(
+        {
+          for (final name in client.keys.where(relevant))
+            name: _text(client[name]!),
+        },
+        {
+          for (final name in served.keys.where(relevant))
+            name: _text(_served(served[name]!)),
+        },
+        reason: root,
+      );
+    }
+    for (final MapEntry(key: type, value: fields) in _reachable(
+      roots,
+    ).entries) {
+      expect(
+        _committed(sdl, type).map((k, v) => MapEntry(k, _text(v))),
+        fields.map((k, v) => MapEntry(k, _text(v))),
+        reason: type,
+      );
+    }
+  });
+
   // Released clients still send documents written against these declarations.
   // Remove or change a line of the baseline only when dropping that support is
   // the point of the change.

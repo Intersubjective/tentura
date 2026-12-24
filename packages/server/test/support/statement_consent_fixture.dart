@@ -12,6 +12,8 @@ import 'package:tentura_server/api/root_router.dart';
 import 'package:tentura_server/app/di.dart';
 import 'package:tentura_server/consts/constellation_consts.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
+import 'package:tentura_server/data/service/pg_notification_connection.dart';
+import 'package:tentura_server/data/service/pg_notification_service.dart';
 import 'package:tentura_server/domain/entity/fcm_message_entity.dart';
 import 'package:tentura_server/domain/entity/fcm_token_entity.dart';
 import 'package:tentura_server/domain/entity/notification_kind.dart';
@@ -62,7 +64,7 @@ typedef _Operation = ({
 const _revision = {'revisionId': 'String!'};
 const _attributed =
     'statementId revisionId authorId subjectId text requestId requestTitle';
-const _receipt =
+const consentReceiptFields =
     'id category kind priority title body actionUrl createdAt seenAt '
     'collapsedCount beaconId coordinationItemId actorUserId sourceEventKey '
     'destinationKind targetEntityId presentationKey presentationPayloadJson '
@@ -123,7 +125,7 @@ const _operations = <String, _Operation>{
     args: {'view': 'String!'},
     selection:
         '{ summary { unreadTotal needsYouTotal } page { nextCursor '
-        'items { $_receipt eventsPreview { $_receipt } } } }',
+        'items { $consentReceiptFields eventsPreview { $consentReceiptFields } } } }',
   ),
   'attentionSurfaceSummary': (
     mutation: false,
@@ -144,12 +146,14 @@ final class StatementConsentFixture extends StatementVisibilityFixture {
   final channels = RecordingChannels();
   final _tokens = <String, String>{};
   late final Handler _handler;
+  Handler get handler => _handler;
   late final List<String> _statementTables;
 
   /// Call from `setUpAll`. With [scores], only MeritRank can make two people
   /// visible to each other; otherwise there is no MeritRank at all.
   static Future<StatementConsentFixture> provision({
     bool scores = false,
+    bool realtime = false,
   }) async {
     final suffix = scores ? '_mr' : '';
     final target = DisposablePgTarget.fromNamedEnvironment(
@@ -191,6 +195,17 @@ SELECT tablename FROM pg_tables WHERE schemaname = 'public'
       ..registerSingleton<FcmBatchQueuePort>(f.channels)
       ..registerSingleton<FcmRemoteRepositoryPort>(f.channels)
       ..registerSingleton<EmailNotificationPort>(f.channels);
+    if (realtime) {
+      // Install the real LISTEN service before the session harness supplies
+      // its offline default. The router subscribes when DI constructs it.
+      getIt.registerSingletonAsync<PgNotificationService>(
+        () => PgNotificationService.create(
+          target.databaseEnv,
+          const PostgresNotificationConnector(),
+        ),
+        dispose: (service) => service.dispose(),
+      );
+    }
     await configureSessionDatabaseTestGraph(target.databaseEnv);
     addTearDown(getIt<TenturaDb>().close);
     f._handler = (await getIt.getAsync<RootRouter>()).routeHandler();
@@ -217,7 +232,7 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$authorId'
     channels.emails.clear();
   }
 
-  Future<String> _signIn(String actor) async {
+  Future<String> signIn(String actor) async {
     final sessions = getIt<SessionCase>();
     final session = await sessions.createSession(accountId: actor);
     final response = await _handler(
@@ -251,7 +266,7 @@ UPDATE public."user" SET display_name = '$authorName' WHERE id = '$authorId'
         'POST',
         _origin.resolve('/api/v2/graphql'),
         headers: {
-          'authorization': 'Bearer ${_tokens[actor] ??= await _signIn(actor)}',
+          'authorization': 'Bearer ${_tokens[actor] ??= await signIn(actor)}',
           'content-type': 'application/json',
         },
         body: jsonEncode({

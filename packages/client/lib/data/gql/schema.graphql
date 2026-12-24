@@ -3982,6 +3982,9 @@ type mutation_root {
   statementRemove(revisionId: String!): Boolean!
   statementReport(revisionId: String!): Boolean!
   statementResponseReport(revisionId: String!): Boolean!
+  feedbackPromptLater(actionKey: String!, cardId: String!): String!
+  feedbackPromptDismiss(actionKey: String!, cardId: String!): String!
+  feedbackPromptUndo(actionId: String!, cardId: String!): Boolean!
   constellationAnchorsApply(ops: [v2_ConstellationAnchorOpInput!]!): v2_ConstellationAnchorsApplyResult!
   constellationAnchorsReset(clientOpId: String!, saveHistory: Boolean): v2_ConstellationAnchorsResetResult!
   constellationAcknowledgeNew(peerIds: [String!]!): Boolean!
@@ -4895,6 +4898,8 @@ type query_root {
   statementSharedRequests(subjectId: String!): [v2_StatementRequest!]!
   statementReviewList: [v2_StatementReview!]!
   statementReviewDetail(revisionId: String!): v2_StatementReview!
+  statementResponseDetail(responseId: String!): v2_StatementResponse!
+  feedbackPromptDetail(cardId: String!): v2_FeedbackPromptDetail!
   statementProfileList(subjectId: String!): [v2_ProfileStatement!]!
   statementProfileDetail(revisionId: String!): v2_ProfileStatement!
   fieldHiddenItems(cursor: String): [v2_FieldHiddenItem!]
@@ -10156,6 +10161,25 @@ type v2_StatementReview {
   requestId: String
   requestTitle: String
   decision: String
+}
+
+type v2_StatementResponse {
+  revisionId: String!
+  subjectId: String!
+  text: String!
+  decision: String!
+  note: String!
+}
+
+type v2_FeedbackPromptDetail {
+  collaborators: [v2_FeedbackPromptCollaborator!]!
+}
+
+type v2_FeedbackPromptCollaborator {
+  userId: String!
+  displayName: String!
+  imageId: String
+  submitted: Boolean!
 }
 
 type v2_ProfileStatement {

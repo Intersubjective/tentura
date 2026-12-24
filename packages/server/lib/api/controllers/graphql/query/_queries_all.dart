@@ -3,6 +3,7 @@ import 'package:graphql_schema2/graphql_schema2.dart';
 import '../agent_activity_fields.dart';
 import '../agent_grant_fields.dart';
 import '../email_discoverability_fields.dart';
+import '../feedback_prompt_fields.dart';
 import '../person_note_fields.dart';
 import '../phantom_capability_label_fields.dart';
 import '../phantom_link_proposal_fields.dart';
@@ -109,6 +110,7 @@ List<GraphQLObjectField<dynamic, dynamic>> get queriesAll => [
   ...QueryNotificationPreferences().all,
   const EmailDiscoverabilityFields().read,
   const EmailDiscoverabilityFields().explainerDismissed,
+  const FeedbackPromptFields().detail,
   ...QueryPeopleListMeta().all,
   ...QueryPeopleTags().all,
   ...QueryConstellationLayoutSnapshots().all,
