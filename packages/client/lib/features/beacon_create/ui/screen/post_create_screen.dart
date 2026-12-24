@@ -510,7 +510,12 @@ class _PostCreateScreenState extends State<PostCreateScreen>
               for (var i = 0; i < pendingUploads.length; i++)
                 PendingAttachmentPreview(
                   upload: pendingUploads[i],
-                  onRemove: busy ? null : () => removePendingUpload(i),
+                  onRemove:
+                      busy ||
+                          (_createCubit.state.draftId == null &&
+                              pendingUploads[i] is SavedRoomUpload)
+                      ? null
+                      : () => removePendingUpload(i),
                 ),
             ],
           ),

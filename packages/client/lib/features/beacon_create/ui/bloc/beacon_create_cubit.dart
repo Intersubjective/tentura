@@ -699,8 +699,8 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     try {
       final source = await _case.fetchById(id);
       if (kind == BeaconKind.post) {
-        final text = await _postText(source);
-        if (!isClosed) _adoptPostSource(source, text);
+        final (body, previews) = await _postCopyContent(source);
+        if (!isClosed) _adoptPostSource(source, body, previews);
         return;
       }
       final forkTitle = _forkTitle;
@@ -744,11 +744,20 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     }
   }
 
-  /// What the author wrote in [post]: publishing moves the text from the
-  /// description to the root message.
-  Future<String> _postText(Beacon post) async {
+  /// A published Post keeps its content in the root message, not the draft.
+  /// Only a textless copy needs file previews before the server fork.
+  Future<(String, List<RoomPendingUpload>)> _postCopyContent(
+    Beacon post,
+  ) async {
     final rootId = post.postRootMessageId;
-    if (rootId == null) return post.description;
+    if (rootId == null) {
+      return (
+        post.description,
+        post.description.trim().isEmpty
+            ? post.postDraftAttachments
+            : const <RoomPendingUpload>[],
+      );
+    }
     final root = await GetIt.I<BeaconThreadsCase>().fetchMessageTarget(
       beaconId: post.id,
       messageId: rootId,
@@ -756,17 +765,38 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
     if (root == null) {
       throw const BeaconFetchException('The Post text is unavailable');
     }
-    return root.body;
+    return (
+      root.body,
+      [
+        if (root.body.trim().isEmpty)
+          for (final attachment in root.attachments)
+            RoomPendingUpload.saved(
+              attachmentId: attachment.id,
+              fileName: attachment.fileName,
+              mimeType: attachment.mime,
+              imageUrl: attachment.isImage && attachment.imageId.isNotEmpty
+                  ? serverImageUrl(
+                      authorId: attachment.imageAuthorId,
+                      imageId: attachment.imageId,
+                    )
+                  : null,
+            ),
+      ],
+    );
   }
 
-  /// A Post has no title; its files appear once the server copy exists.
-  void _adoptPostSource(Beacon source, String text) {
+  void _adoptPostSource(
+    Beacon source,
+    String body,
+    List<RoomPendingUpload> previews,
+  ) {
     _forkSourceId = source.id;
-    _postHasContent = text.trim().isNotEmpty;
+    _postHasContent = body.trim().isNotEmpty || previews.isNotEmpty;
     emit(
       state.copyWith(
         lineageParentBeaconId: source.id,
-        description: text,
+        description: body,
+        postAttachments: previews,
         postForwardPolicy: source.forwardPolicy,
         postLifetimeHours: source.postLifetimeHours ?? 72,
         status: const StateIsSuccess(),
@@ -1527,8 +1557,10 @@ class BeaconCreateCubit extends Cubit<BeaconCreateState> {
                 isAutosaving: false,
                 status: const StateIsSuccess(),
                 postAttachments: [
+                  // Replace source previews with the server's copies. Only
+                  // locally picked uploads still need to go onto this draft.
                   ...forked.postDraftAttachments,
-                  ...state.postAttachments,
+                  ...state.postAttachments.whereType<PickedRoomUpload>(),
                 ],
               ),
             );
