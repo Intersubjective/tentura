@@ -169,8 +169,31 @@ INSERT INTO public.notification_outbox (
       await invite(tx, id: keys[1]);
       await invite(tx, id: keys.first);
     });
-    await clearLag();
+    await _waitUntilDeliverable();
     return [keys.last, keys.first, keys[1]];
+  }
+
+  /// Sleeping through the safety lag is not enough: any open transaction in the
+  /// database also holds the server's cutoff one second behind its start.
+  Future<void> _waitUntilDeliverable() async {
+    final wait = Stopwatch()..start();
+    while (true) {
+      final rows = await writer.execute(
+        Sql.named('''
+SELECT least(now() - interval '5 seconds',
+             min(xact_start) - interval '1 second') >= (
+         SELECT max(created_at) FROM public.notification_outbox
+         WHERE account_id = @owner)
+FROM pg_stat_activity WHERE datname = current_database()
+'''),
+        parameters: {'owner': owner},
+      );
+      if (rows.single.single! as bool) return;
+      if (wait.elapsed >= kStableStateWait) {
+        fail('An open transaction still holds back the newest receipts.');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
   }
 
   Future<void> offer({String? helper}) async {
