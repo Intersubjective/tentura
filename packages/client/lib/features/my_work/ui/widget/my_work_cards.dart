@@ -348,29 +348,19 @@ Widget _myWorkWhatsNewSection(
   };
   final row = Padding(
     padding: EdgeInsets.only(top: gap),
-    child: Row(
-      children: [
-        Expanded(
-          child: visible
-              ? Semantics(
-                  identifier: TestIds.myWorkWhatsNew(vm.beaconId),
-                  child: MyWorkLastEventBody(
-                    beacon: vm.beacon,
-                    viewModel: vm,
-                    currentUserId: currentUserId,
-                    muted: true,
-                    // The flag already supplies its icon column.
-                    alignToCardKeyline: !inFlag,
-                  ),
-                )
-              : const SizedBox.shrink(),
-        ),
-        // Beside the preview, not in the header: the identity row's trailing
-        // slot is a fixed-width menu box (`kBeaconCardMenuSlotWidth`) and
-        // overflows the moment anything joins the menu in it.
-        MyWorkCardAttentionIndicators(vm: vm),
-      ],
-    ),
+    child: visible
+        ? Semantics(
+            identifier: TestIds.myWorkWhatsNew(vm.beaconId),
+            child: MyWorkLastEventBody(
+              beacon: vm.beacon,
+              viewModel: vm,
+              currentUserId: currentUserId,
+              muted: true,
+              // The flag already supplies its icon column.
+              alignToCardKeyline: !inFlag,
+            ),
+          )
+        : const SizedBox.shrink(),
   );
   if (!includeLatestMessage || !vm.hasRoomLatestMessage) return row;
   // U087 — the latest message and the unread count, above the event line.
@@ -664,7 +654,22 @@ Widget _myWorkSharedPreviewHeader(
     data: data,
     currentUserId: currentUserId,
     statusAsEyebrow: true,
-    trailing: menu,
+    trailing: SizedBox(
+      width: kBeaconCardMenuSlotWidth,
+      height: kBeaconCardMenuSlotHeight,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: AlignmentDirectional.topEnd,
+        children: [
+          menu,
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: MyWorkCardAttentionIndicators(vm: vm),
+          ),
+        ],
+      ),
+    ),
     showPeople: showPeople,
     showAuthorName: showAuthorName,
     titleFooter: titleFooter,
