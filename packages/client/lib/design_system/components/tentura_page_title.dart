@@ -14,6 +14,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.subtitleTrailing,
+    this.reserveSubtitleLine = false,
     super.key,
   });
 
@@ -22,6 +23,7 @@ class TenturaPageTitle extends StatelessWidget {
     String? subtitle,
     Widget? trailing,
     Widget? subtitleTrailing,
+    bool reserveSubtitleLine = false,
     Key? key,
   }) => SliverToBoxAdapter(
     child: TenturaPageTitle(
@@ -30,12 +32,17 @@ class TenturaPageTitle extends StatelessWidget {
       subtitle: subtitle,
       trailing: trailing,
       subtitleTrailing: subtitleTrailing,
+      reserveSubtitleLine: reserveSubtitleLine,
     ),
   );
 
   final String title;
   final String? subtitle;
   final Widget? trailing;
+
+  /// Keeps one subtitle line of vertical space when [subtitle] is absent so
+  /// content below the title (for example filter chips) does not jump.
+  final bool reserveSubtitleLine;
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
@@ -98,16 +105,24 @@ class TenturaPageTitle extends StatelessWidget {
     final subtitle = this.subtitle;
     final trailing = this.trailing;
     final subtitleTrailing = this.subtitleTrailing;
+    final subtitleStyle = TenturaText.bodySmall(
+      Theme.of(context).colorScheme.onSurfaceVariant,
+    );
     final summary = subtitle == null
         ? null
         : Text(
             subtitle,
             maxLines: subtitleTrailing == null ? 1 : null,
             overflow: subtitleTrailing == null ? TextOverflow.ellipsis : null,
-            style: TenturaText.bodySmall(
-              Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            style: subtitleStyle,
           );
+    final Widget? reservedSubtitleLine = reserveSubtitleLine && summary == null
+        ? SizedBox(
+            height:
+                (subtitleStyle.height ?? 1) * (subtitleStyle.fontSize ?? 14),
+          )
+        : null;
+    final subtitleLine = summary ?? reservedSubtitleLine;
     final heading = Semantics(
       header: true,
       child: Text(title, style: TenturaText.pageTitle(context)),
@@ -131,11 +146,13 @@ class TenturaPageTitle extends StatelessWidget {
                 children: [heading, trailing],
               ),
             ),
-          if (summary != null || subtitleTrailing != null) ...[
+          if (summary != null ||
+              reservedSubtitleLine != null ||
+              subtitleTrailing != null) ...[
             SizedBox(height: tt.tightGap),
             if (subtitleTrailing == null)
-              ?summary
-            else if (summary == null)
+              ?subtitleLine
+            else if (subtitleLine == null)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: subtitleTrailing,
@@ -148,7 +165,7 @@ class TenturaPageTitle extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: tt.iconTextGap,
                   runSpacing: tt.tightGap,
-                  children: [summary, subtitleTrailing],
+                  children: [subtitleLine, subtitleTrailing],
                 ),
               ),
           ],

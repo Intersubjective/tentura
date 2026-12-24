@@ -577,6 +577,7 @@ class _MyWorkListBody extends StatelessWidget {
         key: pageTitleKey,
         title: l10n.myWork,
         subtitle: summary,
+        reserveSubtitleLine: true,
         subtitleTrailing: compact ? chip : null,
         trailing: chip != null && sort != null
             ? Wrap(
