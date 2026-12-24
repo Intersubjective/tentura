@@ -24,6 +24,8 @@ import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
 import 'package:tentura/ui/bloc/state_base.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
+import '../../support/phone_surface.dart';
+
 class _MockProfileCubit extends Mock implements ProfileCubit {
   @override
   ProfileState get state => const ProfileState();
@@ -92,20 +94,35 @@ List<Beacon> _beacons(int n) => [
 /// copy, and the fetch calls its cubit saw.
 typedef _ScreenCase = ({
   String name,
-  Future<_RecordsFetch> Function(WidgetTester tester, _Body body) pump,
+  Future<_RecordsFetch> Function(
+    WidgetTester tester,
+    _Body body, {
+    Locale locale,
+    bool phone,
+  })
+  pump,
   String Function(L10n l10n) emptyCopy,
   bool showAuthor,
 });
 
-Future<void> _pumpHost(WidgetTester tester, Widget screen) async {
-  tester.view
-    ..physicalSize = const Size(400, 900)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+Future<void> _pumpHost(
+  WidgetTester tester,
+  Widget screen, {
+  Locale locale = const Locale('en'),
+  bool phone = false,
+}) async {
+  if (phone) {
+    await usePhoneSurface(tester);
+  } else {
+    tester.view
+      ..physicalSize = const Size(400, 900)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   final router = _Router();
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: L10n.localizationsDelegates,
       supportedLocales: L10n.supportedLocales,
       theme: TenturaTheme.light(),
@@ -130,7 +147,7 @@ Future<void> _pumpHost(WidgetTester tester, Widget screen) async {
 final List<_ScreenCase> _screens = [
   (
     name: 'BeaconScreen',
-    pump: (tester, body) async {
+    pump: (tester, body, {locale = const Locale('en'), phone = false}) async {
       final cubit = _BeaconCubit(
         BeaconState(
           profileId: 'Uauthor00001',
@@ -146,6 +163,8 @@ final List<_ScreenCase> _screens = [
           value: cubit,
           child: const BeaconScreen(id: 'Uauthor00001'),
         ),
+        locale: locale,
+        phone: phone,
       );
       return cubit;
     },
@@ -154,7 +173,7 @@ final List<_ScreenCase> _screens = [
   ),
   (
     name: 'InvolvedBeaconScreen',
-    pump: (tester, body) async {
+    pump: (tester, body, {locale = const Locale('en'), phone = false}) async {
       final cubit = _InvolvedBeaconCubit(
         InvolvedBeaconState(
           authorId: 'Uauthor00001',
@@ -170,6 +189,8 @@ final List<_ScreenCase> _screens = [
           value: cubit,
           child: const InvolvedBeaconScreen(id: 'Uauthor00001'),
         ),
+        locale: locale,
+        phone: phone,
       );
       return cubit;
     },
@@ -277,4 +298,28 @@ void main() {
       });
     });
   }
+
+  testWidgets(
+    'BeaconScreen empty Profile > Requests at 375×667 RU shows request copy',
+    (tester) async {
+      const locale = Locale('ru');
+      final ruL10n = lookupL10n(locale);
+      const expected = 'Запросов пока нет';
+      expect(ruL10n.noBeaconsMessage, expected);
+
+      await _screens.first.pump(
+        tester,
+        (
+          beacons: const [],
+          status: const StateIsSuccess(),
+          error: null,
+        ),
+        locale: locale,
+        phone: true,
+      );
+
+      expect(find.text(expected), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
