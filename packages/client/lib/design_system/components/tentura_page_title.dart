@@ -14,7 +14,7 @@ class TenturaPageTitle extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.subtitleTrailing,
-    this.reserveSubtitleLine = false,
+    this.reservedSubtitle,
     super.key,
   });
 
@@ -23,7 +23,7 @@ class TenturaPageTitle extends StatelessWidget {
     String? subtitle,
     Widget? trailing,
     Widget? subtitleTrailing,
-    bool reserveSubtitleLine = false,
+    String? reservedSubtitle,
     Key? key,
   }) => SliverToBoxAdapter(
     child: TenturaPageTitle(
@@ -32,7 +32,7 @@ class TenturaPageTitle extends StatelessWidget {
       subtitle: subtitle,
       trailing: trailing,
       subtitleTrailing: subtitleTrailing,
-      reserveSubtitleLine: reserveSubtitleLine,
+      reservedSubtitle: reservedSubtitle,
     ),
   );
 
@@ -40,9 +40,10 @@ class TenturaPageTitle extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
 
-  /// Keeps one subtitle line of vertical space when [subtitle] is absent so
-  /// content below the title (for example filter chips) does not jump.
-  final bool reserveSubtitleLine;
+  /// Laid out invisibly when [subtitle] is absent, so the summary line and
+  /// [subtitleTrailing] wrap as they would with this text and content below
+  /// the title (for example filter chips) does not jump.
+  final String? reservedSubtitle;
 
   /// A control sharing the summary line when it fits, otherwise below it.
   final Widget? subtitleTrailing;
@@ -105,24 +106,29 @@ class TenturaPageTitle extends StatelessWidget {
     final subtitle = this.subtitle;
     final trailing = this.trailing;
     final subtitleTrailing = this.subtitleTrailing;
-    final subtitleStyle = TenturaText.bodySmall(
-      Theme.of(context).colorScheme.onSurfaceVariant,
-    );
-    final summary = subtitle == null
+    final text = subtitle ?? reservedSubtitle;
+    var summary = text == null
         ? null
         : Text(
-            subtitle,
-            maxLines: subtitleTrailing == null ? 1 : null,
-            overflow: subtitleTrailing == null ? TextOverflow.ellipsis : null,
-            style: subtitleStyle,
-          );
-    final Widget? reservedSubtitleLine = reserveSubtitleLine && summary == null
-        ? SizedBox(
-            height:
-                (subtitleStyle.height ?? 1) * (subtitleStyle.fontSize ?? 14),
-          )
-        : null;
-    final subtitleLine = summary ?? reservedSubtitleLine;
+                text,
+                maxLines: subtitleTrailing == null ? 1 : null,
+                overflow: subtitleTrailing == null
+                    ? TextOverflow.ellipsis
+                    : null,
+                style: TenturaText.bodySmall(
+                  Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              )
+              as Widget;
+    if (subtitle == null && summary != null) {
+      summary = Visibility(
+        visible: false,
+        maintainSize: true,
+        maintainAnimation: true,
+        maintainState: true,
+        child: summary,
+      );
+    }
     final heading = Semantics(
       header: true,
       child: Text(title, style: TenturaText.pageTitle(context)),
@@ -146,13 +152,11 @@ class TenturaPageTitle extends StatelessWidget {
                 children: [heading, trailing],
               ),
             ),
-          if (summary != null ||
-              reservedSubtitleLine != null ||
-              subtitleTrailing != null) ...[
+          if (summary != null || subtitleTrailing != null) ...[
             SizedBox(height: tt.tightGap),
             if (subtitleTrailing == null)
-              ?subtitleLine
-            else if (subtitleLine == null)
+              ?summary
+            else if (summary == null)
               Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: subtitleTrailing,
@@ -165,7 +169,7 @@ class TenturaPageTitle extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: tt.iconTextGap,
                   runSpacing: tt.tightGap,
-                  children: [subtitleLine, subtitleTrailing],
+                  children: [summary, subtitleTrailing],
                 ),
               ),
           ],

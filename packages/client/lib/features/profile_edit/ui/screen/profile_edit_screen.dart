@@ -170,7 +170,11 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                                         if (state.hasNoImage ||
                                             state.willDropImage)
                                           SelfAwareAvatar.big(
-                                            profile: cubit.state.original,
+                                            profile: state.willDropImage
+                                                ? cubit.state.original.copyWith(
+                                                    image: null,
+                                                  )
+                                                : cubit.state.original,
                                           )
                                         else
                                           SizedBox.square(

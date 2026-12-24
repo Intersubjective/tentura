@@ -80,8 +80,12 @@ class TenturaEmptyState extends StatelessWidget {
         ? null
         : illustrationBuilder?.call(glyph) ?? glyph;
     final content = ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxWidth: TenturaSpacing.emptyStateMaxWidth,
+      // A short viewport has width to spare: a wider measure saves lines so
+      // the action stays above the fold (#1597).
+      constraints: BoxConstraints(
+        maxWidth: shortViewport
+            ? TenturaSpacing.emptyStateMaxWidth * 2
+            : TenturaSpacing.emptyStateMaxWidth,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

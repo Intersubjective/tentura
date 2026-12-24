@@ -73,7 +73,6 @@ void main() {
         const Profile(id: 'u1', displayName: 'Alice', handle: 'alice'),
       );
       expect(find.byType(SelfAwareAvatar), findsOneWidget);
-      expect(find.byType(SelfAwareAvatar), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -92,8 +91,10 @@ void main() {
       );
       cubit.clearImage();
       await tester.pumpAndSettle();
-      expect(find.byType(SelfAwareAvatar), findsOneWidget);
-      expect(find.byType(SelfAwareAvatar), findsWidgets);
+      final avatar = tester.widget<SelfAwareAvatar>(
+        find.byType(SelfAwareAvatar),
+      );
+      expect(avatar.profile.hasAvatar, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
