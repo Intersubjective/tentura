@@ -11,7 +11,6 @@ import 'package:tentura/features/phantoms/domain/port/phantom_repository_port.da
 import 'package:tentura/features/phantoms/ui/widget/phantom_create_sheet.dart';
 import 'package:tentura/ui/l10n/l10n.dart';
 
-import 'package:tentura/design_system/components/tentura_sheet_dismiss_guard.dart';
 import 'package:tentura/features/home/ui/widget/home_bottom_navigation_bar.dart';
 
 import '../../support/people_tags_widget_harness.dart';
