@@ -675,7 +675,6 @@ class _PostCreateScreenState extends State<PostCreateScreen>
                 tt.sectionGap,
               ),
               child: SizedBox(
-                height: tt.buttonHeight,
                 width: double.infinity,
                 child: FilledButton(
                   key: PostCreateScreen.nextButtonKey,
