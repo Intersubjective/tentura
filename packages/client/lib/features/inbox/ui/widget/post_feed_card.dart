@@ -159,60 +159,67 @@ class PostFeedCard extends StatelessWidget {
                                   Theme.of(context).colorScheme.primary,
                                 ),
                               ),
-                            Wrap(
-                              spacing: tt.iconTextGap,
-                              children: [
-                                RelativeTimestampTicker(
-                                  builder: (context) => Text(
-                                    relativeOrDate(
-                                      when: post.lastActivityAt,
-                                      now: RelativeTimestampTicker.now(),
-                                      l10n: l10n,
-                                      style: draft
-                                          ? RelativeTimeStyle.ago
-                                          : RelativeTimeStyle.compact,
-                                      relativeLabel: draft
-                                          ? l10n.postDraftEdited
-                                          : null,
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Wrap(
+                                spacing: tt.iconTextGap,
+                                runSpacing: tt.tightGap,
+                                alignment: WrapAlignment.end,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  RelativeTimestampTicker(
+                                    builder: (context) => Text(
+                                      relativeOrDate(
+                                        when: post.lastActivityAt,
+                                        now: RelativeTimestampTicker.now(),
+                                        l10n: l10n,
+                                        style: draft
+                                            ? RelativeTimeStyle.ago
+                                            : RelativeTimeStyle.compact,
+                                        relativeLabel: draft
+                                            ? l10n.postDraftEdited
+                                            : null,
+                                      ),
+                                      style: TenturaText.bodySmall(
+                                        tt.textMuted,
+                                      ),
                                     ),
-                                    style: TenturaText.bodySmall(tt.textMuted),
                                   ),
-                                ),
-                                if (!draft && !post.isAuthor)
-                                  Text(
-                                    attribution,
-                                    style: TenturaText.bodySmall(tt.textMuted),
-                                  ),
-                                if (ended != null)
-                                  Text(
-                                    ended,
-                                    style: TenturaText.bodySmall(tt.textMuted),
-                                  ),
-                              ],
+                                  if (!draft && !post.isAuthor)
+                                    Text(
+                                      attribution,
+                                      style: TenturaText.bodySmall(
+                                        tt.textMuted,
+                                      ),
+                                    ),
+                                  if (ended != null)
+                                    Text(
+                                      ended,
+                                      style: TenturaText.bodySmall(
+                                        tt.textMuted,
+                                      ),
+                                    ),
+                                  if (closed)
+                                    Text(
+                                      l10n.postClosedMarker,
+                                      style: TenturaText.bodySmall(
+                                        tt.textMuted,
+                                      ),
+                                    )
+                                  else if (archived)
+                                    TenturaToneChip(
+                                      label: l10n.postArchivedTag,
+                                      tone: TenturaTone.neutral,
+                                    )
+                                  else if (lifetime != null &&
+                                      remaining != null)
+                                    TenturaLifetimePill(state: lifetime),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      if (closed) ...[
-                        SizedBox(width: tt.iconTextGap),
-                        Flexible(
-                          child: Text(
-                            l10n.postClosedMarker,
-                            style: TenturaText.bodySmall(tt.textMuted),
-                          ),
-                        ),
-                      ] else if (archived) ...[
-                        SizedBox(width: tt.iconTextGap),
-                        Flexible(
-                          child: TenturaToneChip(
-                            label: l10n.postArchivedTag,
-                            tone: TenturaTone.neutral,
-                          ),
-                        ),
-                      ] else if (lifetime != null && remaining != null) ...[
-                        SizedBox(width: tt.iconTextGap),
-                        Flexible(child: TenturaLifetimePill(state: lifetime)),
-                      ],
                     ],
                   ),
                   if (excerpt.isNotEmpty) ...[

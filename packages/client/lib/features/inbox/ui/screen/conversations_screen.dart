@@ -58,7 +58,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   Widget _buildList(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final l10n = L10n.of(context)!;
     final canCreatePost = widget.canCreatePost ?? kPostsEnabled;
     return Scaffold(
       backgroundColor: scheme.surface,
@@ -66,19 +65,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         context,
         title: const SizedBox.shrink(),
         tone: TenturaTopBarTone.primary,
-        actions: [
-          if (canCreatePost)
-            IconButton(
-              icon: const Icon(Icons.add),
-              tooltip: l10n.postsTabNewPost,
-              onPressed: () => context.read<ScreenCubit>().showPostCreate(),
-            ),
-        ],
+        alignment: TenturaTopBarAlignment.content,
         account: homeTopBarAccount(context),
       ),
       body: SafeArea(
         minimum: EdgeInsets.symmetric(horizontal: context.tt.screenHPadding),
         child: TenturaContentColumn(
+          maxWidth: context.windowClass == WindowClass.expanded
+              ? TenturaSpacing.requestsContentMaxWidth
+              : null,
           child: PostsTabView(
             canCreatePost: canCreatePost,
             onCreatePost: () => context.read<ScreenCubit>().showPostCreate(),

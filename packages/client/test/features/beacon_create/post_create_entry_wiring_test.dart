@@ -42,6 +42,7 @@ import 'package:tentura/features/inbox/ui/bloc/inbox_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/inbox_operational_cubit.dart';
 import 'package:tentura/features/inbox/ui/bloc/posts_cubit.dart';
 import 'package:tentura/features/inbox/ui/screen/conversations_screen.dart';
+import 'package:tentura/features/inbox/ui/widget/posts_tab_view.dart';
 import 'package:tentura/features/my_work/ui/bloc/my_work_cubit.dart';
 import 'package:tentura/features/my_work/ui/screen/my_work_screen.dart';
 import 'package:tentura/features/profile/ui/bloc/profile_cubit.dart';
@@ -400,7 +401,7 @@ Future<FakeUiEffectPort> _pumpMyWork(WidgetTester tester) async {
 Finder get _topBar => find.byType(TenturaTopBar);
 
 Finder get _conversationsNewPost => find.descendant(
-  of: _topBar,
+  of: find.byType(PostsTabView),
   matching: find.widgetWithIcon(IconButton, Icons.add),
 );
 

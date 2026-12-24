@@ -150,12 +150,23 @@ class _PostsTabViewState extends State<PostsTabView> {
               ? () => _deleteDraft(context, post.id)
               : null,
         );
+        final canCreate =
+            widget.canCreatePost &&
+            (state.filter == PostsFilter.active ||
+                state.filter == PostsFilter.authored);
         return CustomScrollView(
           controller: widget.scrollController,
           slivers: [
             TenturaPageTitle.sliver(
               title: l10n.activityTabConversations,
               subtitle: summary,
+              trailing: canCreate
+                  ? IconButton(
+                      tooltip: l10n.postsTabNewPost,
+                      icon: const Icon(Icons.add),
+                      onPressed: widget.onCreatePost,
+                    )
+                  : null,
             ),
             SliverPadding(
               padding: EdgeInsetsDirectional.only(bottom: context.tt.tightGap),
