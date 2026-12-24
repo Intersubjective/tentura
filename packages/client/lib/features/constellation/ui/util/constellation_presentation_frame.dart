@@ -22,9 +22,7 @@ const kConstellationOverviewDotDiameter = 5.0;
 /// Screen diameter of a person's initials circle at the district level (E3).
 const kConstellationDistrictMarkerDiameter = 20.0;
 
-/// With semantic zoom gated off, a map below this scale is a clean overview
-/// of shapes and edges: no label and no overflow chip at all (#595). Fitting
-/// a modest field already lands near 0.4, so a fitted map keeps its labels.
+/// Minimum scale for readable person captions on an overview map.
 const kConstellationBareDetailScale = 0.3;
 
 /// The level a settled camera [scale] shows: a pure function of the scale,
@@ -304,7 +302,8 @@ ConstellationPresentationFrame computeConstellationPresentationFrame({
         _labelRectStart(body, node.labelSize, gap, rtl: rtl),
         // A wide name can meet the neighbouring body on both sides. Try
         // the next row without covering that body or a higher-priority name.
-        if (fittedViewport != null && node.priority <= 2) ...[
+        if (detail == ConstellationDetailLevel.overview &&
+            node.priority <= 2) ...[
           _labelRectAbove(
             body,
             node.labelSize,

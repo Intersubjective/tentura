@@ -27,6 +27,7 @@ import 'package:tentura/ui/test_ids.dart';
 import '../../support/fake_people_tags_repository.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_reference_fixture.dart';
+import 'fixtures/field_caption_zoom.dart';
 import 'fixtures/synthetic_field.dart';
 import 'fixtures/constellation_field_test_harness.dart';
 
@@ -257,20 +258,45 @@ void main() {
   }
 
   group('overview map of 400 people at scale 0.4', () {
-    testWidgets('draws no label, chip or forced label for anyone', (
-      tester,
-    ) async {
-      final (_, holder) = await mountAtScale0_4(tester);
-      final frame = holder.frame!;
+    testWidgets(
+      'overview retains person captions without controls after zooming out and back',
+      (
+        tester,
+      ) async {
+        final (cubit, holder) = await mountAtScale0_4(tester);
+        Set<String> overviewNames() {
+          final frame = holder.frame!;
+          expect(frame.detail, ConstellationDetailLevel.overview);
+          expect(frame.labels.keys, everyElement(startsWith('fp:')));
+          expect(frame.chips, isEmpty);
+          expect(frame.forcedLabels, isEmpty);
+          expect(find.text('Request 3'), findsNothing);
+          expect(find.textContaining('more'), findsNothing);
+          return captionKeys(tester);
+        }
 
-      expect(frame.detail, ConstellationDetailLevel.overview);
-      expect(frame.labels, isEmpty);
-      expect(frame.chips, isEmpty);
-      expect(frame.forcedLabels, isEmpty);
-      expect(find.text('Person 7'), findsNothing);
-      expect(find.text('Request 3'), findsNothing);
-      expect(find.textContaining('more'), findsNothing);
-    });
+        final names = overviewNames();
+        await zoomRoundTrip(tester, cubit, input: FieldZoom.wheel);
+        expect(overviewNames(), names);
+        expect(names, isNotEmpty);
+
+        // Below 0.3 even eligible people have dots only.
+        final graph = cubit.graphController;
+        final scale = graph.cameraScale;
+        graph.zoomBy(0.28 / scale);
+        await tester.pumpAndSettle();
+        expect(graph.cameraScale, closeTo(0.28, 1e-6));
+        expect(holder.frame!.labels, isEmpty);
+        expect(holder.frame!.chips, isEmpty);
+        expect(holder.frame!.forcedLabels, isEmpty);
+        expect(find.text('Person 7'), findsNothing);
+        expect(find.text('Request 3'), findsNothing);
+        expect(find.textContaining('more'), findsNothing);
+        graph.zoomBy(scale / graph.cameraScale);
+        await tester.pumpAndSettle();
+        expect(overviewNames(), names);
+      },
+    );
 
     testWidgets('has a tap target of at least the minimum for every person', (
       tester,

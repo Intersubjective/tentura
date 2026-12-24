@@ -5,6 +5,7 @@ import 'package:test/test.dart';
 
 import 'package:tentura_root/domain/plan/plan.dart';
 import 'package:tentura_server/app/di.dart';
+import 'package:tentura_server/consts/beacon_plan_consts.dart';
 import 'package:tentura_server/domain/use_case/beacon_plan_case.dart';
 import 'package:tentura_server/utils/id.dart';
 
@@ -85,15 +86,62 @@ final class PlanRoom {
       beaconId: id,
       baseSeq: seq - 1,
       comment: revisionComment,
-      stepsJson: PlanSnapshot([
-        if (seq == 1)
-          a
-        else
-          a.copyWith(title: seq <= 3 ? editedTitle : 'Edit $seq'),
-        if (seq < 3) b,
-      ]).encode(),
+      stepsJson: _stepsJson(seq),
     );
     expect(saved.revisionSeq, seq);
+  }
+
+  String _stepsJson(int seq) => PlanSnapshot([
+    if (seq == 1)
+      a
+    else
+      a.copyWith(title: seq <= 3 ? editedTitle : 'Edit $seq'),
+    if (seq < 3) b,
+  ]).encode();
+
+  /// Inserts [fromSeq]..[toSeq] in one set-based statement (history fixtures).
+  Future<void> insertRevisionsBulk({
+    required int fromSeq,
+    required int toSeq,
+    String? actorId,
+  }) async {
+    final actor = actorId ?? author;
+    final seqs = [for (var seq = fromSeq; seq <= toSeq; seq++) seq];
+    final inserted = await api.oauth.query(
+      '''
+WITH rows AS (
+  SELECT *
+  FROM unnest(
+    CAST(@seqs AS int[]),
+    CAST(@bases AS int[]),
+    CAST(@steps AS text[])
+  ) AS u(seq, base_seq, steps_json)
+)
+INSERT INTO public.beacon_plan_revision
+  (beacon_id, seq, base_seq, kind, actor_id, comment, steps_json, changes_json)
+SELECT @beacon, seq, base_seq, ${PlanRevisionKind.edited}, @actor, @comment,
+       steps_json::jsonb, '[]'::jsonb
+FROM rows
+RETURNING seq
+''',
+      {
+        'beacon': id,
+        'actor': actor,
+        'comment': revisionComment,
+        'seqs': seqs,
+        'bases': [for (final seq in seqs) seq - 1],
+        'steps': [for (final seq in seqs) _stepsJson(seq)],
+      },
+    );
+    expect(inserted.map((row) => row.single), seqs);
+    await api.oauth.query(
+      '''
+UPDATE public.beacon_plan
+SET revision_seq = @seq, last_edited_by = @actor, last_edited_at = now()
+WHERE beacon_id = @beacon
+''',
+      {'beacon': id, 'seq': toSeq, 'actor': actor},
+    );
   }
 
   Future<void> tick() => getIt<BeaconPlanCase>().setDone(

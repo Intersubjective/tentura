@@ -471,24 +471,12 @@ class _ConstellationViewportOverlayState
 
             final snapshot = controller.renderSnapshot;
             final scale = controller.cameraScale;
-            final fitted = widget.cubit.fittedNodeViewport(
-              snapshot.layout?.revision,
-            );
-            // Fitted groups keep their names and expansion controls even when
-            // framing all satellites takes the camera down to overview.
-            final fittedGroups =
-                fitted != null &&
-                widget.cubit.overflowHiddenCountByAuthor.isNotEmpty;
-            final bare =
-                !fittedGroups &&
-                (constellationBareAtScale(scale) ||
-                    _detail == ConstellationDetailLevel.overview);
-
-            // Fit-all can land just below district zoom in a short map even
-            // when nearby people have room for names. Let fitted placement
-            // check that room without changing the free-zoom overview.
-            final fittedPeopleLabels =
-                fitted != null && scale >= kConstellationBareDetailScale;
+            final overview = _detail == ConstellationDetailLevel.overview;
+            // Overview dots can still have readable names. Let placement
+            // decide which candidates have room, regardless of how we zoomed.
+            final hideLabels =
+                constellationBareAtScale(scale) ||
+                (overview && scale < kConstellationBareDetailScale);
 
             final configuredOrder = widget.cubit.orderedNodeIdsForPaint();
             final order = controller.orderedRenderNodeIds(
@@ -621,7 +609,8 @@ class _ConstellationViewportOverlayState
                   : 0;
 
               final labelCandidate =
-                  (!bare || (fittedPeopleLabels && node is FieldPersonNode)) &&
+                  !hideLabels &&
+                  (!overview || node is FieldPersonNode) &&
                   constellationLabelCandidateForDetail(
                     detail: _detail,
                     priority: priority,
@@ -683,6 +672,15 @@ class _ConstellationViewportOverlayState
                 ),
               );
             }
+
+            final fitted = widget.cubit.fieldControlViewport(
+              inputs.map((node) => node.centre),
+            );
+            final bare =
+                hideLabels ||
+                (overview &&
+                    (fitted == null ||
+                        widget.cubit.overflowHiddenCountByAuthor.isEmpty));
 
             final chipAuthors = {
               ...widget.cubit.overflowHiddenCountByAuthor.keys,

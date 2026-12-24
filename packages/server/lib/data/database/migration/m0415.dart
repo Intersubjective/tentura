@@ -1,62 +1,70 @@
 part of '_migrations.dart';
 
-// Use the same language-prefixed, size-bounded keys as Field (m0409).
-// Eligibility here is independent of the viewer. Discovery still rechecks
-// the current decision, revision and visibility before computing any counts.
-const _indexApprovedStatements = '''
-INSERT INTO public.statement_lexical (statement_id, revision_id, keys)
-SELECT s.id, r.id, public.field_content_keys(r.body)
-FROM public.attributed_statement s
-JOIN public.statement_revision r ON r.id = s.current_revision_id AND r.statement_id = s.id
-JOIN public.statement_decision d ON d.statement_id = s.id AND d.revision_id = r.id
-WHERE s.withdrawn_at IS NULL AND s.subject_id IS NOT NULL
-  AND d.decision = 'approved' AND d.removed_at IS NULL
-''';
-
+/// A pending statement review is one Activity receipt per revision. It is
+/// `withheld` while its author is invisible to the subject: no reader finds
+/// it, but it keeps its identity, its seen state and its single alert.
 final m0415 = Migration('0415', [
   '''
-CREATE TABLE public.statement_lexical (
-  statement_id text NOT NULL,
-  revision_id text NOT NULL,
-  keys text[] NOT NULL,
-  PRIMARY KEY (statement_id, revision_id),
-  FOREIGN KEY (statement_id, revision_id)
-    REFERENCES public.statement_decision (statement_id, revision_id) ON DELETE CASCADE
-)
+ALTER TABLE public.notification_outbox
+  ADD COLUMN withheld boolean NOT NULL DEFAULT false
 ''',
-  'REVOKE ALL ON public.statement_lexical FROM PUBLIC',
-  // Authoring and review serialize on the statement. A new revision cannot
-  // inherit the previous approval, even when both changes commit together.
+  m0342.statements[1].replaceFirst(
+    "'request_forward_lapsed'",
+    "'request_forward_lapsed', 'statement_review_requested'",
+  ),
   '''
-CREATE FUNCTION public.refresh_statement_lexical() RETURNS trigger
-LANGUAGE plpgsql AS \$\$
+CREATE UNIQUE INDEX notification_outbox__statement_review
+ON public.notification_outbox (account_id, target_entity_id)
+WHERE presentation_key = 'statement_review_requested'
+''',
+  m0342.statements[2]
+      .replaceFirst(
+        'WHERE n.account_id = p_account_id',
+        'WHERE n.account_id = p_account_id\n    AND NOT n.withheld',
+      )
+      .replaceFirst(
+        "'request_forward_lapsed'",
+        "'request_forward_lapsed', 'statement_review_requested'",
+      ),
+  // Withholding and showing a receipt are changes its account must refetch.
+  m0360.statements.single
+      .replaceFirst(
+        'old_row.access_policy\n',
+        'old_row.access_policy,\n        old_row.withheld\n',
+      )
+      .replaceFirst(
+        'new_row.access_policy\n',
+        'new_row.access_policy,\n        new_row.withheld\n',
+      ),
+  // The end of a receipt its account cannot see must not hint that it existed.
+  r'''
+CREATE OR REPLACE FUNCTION public.notify_notification_outbox_delete() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
 DECLARE
-  target text;
+  affected_account_id text;
 BEGIN
-  IF TG_TABLE_NAME = 'statement_decision' THEN
-    target := NEW.statement_id;
-  ELSE
-    target := NEW.id;
-  END IF;
-  DELETE FROM public.statement_lexical WHERE statement_id = target;
-  $_indexApprovedStatements AND s.id = target;
+  FOR affected_account_id IN
+    SELECT DISTINCT account_id
+    FROM old_rows
+    WHERE account_id IS NOT NULL AND account_id <> '' AND NOT withheld
+    ORDER BY account_id
+  LOOP
+    PERFORM public.emit_realtime_entity_change(
+      'notification',
+      affected_account_id,
+      'delete',
+      ARRAY[affected_account_id]
+    );
+  END LOOP;
   RETURN NULL;
-END
-\$\$
+EXCEPTION
+  WHEN OTHERS THEN
+    RAISE WARNING
+      'notify_notification_outbox_delete failed without aborting write: %',
+      SQLERRM;
+    RETURN NULL;
+END;
+$$
 ''',
-  '''
-CREATE TRIGGER refresh_statement_approval AFTER INSERT OR UPDATE ON public.statement_decision
-FOR EACH ROW EXECUTE FUNCTION public.refresh_statement_lexical()
-''',
-  '''
-CREATE TRIGGER refresh_statement_revision AFTER UPDATE OF current_revision_id, withdrawn_at
-ON public.attributed_statement FOR EACH ROW EXECUTE FUNCTION public.refresh_statement_lexical()
-''',
-  _indexApprovedStatements,
-  // Sparse approvals: update the index directly rather than leaving a pending
-  // list to scan on each read.
-  'CREATE INDEX statement_lexical_keys ON public.statement_lexical USING gin (keys) WITH (fastupdate = off)',
-  // The matcher aggregates all offsets into one result per document. The
-  // default estimate of 1,000 rows per call triggers JIT even for rare keys.
-  'ALTER FUNCTION public.statement_search_match(text, text) ROWS 1',
 ]);

@@ -700,21 +700,32 @@ class _ConstellationBodyState extends State<ConstellationBody>
     super.dispose();
   }
 
-  /// At overview zoom tag labels are too small to aim at by touch; a hovering
-  /// pointer (mouse, stylus) still reads and picks them. Only the label
-  /// layers rebuild when such a pointer comes or goes.
+  /// Keep area names on the whole-field view. In free overview only a
+  /// hovering pointer can pick labels; placed magnets always follow that rule.
   Widget _tagLabelsVisibility({
     required Widget child,
-    bool maintainState = false,
+    bool isMagnet = false,
   }) {
     final mouse = RendererBinding.instance.mouseTracker;
+    final cubit = context.read<ConstellationCubit>();
+    final overview = _detail == ConstellationDetailLevel.overview;
     return ListenableBuilder(
-      listenable: mouse,
+      listenable: !isMagnet && overview
+          ? Listenable.merge([
+              mouse,
+              _graphController.cameraRevision,
+              cubit.fieldFitChanges,
+            ])
+          : mouse,
       builder: (context, _) => Visibility(
         visible:
             mouse.mouseIsConnected ||
-            _detail != ConstellationDetailLevel.overview,
-        maintainState: maintainState,
+            !overview ||
+            (!isMagnet &&
+                !constellationBareAtScale(_graphController.cameraScale) &&
+                cubit.isAtWholeFieldFit),
+        // Keep measuring placed controls for fit-all, even when hidden.
+        maintainState: isMagnet,
         child: child,
       ),
     );
@@ -3423,9 +3434,8 @@ class _ConstellationBodyState extends State<ConstellationBody>
             state.tagView == null &&
             !state.isComposing)
           Positioned.fill(
-            // Keep measuring placed controls for fit-all, even when hidden.
             child: _tagLabelsVisibility(
-              maintainState: true,
+              isMagnet: true,
               child: ConstellationTagMagnetLayer(
                 cubit: cubit,
                 onMagnetDrop: _placeTagMagnet,

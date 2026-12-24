@@ -202,7 +202,12 @@ final class _Overview {
       frame.bodies.keys.where((id) => id.startsWith('fp:') && id != 'fp:ego'),
       hasLength(400),
     );
-    expect(frame.labels, isEmpty, reason: 'individual names remain hidden');
+    if (controller.cameraScale < kConstellationBareDetailScale) {
+      expect(frame.labels, isEmpty);
+    } else {
+      // Only the viewer and the one direct neighbour have a slot at 0.4.
+      expect(frame.labels.keys, unorderedEquals(['fp:ego', 'fp:p0']));
+    }
     expect(frame.chips, isEmpty);
     for (final entry in positions.entries) {
       expect(

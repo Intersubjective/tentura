@@ -23,3 +23,13 @@ Future<void> dispatchConstellationTouchHover(
     }
   }
 }
+
+/// Any stroked circle around the node that is larger than its body:
+/// a hover ring, a selection ring or a permanent marker of the viewer.
+PaintPattern paintsNodeRing(Rect body) => paints
+  ..something((method, arguments) {
+    if (method != #drawCircle) return false;
+    return ((arguments[0] as Offset) - body.center).distance < 0.01 &&
+        (arguments[1] as double) > body.shortestSide / 2 &&
+        (arguments[2] as Paint).style == PaintingStyle.stroke;
+  });

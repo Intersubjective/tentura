@@ -54,6 +54,8 @@ import '../../support/phone_surface.dart';
 import '../../support/remote_wire_harness.dart';
 import '../../ui/effect/fake_ui_effect_port.dart';
 import 'fixtures/constellation_field_test_harness.dart';
+import 'fixtures/field_caption_screen.dart';
+import 'fixtures/field_caption_zoom.dart';
 
 const _viewer = Profile(id: 'bob', displayName: 'Боб');
 
@@ -759,6 +761,37 @@ Future<_GatedFieldRepository> _repository({bool open = true}) async =>
     );
 
 void main() {
+  testWidgets(
+    'switching Home tabs preserves the captions of the zoomed Field',
+    (tester) async {
+      final field = await _mapFromWire(captionContacts(5, placed: true));
+      final cubit = _fieldCubit(_GatedFieldRepository(field, open: true)).cubit;
+      await cubit.stream.firstWhere((s) => s.status is StateIsSuccess);
+      final router = await _mountHome(tester, cubit);
+      _chooseTab(router, HomeTab.constellation);
+      await _pumpFrames(tester, 60);
+      final first = captionKeys(tester);
+      expect(first, isNotEmpty);
+      await zoomRoundTrip(tester, cubit, input: FieldZoom.pinch);
+      final leaving = captionKeys(tester);
+      final camera = fieldCamera(cubit);
+      _chooseTab(router, HomeTab.network);
+      await _pumpFrames(tester, 10);
+      expect(find.text('network-root'), findsOneWidget);
+      expect(fieldOverlay, findsNothing);
+      _chooseTab(router, HomeTab.constellation);
+      await _pumpFrames(tester, 60);
+      expect(fieldOverlay, findsOneWidget);
+      expectSameCamera(cubit, camera);
+      expect(captionKeys(tester), leaving);
+      expect(
+        leaving,
+        first,
+        reason: 'Names must not need a tab switch to return',
+      );
+    },
+  );
+
   group('Entering the Field on a phone (375×667, RU) starts fitted', () {
     testWidgets(
       'first entry from the tab bar shows every node inside the viewport, '

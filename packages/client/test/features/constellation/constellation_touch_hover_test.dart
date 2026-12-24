@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tentura/design_system/tentura_design_system.dart';
 import 'package:tentura/features/constellation/ui/util/constellation_tap_resolver.dart';
@@ -125,6 +126,53 @@ void main() {
       } finally {
         await finger.cancel();
       }
+    },
+  );
+
+  testWidgets(
+    "the viewer's own node has a ring only while a mouse is over it",
+    (tester) async {
+      final self = 'fp:${kRefEgo.id}';
+      final cubit = await loadReferenceCubit();
+      addTearDown(cubit.close);
+      final holder = ConstellationPresentationFrameHolder();
+      await pumpConstellationBody(
+        tester,
+        cubit,
+        size: const Size(1200, 900),
+        presentationFrameHolder: holder,
+      );
+      await tester.pumpAndSettle();
+      cubit.graphController.zoomBy(0.5 / cubit.graphController.cameraScale);
+      await tester.pumpAndSettle();
+      expect(cubit.state.selectedPersonId, isNull);
+      expect(RendererBinding.instance.mouseTracker.mouseIsConnected, isFalse);
+
+      final overlay = find.byKey(const ValueKey('constellation.nodeRings'));
+      final viewport = tester.getRect(overlay);
+      final body = holder.frame!.bodies[self]!;
+      expect(body.shortestSide, lessThan(kMinInteractiveDimension));
+      expect(resolveConstellationTap(holder.frame!, body.center), self);
+      final onNode = viewport.topLeft + body.center;
+      expect(viewport.contains(onNode), isTrue);
+
+      final ring = paintsNodeRing(body);
+      expect(overlay, isNot(ring), reason: 'no mouse, nothing selected');
+
+      final outside = viewport.bottomRight + const Offset(5, 5);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: outside);
+      await tester.pump();
+      expect(overlay, isNot(ring), reason: 'the mouse rests off the Field');
+      await mouse.moveTo(onNode);
+      await tester.pump();
+      expect(overlay, ring, reason: 'the mouse is over the node');
+      await mouse.moveTo(outside);
+      await tester.pump();
+      expect(overlay, isNot(ring), reason: 'the mouse left the node');
+      await mouse.removePointer();
+      await tester.pump();
+      expect(overlay, isNot(ring), reason: 'the mouse is disconnected');
     },
   );
 
