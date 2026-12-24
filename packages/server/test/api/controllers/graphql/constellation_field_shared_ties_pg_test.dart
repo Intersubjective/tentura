@@ -38,7 +38,7 @@ Future<void> main() async {
   );
   final skip = await pgSkipReason(target);
 
-  group('Suggested ties shared on the Field', () {
+  group('Suggested ties stay with their author on the Field', () {
     late _FieldFixture fixture;
 
     setUpAll(() async {
@@ -111,13 +111,14 @@ query FieldPeerTags {
       },
     );
 
-    group('Reporting and hiding shared Field entries', () {
+    group('Reporting and hiding another owner’s Field entries', () {
       test(
-        'a visible shared entry and existing complaint targets can be reported',
+        'a visible owner’s entry cannot be reported while other targets can',
         () async {
           final entry = await fixture.addEntry(_author);
           final field = await fixture.field([_author]);
-          expect(field['foreignPhantoms'], _hasId(entry));
+          expect(field['peers'], _hasId(_author));
+          expect(field['foreignPhantoms'], isEmpty);
 
           const reportType = ComplaintType.violatesPlatformRules;
           final legacyComplaints = [
@@ -174,133 +175,74 @@ query FieldPeerTags {
           ];
           expect(await fixture.complaints(), unorderedEquals(existing));
 
-          expect(await fixture.report(entry), {
-            'data': {'complaintCreate': true},
-          });
-          expect(
-            await fixture.complaints(),
-            unorderedEquals([
-              ...existing,
-              [
-                entry,
-                _viewer,
-                reportType.index,
-                _complaintEmail,
-                _complaintDetails,
-              ],
-            ]),
-          );
+          expect(await fixture.report(entry), _notFound('complaintCreate'));
+          expect(await fixture.complaints(), unorderedEquals(existing));
         },
       );
 
       for (final scenario in [
+        'a visible owner',
         'owner outside my Field',
         'owner blocks me',
         'missing entry',
       ]) {
-        test('reporting a shared entry is not-found with $scenario', () async {
+        test('reporting an entry is not-found with $scenario', () async {
           final exists = scenario != 'missing entry';
           final entry = exists
               ? await fixture.addEntry(_author)
               : generateId('PH');
           if (scenario == 'owner blocks me') {
-            final before = await fixture.field([_author]);
-            expect(before['foreignPhantoms'], _hasId(entry));
             await fixture.block(_author, _viewer);
           }
           final field = await fixture.field(
             scenario == 'owner outside my Field' ? [] : [_author],
           );
-          expect(field['foreignPhantoms'], isNot(_hasId(entry)));
+          expect(field['foreignPhantoms'], isEmpty);
 
           final result = await fixture.report(entry);
           expect(await fixture.complaints(), isEmpty);
-          expect((result['data'] as Map?)?['complaintCreate'], isNull);
-          expect(result['errors'], [
-            _hasErrorCode(const IdNotFoundException().code.codeNumber),
-          ]);
+          expect(result, _notFound('complaintCreate'));
         });
       }
 
       test(
-        'hiding a shared entry removes it and its ties only from my Field',
+        'hiding a visible owner’s entry is not-found and changes no Field',
         () async {
           final entry = await fixture.addEntry(_author);
           final tie = await fixture.suggest(entry, _peer);
           const visiblePeers = [_author, _peer];
-          final before = await fixture.field(visiblePeers);
-          expect(before['foreignPhantoms'], _hasId(entry));
-          expect(before['ties'], [tie]);
-          expect(
-            (await fixture.field(
-              visiblePeers,
-              viewer: _otherOwner,
-            ))['foreignPhantoms'],
-            _hasId(entry),
-          );
-          expect(
-            (await fixture.field([_peer], viewer: _author))['phantoms'],
-            _hasId(entry),
-          );
 
-          expect(await fixture.hideSharedEntry(entry), {
-            'data': {'phantomHide': true},
-          });
-          expect(await fixture.viewerHides(), [
-            [_viewer, entry],
-          ]);
+          final missing = await fixture.hideSharedEntry(generateId('PH'));
+          final refused = await fixture.hideSharedEntry(entry);
 
-          final mine = await fixture.field(visiblePeers);
-          final theirs = await fixture.field(visiblePeers, viewer: _otherOwner);
+          expect(missing, _notFound('phantomHide'));
+          expect(refused, _notFound('phantomHide'));
+          expect(await fixture.viewerHides(), isEmpty);
+          for (final viewer in [_viewer, _otherOwner]) {
+            final field = await fixture.field(visiblePeers, viewer: viewer);
+            expect(field['peers'], _hasId(_author), reason: viewer);
+            expect(field['foreignPhantoms'], isEmpty, reason: viewer);
+            expect(field['ties'], isEmpty, reason: viewer);
+          }
           final owners = await fixture.field([_peer], viewer: _author);
-          expect(mine['foreignPhantoms'], isNot(_hasId(entry)));
-          expect(mine['ties'], isEmpty);
-          expect(theirs['foreignPhantoms'], _hasId(entry));
-          expect(theirs['ties'], [tie]);
           expect(owners['phantoms'], _hasId(entry));
           expect(owners['ties'], [tie]);
         },
       );
-
-      test('unhiding a shared entry brings it back to my Field', () async {
-        final entry = await fixture.addEntry(_author);
-        final before = await fixture.field([_author]);
-        expect(before['foreignPhantoms'], _hasId(entry));
-
-        expect(await fixture.hideSharedEntry(entry), {
-          'data': {'phantomHide': true},
-        });
-        expect(await fixture.viewerHides(), [
-          [_viewer, entry],
-        ]);
-        final hidden = await fixture.field([_author]);
-        expect(hidden['foreignPhantoms'], isNot(_hasId(entry)));
-
-        expect(await fixture.unhideSharedEntry(entry), {
-          'data': {'phantomUnhide': true},
-        });
-        expect(await fixture.viewerHides(), isEmpty);
-        final restored = await fixture.field([_author]);
-        expect(restored['foreignPhantoms'], _hasId(entry));
-      });
     });
 
-    group('Unhiding shared Field entries', () {
-      test('clears my hide even after the author blocks me', () async {
+    group('Clearing a hide stored for another owner’s entry', () {
+      test('works even after the author blocks me', () async {
         final entry = await fixture.addEntry(_author);
+        await fixture.hideEntry(entry);
         final before = await fixture.field([_author]);
-        expect(before['foreignPhantoms'], _hasId(entry));
-        expect(await fixture.hideSharedEntry(entry), {
-          'data': {'phantomHide': true},
-        });
-        expect(await fixture.viewerHides(), [
-          [_viewer, entry],
-        ]);
+        expect(before['peers'], _hasId(_author));
+        expect(before['foreignPhantoms'], isEmpty);
 
         await fixture.block(_author, _viewer);
         final blocked = await fixture.field([_author]);
         expect(blocked['peers'], isNot(_hasId(_author)));
-        expect(blocked['foreignPhantoms'], isNot(_hasId(entry)));
+        expect(blocked['foreignPhantoms'], isEmpty);
 
         expect(await fixture.unhideSharedEntry(entry), {
           'data': {'phantomUnhide': true},
@@ -310,82 +252,85 @@ query FieldPeerTags {
 
       test('requires a personal hide for the requested entry', () async {
         final hidden = await fixture.addEntry(_author);
-        final visible = await fixture.addEntry(_author);
+        final unhidden = await fixture.addEntry(_author);
         final own = await fixture.addEntry(_viewer);
         final missing = generateId('PH');
-        final before = await fixture.field([_author]);
-        expect(before['foreignPhantoms'], _hasId(hidden));
-        expect(before['foreignPhantoms'], _hasId(visible));
-        expect(before['phantoms'], _hasId(own));
-        expect(await fixture.hideSharedEntry(hidden), {
-          'data': {'phantomHide': true},
-        });
+        await fixture.hideEntry(hidden);
         final hideRows = [
           [_viewer, hidden],
         ];
         expect(await fixture.viewerHides(), hideRows);
-        final otherField = await fixture.field([_author], viewer: _otherOwner);
-        expect(otherField['foreignPhantoms'], _hasId(hidden));
 
-        final responses = <String, Map<String, Object?>>{};
         for (final (label, id, caller) in [
-          ('visible foreign entry', visible, _viewer),
+          ('visible owner’s other entry', unhidden, _viewer),
           ('unknown id', missing, _viewer),
           ('own entry', own, _viewer),
           ('entry hidden only by another viewer', hidden, _otherOwner),
         ]) {
-          responses[label] = await fixture.unhideSharedEntry(
-            id,
-            viewer: caller,
-          );
+          final response = await fixture.unhideSharedEntry(id, viewer: caller);
+          expect(response, _notFound('phantomUnhide'), reason: label);
           expect(await fixture.viewerHides(), hideRows, reason: label);
         }
-        final after = await fixture.field([_author]);
-        expect(after['foreignPhantoms'], isNot(_hasId(hidden)));
-        expect(after['foreignPhantoms'], _hasId(visible));
-        expect(responses, {
-          for (final label in responses.keys) label: _unhideNotFound,
-        });
+        for (final viewer in [_viewer, _otherOwner]) {
+          final field = await fixture.field([_author], viewer: viewer);
+          expect(field['foreignPhantoms'], isEmpty, reason: viewer);
+        }
+        final mine = await fixture.field([_author]);
+        expect(mine['phantoms'], [containsPair('id', own)]);
       });
 
-      test('restores a hidden entry to my Field only once', () async {
+      test('succeeds once and never returns the entry to my Field', () async {
         final entry = await fixture.addEntry(_author);
-        final before = await fixture.field([_author]);
-        expect(before['foreignPhantoms'], _hasId(entry));
-        expect(await fixture.hideSharedEntry(entry), {
-          'data': {'phantomHide': true},
-        });
-        expect(await fixture.viewerHides(), [
-          [_viewer, entry],
-        ]);
-        final hidden = await fixture.field([_author]);
-        expect(hidden['foreignPhantoms'], isNot(_hasId(entry)));
+        await fixture.hideEntry(entry);
 
         expect(await fixture.unhideSharedEntry(entry), {
           'data': {'phantomUnhide': true},
         });
         expect(await fixture.viewerHides(), isEmpty);
-        final restored = await fixture.field([_author]);
-        expect(restored['foreignPhantoms'], _hasId(entry));
+        final cleared = await fixture.field([_author]);
+        expect(cleared['peers'], _hasId(_author));
+        expect(cleared['foreignPhantoms'], isEmpty);
 
-        expect(await fixture.unhideSharedEntry(entry), _unhideNotFound);
+        expect(
+          await fixture.unhideSharedEntry(entry),
+          _notFound('phantomUnhide'),
+        );
         expect(await fixture.viewerHides(), isEmpty);
       });
     });
 
-    test('returns a visible author’s tie between people on my Field', () async {
-      final entry = await fixture.addEntry(_author);
-      final tie = await fixture.suggest(entry, _peer, kind: _vouches);
+    test(
+      'returns only my ties when a visible author has ties on my Field too',
+      () async {
+        final own = await fixture.addEntry(_viewer);
+        await fixture.cacheVisiblePeers(_viewer, [_author, _peer]);
+        final mine = await fixture.suggest(own, _peer, author: _viewer);
+        final entry = await fixture.addEntry(_author);
+        final theirs = [
+          await fixture.suggest(entry, _peer, kind: _vouches),
+          await fixture.suggest(_author, entry),
+        ];
 
-      final field = await fixture.field([_author, _peer]);
+        final field = await fixture.field([_author, _peer]);
+        final authorField = await fixture.field([
+          _viewer,
+          _peer,
+        ], viewer: _author);
 
-      expect(field['peers'], _hasId(_author));
-      expect(field['peers'], _hasId(_peer));
-      expect(field['foreignPhantoms'], _hasId(entry));
-      expect(field['ties'], [tie]);
-    });
+        expect(field['peers'], _hasId(_author));
+        expect(field['peers'], _hasId(_peer));
+        expect(field['foreignPhantoms'], isEmpty);
+        expect(field['ties'], [mine]);
+        final wire = jsonEncode(field);
+        for (final id in [entry, for (final tie in theirs) tie['id']]) {
+          expect(wire, isNot(contains(id! as String)));
+        }
+        expect(authorField['phantoms'], _hasId(entry));
+        expect(authorField['ties'], unorderedEquals(theirs));
+      },
+    );
 
-    test('drops a tie when its author leaves my visible set', () async {
+    test('a tie stays with its author whether or not I see them', () async {
       final entry = await fixture.addEntry(_author);
       final tie = await fixture.suggest(entry, _peer);
       final withAuthor = await fixture.field([_author, _peer]);
@@ -395,61 +340,59 @@ query FieldPeerTags {
         _peer,
       ], viewer: _author);
 
+      expect(withAuthor['peers'], _hasId(_author));
       expect(withoutAuthor['peers'], _hasId(_peer));
       expect(withoutAuthor['peers'], isNot(_hasId(_author)));
       expect(authorField['ties'], [tie]);
       expect(
         [withAuthor['ties'], withoutAuthor['ties']],
-        [
-          [tie],
-          isEmpty,
-        ],
+        [isEmpty, isEmpty],
       );
     });
 
-    test('drops a tie when its registered endpoint leaves my Field', () async {
+    test('a tie stays with its author whether or not I see its end', () async {
       final entry = await fixture.addEntry(_author);
       final tie = await fixture.suggest(entry, _peer);
       final withPeer = await fixture.field([_author, _peer]);
       final withoutPeer = await fixture.field([_author]);
+      final authorField = await fixture.field([_peer], viewer: _author);
 
+      expect(withPeer['peers'], _hasId(_peer));
       expect(withoutPeer['peers'], _hasId(_author));
       expect(withoutPeer['peers'], isNot(_hasId(_peer)));
-      expect(withoutPeer['foreignPhantoms'], _hasId(entry));
-      expect(
-        [withPeer['ties'], withoutPeer['ties']],
-        [
-          [tie],
-          isEmpty,
-        ],
-      );
+      expect(authorField['ties'], [tie]);
+      expect([withPeer['ties'], withoutPeer['ties']], [isEmpty, isEmpty]);
     });
 
-    test('drops a tie when its destination’s owner leaves my Field', () async {
-      final source = await fixture.addEntry(_author);
-      final destination = await fixture.addEntry(_otherOwner);
-      final tie = await fixture.suggest(source, destination);
-      final withOwner = await fixture.field([_author, _otherOwner]);
-      final withoutOwner = await fixture.field([_author]);
+    test(
+      'an earlier tie between two owners’ entries is shown to nobody',
+      () async {
+        final source = await fixture.addEntry(_author);
+        final destination = await fixture.addEntry(_otherOwner);
+        final tie = await fixture.storeTie(source, destination);
 
-      expect(withOwner['foreignPhantoms'], _hasId(destination));
-      expect(withoutOwner['peers'], _hasId(_author));
-      expect(withoutOwner['foreignPhantoms'], _hasId(source));
-      expect(withoutOwner['foreignPhantoms'], isNot(_hasId(destination)));
-      expect(
-        [withOwner['ties'], withoutOwner['ties']],
-        [
-          [tie],
-          isEmpty,
-        ],
-      );
-    });
+        for (final (viewer, peers) in [
+          (_viewer, [_author, _otherOwner]),
+          (_viewer, [_author]),
+          (_author, [_viewer, _otherOwner]),
+          (_otherOwner, [_viewer, _author]),
+        ]) {
+          final field = await fixture.field(peers, viewer: viewer);
+          expect(field['peers'], _hasId(peers.first), reason: viewer);
+          expect(field['foreignPhantoms'], isEmpty, reason: viewer);
+          expect(field['ties'], isEmpty, reason: viewer);
+        }
+        expect(await fixture.storedTieIds(), [tie['id']]);
+      },
+    );
 
     for (final (label, blocker, blocked) in [
       ('I block the author', _viewer, _author),
       ('the author blocks me', _author, _viewer),
+      ('I block a tied person', _viewer, _peer),
+      ('a tied person blocks me', _peer, _viewer),
     ]) {
-      test('drops all of an author’s ties when $label', () async {
+      test('an author’s ties stay hidden before and after $label', () async {
         final entry = await fixture.addEntry(_author);
         final first = await fixture.suggest(entry, _peer);
         final second = await fixture.suggest(_author, entry, kind: _vouches);
@@ -457,54 +400,27 @@ query FieldPeerTags {
         final before = await fixture.field(visiblePeers);
         await fixture.block(blocker, blocked);
         final after = await fixture.field(visiblePeers);
+        final authorField = await fixture.field([_peer], viewer: _author);
 
-        expect(after['peers'], _hasId(_peer));
-        expect(after['peers'], isNot(_hasId(_author)));
-        expect(
-          [before['ties'], after['ties']],
-          [
-            unorderedEquals([first, second]),
-            isEmpty,
-          ],
-        );
-      });
-    }
-
-    for (final (label, blocker, blocked) in [
-      ('I block a tied person', _viewer, _peer),
-      ('a tied person blocks me', _peer, _viewer),
-    ]) {
-      test('keeps the author’s other ties when $label', () async {
-        final entry = await fixture.addEntry(_author);
-        final removed = await fixture.suggest(entry, _peer);
-        final kept = await fixture.suggest(_author, entry, kind: _vouches);
-        const visiblePeers = [_author, _peer];
-        final before = await fixture.field(visiblePeers);
-        await fixture.block(blocker, blocked);
-        final after = await fixture.field(visiblePeers);
-
+        expect(before['peers'], _hasId(_author));
         expect(before['peers'], _hasId(_peer));
-        expect(after['peers'], _hasId(_author));
-        expect(after['peers'], isNot(_hasId(_peer)));
-        expect(after['foreignPhantoms'], _hasId(entry));
-        expect(
-          [before['ties'], after['ties']],
-          [
-            unorderedEquals([removed, kept]),
-            [kept],
-          ],
-        );
+        final other = {_author, _peer}.difference({blocker, blocked}).single;
+        expect(after['peers'], _hasId(other));
+        expect([before['ties'], after['ties']], [isEmpty, isEmpty]);
+        expect(authorField['ties'], unorderedEquals([first, second]));
       });
     }
 
     test(
-      'a personal hide removes ties touching that entry only for me',
+      'a stored hide changes neither my Field nor the author’s ties',
       () async {
         final hidden = await fixture.addEntry(_author);
         final other = await fixture.addEntry(_author);
-        final fromHidden = await fixture.suggest(hidden, _peer);
-        final toHidden = await fixture.suggest(other, hidden);
-        final kept = await fixture.suggest(other, _peer, kind: _vouches);
+        final allTies = unorderedEquals([
+          await fixture.suggest(hidden, _peer),
+          await fixture.suggest(other, hidden),
+          await fixture.suggest(other, _peer, kind: _vouches),
+        ]);
         const visiblePeers = [_author, _peer];
         const authorPeers = [_viewer, _peer];
         final before = await fixture.field(visiblePeers);
@@ -513,24 +429,18 @@ query FieldPeerTags {
         final after = await fixture.field(visiblePeers);
         final authorAfter = await fixture.field(authorPeers, viewer: _author);
 
-        expect(before['foreignPhantoms'], _hasId(hidden));
-        expect(after['foreignPhantoms'], isNot(_hasId(hidden)));
-        expect(after['foreignPhantoms'], _hasId(other));
-        final allTies = unorderedEquals([fromHidden, toHidden, kept]);
         expect(authorBefore['ties'], allTies);
         expect(authorAfter['ties'], allTies);
-        expect(
-          [before['ties'], after['ties']],
-          [
-            allTies,
-            [kept],
-          ],
-        );
+        for (final field in [before, after]) {
+          expect(field['peers'], _hasId(_author));
+          expect(field['foreignPhantoms'], isEmpty);
+          expect(field['ties'], isEmpty);
+        }
       },
     );
 
     test(
-      'returns a linked endpoint only while its account is on my Field',
+      'an author’s tie with a linked end resolves only on their own Field',
       () async {
         final source = await fixture.addEntry(_author);
         final destination = await fixture.addEntry(_author);
@@ -539,61 +449,69 @@ query FieldPeerTags {
         await fixture.linkAndConfirm(source, _peer);
         final withAccount = await fixture.field([_author, _peer]);
         final withoutAccount = await fixture.field([_author]);
-        final resolved = {...tie, 'fromId': _peer};
+        final authorField = await fixture.field([
+          _viewer,
+          _peer,
+        ], viewer: _author);
 
         expect(withAccount['peers'], _hasId(_peer));
-        expect(withAccount['foreignPhantoms'], isNot(_hasId(source)));
-        expect(withAccount['foreignPhantoms'], _hasId(destination));
         expect(withoutAccount['peers'], isNot(_hasId(_peer)));
-        expect(withoutAccount['foreignPhantoms'], _hasId(destination));
-        expect(
-          [before['ties'], withAccount['ties'], withoutAccount['ties']],
-          [
-            [tie],
-            [resolved],
-            isEmpty,
-          ],
-        );
+        for (final field in [before, withAccount, withoutAccount]) {
+          expect(field['foreignPhantoms'], isEmpty);
+          expect(field['ties'], isEmpty);
+        }
+        expect(authorField['ties'], [
+          {...tie, 'fromId': _peer},
+        ]);
       },
     );
 
-    test('keeps a visible author’s tie when an endpoint links to me', () async {
+    test('an author’s tie stays theirs when its end links to me', () async {
       final source = await fixture.addEntry(_author);
       final destination = await fixture.addEntry(_author);
       final tie = await fixture.suggest(source, destination, kind: _vouches);
       await fixture.linkAndConfirm(source, _viewer);
 
       final field = await fixture.field([_author]);
+      final authorField = await fixture.field([_viewer], viewer: _author);
 
-      expect(field['foreignPhantoms'], isNot(_hasId(source)));
-      expect(field['foreignPhantoms'], _hasId(destination));
-      expect(field['ties'], [
+      expect(field['peers'], _hasId(_author));
+      expect(field['foreignPhantoms'], isEmpty);
+      expect(field['ties'], isEmpty);
+      expect(authorField['ties'], [
         {...tie, 'fromId': _viewer},
       ]);
     });
 
     test(
-      'counts only permitted authors’ ties for the same resolved pair',
+      'hides other authors’ ties from a visible account to my own entry',
       () async {
         final firstSource = await fixture.addEntry(_author);
         final secondSource = await fixture.addEntry(_secondAuthor);
         final destination = await fixture.addEntry(_viewer);
-        final first = await fixture.suggest(firstSource, destination);
-        final second = await fixture.suggest(
+        final mine = await fixture.suggest(
+          _viewer,
+          destination,
+          author: _viewer,
+        );
+        final first = await fixture.storeTie(firstSource, destination);
+        final second = await fixture.storeTie(
           secondSource,
           destination,
           author: _secondAuthor,
         );
-        // Each author ties from their own entry. Linking both entries gives the
-        // ties the same endpoints while keeping the viewer’s entry active.
+        // Linking both sources leaves each tie with ends on my Field: a real
+        // account and my own active entry. Hiding entries alone cannot omit it.
         await fixture.linkAndConfirm(firstSource, _peer);
         await fixture.linkAndConfirm(
           secondSource,
           _peer,
           author: _secondAuthor,
         );
-        final firstResolved = {...first, 'fromId': _peer};
-        final secondResolved = {...second, 'fromId': _peer};
+        expect(
+          await fixture.storedTieIds(),
+          unorderedEquals([mine['id'], first['id'], second['id']]),
+        );
 
         const visiblePeers = [_author, _secondAuthor, _peer];
         await fixture.block(_viewer, _secondAuthor);
@@ -603,52 +521,45 @@ query FieldPeerTags {
         final unblocked = await fixture.field(visiblePeers);
         final onlySecondAuthor = await fixture.field([_secondAuthor, _peer]);
 
-        for (final field in [
-          blocked,
-          neitherAuthor,
-          unblocked,
-          onlySecondAuthor,
-        ]) {
+        final fields = {
+          'second author blocked': blocked,
+          'first author also out of view': neitherAuthor,
+          'both authors visible': unblocked,
+          'only second author visible after unblock': onlySecondAuthor,
+        };
+        for (final field in fields.values) {
           expect(field['peers'], _hasId(_peer));
           expect(field['phantoms'], _hasId(destination));
         }
+        expect(unblocked['peers'], _hasId(_author));
         expect(unblocked['peers'], _hasId(_secondAuthor));
-        // Isolate the second author's contribution after unblocking, even if
-        // the Field groups tied pairs when both authors are visible.
         expect(
           {
-            'second author blocked': blocked['ties'],
-            'first author also out of view': neitherAuthor['ties'],
-            'both authors visible': unblocked['ties'],
-            'only second author visible after unblock':
-                onlySecondAuthor['ties'],
+            for (final MapEntry(:key, :value) in fields.entries)
+              key: value['ties'],
           },
           {
-            'second author blocked': [firstResolved],
-            'first author also out of view': isEmpty,
-            'both authors visible': anyOf(
-              equals([firstResolved]),
-              equals([secondResolved]),
-              unorderedEquals([firstResolved, secondResolved]),
-            ),
-            'only second author visible after unblock': [secondResolved],
+            for (final label in fields.keys) label: [mine],
           },
         );
       },
     );
 
-    test('returns a visible author’s tie whose destination is me', () async {
+    test('does not show me a visible author’s tie to myself', () async {
       final entry = await fixture.addEntry(_author);
       final tie = await fixture.suggest(entry, _viewer);
 
       final field = await fixture.field([_author]);
+      final authorField = await fixture.field([_viewer], viewer: _author);
 
-      expect(field['foreignPhantoms'], _hasId(entry));
-      expect(field['ties'], [tie]);
+      expect(field['peers'], _hasId(_author));
+      expect(field['foreignPhantoms'], isEmpty);
+      expect(field['ties'], isEmpty);
+      expect(authorField['ties'], [tie]);
     });
 
     test(
-      'adding shared ties preserves my ties and their resolved ends',
+      'my ties and their resolved ends do not change when an author adds one',
       () async {
         final own = await fixture.addEntry(_viewer);
         final linked = await fixture.addEntry(_viewer);
@@ -667,10 +578,11 @@ query FieldPeerTags {
         expect(before['ties'], unorderedEquals([fromMe, resolved]));
 
         final foreign = await fixture.addEntry(_author);
-        final shared = await fixture.suggest(foreign, _peer);
+        await fixture.suggest(foreign, _peer);
         final after = await fixture.field(visiblePeers);
 
-        expect(after['ties'], unorderedEquals([fromMe, resolved, shared]));
+        expect(after['peers'], _hasId(_author));
+        expect(after['ties'], unorderedEquals([fromMe, resolved]));
       },
     );
   }, skip: skip);
@@ -681,10 +593,10 @@ Matcher _hasId(String id) => contains(containsPair('id', id));
 Matcher _hasErrorCode(int code) =>
     containsPair('extensions', containsPair('code', '$code'));
 
-final _unhideNotFound = allOf(
+Matcher _notFound(String mutation) => allOf(
   isA<Map<String, Object?>>().having(
-    (payload) => (payload['data'] as Map?)?['phantomUnhide'],
-    'phantomUnhide data',
+    (payload) => (payload['data'] as Map?)?[mutation],
+    '$mutation data',
     isNull,
   ),
   containsPair('errors', [
@@ -857,6 +769,32 @@ query ConstellationFieldFetch {
     expect(id, allOf(isA<String>(), isNotEmpty));
     return {'id': id, 'fromId': from, 'toId': to, 'kind': kind};
   }
+
+  /// Stores a tie that was allowed while entries were shared across owners.
+  Future<Map<String, Object?>> storeTie(
+    String from,
+    String to, {
+    String author = _author,
+  }) async {
+    final id = generateId('PTI');
+    await _writer.executeWithOwnerScopes(
+      [author],
+      Sql.named('''
+INSERT INTO public.phantom_tie
+  (id, author_id, from_phantom_id, to_phantom_id, kind)
+VALUES (@id, @author, @from, @to, '$_known')
+'''),
+      parameters: {'id': id, 'author': author, 'from': from, 'to': to},
+    );
+    return {'id': id, 'fromId': from, 'toId': to, 'kind': _known};
+  }
+
+  Future<List<Object?>> storedTieIds() async => [
+    for (final row in await _writer.execute(
+      'SELECT id FROM public.phantom_tie',
+    ))
+      row.single,
+  ];
 
   Future<void> linkAndConfirm(
     String entry,

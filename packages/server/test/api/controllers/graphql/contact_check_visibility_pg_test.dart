@@ -172,7 +172,7 @@ Future<void> main() async {
     }
 
     test(
-      'hiding a shared contact leaves both viewers without an account match',
+      'a stored hide for a saved contact leaves both viewers without a match',
       () async {
         final contact = await fixtures.saveContact(_owner);
         await fixtures.cacheVisiblePeers(_asker, [_owner]);
@@ -180,7 +180,7 @@ Future<void> main() async {
         final askerBefore = await api.check();
         final otherViewerBefore = await api.check(caller: _otherViewer);
 
-        await api.hide(contact);
+        await fixtures.storeHide(_asker, contact);
 
         expect(
           {
@@ -481,6 +481,16 @@ VALUES (@blocker, @blocked, @blocker)
     );
   }
 
+  Future<void> storeHide(String viewer, String contact) =>
+      writer.executeWithOwnerScopes(
+        [viewer],
+        Sql.named('''
+INSERT INTO public.phantom_viewer_hide (viewer_id, phantom_id)
+VALUES (@viewer, @contact)
+'''),
+        parameters: {'viewer': viewer, 'contact': contact},
+      );
+
   Future<void> linkToAccount(String contact) =>
       withPgOwnerScopes(writer, [_owner], (tx) async {
         final parameters = {
@@ -526,21 +536,6 @@ mutation CheckContact($value: String!) {
       caller: caller,
     );
     return (result! as Map<String, Object?>)['alreadyOnTentura']! as bool;
-  }
-
-  Future<void> hide(String id) async {
-    expect(
-      await _post(
-        r'''
-mutation HideSavedContact($id: String!) {
-  phantomHide(id: $id)
-}
-''',
-        'phantomHide',
-        {'id': id},
-      ),
-      isTrue,
-    );
   }
 
   Future<void> expectImportedEmail({

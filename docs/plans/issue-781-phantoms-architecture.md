@@ -57,6 +57,12 @@ All decisions below are binding. D1–D27 are the owner's (walk-through
   would have to filter phantoms out (fail-open), trust tables FK to `user`
   which Hasura exposes by id, and MR has no rename.
   Phase 1 uses only the "`v` is an owner" branch.
+  **Superseded for now (owner, 2026-12-24, option V; #1541, #1548):** only the
+  "`v` is an owner" branch applies, on every surface. No other user sees an
+  owner's placeholders or suggested ties. The M8 code, API and tables stay,
+  switched off by `sharedPhantomsEnabledSql`
+  (`packages/server/lib/data/repository/shared_phantom_sql.dart`). The question
+  reopens when #901 is designed.
 - **D3** Phantoms never expire. Owner can delete at any time.
 - **D4** Cap **200 active phantoms per owner** — enforced on every path that
   makes a phantom active (create, batch create, unmerge).
@@ -70,9 +76,12 @@ All decisions below are binding. D1–D27 are the owner's (walk-through
 - **D9** "Already on Tentura" check via keyed HMAC, behind a per-user
   setting (default ON, explicit at signup), rate-limited, boolean answer. A
   match against *another owner's* phantom is shown only if that phantom is
-  visible to the asker (D2).
+  visible to the asker (D2). Since 2026-12-24 (option V; #1541, #1548) none is,
+  so another owner's phantom never produces a match; reopens with #901.
 - **D10** Shared phantoms carry name + ties only; photo/note/tags/contact
   points stay with each owner. Always attributed ("added by Vadim").
+  Since 2026-12-24 (option V; #1541, #1548) nothing is shared, name and ties
+  included; this projection applies only if sharing returns with #901.
 - **D11** Removal paths: owner deletes; "Ask Vadim to remove this
   placeholder" (B2, D22); "Remove me from everyone's maps" (B4, D21); non-user
   deletion request via the privacy email address (D26). The D26 runbook must
@@ -1043,7 +1052,7 @@ calls it later (covers "invite link forwarded and someone else accepted it").
   after this merge, neither end is an active phantom. Not restored by
   unmerge.
 - Drawn on the author's Field as dotted "suggested" edges. Private to the
-  author in M6, shared in M8. Zero MR effect, ever.
+  author in M6, shared in M8 (off since 2026-12-24, §10.3). Zero MR effect, ever.
 
 ### 10.2 Confirmation flow + joiner review — M7
 
@@ -1060,6 +1069,18 @@ calls it later (covers "invite link forwarded and someone else accepted it").
   "Someone asked to remove it"); owners' private data is unaffected.
 
 ### 10.3 Shared visibility and safeguards — M8
+
+**Switched off (owner decision 2026-12-24, option V; #1541, #1548).**
+Placeholders and ties, including "Shared ties" below, are visible to their
+owner only: not on the Field, in search, in the person panel, in the contact
+match, or in any notification or count. Actions on another owner's placeholder
+(add to my map, invite, ask to remove, hide, report, tie to it) answer as if
+the id did not exist, and the hidden list is empty. The owner's own view and
+the merge into an account are unchanged. The code, API and tables
+(`phantom_viewer_hide`, `phantom_shared_copy`, `phantom_removal_request`,
+`phantom_tie`) and their rows stay, so sharing can be re-enabled with
+`sharedPhantomsEnabledSql`; the question reopens with #901. The rest of this
+section describes M8 with sharing on.
 
 - **Read (D2):** others' phantoms enter my Field snapshot when an owner is in
   my visible set (minus blocks and my per-viewer hides). Projection = display

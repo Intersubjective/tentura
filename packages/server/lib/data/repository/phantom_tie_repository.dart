@@ -175,7 +175,8 @@ SELECT public.emit_realtime_entity_change_strict(
 /// and the capped foreign_phantoms CTE. Standalone reads supply context ($2).
 String phantomTieRowsSql({bool forField = false}) {
   final authors = forField
-      ? r'(t.author_id = $1 OR t.author_id = ANY($2::text[]))'
+      ? r'(t.author_id = $1 OR (t.author_id = ANY($2::text[])'
+            ' AND $sharedPhantomsEnabledSql))'
       : r't.author_id = $1';
   final visibleForeignPhantom = forField
       ? 'p.id IN (SELECT id FROM foreign_phantoms)'

@@ -32,6 +32,7 @@ import 'package:tentura_server/domain/use_case/auth_case.dart';
 import 'package:tentura_server/domain/use_case/credential_auth_case.dart';
 import 'package:tentura_server/domain/use_case/phantom_merge_case.dart';
 import 'package:tentura_server/env.dart';
+import 'package:tentura_server/utils/id.dart';
 
 import '../../../support/disposable_pg_target.dart';
 import '../../../support/hasura_pg_jwt_keys.dart';
@@ -1167,29 +1168,6 @@ void _testSharedEntries(
 
       Matcher hasEntry(String id) => contains(containsPair('id', id));
 
-      Future<void> suggestTieToSharedEntry(String viewer) async {
-        final savedTie = await _createSharedPrivacyTie(
-          api,
-          entry,
-          author: viewer,
-        );
-        addTearDown(() async {
-          final deleted = await api.query(
-            viewer,
-            r'''
-mutation DeleteSuggestedTie($id: String!) { phantomTieDelete(id: $id) }
-''',
-            {'id': savedTie['id']},
-          );
-          expect(deleted['phantomTieDelete'], isTrue);
-        });
-
-        final before = (await field(viewer))['constellationField']! as Map;
-        expect(before['foreignPhantoms'], hasEntry(entry));
-        expect(before['ties'], unorderedEquals([tie, savedTie]));
-        expect((await suggestedTies(viewer))['phantomTies'], [savedTie]);
-      }
-
       void expectHiddenEntry(String wire, String read) {
         expect(
           wire,
@@ -1202,6 +1180,33 @@ mutation DeleteSuggestedTie($id: String!) { phantomTieDelete(id: $id) }
           reason: '$read leaked the entry name',
         );
         expect(wire, isNot(matches(_phantomIdPattern)), reason: read);
+      }
+
+      // A tie the viewer could suggest while entries were shared.
+      Future<void> storeEarlierTie(String viewer) async {
+        final savedTie = await _storeOwnerOnlyTie(
+          writer,
+          author: viewer,
+          entry: entry,
+        );
+        addTearDown(() async {
+          final deleted = await api.query(
+            viewer,
+            r'''
+mutation DeleteSuggestedTie($id: String!) { phantomTieDelete(id: $id) }
+''',
+            {'id': savedTie},
+          );
+          expect(deleted['phantomTieDelete'], isTrue);
+        });
+
+        final before = await field(viewer);
+        final snapshot = before['constellationField']! as Map;
+        expect(snapshot['peers'], hasEntry(_owner));
+        expect(snapshot['foreignPhantoms'], isEmpty);
+        expect(snapshot['ties'], isEmpty);
+        expectHiddenEntry(before.wire, 'constellationField');
+        expect((await suggestedTies(viewer))['phantomTies'], isEmpty);
       }
 
       void expectNoPrivateFields(String wire, String read) {
@@ -1510,7 +1515,7 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
           addTearDown(
             () => _cacheSharedPrivacyPeers(writer, _unconnectedViewer, []),
           );
-          await suggestTieToSharedEntry(_unconnectedViewer);
+          await storeEarlierTie(_unconnectedViewer);
 
           await _cacheSharedPrivacyPeers(writer, _unconnectedViewer, []);
           expect(
@@ -1530,7 +1535,7 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
       );
 
       test(
-        'a visible owner shares an attributed name and tie while their private data stays private',
+        'a visible owner’s entry and tie appear in none of the viewer’s reads',
         () async {
           final reply = await field(_viewer);
           final reads = await otherReads(_viewer);
@@ -1539,21 +1544,18 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
           final permitted = await api.downloadAvatar(_owner, avatarKey);
 
           final snapshot = reply['constellationField']! as Map;
-          expect(snapshot['foreignPhantoms'], [
-            {
-              'id': entry,
-              'displayName': _entryName,
-              'attribution': {
-                'visibleOwners': [
-                  {'id': _owner, 'displayName': _ownerName},
-                ],
-                'otherOwnerCount': 0,
-              },
-            },
-          ]);
-          expect(snapshot['ties'], contains(equals(tie)));
+          expect(snapshot['peers'], hasEntry(_owner));
+          expect(snapshot['foreignPhantoms'], isEmpty);
+          expect(snapshot['ties'], isEmpty);
+          expectHiddenEntry(reply.wire, 'constellationField');
+          expect(reply.wire, isNot(contains(tie['id']! as String)));
           expect(snapshot['phantoms'], isEmpty);
           expectNoPrivateFields(reply.wire, 'constellationField');
+          await expectEntryHiddenFromOtherReads(_viewer);
+          final ownerField = await field(_owner);
+          final owned = ownerField['constellationField']! as Map;
+          expect(owned['phantoms'], hasEntry(entry));
+          expect(owned['ties'], contains(equals(tie)));
           for (final read in reads.entries) {
             expectNoPrivateFields(read.value, read.key);
           }
@@ -1578,7 +1580,7 @@ mutation ShareRequest($request: String!, $recipients: [String!]!) {
         test(
           'omits previously suggested ties when $relationship even with a cached owner',
           () async {
-            await suggestTieToSharedEntry(_viewer);
+            await storeEarlierTie(_viewer);
             final contactBeforeBlock = await contactCheck(_viewer);
 
             // Write the block without removing the preexisting visibility input.
@@ -1624,7 +1626,7 @@ WHERE blocker_id = @blocker AND blocked_id = @blocked
       }
 
       test(
-        'omits a visible author’s tie to an entry whose owner is outside the viewer’s Field',
+        'an owner’s earlier tie to a third person’s entry is shown to nobody',
         () async {
           await _insertSharedPrivacyAccount(
             writer,
@@ -1641,18 +1643,23 @@ WHERE blocker_id = @blocker AND blocked_id = @blocked
             _otherEntryName,
             owner: _otherOwner,
           );
-          final otherTie = await _createSharedPrivacyTie(api, other);
-          final ownerField =
-              (await field(_owner))['constellationField']! as Map;
-          expect(ownerField['foreignPhantoms'], hasEntry(other));
-          expect(ownerField['ties'], contains(equals(otherTie)));
+          await _storeOwnerOnlyTie(writer, author: _owner, entry: other);
+          final ownerReply = await field(_owner);
+          final ownerField = ownerReply['constellationField']! as Map;
+          expect(ownerField['peers'], hasEntry(_otherOwner));
+          expect(ownerField['phantoms'], hasEntry(entry));
+          expect(ownerField['foreignPhantoms'], isEmpty);
+          expect(ownerField['ties'], [tie]);
 
           final reply = await field(_viewer);
           final snapshot = reply['constellationField']! as Map;
-          expect(snapshot['foreignPhantoms'], hasEntry(entry));
-          expect(snapshot['ties'], [tie]);
-          expect(reply.wire, isNot(contains(other)));
-          expect(reply.wire, isNot(contains(_otherEntryName)));
+          expect(snapshot['peers'], hasEntry(_owner));
+          expect(snapshot['foreignPhantoms'], isEmpty);
+          expect(snapshot['ties'], isEmpty);
+          for (final wire in [ownerReply.wire, reply.wire]) {
+            expect(wire, isNot(contains(other)));
+            expect(wire, isNot(contains(_otherEntryName)));
+          }
         },
       );
     },
@@ -1745,11 +1752,29 @@ Future<List<Object?>> _cachedSharedPrivacyPeers(
   return rows.single.single! as List<Object?>;
 }
 
+Future<String> _storeOwnerOnlyTie(
+  Connection writer, {
+  required String author,
+  required String entry,
+}) async {
+  final id = generateId('PTI');
+  await writer.executeWithOwnerScopes(
+    [author],
+    Sql.named('''
+INSERT INTO public.phantom_tie
+  (id, author_id, from_user_id, to_phantom_id, kind)
+VALUES (@id, @author, @author, @entry, 'know_each_other')
+'''),
+    parameters: {'id': id, 'author': author, 'entry': entry},
+  );
+  return id;
+}
+
 Future<Map<String, Object?>> _createSharedPrivacyTie(
   _Api api,
-  String entry, {
-  String author = _owner,
-}) async {
+  String entry,
+) async {
+  const author = _owner;
   const kind = 'know_each_other';
   final reply = await api.query(
     author,
