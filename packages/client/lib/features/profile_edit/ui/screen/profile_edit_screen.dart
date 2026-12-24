@@ -108,7 +108,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                 child: Scaffold(
                   appBar: TenturaTopBar.of(
                     context,
-                    title: Text(l10n.profileOverflowEdit),
+                    title: Text(l10n.profileEditScreenTitle),
                     leading: IconButton(
                       tooltip: MaterialLocalizations.of(
                         context,
@@ -132,10 +132,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                         builder: (_, state) {
                           final (hasChanges, isLoading, canSave) = state;
                           return TextButton(
-                            onPressed:
-                                hasChanges && canSave && !isLoading
-                                    ? () => _save(cubit)
-                                    : null,
+                            onPressed: hasChanges && canSave && !isLoading
+                                ? () => _save(cubit)
+                                : null,
                             child: Text(l10n.buttonSave),
                           );
                         },
@@ -159,53 +158,55 @@ class _ProfileEditScreenState extends State<ProfileEditScreen>
                               tt.screenHPadding,
                               tt.rowGap,
                             ),
-                            child: BlocBuilder<ProfileEditCubit, ProfileEditState>(
-                              buildWhen: (p, c) =>
-                                  p.image != c.image ||
-                                  p.willDropImage != c.willDropImage ||
-                                  p.isLoading != c.isLoading,
-                              builder: (_, state) {
-                                return Column(
-                                  children: [
-                                    if (state.hasNoImage && state.canDropImage)
-                                      SelfAwareAvatar.big(
-                                        profile: cubit.state.original,
-                                      )
-                                    else
-                                      SizedBox.square(
-                                        dimension: tt.avatarBigSize,
-                                        child: ClipOval(
-                                          child:
-                                              state.hasNoImage ||
-                                                  state.willDropImage
-                                              ? TenturaAvatar.avatarPlaceholder()
-                                              : Image.memory(
-                                                  state.image!.imageBytes!,
-                                                  fit: BoxFit.cover,
-                                                ),
+                            child:
+                                BlocBuilder<ProfileEditCubit, ProfileEditState>(
+                                  buildWhen: (p, c) =>
+                                      p.image != c.image ||
+                                      p.willDropImage != c.willDropImage ||
+                                      p.isLoading != c.isLoading,
+                                  builder: (_, state) {
+                                    return Column(
+                                      children: [
+                                        if (state.hasNoImage ||
+                                            state.willDropImage)
+                                          SelfAwareAvatar.big(
+                                            profile: cubit.state.original,
+                                          )
+                                        else
+                                          SizedBox.square(
+                                            dimension: tt.avatarBigSize,
+                                            child: ClipOval(
+                                              child: Image.memory(
+                                                state.image!.imageBytes!,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                          ),
+                                        SizedBox(height: tt.rowGap),
+                                        _ProfileAvatarActions(
+                                          canRemove:
+                                              state.canDropImage ||
+                                              state.hasImage,
+                                          canCrop:
+                                              state.hasImage ||
+                                              (state.canDropImage &&
+                                                  state.hasNoImage &&
+                                                  cubit
+                                                      .state
+                                                      .original
+                                                      .hasAvatar),
+                                          isLoading: state.isLoading,
+                                          onRemove: cubit.clearImage,
+                                          onCrop: cropAvatar,
+                                          onUpload: uploadAvatar,
+                                          uploadLabel: l10n.profilePhotoUpload,
+                                          cropLabel: l10n.profilePhotoCrop,
+                                          removeLabel: l10n.buttonRemove,
                                         ),
-                                      ),
-                                    SizedBox(height: tt.rowGap),
-                                    _ProfileAvatarActions(
-                                      canRemove:
-                                          state.canDropImage || state.hasImage,
-                                      canCrop:
-                                          state.hasImage ||
-                                          (state.canDropImage &&
-                                              state.hasNoImage &&
-                                              cubit.state.original.hasAvatar),
-                                      isLoading: state.isLoading,
-                                      onRemove: cubit.clearImage,
-                                      onCrop: cropAvatar,
-                                      onUpload: uploadAvatar,
-                                      uploadLabel: l10n.profilePhotoUpload,
-                                      cropLabel: l10n.profilePhotoCrop,
-                                      removeLabel: l10n.buttonRemove,
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
+                                      ],
+                                    );
+                                  },
+                                ),
                           ),
 
                           Padding(
