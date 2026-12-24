@@ -18,6 +18,7 @@ import 'package:tentura_server/consts/beacon_room_consts.dart';
 import 'package:tentura_server/data/database/migration/_migrations.dart';
 import 'package:tentura_server/data/database/tentura_db.dart' show TenturaDb;
 import 'package:tentura_server/data/repository/attention_repository.dart';
+import 'package:tentura_server/data/repository/statement_review_delivery_repository.dart';
 import 'package:tentura_server/domain/attention/attention_models.dart';
 import 'package:tentura_server/domain/closure/finalize_reason.dart';
 import 'package:tentura_server/domain/entity/beacon_kind.dart';
@@ -387,7 +388,11 @@ VALUES ('$request', '$b', 1), ('$request', '$c', 1)
 
   Future<void> sweep() async => (await worker()).tick();
 
+  tearDownAll(
+    () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = false,
+  );
   setUpAll(() async {
+    StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true;
     // Capture every new relation, even if the event, progress and action
     // stores use unrelated names. Leave a real pre-upgrade closed Request.
     final reviews = migrationsForTesting.singleWhere(
@@ -629,6 +634,38 @@ WHERE beacon_id = '$request' AND presentation_key IN ('closure_finalized', 'clos
     );
     return cards;
   }
+
+  group('While no client can answer a card', () {
+    setUp(
+      () =>
+          StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = false,
+    );
+    tearDown(
+      () => StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true,
+    );
+
+    test('no card or dot appears, and the prompt waits for the switch', () async {
+      await finalize();
+      for (final viewer in _names.keys) {
+        await absent(viewer);
+      }
+      expect(
+        await scalar(
+          "SELECT count(*)::int FROM public.notification_outbox WHERE presentation_key = '$kFeedbackPromptPresentationKey'",
+        ),
+        0,
+      );
+      expect(
+        await scalar(
+          "SELECT count(*)::int FROM public.feedback_prompt WHERE beacon_id = '$request'",
+        ),
+        _names.length,
+      );
+      StatementReviewDeliveryRepository.feedbackPromptCardsEnabled = true;
+      await sweep();
+      await listed();
+    });
+  });
 
   group('Finalized cooperation in For You', () {
     test(

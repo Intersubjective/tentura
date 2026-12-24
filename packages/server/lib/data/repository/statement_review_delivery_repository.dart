@@ -24,6 +24,12 @@ import 'statement_revision_projection.dart';
 class StatementReviewDeliveryRepository implements StatementReviewDeliveryPort {
   const StatementReviewDeliveryRepository(this._db);
 
+  /// Off until a client can answer, defer or dismiss a feedback card: no other
+  /// action clears a pending one, so it would leave its card and dot stuck.
+  /// Prompts are still recorded and get their cards once this is on.
+  /// tentura-g1sp1.39 turns it on.
+  static bool feedbackPromptCardsEnabled = false;
+
   final TenturaDb _db;
 
   @override
@@ -129,6 +135,7 @@ ORDER BY subject_id, revision_id, receipt_id
       final receiptId = row.readNullable<String>('receipt_id');
       final promptId = row.readNullable<String>('prompt_id');
       if (receiptId == null) {
+        if (!feedbackPromptCardsEnabled) continue;
         invited.add((
           accountId: row.read<String>('account_id'),
           promptId: promptId!,
