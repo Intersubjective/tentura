@@ -76,6 +76,21 @@ email_digest, snooze_until, lock_screen_safe, locale
   }
 
   @override
+  Future<NotificationPreferencesEntity> updateForAccount(
+    String accountId,
+    NotificationPreferencesEntity Function(NotificationPreferencesEntity) apply,
+  ) => _database.withTransaction(() async {
+    // Lock before reading, even when there is no preference row to lock yet.
+    await _database.customStatement(
+      r"SELECT pg_advisory_xact_lock(hashtextextended('notification_preference:' || $1, 0))",
+      [accountId],
+    );
+    final next = apply(await getForAccount(accountId));
+    await upsert(next);
+    return next;
+  }, actorUserId: accountId);
+
+  @override
   Future<void> upsert(NotificationPreferencesEntity prefs) async {
     await _database.customStatement(
       r'''

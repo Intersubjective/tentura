@@ -12,6 +12,13 @@ abstract interface class NotificationPreferenceRepositoryPort {
     Set<String> accountIds,
   );
 
+  /// Transforms the latest preferences and saves them atomically for [accountId],
+  /// starting from the defaults if no row exists yet.
+  Future<NotificationPreferencesEntity> updateForAccount(
+    String accountId,
+    NotificationPreferencesEntity Function(NotificationPreferencesEntity) apply,
+  );
+
   Future<void> upsert(NotificationPreferencesEntity prefs);
 
   Future<List<BeaconMuteEntity>> getBeaconMutes(String accountId);

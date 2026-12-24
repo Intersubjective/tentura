@@ -32,10 +32,9 @@ class NotificationPreferenceCase {
     bool? lockScreenSafe,
     String? locale,
     List<String>? mutedInAppEventClasses,
-  }) async {
-    final current = await _repository.getForAccount(accountId);
-
-    final next = current.copyWith(
+  }) => _repository.updateForAccount(
+    accountId,
+    (current) => current.copyWith(
       pushCategories: pushCategories == null
           ? current.pushCategories
           : _parseCategories(pushCategories),
@@ -62,11 +61,8 @@ class NotificationPreferenceCase {
       mutedInAppEventClasses: mutedInAppEventClasses == null
           ? current.mutedInAppEventClasses
           : _parseMutedInAppEventClasses(mutedInAppEventClasses),
-    );
-
-    await _repository.upsert(next);
-    return next;
-  }
+    ),
+  );
 
   Future<void> setBeaconMute({
     required String accountId,
