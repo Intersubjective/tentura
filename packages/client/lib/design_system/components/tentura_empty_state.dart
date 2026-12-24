@@ -59,19 +59,26 @@ class TenturaEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+    final shortViewport = !inline && viewportHeight < 420;
     final primaryLabel = actionLabel;
     final primaryCallback = onAction;
     final primaryIcon = actionIcon;
     final secondaryLabel = secondaryActionLabel;
     final secondaryCallback = onSecondaryAction;
-    final glyph = Icon(
-      icon,
-      size: inline ? tt.iconSize : tt.iconSize * 2,
-      color: iconTone == TenturaTone.neutral
-          ? tt.textFaint
-          : tenturaToneColor(tt, iconTone),
-    );
-    final illustration = illustrationBuilder?.call(glyph) ?? glyph;
+    final useCompactGlyph = inline || shortViewport;
+    final glyph = shortViewport && !inline
+        ? null
+        : Icon(
+            icon,
+            size: useCompactGlyph ? tt.iconSize : tt.iconSize * 2,
+            color: iconTone == TenturaTone.neutral
+                ? tt.textFaint
+                : tenturaToneColor(tt, iconTone),
+          );
+    final illustration = glyph == null
+        ? null
+        : illustrationBuilder?.call(glyph) ?? glyph;
     final content = ConstrainedBox(
       constraints: const BoxConstraints(
         maxWidth: TenturaSpacing.emptyStateMaxWidth,
@@ -79,21 +86,23 @@ class TenturaEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ExcludeSemantics(
-            child: inline
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: tt.inset,
-                      shape: BoxShape.circle,
-                    ),
-                    child: SizedBox.square(
-                      dimension: tt.iconSize * 2,
-                      child: Center(child: illustration),
-                    ),
-                  )
-                : illustration,
-          ),
-          SizedBox(height: tt.rowGap),
+          if (illustration != null) ...[
+            ExcludeSemantics(
+              child: inline
+                  ? DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: tt.inset,
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(
+                        dimension: tt.iconSize * 2,
+                        child: Center(child: illustration),
+                      ),
+                    )
+                  : illustration,
+            ),
+            SizedBox(height: shortViewport ? tt.tightGap : tt.rowGap),
+          ],
           Text(
             title,
             key: titleKey,
@@ -118,7 +127,7 @@ class TenturaEmptyState extends StatelessWidget {
             content,
           ],
           if (primaryLabel != null && primaryCallback != null) ...[
-            SizedBox(height: tt.sectionGap),
+            SizedBox(height: shortViewport ? tt.rowGap : tt.sectionGap),
             if (primaryIcon == null)
               FilledButton.tonal(
                 key: actionKey,
