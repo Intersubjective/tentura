@@ -314,7 +314,7 @@ Future<FakeUiEffectPort> _pumpConversations(
       providers: [
         BlocProvider<InboxCubit>.value(
           value: _TestInboxCubit(
-            const InboxState(status: StateIsSuccess(), projectionLoaded: true),
+            const InboxState(projectionLoaded: true),
           ),
         ),
         BlocProvider<HomeAttentionCubit>.value(value: homeAttention),
